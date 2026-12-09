@@ -325,7 +325,6 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                         communityId,
                         sessionId,
                         personId,
-                        method: 'sepa',
                         status,
                         confirmedAt
                     })

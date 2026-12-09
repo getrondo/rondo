@@ -1,11 +1,9 @@
-CREATE TYPE "finance"."game_payment_method" AS ENUM('sepa', 'ua_card', 'cash');--> statement-breakpoint
 CREATE TYPE "finance"."game_payment_status" AS ENUM('claimed', 'confirmed');--> statement-breakpoint
 CREATE TABLE "finance"."game_payment" (
 	"id" uuid PRIMARY KEY,
 	"community_id" uuid NOT NULL,
 	"session_id" uuid NOT NULL,
 	"person_id" uuid NOT NULL,
-	"method" "finance"."game_payment_method" NOT NULL,
 	"status" "finance"."game_payment_status" NOT NULL,
 	"amount_cents" bigint,
 	"recorded_by" uuid,
@@ -21,7 +19,6 @@ CREATE TABLE "finance"."payee" (
 	"community_id" uuid PRIMARY KEY,
 	"recipient_name" text,
 	"iban" text,
-	"bic" text,
 	"card_holder" text,
 	"card_number" text,
 	"updated_by" uuid,

@@ -2,20 +2,9 @@
     "type": "diff",
     "version": "10",
     "dialect": "postgres",
-    "id": "84ec00b2-0ac0-41b4-82d9-44c363702262",
+    "id": "a6ade503-c5cc-4278-8411-74f60f4d1c06",
     "prevIds": ["f39d7a83-1cec-4216-903b-ca20ff8078e1"],
     "footprints": [
-        {
-            "statementType": "create_enum",
-            "statementTarget": ["enum", "finance", "game_payment_method"],
-            "writes": [
-                "s|enum|finance.game_payment_method",
-                "n|enum|finance.game_payment_method",
-                "e|enum|finance.game_payment_method",
-                "n|type|finance.game_payment_method"
-            ],
-            "reads": ["n|sch|finance"]
-        },
         {
             "statementType": "create_enum",
             "statementTarget": ["enum", "finance", "game_payment_status"],
@@ -38,7 +27,7 @@
                 "n|type|finance.game_payment",
                 "n|rel|finance.game_payment_pkey"
             ],
-            "reads": ["n|sch|finance", "n|enum|finance.game_payment_method", "n|enum|finance.game_payment_status"]
+            "reads": ["n|sch|finance", "n|enum|finance.game_payment_status"]
         },
         {
             "statementType": "create_table",
@@ -226,15 +215,6 @@
             "op": "create",
             "row": {
                 "schema": "finance",
-                "name": "game_payment_method",
-                "values": ["sepa", "ua_card", "cash"],
-                "entityType": "enums"
-            }
-        },
-        {
-            "op": "create",
-            "row": {
-                "schema": "finance",
                 "name": "game_payment_status",
                 "values": ["claimed", "confirmed"],
                 "entityType": "enums"
@@ -296,22 +276,6 @@
                 "name": "person_id",
                 "type": "uuid",
                 "typeSchema": null,
-                "notNull": true,
-                "dimensions": 0,
-                "default": null,
-                "generated": null,
-                "identity": null,
-                "entityType": "columns"
-            }
-        },
-        {
-            "op": "create",
-            "row": {
-                "schema": "finance",
-                "table": "game_payment",
-                "name": "method",
-                "type": "game_payment_method",
-                "typeSchema": "finance",
                 "notNull": true,
                 "dimensions": 0,
                 "default": null,
@@ -470,22 +434,6 @@
                 "schema": "finance",
                 "table": "payee",
                 "name": "iban",
-                "type": "text",
-                "typeSchema": null,
-                "notNull": false,
-                "dimensions": 0,
-                "default": null,
-                "generated": null,
-                "identity": null,
-                "entityType": "columns"
-            }
-        },
-        {
-            "op": "create",
-            "row": {
-                "schema": "finance",
-                "table": "payee",
-                "name": "bic",
                 "type": "text",
                 "typeSchema": null,
                 "notNull": false,

@@ -18,7 +18,6 @@ export const accountKindEnum = finance.enum('account_kind', [
     'prize_fund'
 ]);
 export const priceScopeEnum = finance.enum('price_scope', ['community', 'activity', 'series', 'venue', 'session']);
-export const gamePaymentMethodEnum = finance.enum('game_payment_method', ['sepa', 'ua_card', 'cash']);
 export const gamePaymentStatusEnum = finance.enum('game_payment_status', ['claimed', 'confirmed']);
 export const priceAppliesToEnum = finance.enum('price_applies_to', ['field', 'gk', 'guest', 'hall_of_fame']);
 export const txnKindEnum = finance.enum('txn_kind', [
@@ -103,7 +102,6 @@ export const gamePayment = finance.table(
         communityId: requiredRef('community_id', () => community.id),
         sessionId: requiredRef('session_id', () => session.id),
         personId: requiredRef('person_id', () => person.id, 'restrict'),
-        method: gamePaymentMethodEnum('method').notNull(),
         status: gamePaymentStatusEnum('status').notNull(),
         amountCents: bigint('amount_cents', { mode: 'number' }),
         recordedBy: ref('recorded_by').references(() => person.id, { onDelete: 'set null' }),
@@ -127,7 +125,6 @@ export const payee = finance.table(
             .references(() => community.id, { onDelete: 'cascade' }),
         recipientName: text('recipient_name'),
         iban: text('iban'),
-        bic: text('bic'),
         cardHolder: text('card_holder'),
         cardNumber: text('card_number'),
         updatedBy: ref('updated_by').references(() => person.id, { onDelete: 'set null' }),
