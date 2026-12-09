@@ -98,7 +98,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
             const { communityId } = yield* seedCommunity(seedConfig(`race-ok-${performance.now()}`));
             const action: Action = {
                 _tag: 'create_session',
-                localDate: '2026-12-04',
+                localDate: '2030-12-05',
                 localTime: '19:00',
                 venueId: null,
                 capacityMax: 14,
