@@ -1,6 +1,6 @@
 # E07 · Payments ledger (track only)
 
-> **Dropped (2026-11-24), partly back (2026-12-09):** v1 builds only E07-S03 (a player taps "I paid", the organizer confirms), E07-S02 (the organizer marks cash) and E07-S08 (payment details only in a private chat) as per-game payment tracking in `finance.game_payment` and `finance.payee`. The ledger, reminders, balances and the other stories stay out of scope for now.
+> **Dropped (2026-11-24), partly back (2026-12-09):** v1 builds only E07-S03 (a player taps "I paid", the organizer marks paid or takes it off with one tap), E07-S02 (the organizer marks a player paid from a checklist) and E07-S08 (payment details only in a private chat) as per-game payment tracking in `finance.game_payment` and `finance.payee`. Payment is never forced: it opens only on `/pay` or the pay link, never on a plain `/start`, and blocks neither voting nor squads. The ledger, reminders, balances and the other stories stay out of scope for now.
 
 **Milestone:** M1 Replace the poll · **Priority:** P0
 
