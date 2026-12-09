@@ -33,7 +33,7 @@ export const seedPayments = Effect.fn('test.seedPayments')(function* (
     if (options.payee === true || options.card === true) {
         yield* db.insert(payee).values({
             communityId,
-            ...(options.payee === true ? { recipientName: 'Max Mustermann', iban: fakeIban, bic: 'BKAUATWW' } : {}),
+            ...(options.payee === true ? { recipientName: 'Max Mustermann', iban: fakeIban } : {}),
             ...(options.card === true ? { cardHolder: 'Test Holder', cardNumber: fakeCard } : {})
         });
     }

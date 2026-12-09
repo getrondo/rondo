@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState } from '@rondo/core/menu/admin-state.repository';
-import { clearPayment, confirmPayment, markCash } from '@rondo/core/payments/game-payment';
+import { markPaid, unmarkPaid } from '@rondo/core/payments/game-payment';
 import { savePayeeField } from '@rondo/core/payments/payee';
 import { boardOf, payableGamesOf } from '@rondo/core/payments/payment-board';
 import { requireSession } from '@rondo/core/sessions/session.service';
@@ -12,19 +12,16 @@ import { fromShortId } from '../../utils/from-short-id.util';
 import { menuText } from '../menu-text';
 import { showScreen } from '../show-screen';
 
-import { boardScreen, paymentsHomeScreen, personScreen } from './board.screens';
+import { boardScreen, paymentsHomeScreen } from './board.screens';
 import { canEditPayee } from './can-edit-payee';
 import { askPayee } from './payee-input';
 import { payeeScreen } from './payee.screens';
 import { payListScreen } from './payer.screens';
 
 import type { MenuUser } from '../screen.interface';
-import type { BoardRow, PayeeChange } from '@rondo/core/payments/payment.model';
+import type { PayeeChange } from '@rondo/core/payments/payment.model';
 
-const removals: Readonly<Record<string, PayeeChange>> = {
-    b: { field: 'bic', value: null },
-    c: { field: 'card', value: null }
-};
+const removals: Readonly<Record<string, PayeeChange>> = { c: { field: 'card', value: null } };
 
 const stale = (user: MenuUser) => Option.some(menuText(user.locale, 'stale'));
 
@@ -36,27 +33,7 @@ const rowOf = Effect.fn('Bot.boardRowOf')(function* (user: MenuUser, sessionId: 
     return Option.fromNullishOr(board.rows.find(row => row.payer.personId === personId));
 });
 
-const decide = Effect.fn('Bot.decidePayment')(function* (user: MenuUser, op: string, sessionId: string, row: BoardRow) {
-    const target = {
-        communityId: user.communityId,
-        sessionId,
-        personId: row.payer.personId,
-        actorPersonId: yield* personIdOfTelegramUser(user.tgUserId)
-    };
-
-    if (op === 'c') {
-        return yield* confirmPayment(target);
-    }
-
-    if (op === 'k') {
-        return yield* markCash(target, row.dueCents);
-    }
-
-    yield* clearPayment(target);
-
-    return true;
-});
-
+// y marks paid and n takes the mark off: asking for a state that already holds changes nothing
 const personTap = Effect.fn('Bot.personTap')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
     const [, op = '', id = '', personShortId = '', page = '0'] = parts;
     const sessionId = fromShortId(id);
@@ -71,18 +48,23 @@ const personTap = Effect.fn('Bot.personTap')(function* (user: MenuUser, parts: r
         return stale(user);
     }
 
-    if (op === 'p') {
-        const shown = yield* personScreen(user, sessionId, row.value, Number(page) || 0);
-        yield* showScreen(user.chatId, messageId, shown);
+    const target = {
+        communityId: user.communityId,
+        sessionId,
+        personId: row.value.payer.personId,
+        actorPersonId: yield* personIdOfTelegramUser(user.tgUserId)
+    };
 
-        return Option.none<string>();
+    if (op === 'y') {
+        yield* markPaid(target, row.value.dueCents);
+    } else {
+        yield* unmarkPaid(target);
     }
 
-    const isDone = yield* decide(user, op, sessionId, row.value);
     const shown = yield* boardScreen(user, sessionId, Number(page) || 0);
     yield* showScreen(user.chatId, messageId, shown);
 
-    return isDone ? Option.some(menuText(user.locale, 'paySavedToast')) : stale(user);
+    return Option.some(menuText(user.locale, op === 'y' ? 'payMarkedToast' : 'payUnmarkedToast', { name: row.value.payer.displayName }));
 });
 
 const payeeTap = Effect.fn('Bot.payeeTap')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
@@ -151,10 +133,8 @@ export const handleBoardTap = Effect.fn('Bot.handleBoardTap')(function* (user: M
 
             return Option.none<string>();
         }
-        case 'p':
-        case 'c':
-        case 'k':
-        case 'r': {
+        case 'y':
+        case 'n': {
             return yield* personTap(user, parts, messageId);
         }
         case 's':

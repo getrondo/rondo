@@ -2,7 +2,7 @@ import { isDefined } from '@rnw-community/shared';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { moveAdminMessage, replaceAdminState, saveAdminState, takeAwaiting } from '@rondo/core/menu/admin-state.repository';
 import { savePayeeField } from '@rondo/core/payments/payee';
-import { parseBic, parseCard, parseIban, parseRecipientName } from '@rondo/core/payments/payee-validation';
+import { parseCard, parseIban, parseRecipientName } from '@rondo/core/payments/payee-validation';
 import { Db } from '@rondo/db/service/db.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -20,7 +20,7 @@ import type { PayeeChange } from '@rondo/core/payments/payment.model';
 
 const payeeAwaited = 'payee';
 
-const PayeeKindSchema = Schema.Literals(['n', 'i', 'b', 'c']);
+const PayeeKindSchema = Schema.Literals(['n', 'i', 'c']);
 
 const PayeeDraftSchema = Schema.Struct({ payee: PayeeKindSchema });
 
@@ -29,7 +29,7 @@ type PayeeKind = typeof PayeeKindSchema.Type;
 const decodeDraft = Schema.decodeUnknownOption(PayeeDraftSchema);
 const decodeKind = Schema.decodeUnknownOption(PayeeKindSchema);
 
-const askKeys: Readonly<Record<PayeeKind, MenuKey>> = { n: 'payeeAskName', i: 'payeeAskIban', b: 'payeeAskBic', c: 'payeeAskCard' };
+const askKeys: Readonly<Record<PayeeKind, MenuKey>> = { n: 'payeeAskName', i: 'payeeAskIban', c: 'payeeAskCard' };
 
 interface Parsed {
     readonly change: Option.Option<PayeeChange>;
@@ -49,9 +49,6 @@ const parsedAs = (kind: PayeeKind, text: string): Parsed => {
                 change: parseIban(text).pipe(Option.map((value): PayeeChange => ({ field: 'iban', value }))),
                 refusal: 'payeeBadIban'
             };
-        }
-        case 'b': {
-            return { change: parseBic(text).pipe(Option.map((value): PayeeChange => ({ field: 'bic', value }))), refusal: 'payeeBadBic' };
         }
         case 'c': {
             return {

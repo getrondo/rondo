@@ -248,7 +248,7 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     };
     const waiting = roster.filter(entry => entry.status === 'waitlisted');
     const keepers = roster.filter(entry => entry.status === 'in' && entry.role === 'gk');
-    const payRows = yield* payRowsOf(user, game, signed.length + keepers.length);
+    const payRows = yield* payRowsOf(user, game);
     const closed = closedText[user.locale][game.status];
     const signedLine = yield* signedUpLine(user, game);
     const shown = signed.slice(page * namesPerPage, page * namesPerPage + namesPerPage);

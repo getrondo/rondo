@@ -1,7 +1,7 @@
-import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { resolveLocale } from '@rondo/core/i18n/locale';
 import { rememberLanguage, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
-import { hasCard, hasSepa, noPayee, payeeOf, paymentsEnabled } from '@rondo/core/payments/payee';
+import { noPayee, payeeOf, paymentsEnabled } from '@rondo/core/payments/payee';
 import { looksLikePaymentDetails } from '@rondo/core/payments/payee-validation';
 import { boardOf, payableGamesOf } from '@rondo/core/payments/payment-board';
 import { getSession } from '@rondo/core/sessions/session.service';
@@ -14,13 +14,13 @@ import * as Option from 'effect/Option';
 import { sendPrivate } from '../../context/private-chat';
 import { toTelegramUser } from '../../context/telegram-user.mapper';
 import { fromShortId } from '../../utils/from-short-id.util';
+import { toShortId } from '../../utils/to-short-id.util';
 import { menuText, type MenuKey } from '../menu-text';
 import { showScreen } from '../show-screen';
 
 import { parsePayData, type PayData } from './pay-callback';
 import { claim, withdraw } from './pay-claim';
-import { sendQr } from './pay-qr';
-import { payCardScreen, payGameScreen, payListScreen, paySepaScreen } from './payer.screens';
+import { payGameScreen, payListScreen } from './payer.screens';
 
 import type { MenuUser } from '../screen.interface';
 import type { PayableLookup, Payer } from './payer.interface';
@@ -74,22 +74,20 @@ const lookupGame = Effect.fn('Bot.lookupPayGame')(function* (payer: Payer, short
     return { _tag: 'found', game: game.value, row, payee: Option.getOrElse(payee, () => noPayee) } satisfies Lookup;
 });
 
-const showLookup = Effect.fn('Bot.showPayLookup')(function* (
-    payer: Payer,
-    messageId: number | null,
-    found: Lookup,
-    screenOf: typeof payGameScreen
-) {
+// The way back to the list is offered only when there is a list to go back to
+const showLookup = Effect.fn('Bot.showPayLookup')(function* (payer: Payer, messageId: number | null, found: Lookup) {
     if (found._tag === 'refused') {
         return yield* showScreen(payer.chatId, messageId, { text: menuText(payer.locale, found.notice), keyboard: [] });
     }
 
-    return yield* showScreen(payer.chatId, messageId, screenOf(payer, found.game, found.row, found.payee));
+    const games = yield* payableGamesOf(payer.personId, payer.now);
+
+    return yield* showScreen(payer.chatId, messageId, payGameScreen(payer, found, games.length > 1));
 });
 
 const openPayGame = Effect.fn('Bot.openPayGame')(function* (payer: Payer, shortId: string | null, messageId: number | null) {
     const found = yield* lookupGame(payer, shortId);
-    yield* showLookup(payer, messageId, found, payGameScreen);
+    yield* showLookup(payer, messageId, found);
 });
 
 export const handlePayStart = Effect.fn('Bot.handlePayStart')(function* (from: User, shortId: string) {
@@ -97,24 +95,19 @@ export const handlePayStart = Effect.fn('Bot.handlePayStart')(function* (from: U
     yield* openPayGame(payer, shortId, null);
 });
 
-// True when it answered, so a member without games still hears the usual greeting for /start
-export const handlePayCommand = Effect.fn('Bot.handlePayCommand')(function* (from: User, command: string) {
+// Only the explicit /pay opens this: a plain /start never shows a payment
+export const handlePayCommand = Effect.fn('Bot.handlePayCommand')(function* (from: User) {
     const payer = yield* payerOf(from);
     const games = yield* payableGamesOf(payer.personId, payer.now);
+    const [only, ...others] = games;
 
-    if (isNotEmptyArray(games)) {
-        yield* showScreen(payer.chatId, null, payListScreen(payer.locale, games));
-
-        return true;
-    }
-
-    if (command === 'pay') {
+    if (!isDefined(only)) {
         yield* sendPrivate(payer.chatId, menuText(payer.locale, 'payNothing'));
-
-        return true;
+    } else if (isEmptyArray(others)) {
+        yield* openPayGame(payer, toShortId(only.game.id), null);
+    } else {
+        yield* showScreen(payer.chatId, null, payListScreen(payer.locale, games));
     }
-
-    return false;
 });
 
 const payTap = Effect.fn('Bot.payTap')(function* (payer: Payer, data: PayData, messageId: number) {
@@ -128,57 +121,25 @@ const payTap = Effect.fn('Bot.payTap')(function* (payer: Payer, data: PayData, m
     const found = yield* lookupGame(payer, data.shortId);
 
     if (found._tag === 'refused' || data.op === 'o') {
-        yield* showLookup(payer, messageId, found, payGameScreen);
+        yield* showLookup(payer, messageId, found);
 
         return Option.none<string>();
     }
 
-    switch (data.op) {
-        case 's': {
-            yield* showLookup(payer, messageId, found, hasSepa(found.payee) ? paySepaScreen : payGameScreen);
+    const toast = data.op === 'c' ? yield* claim(payer, found) : yield* withdraw(payer, found.game);
+    const refreshed = yield* lookupGame(payer, data.shortId);
 
-            return Option.none<string>();
-        }
-        case 'u': {
-            yield* showLookup(payer, messageId, found, hasCard(found.payee) ? payCardScreen : payGameScreen);
+    // Taking the claim back may leave the player with nothing on this game, so the list is the next screen
+    if (refreshed._tag === 'refused' && data.op === 'x') {
+        const games = yield* payableGamesOf(payer.personId, payer.now);
+        yield* showScreen(payer.chatId, messageId, payListScreen(payer.locale, games));
 
-            return Option.none<string>();
-        }
-        case 'q': {
-            if (hasSepa(found.payee)) {
-                yield* sendQr(payer, messageId, found);
-            } else {
-                yield* showLookup(payer, messageId, found, payGameScreen);
-            }
-
-            return Option.none<string>();
-        }
-        case 'c': {
-            const toast = yield* claim(payer, found, data.arg === 'u' ? 'ua_card' : 'sepa');
-            const refreshed = yield* lookupGame(payer, data.shortId);
-            yield* showLookup(payer, messageId, refreshed, payGameScreen);
-
-            return toast;
-        }
-        case 'x': {
-            const toast = yield* withdraw(payer, found.game);
-            const refreshed = yield* lookupGame(payer, data.shortId);
-
-            if (refreshed._tag === 'refused') {
-                const games = yield* payableGamesOf(payer.personId, payer.now);
-                yield* showScreen(payer.chatId, messageId, payListScreen(payer.locale, games));
-
-                return toast;
-            }
-
-            yield* showLookup(payer, messageId, refreshed, payGameScreen);
-
-            return toast;
-        }
-        default: {
-            return Option.none<string>();
-        }
+        return toast;
     }
+
+    yield* showLookup(payer, messageId, refreshed);
+
+    return toast;
 });
 
 export const handlePayTap = Effect.fn('Bot.handlePayTap')(function* (query: CallbackQuery, messageId: number) {

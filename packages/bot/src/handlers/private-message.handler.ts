@@ -137,9 +137,9 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
     const command = commandPattern.exec(body)?.[1];
 
     if (Option.isNone(user)) {
-        const isAnswered = (command === 'start' || command === 'pay') && (yield* handlePayCommand(sender, command));
-
-        if (!isAnswered) {
+        if (command === 'pay') {
+            yield* handlePayCommand(sender);
+        } else {
             yield* sendPrivate(message.chat.id, text(resolveLocale(sender.language_code), 'notAdmin'));
         }
 

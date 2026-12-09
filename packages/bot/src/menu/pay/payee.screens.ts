@@ -15,7 +15,6 @@ import type { Payee } from '@rondo/core/payments/payment.model';
 const linesOf = (locale: Locale, payee: Payee, canEdit: boolean): string[] => [
     ...(isNotEmptyString(payee.recipientName) ? [menuText(locale, 'payRecipient', { name: escapeHtml(payee.recipientName) })] : []),
     ...(isNotEmptyString(payee.iban) ? [menuText(locale, 'payIban', { iban: escapeHtml(formatIban(payee.iban)) })] : []),
-    ...(isNotEmptyString(payee.bic) ? [menuText(locale, 'payBic', { bic: escapeHtml(payee.bic) })] : []),
     ...(isNotEmptyString(payee.cardNumber)
         ? [
               menuText(locale, 'payeeCardLine', {
@@ -31,9 +30,7 @@ const editRows = (locale: Locale, payee: Payee) => {
 
     return [
         [button('payeeEditName', 'f:e:n'), button('payeeEditIban', 'f:e:i')],
-        [button('payeeEditBic', 'f:e:b'), button('payeeEditCard', 'f:e:c')],
-        ...(isNotEmptyString(payee.bic) ? [[button('payeeRemoveBic', 'f:d:b')]] : []),
-        ...(isNotEmptyString(payee.cardNumber) ? [[button('payeeRemoveCard', 'f:d:c')]] : [])
+        [button('payeeEditCard', 'f:e:c'), ...(isNotEmptyString(payee.cardNumber) ? [button('payeeRemoveCard', 'f:d:c')] : [])]
     ];
 };
 

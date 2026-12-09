@@ -1,4 +1,4 @@
-import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { formatSessionLabel } from '@rondo/core/i18n/messages';
 import { hasSepa, payeeOf } from '@rondo/core/payments/payee';
 import { boardOf, isPayableGame, paymentWindowDays } from '@rondo/core/payments/payment-board';
@@ -14,10 +14,10 @@ import { toShortId } from '../../utils/to-short-id.util';
 import { navRow } from '../games.screen';
 import { menuText } from '../menu-text';
 
-import { euro, methodText, statusIcon } from './pay-format';
+import { euro, statusIcon } from './pay-format';
 
 import type { MenuButton, MenuUser, Screen } from '../screen.interface';
-import type { BoardRow, GamePrices } from '@rondo/core/payments/payment.model';
+import type { BoardRow } from '@rondo/core/payments/payment.model';
 
 const perPage = 8;
 
@@ -51,26 +51,34 @@ export const paymentsHomeScreen = Effect.fn('Bot.paymentsHomeScreen')(function* 
     } satisfies Screen;
 });
 
-const pricesLine = (user: MenuUser, prices: GamePrices): string => {
-    const parts = [
-        ...(isDefined(prices.field) ? [menuText(user.locale, 'payPriceField', { amount: euro(prices.field) })] : []),
-        ...(isDefined(prices.gk) && prices.gk !== prices.field ? [menuText(user.locale, 'payPriceGk', { amount: euro(prices.gk) })] : [])
-    ];
+const nameOf = (row: BoardRow): string => `${row.payer.displayName}${row.payer.role === 'gk' ? ' 🧤' : ''}`;
 
-    return menuText(user.locale, 'payPrices', { prices: isEmptyArray(parts) ? '—' : parts.join(' · ') });
-};
+const groupLine = (user: MenuUser, key: 'payGroupNone' | 'payGroupClaimed' | 'payGroupPaid', rows: readonly BoardRow[]): string[] =>
+    isNotEmptyArray(rows) ? [menuText(user.locale, key, { names: rows.map(row => escapeHtml(nameOf(row))).join(', ') })] : [];
 
-const methodSuffix = (user: MenuUser, row: BoardRow): string =>
-    isDefined(row.payment) ? ` · ${methodText(user.locale, row.payment.method)}` : '';
+const groupsOf = (user: MenuUser, rows: readonly BoardRow[]): string[] => [
+    ...groupLine(
+        user,
+        'payGroupNone',
+        rows.filter(row => !isDefined(row.payment))
+    ),
+    ...groupLine(
+        user,
+        'payGroupClaimed',
+        rows.filter(row => row.payment?.status === 'claimed')
+    ),
+    ...groupLine(
+        user,
+        'payGroupPaid',
+        rows.filter(row => row.payment?.status === 'confirmed')
+    )
+];
 
-const rowLine = (user: MenuUser, row: BoardRow, number: number): string => {
-    const method = methodSuffix(user, row);
-    const keeper = row.payer.role === 'gk' ? ' · 🧤' : '';
-    const guest = row.payer.isGuest ? ` · ${menuText(user.locale, 'payGuest')}` : '';
-    const outside = row.isExpected ? '' : ` · ${menuText(user.locale, 'payNotInSquad')}`;
-
-    return `${number}. ${statusIcon(row.payment)} ${escapeHtml(row.payer.displayName)} — ${euro(row.dueCents)}${method}${keeper}${guest}${outside}`;
-};
+// The button asks for the state it will leave behind, so a second tap on a stale screen changes nothing
+const personButton = (row: BoardRow, id: string, page: number): MenuButton => ({
+    text: fitLabel(`${statusIcon(row.payment)} ${nameOf(row)}`, buttonBudget(2)),
+    callback_data: `f:${row.payment?.status === 'confirmed' ? 'n' : 'y'}:${id}:${toShortId(row.payer.personId)}:${page}`
+});
 
 export const boardScreen = Effect.fn('Bot.boardScreen')(function* (user: MenuUser, sessionId: string, requestedPage: number) {
     const game = yield* requireSession(user.communityId, sessionId);
@@ -78,12 +86,8 @@ export const boardScreen = Effect.fn('Bot.boardScreen')(function* (user: MenuUse
     const missing = yield* hasNoSepa(user.communityId);
     const pages = Math.max(1, Math.ceil(board.rows.length / perPage));
     const page = Math.min(Math.max(requestedPage, 0), pages - 1);
-    const shown = board.rows.slice(page * perPage, (page + 1) * perPage);
     const id = toShortId(sessionId);
-    const buttons: MenuButton[] = shown.map(row => ({
-        text: fitLabel(`${statusIcon(row.payment)} ${row.payer.displayName}`, buttonBudget(2)),
-        callback_data: `f:p:${id}:${toShortId(row.payer.personId)}:${page}`
-    }));
+    const buttons = board.rows.slice(page * perPage, (page + 1) * perPage).map(row => personButton(row, id, page));
     const paging: MenuButton[] = [
         ...(page > 0 ? [{ text: menuText(user.locale, 'previousPlayers'), callback_data: `f:b:${id}:${page - 1}` }] : []),
         ...(page + 1 < pages ? [{ text: menuText(user.locale, 'nextPlayers'), callback_data: `f:b:${id}:${page + 1}` }] : [])
@@ -92,15 +96,14 @@ export const boardScreen = Effect.fn('Bot.boardScreen')(function* (user: MenuUse
     return {
         text: [
             menuText(user.locale, 'payBoardTitle', { label: escapeHtml(formatSessionLabel(user.locale, game)) }),
-            pricesLine(user, board.prices),
-            menuText(user.locale, 'payTotals', {
-                expected: euro(board.totals.expected),
-                claimed: euro(board.totals.claimed),
-                confirmed: euro(board.totals.confirmed)
+            menuText(user.locale, 'payBoardTotals', {
+                paid: String(board.totals.paid),
+                expected: String(board.totals.expected),
+                paidSum: euro(board.totals.paidCents),
+                expectedSum: euro(board.totals.expectedCents)
             }),
-            menuText(user.locale, 'payLegend'),
-            '',
-            ...shown.map((row, index) => rowLine(user, row, page * perPage + index + 1)),
+            ...groupsOf(user, board.rows),
+            menuText(user.locale, 'payBoardHint'),
             ...(missing ? ['', menuText(user.locale, 'payNoPayee')] : [])
         ].join('\n'),
         keyboard: [
@@ -108,30 +111,5 @@ export const boardScreen = Effect.fn('Bot.boardScreen')(function* (user: MenuUse
             ...(isNotEmptyArray(paging) ? [paging] : []),
             navRow(user.locale, `m:g:${id}`)
         ]
-    } satisfies Screen;
-});
-
-export const personScreen = Effect.fn('Bot.personScreen')(function* (user: MenuUser, sessionId: string, row: BoardRow, page: number) {
-    const game = yield* requireSession(user.communityId, sessionId);
-    const id = toShortId(sessionId);
-    const tail = `${id}:${toShortId(row.payer.personId)}:${page}`;
-    const button = (key: 'payConfirmButton' | 'payCashButton' | 'payClearButton', op: 'c' | 'k' | 'r'): MenuButton[] => [
-        { text: menuText(user.locale, key), callback_data: `f:${op}:${tail}` }
-    ];
-    const status = row.payment?.status;
-    const actions = [
-        ...(status === 'claimed' ? [button('payConfirmButton', 'c')] : []),
-        ...(status === 'confirmed' ? [] : [button('payCashButton', 'k')]),
-        ...(isDefined(row.payment) ? [button('payClearButton', 'r')] : [])
-    ];
-    const method = methodSuffix(user, row);
-
-    return {
-        text: [
-            menuText(user.locale, 'payBoardTitle', { label: escapeHtml(formatSessionLabel(user.locale, game)) }),
-            '',
-            `${statusIcon(row.payment)} <b>${escapeHtml(row.payer.displayName)}</b> — ${euro(row.dueCents)}${method}`
-        ].join('\n'),
-        keyboard: [...actions, [{ text: menuText(user.locale, 'back'), callback_data: `f:b:${id}:${page}` }]]
     } satisfies Screen;
 });
