@@ -278,12 +278,15 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* approver.type('/pay');
             yield* approver.tap('💳 Реквізити');
             yield* approver.tap('✏️ IBAN');
+            const prompt = approver.screen();
             yield* approver.type('AT61 1904 3002 3457 3202');
             const refused = approver.screen();
+            const cleared = recorder.calls.findLast(call => call.method === 'editMessageReplyMarkup')?.payload;
             yield* approver.tap('⬅️ Назад');
             yield* approver.type('hello');
 
             expect(refused.text).toContain('⚠️ Це не схоже на правильний IBAN');
+            expect(cleared).toMatchObject({ message_id: prompt.id, reply_markup: { inline_keyboard: [] } });
             expect(approver.screen().text).not.toContain('IBAN');
             expect(yield* db.select().from(payee).where(eq(payee.communityId, communityId))).toEqual([]);
         })

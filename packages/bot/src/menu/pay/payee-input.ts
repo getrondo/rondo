@@ -1,13 +1,15 @@
+import { isDefined } from '@rnw-community/shared';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
-import { saveAdminState, takeAwaiting } from '@rondo/core/menu/admin-state.repository';
+import { moveAdminMessage, replaceAdminState, saveAdminState, takeAwaiting } from '@rondo/core/menu/admin-state.repository';
 import { savePayeeField } from '@rondo/core/payments/payee';
 import { parseBic, parseCard, parseIban, parseRecipientName } from '@rondo/core/payments/payee-validation';
+import { Db } from '@rondo/db/service/db.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { menuText, type MenuKey } from '../menu-text';
-import { showScreen } from '../show-screen';
+import { clearKeyboard, showScreen } from '../show-screen';
 
 import { canEditPayee } from './can-edit-payee';
 import { payeeScreen } from './payee.screens';
@@ -98,29 +100,55 @@ export const handlePayeeInput = Effect.fn('Bot.handlePayeeInput')(function* (use
     const parsed = parsedAs(draft.value.payee, text);
 
     if (canEdit && Option.isNone(parsed.change)) {
-        const shown = yield* payeeScreen(user, canEdit, parsed.refusal);
-        const messageId = yield* showScreen(user.chatId, null, shown);
-        // Awaiting stays on the screen that was just sent, so its Back clears it
-        yield* saveAdminState({
-            tgUserId: user.tgUserId,
-            communityId: user.communityId,
-            messageId,
-            awaiting: payeeAwaited,
-            draft: row.draft,
-            now: user.now
-        });
+        // Only the loaded row may be moved on, and the old prompt loses its buttons so its Back cannot revive it
+        const kept = yield* replaceAdminState(
+            {
+                tgUserId: user.tgUserId,
+                communityId: user.communityId,
+                messageId: row.messageId,
+                awaiting: payeeAwaited,
+                draft: row.draft,
+                now: user.now
+            },
+            row.revision
+        );
+
+        if (Option.isNone(kept)) {
+            return false;
+        }
+
+        if (isDefined(row.messageId)) {
+            yield* clearKeyboard(user.chatId, row.messageId);
+        }
+
+        const refused = yield* payeeScreen(user, canEdit, parsed.refusal);
+        const messageId = yield* showScreen(user.chatId, null, refused);
+        yield* moveAdminMessage(user.tgUserId, messageId, kept.value.revision);
 
         return true;
     }
 
-    if (canEdit && Option.isSome(parsed.change)) {
-        const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
-        yield* savePayeeField({ communityId: user.communityId, actorPersonId, change: parsed.change.value });
-    }
+    const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
+    // The input is taken and the value saved together: a failed save puts the awaited input back
+    const isDone = yield* Db.use(db =>
+        db.transaction(() =>
+            Effect.gen(function* () {
+                const taken = yield* takeAwaiting(user.tgUserId, row.revision, user.now);
 
-    const taken = yield* takeAwaiting(user.tgUserId, row.revision, user.now);
+                if (Option.isNone(taken)) {
+                    return false;
+                }
 
-    if (Option.isNone(taken) && !canEdit) {
+                if (canEdit && Option.isSome(parsed.change)) {
+                    yield* savePayeeField({ communityId: user.communityId, actorPersonId, change: parsed.change.value });
+                }
+
+                return true;
+            })
+        )
+    );
+
+    if (!isDone) {
         return false;
     }
 
