@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, check, index, pgSchema, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
-import { createdAt, daterange, id, instant, int4range, ref, requiredRef } from './columns';
+import { createdAt, daterange, id, instant, int4range, ref, requiredRef, updatedAt } from './columns';
 import { person } from './identity.schema';
 import { community } from './org.schema';
 import { session } from './scheduling.schema';
@@ -18,6 +18,8 @@ export const accountKindEnum = finance.enum('account_kind', [
     'prize_fund'
 ]);
 export const priceScopeEnum = finance.enum('price_scope', ['community', 'activity', 'series', 'venue', 'session']);
+export const gamePaymentMethodEnum = finance.enum('game_payment_method', ['sepa', 'ua_card', 'cash']);
+export const gamePaymentStatusEnum = finance.enum('game_payment_status', ['claimed', 'confirmed']);
 export const priceAppliesToEnum = finance.enum('price_applies_to', ['field', 'gk', 'guest', 'hall_of_fame']);
 export const txnKindEnum = finance.enum('txn_kind', [
     'session_fee',
@@ -91,5 +93,48 @@ export const ledgerEntry = finance.table(
         index('ledger_entry_account_idx').on(t.accountId),
         index('ledger_entry_txn_idx').on(t.txnId),
         check('ledger_entry_nonzero_ck', sql`${t.amountCents} <> 0`)
+    ]
+);
+
+export const gamePayment = finance.table(
+    'game_payment',
+    {
+        id: id(),
+        communityId: requiredRef('community_id', () => community.id),
+        sessionId: requiredRef('session_id', () => session.id),
+        personId: requiredRef('person_id', () => person.id, 'restrict'),
+        method: gamePaymentMethodEnum('method').notNull(),
+        status: gamePaymentStatusEnum('status').notNull(),
+        amountCents: bigint('amount_cents', { mode: 'number' }),
+        recordedBy: ref('recorded_by').references(() => person.id, { onDelete: 'set null' }),
+        confirmedBy: ref('confirmed_by').references(() => person.id, { onDelete: 'set null' }),
+        confirmedAt: instant('confirmed_at'),
+        createdAt: createdAt(),
+        updatedAt: updatedAt()
+    },
+    t => [
+        uniqueIndex('game_payment_session_person_uq').on(t.sessionId, t.personId),
+        check('game_payment_amount_ck', sql`${t.amountCents} is null or ${t.amountCents} >= 0`),
+        check('game_payment_confirmed_ck', sql`(${t.status} = 'confirmed') = (${t.confirmedAt} is not null)`)
+    ]
+);
+
+export const payee = finance.table(
+    'payee',
+    {
+        communityId: ref('community_id')
+            .primaryKey()
+            .references(() => community.id, { onDelete: 'cascade' }),
+        recipientName: text('recipient_name'),
+        iban: text('iban'),
+        bic: text('bic'),
+        cardHolder: text('card_holder'),
+        cardNumber: text('card_number'),
+        updatedBy: ref('updated_by').references(() => person.id, { onDelete: 'set null' }),
+        updatedAt: updatedAt()
+    },
+    t => [
+        check('payee_iban_ck', sql`${t.iban} is null or ${t.iban} ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'`),
+        check('payee_card_ck', sql`(${t.cardHolder} is null) = (${t.cardNumber} is null)`)
     ]
 );

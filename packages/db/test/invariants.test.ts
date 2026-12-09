@@ -6,7 +6,7 @@ import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
-import { account, ledgerEntry, ledgerTxn, priceRule } from '../src/schema/finance.schema';
+import { account, gamePayment, ledgerEntry, ledgerTxn, payee, priceRule } from '../src/schema/finance.schema';
 import { aliasLink, person, personAlias, telegramAccount } from '../src/schema/identity.schema';
 import { activity, community } from '../src/schema/org.schema';
 import { auditLog } from '../src/schema/platform.schema';
@@ -21,6 +21,27 @@ const seedCommunity = Effect.fn('test.seedCommunity')(function* (slug: string) {
     const [row] = yield* db.insert(community).values({ slug, name: slug }).returning({ id: community.id });
 
     return row?.id ?? '';
+});
+
+const seedPlayerInGame = Effect.fn('test.seedPlayerInGame')(function* (communityId: string) {
+    const db = yield* Db;
+    const [personRow] = yield* db.insert(person).values({ displayName: 'Player' }).returning({ id: person.id });
+    const [activityRow] = yield* db
+        .insert(activity)
+        .values({ communityId, sport: 'football', name: 'Football' })
+        .returning({ id: activity.id });
+    const [sessionRow] = yield* db
+        .insert(session)
+        .values({
+            communityId,
+            activityId: activityRow?.id ?? '',
+            localDate: '2026-12-01',
+            startsAt: new Date('2026-12-01T18:00:00Z'),
+            status: 'open'
+        })
+        .returning({ id: session.id });
+
+    return { sessionId: sessionRow?.id ?? '', personId: personRow?.id ?? '' };
 });
 
 const postTxn = Effect.fn('test.postTxn')(function* (
@@ -290,6 +311,36 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
             expect(Exit.isFailure(direct)).toBe(true);
             expect(Exit.isSuccess(cascaded)).toBe(true);
             expect(left).toHaveLength(1);
+        })
+    );
+
+    it.effect('keeps one payment per player and game and a confirmation time only on confirmed payments', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const communityId = yield* seedCommunity('game-payments');
+            const { sessionId, personId } = yield* seedPlayerInGame(communityId);
+            const paymentOf = (status: 'claimed' | 'confirmed', confirmedAt: Date | null) =>
+                Effect.exit(
+                    db.insert(gamePayment).values({
+                        communityId,
+                        sessionId,
+                        personId,
+                        method: 'sepa',
+                        status,
+                        confirmedAt
+                    })
+                );
+
+            expect(Exit.isFailure(yield* paymentOf('claimed', new Date()))).toBe(true);
+            expect(Exit.isFailure(yield* paymentOf('confirmed', null))).toBe(true);
+            expect(Exit.isSuccess(yield* paymentOf('claimed', null))).toBe(true);
+            expect(Exit.isFailure(yield* paymentOf('confirmed', new Date()))).toBe(true);
+
+            yield* db.delete(gamePayment);
+
+            expect(Exit.isSuccess(yield* paymentOf('confirmed', new Date()))).toBe(true);
+            expect(Exit.isFailure(yield* Effect.exit(db.insert(payee).values({ communityId, iban: 'not-an-iban' })))).toBe(true);
+            expect(Exit.isFailure(yield* Effect.exit(db.insert(payee).values({ communityId, cardNumber: '4111111111111111' })))).toBe(true);
         })
     );
 

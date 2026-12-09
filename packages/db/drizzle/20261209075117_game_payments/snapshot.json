@@ -1,0 +1,768 @@
+{
+    "type": "diff",
+    "version": "10",
+    "dialect": "postgres",
+    "id": "84ec00b2-0ac0-41b4-82d9-44c363702262",
+    "prevIds": ["f39d7a83-1cec-4216-903b-ca20ff8078e1"],
+    "footprints": [
+        {
+            "statementType": "create_enum",
+            "statementTarget": ["enum", "finance", "game_payment_method"],
+            "writes": [
+                "s|enum|finance.game_payment_method",
+                "n|enum|finance.game_payment_method",
+                "e|enum|finance.game_payment_method",
+                "n|type|finance.game_payment_method"
+            ],
+            "reads": ["n|sch|finance"]
+        },
+        {
+            "statementType": "create_enum",
+            "statementTarget": ["enum", "finance", "game_payment_status"],
+            "writes": [
+                "s|enum|finance.game_payment_status",
+                "n|enum|finance.game_payment_status",
+                "e|enum|finance.game_payment_status",
+                "n|type|finance.game_payment_status"
+            ],
+            "reads": ["n|sch|finance"]
+        },
+        {
+            "statementType": "create_table",
+            "statementTarget": ["table", "finance", "game_payment"],
+            "writes": [
+                "s|tbl|finance.game_payment",
+                "n|tbl|finance.game_payment",
+                "e|tbl|finance.game_payment",
+                "n|rel|finance.game_payment",
+                "n|type|finance.game_payment",
+                "n|rel|finance.game_payment_pkey"
+            ],
+            "reads": ["n|sch|finance", "n|enum|finance.game_payment_method", "n|enum|finance.game_payment_status"]
+        },
+        {
+            "statementType": "create_table",
+            "statementTarget": ["table", "finance", "payee"],
+            "writes": [
+                "s|tbl|finance.payee",
+                "n|tbl|finance.payee",
+                "e|tbl|finance.payee",
+                "n|rel|finance.payee",
+                "n|type|finance.payee",
+                "n|rel|finance.payee_pkey"
+            ],
+            "reads": ["n|sch|finance"]
+        },
+        {
+            "statementType": "create_index",
+            "statementTarget": ["index", "finance", "game_payment", "game_payment_session_person_uq"],
+            "writes": [
+                "s|idx|finance.game_payment_session_person_uq",
+                "n|idx|finance.game_payment_session_person_uq",
+                "e|idx|finance.game_payment_session_person_uq",
+                "n|rel|finance.game_payment_session_person_uq"
+            ],
+            "reads": [
+                "n|tbl|finance.game_payment",
+                "n|sch|finance",
+                "n|col|finance.game_payment.session_id",
+                "n|col|finance.game_payment.person_id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "game_payment"],
+            "writes": [
+                "s|fk|finance.game_payment.game_payment_community_id_community_id_fkey",
+                "n|fk|finance.game_payment.game_payment_community_id_community_id_fkey",
+                "e|fk|finance.game_payment.game_payment_community_id_community_id_fkey",
+                "n|con|finance.game_payment.game_payment_community_id_community_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.game_payment",
+                "n|sch|finance",
+                "n|tbl|org.community",
+                "n|sch|org",
+                "n|col|finance.game_payment.community_id",
+                "n|col|org.community.id",
+                "e|uniqueness|org.community.id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "game_payment"],
+            "writes": [
+                "s|fk|finance.game_payment.game_payment_session_id_session_id_fkey",
+                "n|fk|finance.game_payment.game_payment_session_id_session_id_fkey",
+                "e|fk|finance.game_payment.game_payment_session_id_session_id_fkey",
+                "n|con|finance.game_payment.game_payment_session_id_session_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.game_payment",
+                "n|sch|finance",
+                "n|tbl|scheduling.session",
+                "n|sch|scheduling",
+                "n|col|finance.game_payment.session_id",
+                "n|col|scheduling.session.id",
+                "e|uniqueness|scheduling.session.id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "game_payment"],
+            "writes": [
+                "s|fk|finance.game_payment.game_payment_person_id_person_id_fkey",
+                "n|fk|finance.game_payment.game_payment_person_id_person_id_fkey",
+                "e|fk|finance.game_payment.game_payment_person_id_person_id_fkey",
+                "n|con|finance.game_payment.game_payment_person_id_person_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.game_payment",
+                "n|sch|finance",
+                "n|tbl|identity.person",
+                "n|sch|identity",
+                "n|col|finance.game_payment.person_id",
+                "n|col|identity.person.id",
+                "e|uniqueness|identity.person.id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "game_payment"],
+            "writes": [
+                "s|fk|finance.game_payment.game_payment_recorded_by_person_id_fkey",
+                "n|fk|finance.game_payment.game_payment_recorded_by_person_id_fkey",
+                "e|fk|finance.game_payment.game_payment_recorded_by_person_id_fkey",
+                "n|con|finance.game_payment.game_payment_recorded_by_person_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.game_payment",
+                "n|sch|finance",
+                "n|tbl|identity.person",
+                "n|sch|identity",
+                "n|col|finance.game_payment.recorded_by",
+                "n|col|identity.person.id",
+                "e|uniqueness|identity.person.id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "game_payment"],
+            "writes": [
+                "s|fk|finance.game_payment.game_payment_confirmed_by_person_id_fkey",
+                "n|fk|finance.game_payment.game_payment_confirmed_by_person_id_fkey",
+                "e|fk|finance.game_payment.game_payment_confirmed_by_person_id_fkey",
+                "n|con|finance.game_payment.game_payment_confirmed_by_person_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.game_payment",
+                "n|sch|finance",
+                "n|tbl|identity.person",
+                "n|sch|identity",
+                "n|col|finance.game_payment.confirmed_by",
+                "n|col|identity.person.id",
+                "e|uniqueness|identity.person.id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "payee"],
+            "writes": [
+                "s|fk|finance.payee.payee_community_id_community_id_fkey",
+                "n|fk|finance.payee.payee_community_id_community_id_fkey",
+                "e|fk|finance.payee.payee_community_id_community_id_fkey",
+                "n|con|finance.payee.payee_community_id_community_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.payee",
+                "n|sch|finance",
+                "n|tbl|org.community",
+                "n|sch|org",
+                "n|col|finance.payee.community_id",
+                "n|col|org.community.id",
+                "e|uniqueness|org.community.id"
+            ]
+        },
+        {
+            "statementType": "create_fk",
+            "statementTarget": ["table", "finance", "payee"],
+            "writes": [
+                "s|fk|finance.payee.payee_updated_by_person_id_fkey",
+                "n|fk|finance.payee.payee_updated_by_person_id_fkey",
+                "e|fk|finance.payee.payee_updated_by_person_id_fkey",
+                "n|con|finance.payee.payee_updated_by_person_id_fkey"
+            ],
+            "reads": [
+                "n|tbl|finance.payee",
+                "n|sch|finance",
+                "n|tbl|identity.person",
+                "n|sch|identity",
+                "n|col|finance.payee.updated_by",
+                "n|col|identity.person.id",
+                "e|uniqueness|identity.person.id"
+            ]
+        }
+    ],
+    "deltas": [
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "name": "game_payment",
+                "isRlsEnabled": false,
+                "entityType": "tables"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "name": "payee",
+                "isRlsEnabled": false,
+                "entityType": "tables"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "name": "game_payment_method",
+                "values": ["sepa", "ua_card", "cash"],
+                "entityType": "enums"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "name": "game_payment_status",
+                "values": ["claimed", "confirmed"],
+                "entityType": "enums"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "id",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "community_id",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "session_id",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "person_id",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "method",
+                "type": "game_payment_method",
+                "typeSchema": "finance",
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "status",
+                "type": "game_payment_status",
+                "typeSchema": "finance",
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "amount_cents",
+                "type": "bigint",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "recorded_by",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "confirmed_by",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "confirmed_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "created_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": "now()",
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "updated_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": "now()",
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "community_id",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "recipient_name",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "iban",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "bic",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "card_holder",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "card_number",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "updated_by",
+                "type": "uuid",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "updated_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": true,
+                "dimensions": 0,
+                "default": "now()",
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_session_person_uq",
+                "nameExplicit": true,
+                "columns": [
+                    {
+                        "value": "session_id",
+                        "isExpression": false,
+                        "asc": true,
+                        "nullsFirst": false,
+                        "opclass": null
+                    },
+                    {
+                        "value": "person_id",
+                        "isExpression": false,
+                        "asc": true,
+                        "nullsFirst": false,
+                        "opclass": null
+                    }
+                ],
+                "isUnique": true,
+                "where": null,
+                "with": "",
+                "method": "btree",
+                "entityType": "indexes"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_community_id_community_id_fkey",
+                "nameExplicit": false,
+                "columns": ["community_id"],
+                "schemaTo": "org",
+                "tableTo": "community",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "CASCADE",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_session_id_session_id_fkey",
+                "nameExplicit": false,
+                "columns": ["session_id"],
+                "schemaTo": "scheduling",
+                "tableTo": "session",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "CASCADE",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_person_id_person_id_fkey",
+                "nameExplicit": false,
+                "columns": ["person_id"],
+                "schemaTo": "identity",
+                "tableTo": "person",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "RESTRICT",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_recorded_by_person_id_fkey",
+                "nameExplicit": false,
+                "columns": ["recorded_by"],
+                "schemaTo": "identity",
+                "tableTo": "person",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "SET NULL",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_confirmed_by_person_id_fkey",
+                "nameExplicit": false,
+                "columns": ["confirmed_by"],
+                "schemaTo": "identity",
+                "tableTo": "person",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "SET NULL",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "payee_community_id_community_id_fkey",
+                "nameExplicit": false,
+                "columns": ["community_id"],
+                "schemaTo": "org",
+                "tableTo": "community",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "CASCADE",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "payee_updated_by_person_id_fkey",
+                "nameExplicit": false,
+                "columns": ["updated_by"],
+                "schemaTo": "identity",
+                "tableTo": "person",
+                "columnsTo": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "SET NULL",
+                "entityType": "fks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_pkey",
+                "columns": ["id"],
+                "nameExplicit": false,
+                "entityType": "pks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "payee_pkey",
+                "columns": ["community_id"],
+                "nameExplicit": false,
+                "entityType": "pks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_amount_ck",
+                "value": "\"amount_cents\" is null or \"amount_cents\" >= 0",
+                "entityType": "checks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "game_payment",
+                "name": "game_payment_confirmed_ck",
+                "value": "(\"status\" = 'confirmed') = (\"confirmed_at\" is not null)",
+                "entityType": "checks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "payee_iban_ck",
+                "value": "\"iban\" is null or \"iban\" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'",
+                "entityType": "checks"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "finance",
+                "table": "payee",
+                "name": "payee_card_ck",
+                "value": "(\"card_holder\" is null) = (\"card_number\" is null)",
+                "entityType": "checks"
+            }
+        }
+    ]
+}
