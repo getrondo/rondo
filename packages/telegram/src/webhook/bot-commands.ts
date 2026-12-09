@@ -9,6 +9,7 @@ export const adminCommands: Readonly<Record<CommandLocale, readonly BotCommandEn
     uk: [
         { command: 'newgame', description: 'Нова гра' },
         { command: 'games', description: 'Ігри' },
+        { command: 'pay', description: 'Оплата' },
         { command: 'menu', description: 'Меню' },
         { command: 'start', description: 'Почати' },
         { command: 'reset', description: 'Почати розмову з асистентом заново' }
@@ -16,6 +17,7 @@ export const adminCommands: Readonly<Record<CommandLocale, readonly BotCommandEn
     ru: [
         { command: 'newgame', description: 'Новая игра' },
         { command: 'games', description: 'Игры' },
+        { command: 'pay', description: 'Оплата' },
         { command: 'menu', description: 'Меню' },
         { command: 'start', description: 'Начать' },
         { command: 'reset', description: 'Начать разговор с ассистентом заново' }
@@ -23,6 +25,12 @@ export const adminCommands: Readonly<Record<CommandLocale, readonly BotCommandEn
 };
 
 export const memberCommands: Readonly<Record<CommandLocale, readonly BotCommandEntry[]>> = {
-    uk: [{ command: 'start', description: 'Що вміє бот' }],
-    ru: [{ command: 'start', description: 'Что умеет бот' }]
+    uk: [
+        { command: 'pay', description: 'Оплата' },
+        { command: 'start', description: 'Що вміє бот' }
+    ],
+    ru: [
+        { command: 'pay', description: 'Оплата' },
+        { command: 'start', description: 'Что умеет бот' }
+    ]
 };

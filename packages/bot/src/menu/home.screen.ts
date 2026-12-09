@@ -2,6 +2,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { communityProfile, linkedChatsOf } from '@rondo/core/community/community.repository';
 import { knownChatsOf } from '@rondo/core/community/group-settings';
 import { formatSessionLabel } from '@rondo/core/i18n/messages';
+import { paymentsEnabled } from '@rondo/core/payments/payee';
 import { listSessions } from '@rondo/core/sessions/session.service';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { addDays } from '@rondo/core/utils/add-days.util';
@@ -24,6 +25,17 @@ export const upcomingGames = Effect.fn('Bot.upcomingGames')(function* (user: Men
     const games = yield* listSessions(user.communityId, { from: user.today, to: addDays(user.today, 60) });
 
     return games.filter(game => openStatuses.has(game.status));
+});
+
+const pastShown = 5;
+
+export const pastGames = Effect.fn('Bot.pastGames')(function* (user: MenuUser) {
+    const recent = yield* listSessions(user.communityId, { from: addDays(user.today, -180), to: addDays(user.today, -1) });
+
+    return recent
+        .filter(game => isDefined(game.venueName))
+        .slice(-pastShown)
+        .toSorted((left, right) => right.localDate.localeCompare(left.localDate));
 });
 
 export const signedUpLine = Effect.fn('Bot.signedUpLine')(function* (user: MenuUser, game: SessionView) {
@@ -58,6 +70,7 @@ export const homeScreen = Effect.fn('Bot.homeScreen')(function* (user: MenuUser)
     const [next] = yield* upcomingGames(user);
     const name = Option.match(profile, { onNone: () => '', onSome: value => value.name });
     const nextLine = yield* nextGameLine(user, next);
+    const hasPay = yield* paymentsEnabled(user.communityId);
     const groups = [...(yield* linkedChatsOf(user.communityId)), ...(yield* knownChatsOf(user.communityId))];
 
     return {
@@ -77,6 +90,7 @@ export const homeScreen = Effect.fn('Bot.homeScreen')(function* (user: MenuUser)
                       ]
                   ]
                 : []),
+            ...(hasPay ? [[{ text: menuText(user.locale, 'payButton'), callback_data: 'f:h' }]] : []),
             ...(isNotEmptyArray(groups) ? [[{ text: menuText(user.locale, 'groupsButton'), callback_data: 'g:a' }]] : [])
         ]
     } satisfies Screen;

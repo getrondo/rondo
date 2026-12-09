@@ -30,8 +30,9 @@ Merging to `main` deploys production. The production build first runs
 `pnpm -F @rondo/db db:migrate` against the unpooled Neon URL, then builds the app.
 
 After the first production deploy, and whenever the domain, `allowed_updates` or the command list changes, register the webhook.
-It also sets the commands: everyone sees `/start`; each owner from `RONDO_OWNER_TG_USER_IDS` sees
-`/newgame`, `/games`, `/menu`, `/start`, `/reset`. Other admins get the same list the first time they open `/start` or `/menu`:
+The release that adds `/pay` changes the command list, so run it once after that deploy.
+It also sets the commands: everyone sees `/pay` and `/start`; each owner from `RONDO_OWNER_TG_USER_IDS` sees
+`/newgame`, `/games`, `/pay`, `/menu`, `/start`, `/reset`. Other admins get the same list the first time they open `/start` or `/menu`:
 
 ```bash
 isec run getrondo prod -- sh -c 'RONDO_WEBHOOK_URL=https://<production-domain>/api/telegram pnpm -F @rondo/telegram webhook:set'

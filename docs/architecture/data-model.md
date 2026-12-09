@@ -118,6 +118,15 @@ erDiagram
 | `ledger_txn`       | `id`, `community_id`, `occurred_at`, `kind` (`session_fee`/`late_cancel_fee`/`no_show_fee`/`payment`/`venue_cost`/`event_split`/`prize`/`adjustment`), `session_id?`, `event_id?`, `memo`, `created_by`, `approved_by?`, `reverses_txn_id?` | Immutable; corrections reverse.                                                                              |
 | `ledger_entry`     | `id`, `txn_id`, `account_id`, `amount_cents bigint`                                                                                                                                                                             | Σ per txn = 0.                                                                                               |
 
+#### Per-game payment tracking (E07 v1)
+
+| Table          | Key columns                                                                                                                                                                                  | Notes                                                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `game_payment` | `id`, `community_id`, `session_id`, `person_id`, `status` (`claimed`/`confirmed`), `amount_cents?`, `recorded_by?`, `confirmed_by?`, `confirmed_at?`      | One row per player and game. `amount_cents` is empty when no price rule matched at claim time. Not the ledger: a claim is not a money movement, and the append-only ledger would forbid taking it back. |
+| `payee`        | `community_id` (key), `recipient_name?`, `iban?`, `card_holder?`, `card_number?`, `updated_by?`                                                                                       | Where players pay. Kept out of `org.community.settings`, which the importer rewrites. Stored as plain text, so never copy it into logs, audit diffs or errors.                                        |
+
+Confirmed rows can later backfill `session_fee` and `payment` transactions in the ledger.
+
 ### `league`: competitive squads
 
 | Table                  | Key columns                                                                                                                                                                                                          |
@@ -166,6 +175,7 @@ Planned for later epics: per-season reliability and streaks, session fill and wa
 5. A team member belongs to at most one team per session (unique on `(session_id, person_id)` via a denormalized column).
 6. `session.moved_to_session_id` implies `status = 'moved'` (CHECK).
 7. Venue names are unique per community (the importer upserts venues by name).
+8. One game payment per player and game; confirmed ⇔ confirmed_at.
 
 ## Roles and security
 

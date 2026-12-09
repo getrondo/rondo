@@ -4,13 +4,11 @@ import { countOf, formatSessionLabel } from '@rondo/core/i18n/messages';
 import { hasOpenPoll } from '@rondo/core/menu/game-history.repository';
 import { hasOnlyAdminVotes, isDeletableSession } from '@rondo/core/sessions/delete-session';
 import { isClosed, type SessionView } from '@rondo/core/sessions/session.model';
-import { listSessions, requireSession } from '@rondo/core/sessions/session.service';
+import { requireSession } from '@rondo/core/sessions/session.service';
 import { audienceOf } from '@rondo/core/signups/audience';
 import { unknownForwardsOf } from '@rondo/core/signups/forward-poll';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { squadFingerprint, storedTeams } from '@rondo/core/teams/lineup-of-draft';
-import { teamName } from '@rondo/core/teams/lineup-post';
-import { addDays } from '@rondo/core/utils/add-days.util';
 import { escapeHtml } from '@rondo/telegram/format/html';
 import * as Effect from 'effect/Effect';
 
@@ -19,15 +17,16 @@ import { fitLabel } from '../utils/fit-label.util';
 import { labelWidth } from '../utils/label-width.util';
 import { toShortId } from '../utils/to-short-id.util';
 
-import { signedUpLine, upcomingGames } from './home.screen';
+import { gameResult } from './game-result';
+import { pastGames, signedUpLine, upcomingGames } from './home.screen';
 import { menuText, type MenuKey } from './menu-text';
 import { quotedTitles } from './new-game/audience';
+import { payRowsOf } from './pay/pay-rows';
 import { teamsData } from './teams/teams-callback';
 
 import type { MenuButton, MenuUser, Screen } from './screen.interface';
 import type { Locale } from '@rondo/core/i18n/locale';
 
-const pastShown = 5;
 const namesPerPage = 8;
 const full = buttonBudget(1);
 
@@ -47,15 +46,6 @@ const gameButton = (locale: Locale, game: SessionView): MenuButton[] => [
         callback_data: `m:g:${toShortId(game.id)}`
     }
 ];
-
-const pastGames = Effect.fn('Bot.pastGames')(function* (user: MenuUser) {
-    const recent = yield* listSessions(user.communityId, { from: addDays(user.today, -180), to: addDays(user.today, -1) });
-
-    return recent
-        .filter(game => isDefined(game.venueName))
-        .slice(-pastShown)
-        .toSorted((left, right) => right.localDate.localeCompare(left.localDate));
-});
 
 export const gamesScreen = Effect.fn('Bot.gamesScreen')(function* (user: MenuUser) {
     const upcoming = yield* upcomingGames(user);
@@ -217,52 +207,6 @@ const countLine = (user: MenuUser, game: SessionView, signedLine: string, signed
     return [capitalized(signedLine), ...free].join(' · ');
 };
 
-const resultOf = (
-    user: MenuUser,
-    game: SessionView,
-    result: {
-        readonly teams: readonly { readonly ordinal: number; readonly rank: number | null; readonly badge: string }[];
-        readonly squad: string;
-    },
-    isChoosing: boolean
-): { readonly line: string; readonly rows: MenuButton[][] } | null => {
-    const stored = result.teams;
-    const hasStarted = game.startsAt.getTime() <= user.now.getTime() && game.status !== 'cancelled' && game.status !== 'moved';
-    const isRanked = stored.some(entry => isDefined(entry.rank));
-    const isCorrectable = !isRanked || user.now.getTime() <= game.startsAt.getTime() + 12 * 60 * 60_000;
-    const base = { sessionId: game.id, version: 0, page: 0 };
-    const nameAt = (index: number) => teamName(user.locale, stored[index]?.badge ?? '', index);
-
-    if (!hasStarted || !isNotEmptyArray(stored)) {
-        return null;
-    }
-
-    const winner = stored.findIndex(entry => entry.rank === 1);
-    const isDraw = stored.every(entry => entry.rank === 1);
-    const recorded = isDraw ? menuText(user.locale, 'recordedDraw') : menuText(user.locale, 'recordedWin', { team: nameAt(winner) });
-    const choice = [
-        ...Array.from({ length: Math.ceil(stored.length / 2) }, (_row, row) =>
-            stored.slice(row * 2, row * 2 + 2).map((entry, index) => ({
-                text: `🏆 ${nameAt(row * 2 + index)}`,
-                callback_data: teamsData(base, 'W', [entry.ordinal, result.squad])
-            }))
-        ),
-        [{ text: menuText(user.locale, 'draw'), callback_data: teamsData(base, 'W', [0, result.squad]) }]
-    ];
-    const change = isCorrectable ? [[{ text: menuText(user.locale, 'changeResult'), callback_data: teamsData(base, 'W', ['c']) }]] : [];
-
-    return {
-        line: isRanked && !isChoosing ? recorded : menuText(user.locale, 'howPlayed'),
-        rows: [
-            ...(isRanked && !isChoosing ? change : choice),
-            [
-                { text: menuText(user.locale, 'whoPlayed'), callback_data: teamsData(base, 'e') },
-                { text: menuText(user.locale, 'home_'), callback_data: 'm:h' }
-            ]
-        ]
-    };
-};
-
 export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     user: MenuUser,
     sessionId: string,
@@ -281,7 +225,7 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     const canDelete = yield* isDeletableSession(user.communityId, sessionId, user.today);
     const unknown = yield* unknownForwardsOf(sessionId);
     const stored = yield* storedTeams(sessionId);
-    const result = resultOf(user, game, { teams: stored, squad: yield* squadFingerprint(sessionId) }, card.isChoosing === true);
+    const result = gameResult(user, game, { teams: stored, squad: yield* squadFingerprint(sessionId) }, card.isChoosing === true);
     const state: CardState = {
         hasPoll: isNotEmptyArray(audience) || isOpen,
         canDelete,
@@ -304,6 +248,7 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     };
     const waiting = roster.filter(entry => entry.status === 'waitlisted');
     const keepers = roster.filter(entry => entry.status === 'in' && entry.role === 'gk');
+    const payRows = yield* payRowsOf(user, game);
     const closed = closedText[user.locale][game.status];
     const signedLine = yield* signedUpLine(user, game);
     const shown = signed.slice(page * namesPerPage, page * namesPerPage + namesPerPage);
@@ -328,7 +273,9 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
 
     return {
         text: lines.join('\n'),
-        keyboard: isDefined(result) ? result.rows : [...(isUpcoming ? actionRows(user, game, state) : []), navRow(user.locale, 'm:gl')]
+        keyboard: isDefined(result)
+            ? [...result.rows.slice(0, -1), ...payRows, ...result.rows.slice(-1)]
+            : [...(isUpcoming ? actionRows(user, game, state) : []), ...payRows, navRow(user.locale, 'm:gl')]
     } satisfies Screen;
 });
 

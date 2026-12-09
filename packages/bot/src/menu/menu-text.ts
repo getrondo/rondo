@@ -1,9 +1,14 @@
 import { menuTextRu } from './menu-text-ru';
 import { menuTextUk } from './menu-text-uk';
+import { payTextRu } from './pay/pay-text-ru';
+import { payTextUk } from './pay/pay-text-uk';
 
 import type { Locale } from '@rondo/core/i18n/locale';
 
-const catalogue = { uk: menuTextUk, ru: menuTextRu } as const satisfies Record<Locale, Record<string, string>>;
+const catalogue = { uk: { ...menuTextUk, ...payTextUk }, ru: { ...menuTextRu, ...payTextRu } } as const satisfies Record<
+    Locale,
+    Record<string, string>
+>;
 
 export type MenuKey = keyof (typeof catalogue)['uk'];
 
