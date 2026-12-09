@@ -55,20 +55,16 @@ export const boardOf = Effect.fn('Core.boardOf')(function* (sessionId: string) {
     const rows = [...expectedRows, ...extraRows];
     const sum = (selected: readonly BoardRow[], amount: (row: BoardRow) => number) =>
         selected.reduce((total, row) => total + amount(row), 0);
+    const paidRows = expectedRows.filter(row => row.payment?.status === 'confirmed');
 
     return {
         prices,
         rows,
         totals: {
-            expected: sum(expectedRows, row => row.dueCents ?? 0),
-            claimed: sum(
-                rows.filter(row => row.payment?.status === 'claimed'),
-                row => row.payment?.amountCents ?? row.dueCents ?? 0
-            ),
-            confirmed: sum(
-                rows.filter(row => row.payment?.status === 'confirmed'),
-                row => row.payment?.amountCents ?? row.dueCents ?? 0
-            )
+            expected: expectedRows.length,
+            paid: paidRows.length,
+            expectedCents: sum(expectedRows, row => row.dueCents ?? 0),
+            paidCents: sum(paidRows, row => row.payment?.amountCents ?? row.dueCents ?? 0)
         }
     } satisfies Board;
 });

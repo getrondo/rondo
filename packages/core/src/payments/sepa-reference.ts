@@ -12,7 +12,6 @@ const latinLetters = new Map(
 );
 
 const referenceLimit = 140;
-const nameLimit = 70;
 
 const latinOf = (name: string): string =>
     name.replaceAll(/\p{L}/gu, letter => {
@@ -35,40 +34,4 @@ export const sepaReference = (localDate: string, displayName: string): string =>
         .trim();
 
     return `Fussball ${day}.${month}${isNotEmptyString(name) ? ` ${name}` : ''}`.slice(0, referenceLimit);
-};
-
-const payloadByteLimit = 331;
-
-const trimmedToBytes = (text: string, limit: number): string => {
-    let kept = text;
-
-    while (isNotEmptyString(kept) && Buffer.byteLength(kept) > limit) {
-        kept = kept.slice(0, -1);
-    }
-
-    return kept;
-};
-
-export const epcPayload = (input: {
-    readonly name: string;
-    readonly iban: string;
-    readonly bic: string | null;
-    readonly amountCents: number | null;
-    readonly reference: string;
-}): string => {
-    const head = [
-        'BCD',
-        '002',
-        '1',
-        'SCT',
-        input.bic ?? '',
-        input.name.slice(0, nameLimit),
-        input.iban,
-        isDefined(input.amountCents) && input.amountCents > 0 ? `EUR${(input.amountCents / 100).toFixed(2)}` : '',
-        '',
-        ''
-    ].join('\n');
-    const room = payloadByteLimit - Buffer.byteLength(head) - 1;
-
-    return `${head}\n${trimmedToBytes(input.reference.slice(0, referenceLimit), room)}`;
 };

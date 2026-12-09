@@ -11,7 +11,7 @@ import { recordAudit } from '../audit/record-audit';
 
 import type { Payee, PayeeChange } from './payment.model';
 
-export const noPayee: Payee = { recipientName: null, iban: null, bic: null, cardHolder: null, cardNumber: null };
+export const noPayee: Payee = { recipientName: null, iban: null, cardHolder: null, cardNumber: null };
 
 export const hasSepa = (details: Payee): boolean => isNotEmptyString(details.recipientName) && isNotEmptyString(details.iban);
 
@@ -25,7 +25,6 @@ export const payeeOf = Effect.fn('Core.payeeOf')(function* (communityId: string)
         Option.map((found): Payee => ({
             recipientName: found.recipientName,
             iban: found.iban,
-            bic: found.bic,
             cardHolder: found.cardHolder,
             cardNumber: found.cardNumber
         }))
@@ -52,9 +51,6 @@ const columnsOf = (change: PayeeChange) => {
         }
         case 'iban': {
             return { iban: change.value };
-        }
-        case 'bic': {
-            return { bic: change.value };
         }
         case 'card': {
             return { cardHolder: change.value?.holder ?? null, cardNumber: change.value?.number ?? null };

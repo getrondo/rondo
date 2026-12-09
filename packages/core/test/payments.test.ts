@@ -12,21 +12,20 @@ import * as Option from 'effect/Option';
 
 import { syncMember } from '../src/identity/telegram-user';
 import { expectedPayersOf } from '../src/payments/expected-payers';
-import { claimPayment, clearPayment, confirmPayment, markCash, paymentsOf, withdrawClaim } from '../src/payments/game-payment';
+import { claimPayment, markPaid, paymentsOf, unmarkPaid, withdrawClaim } from '../src/payments/game-payment';
 import { savePayeeField } from '../src/payments/payee';
 import {
     formatCard,
     formatIban,
     looksLikePaymentDetails,
     maskCard,
-    parseBic,
     parseCard,
     parseIban,
     parseRecipientName
 } from '../src/payments/payee-validation';
 import { boardOf } from '../src/payments/payment-board';
 import { pricesOf } from '../src/payments/price-of';
-import { epcPayload, sepaReference } from '../src/payments/sepa-reference';
+import { sepaReference } from '../src/payments/sepa-reference';
 import { createSession } from '../src/sessions/session.service';
 import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
@@ -65,15 +64,12 @@ const players = Effect.fn('test.players')(function* (communityId: string, base: 
 });
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
-    it.effect('validates an IBAN by mod 97, a BIC by shape and a card by Luhn', () =>
+    it.effect('validates an IBAN by mod 97 and a card by Luhn', () =>
         Effect.sync(() => {
             expect(Option.getOrNull(parseIban('at61 1904 3002 3457 3201'))).toEqual(iban);
             expect(Option.getOrNull(parseIban('AT61 1904 3002 3457 3202'))).toBeNull();
             expect(Option.getOrNull(parseIban('AT61 1904 3002 3457 320100'))).toBeNull();
             expect(Option.getOrNull(parseIban('not an iban'))).toBeNull();
-            expect(Option.getOrNull(parseBic('bkauatww'))).toEqual('BKAUATWW');
-            expect(Option.getOrNull(parseBic('BKAUATWWXXX'))).toEqual('BKAUATWWXXX');
-            expect(Option.getOrNull(parseBic('BKAUATW'))).toBeNull();
             expect(Option.getOrNull(parseCard('4111 1111 1111 1111 Test Holder'))).toEqual({ number: card, holder: 'Test Holder' });
             expect(Option.getOrNull(parseCard('4111 1111 1111 1112 Test Holder'))).toBeNull();
             expect(Option.getOrNull(parseCard('4111 1111 1111 1111'))).toBeNull();
@@ -91,29 +87,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
         })
     );
 
-    it.effect('builds the EPC payload and an ASCII reference from a Cyrillic name', () =>
+    it.effect('builds an ASCII payment reference from a Cyrillic name', () =>
         Effect.sync(() => {
-            const reference = sepaReference('2026-12-04', 'Андрій Петренко');
-            const payload = epcPayload({ name: 'Max Mustermann', iban, bic: 'BKAUATWW', amountCents: 1050, reference });
-            const open = epcPayload({ name: 'Max Mustermann', iban, bic: null, amountCents: null, reference });
-
-            expect(reference).toBe('Fussball 04.12 Andrii Petrenko');
+            expect(sepaReference('2026-12-04', 'Андрій Петренко')).toBe('Fussball 04.12 Andrii Petrenko');
             expect(sepaReference('2026-12-04', '🙂')).toBe('Fussball 04.12');
-            expect(payload.split('\n')).toEqual([
-                'BCD',
-                '002',
-                '1',
-                'SCT',
-                'BKAUATWW',
-                'Max Mustermann',
-                iban,
-                'EUR10.50',
-                '',
-                '',
-                'Fussball 04.12 Andrii Petrenko'
-            ]);
-            expect(open.split('\n').slice(4, 8)).toEqual(['', 'Max Mustermann', iban, '']);
-            expect(Buffer.byteLength(payload)).toBeLessThanOrEqual(331);
         })
     );
 
@@ -154,7 +131,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
             const board = yield* boardOf(plain);
 
             expect(payers.map(payer => payer.personId).toSorted()).toEqual([yes, keeper, squad, both].toSorted());
-            expect(board.totals).toEqual({ expected: 1000 + 500 + 1000 + 1000, claimed: 0, confirmed: 0 });
+            expect(board.totals).toEqual({ expected: 4, paid: 0, expectedCents: 1000 + 500 + 1000 + 1000, paidCents: 0 });
         })
     );
 
@@ -165,41 +142,42 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
             const [payer = ''] = yield* players(communityId, 92_000, 1);
             yield* db.insert(signup).values({ sessionId: plain, personId: payer, status: 'in' });
             const target = { communityId, sessionId: plain, personId: payer, actorPersonId: payer };
-            const first = yield* claimPayment(target, { method: 'sepa', amountCents: 1000 });
-            const again = yield* claimPayment(target, { method: 'ua_card', amountCents: 1000 });
+            const first = yield* claimPayment(target, 1000);
+            const again = yield* claimPayment(target, 900);
             const stored = yield* paymentsOf(plain);
             const withdrawn = yield* withdrawClaim(target);
             const none = yield* withdrawClaim(target);
-            yield* claimPayment(target, { method: 'sepa', amountCents: 1000 });
-            yield* confirmPayment({ ...target, actorPersonId: null });
-            const late = yield* claimPayment(target, { method: 'ua_card', amountCents: 900 });
+            yield* claimPayment(target, 1000);
+            yield* markPaid({ ...target, actorPersonId: null }, 1000);
+            const late = yield* claimPayment(target, 900);
             const kept = yield* withdrawClaim(target);
 
             expect(first?.status).toBe('claimed');
-            expect(again?.method).toBe('ua_card');
+            expect(again).toMatchObject({ status: 'claimed', amountCents: 1000 });
             expect(stored).toHaveLength(1);
             expect([withdrawn, none, kept]).toEqual(['withdrawn', 'none', 'confirmed']);
-            expect(late).toMatchObject({ status: 'confirmed', method: 'sepa', amountCents: 1000 });
+            expect(late).toMatchObject({ status: 'confirmed', amountCents: 1000 });
             expect(yield* paymentsOf(plain)).toHaveLength(1);
         })
     );
 
-    it.effect('confirms a claim, marks cash and clears it, and the audit log carries no payment details', () =>
+    it.effect('marks paid over a claim or from nothing, unmarks, changes nothing twice, and logs no payment details', () =>
         Effect.gen(function* () {
             const db = yield* Db;
             const { communityId, plain } = yield* seedPricedGames('payments-audit');
-            const [claimer = '', cashier = ''] = yield* players(communityId, 93_000, 2);
+            const [claimer = '', walkIn = ''] = yield* players(communityId, 93_000, 2);
             yield* db.insert(signup).values([
                 { sessionId: plain, personId: claimer, status: 'in' },
-                { sessionId: plain, personId: cashier, status: 'in' }
+                { sessionId: plain, personId: walkIn, status: 'in' }
             ]);
             const target = (personId: string) => ({ communityId, sessionId: plain, personId, actorPersonId: claimer });
-            yield* claimPayment(target(claimer), { method: 'sepa', amountCents: 1000 });
-            const isConfirmed = yield* confirmPayment(target(claimer));
-            const isConfirmedAgain = yield* confirmPayment(target(claimer));
-            yield* markCash(target(cashier), 1000);
+            yield* claimPayment(target(claimer), 1000);
+            const isMarked = yield* markPaid(target(claimer), 1000);
+            const isMarkedAgain = yield* markPaid(target(claimer), 1000);
+            yield* markPaid(target(walkIn), 1000);
             const board = yield* boardOf(plain);
-            yield* clearPayment(target(cashier));
+            const isUnmarked = yield* unmarkPaid(target(walkIn));
+            const isUnmarkedAgain = yield* unmarkPaid(target(walkIn));
             yield* savePayeeField({ communityId, actorPersonId: claimer, change: { field: 'iban', value: iban } });
             yield* savePayeeField({
                 communityId,
@@ -209,8 +187,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
             const audited = yield* db.select().from(auditLog).where(eq(auditLog.communityId, communityId));
             const log = JSON.stringify(audited);
 
-            expect([isConfirmed, isConfirmedAgain]).toEqual([true, false]);
-            expect(board.totals).toEqual({ expected: 2000, claimed: 0, confirmed: 2000 });
+            expect([isMarked, isMarkedAgain, isUnmarked, isUnmarkedAgain]).toEqual([true, false, true, false]);
+            expect(board.totals).toEqual({ expected: 2, paid: 2, expectedCents: 2000, paidCents: 2000 });
             expect(yield* db.select().from(gamePayment).where(eq(gamePayment.sessionId, plain))).toHaveLength(1);
             expect(
                 audited
@@ -218,13 +196,21 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
                     .filter(action => action !== 'session.create')
                     .toSorted()
             ).toEqual(
-                ['payee_changed', 'payee_changed', 'payment_cash', 'payment_claimed', 'payment_cleared', 'payment_confirmed'].toSorted()
+                [
+                    'payee_changed',
+                    'payee_changed',
+                    'payment_claimed',
+                    'payment_cleared',
+                    'payment_confirmed',
+                    'payment_confirmed'
+                ].toSorted()
             );
             expect(log).not.toContain(iban);
             expect(log).not.toContain(card);
             expect(log).not.toContain('Test Holder');
         })
     );
+
     it.effect('keeps an IBAN and a card out of the error of a failed payee write', () =>
         Effect.gen(function* () {
             const { communityId } = yield* seedPricedGames('payments-failed-write');
@@ -266,35 +252,6 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
             expect(looksLikePaymentDetails(`pay to ${iban} please`)).toBe(true);
             expect(looksLikePaymentDetails('my iban is AT61 1904 3002 3457 3201, thanks')).toBe(true);
             expect(looksLikePaymentDetails('at61-1904-3002-3457-3201')).toBe(true);
-        })
-    );
-
-    it.effect('keeps a confirmed payment when cash is marked over it', () =>
-        Effect.gen(function* () {
-            const db = yield* Db;
-            const { communityId, plain } = yield* seedPricedGames('payments-cash-over');
-            const [payer = ''] = yield* players(communityId, 94_000, 1);
-            yield* db.insert(signup).values({ sessionId: plain, personId: payer, status: 'in' });
-            const target = { communityId, sessionId: plain, personId: payer, actorPersonId: null };
-            yield* claimPayment(target, { method: 'sepa', amountCents: 1000 });
-            yield* confirmPayment(target);
-            const isMarked = yield* markCash(target, 1000);
-
-            expect(isMarked).toBe(false);
-            expect(yield* paymentsOf(plain)).toMatchObject([{ method: 'sepa', status: 'confirmed' }]);
-        })
-    );
-
-    it.effect('limits the EPC payload to 331 bytes by trimming the reference', () =>
-        Effect.sync(() => {
-            const reference = `Fussball 04.12 ${'x'.repeat(125)}`;
-            const payload = epcPayload({ name: 'é'.repeat(70), iban, bic: 'BKAUATWW', amountCents: 1050, reference });
-            const lines = payload.split('\n');
-
-            expect(reference).toHaveLength(140);
-            expect(Buffer.byteLength(payload)).toBeLessThanOrEqual(331);
-            expect(lines[10]?.length).toBeGreaterThan(50);
-            expect(reference.startsWith(lines[10] ?? '?')).toBe(true);
         })
     );
 });

@@ -1,7 +1,6 @@
 import * as Option from 'effect/Option';
 
 const ibanShape = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/u;
-const bicShape = /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/u;
 const nameShape = /^[\p{Script=Latin}0-9 /\-?:().,'+&]+$/u;
 const austrianIbanLength = 20;
 const letterOffset = 55;
@@ -36,13 +35,9 @@ const hasLuhnSum = (digits: string): boolean => {
 
 const isCardNumber = (digits: string): boolean => digits.length >= 16 && digits.length <= 19 && hasLuhnSum(digits);
 
-const isBic = (bic: string): boolean => bicShape.test(bic);
-
 const isRecipientName = (name: string): boolean => name.length >= 2 && name.length <= 70 && nameShape.test(name);
 
 export const parseIban = (input: string): Option.Option<string> => Option.liftPredicate(compact(input), isIban);
-
-export const parseBic = (input: string): Option.Option<string> => Option.liftPredicate(compact(input), isBic);
 
 export const parseCard = (input: string): Option.Option<{ readonly number: string; readonly holder: string }> => {
     const trimmed = input.trim();

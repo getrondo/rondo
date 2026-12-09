@@ -7,12 +7,11 @@ import * as Effect from 'effect/Effect';
 
 import { recordAudit } from '../audit/record-audit';
 
-import type { PaymentMethod, PaymentRow, PaymentTarget } from './payment.model';
+import type { PaymentRow, PaymentTarget } from './payment.model';
 
 const selection = {
     id: gamePayment.id,
     personId: gamePayment.personId,
-    method: gamePayment.method,
     status: gamePayment.status,
     amountCents: gamePayment.amountCents,
     confirmedAt: gamePayment.confirmedAt
@@ -32,7 +31,6 @@ const auditOf = (target: PaymentTarget, action: string, row: PaymentRow) =>
         diff: {
             sessionId: target.sessionId,
             personId: target.personId,
-            method: row.method,
             status: row.status,
             amountCents: row.amountCents
         }
@@ -51,28 +49,19 @@ const paymentOf = Effect.fn('Core.paymentOf')(function* (target: PaymentTarget) 
     return row;
 });
 
-export const claimPayment = Effect.fn('Core.claimPayment')(function* (
-    target: PaymentTarget,
-    claim: { readonly method: PaymentMethod; readonly amountCents: number | null }
-) {
+export const claimPayment = Effect.fn('Core.claimPayment')(function* (target: PaymentTarget, amountCents: number | null) {
     const db = yield* Db;
-    const now = yield* DateTime.nowAsDate;
     const [claimed] = yield* db
         .insert(gamePayment)
         .values({
             communityId: target.communityId,
             sessionId: target.sessionId,
             personId: target.personId,
-            method: claim.method,
             status: 'claimed',
-            amountCents: claim.amountCents,
+            amountCents,
             recordedBy: target.actorPersonId
         })
-        .onConflictDoUpdate({
-            target: [gamePayment.sessionId, gamePayment.personId],
-            set: { method: claim.method, amountCents: claim.amountCents, recordedBy: target.actorPersonId, updatedAt: now },
-            setWhere: eq(gamePayment.status, 'claimed')
-        })
+        .onConflictDoNothing({ target: [gamePayment.sessionId, gamePayment.personId] })
         .returning(selection);
 
     if (isDefined(claimed)) {
@@ -100,27 +89,11 @@ export const withdrawClaim = Effect.fn('Core.withdrawClaim')(function* (target: 
     return (yield* paymentOf(target))?.status === 'confirmed' ? ('confirmed' as const) : ('none' as const);
 });
 
-export const confirmPayment = Effect.fn('Core.confirmPayment')(function* (target: PaymentTarget) {
-    const db = yield* Db;
-    const now = yield* DateTime.nowAsDate;
-    const [confirmed] = yield* db
-        .update(gamePayment)
-        .set({ status: 'confirmed', confirmedBy: target.actorPersonId, confirmedAt: now })
-        .where(and(ofPlayer(target), eq(gamePayment.status, 'claimed')))
-        .returning(selection);
-
-    if (isDefined(confirmed)) {
-        yield* auditOf(target, 'payment_confirmed', confirmed);
-    }
-
-    return isDefined(confirmed);
-});
-
-export const markCash = Effect.fn('Core.markCash')(function* (target: PaymentTarget, amountCents: number | null) {
+// True when this call changed something: a payment that is already confirmed stays as it is
+export const markPaid = Effect.fn('Core.markPaid')(function* (target: PaymentTarget, amountCents: number | null) {
     const db = yield* Db;
     const now = yield* DateTime.nowAsDate;
     const values = {
-        method: 'cash' as const,
         status: 'confirmed' as const,
         amountCents,
         recordedBy: target.actorPersonId,
@@ -138,17 +111,19 @@ export const markCash = Effect.fn('Core.markCash')(function* (target: PaymentTar
         .returning(selection);
 
     if (isDefined(marked)) {
-        yield* auditOf(target, 'payment_cash', marked);
+        yield* auditOf(target, 'payment_confirmed', marked);
     }
 
     return isDefined(marked);
 });
 
-export const clearPayment = Effect.fn('Core.clearPayment')(function* (target: PaymentTarget) {
+export const unmarkPaid = Effect.fn('Core.unmarkPaid')(function* (target: PaymentTarget) {
     const db = yield* Db;
     const [cleared] = yield* db.delete(gamePayment).where(ofPlayer(target)).returning(selection);
 
     if (isDefined(cleared)) {
         yield* auditOf(target, 'payment_cleared', cleared);
     }
+
+    return isDefined(cleared);
 });
