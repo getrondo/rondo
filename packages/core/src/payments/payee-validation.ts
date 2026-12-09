@@ -69,14 +69,14 @@ export const maskCard = (number: string): string => `•••• ${number.slice
 
 const minimumIbanDigits = 8;
 
-// Only a span that starts a word is looked at, so words around it cannot join it into an IBAN
+// Every word start is tried on its own, so a failed candidate never swallows the IBAN that follows it
 const hasIbanWithin = (text: string): boolean =>
-    [...text.matchAll(/(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:[\s-]?[A-Za-z0-9]){11,30}/gu)].some(match => {
-        const span = compact(match[0]);
+    [...text.matchAll(/(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}/gu)].some(lead => {
+        const span = /^[A-Za-z]{2}\d{2}(?:[\s-]*[A-Za-z0-9]){11,30}/u.exec(text.slice(lead.index))?.[0] ?? '';
+        const letters = compact(span);
 
-        return (
-            span.replaceAll(/\D/gu, '').length >= minimumIbanDigits &&
-            Array.from({ length: 20 }, (_unused, index) => 34 - index).some(length => isIban(span.slice(0, length)))
+        return Array.from({ length: 20 }, (_unused, index) => 34 - index).some(
+            length => letters.slice(0, length).replaceAll(/\D/gu, '').length >= minimumIbanDigits && isIban(letters.slice(0, length))
         );
     });
 

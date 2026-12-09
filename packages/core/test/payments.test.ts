@@ -257,6 +257,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
             ];
 
             expect(sentences.map(sentence => looksLikePaymentDetails(sentence))).toEqual([false, false, false, false]);
+            expect(looksLikePaymentDetails('in21 players on field 123456')).toBe(false);
+            expect(looksLikePaymentDetails('change AT61 1904 3002 3457 3202 to AT61 1904 3002 3457 3201')).toBe(true);
+            expect(looksLikePaymentDetails('AT61 1904 3002 3457 3202\nAT61 1904 3002 3457 3201')).toBe(true);
+            expect(looksLikePaymentDetails('Nr12 AT61 1904 3002 3457 3201')).toBe(true);
+            expect(looksLikePaymentDetails('AT61 1904 3002  3457 3201')).toBe(true);
+            expect(looksLikePaymentDetails('AT61 - 1904 - 3002 - 3457 - 3201')).toBe(true);
             expect(looksLikePaymentDetails(`pay to ${iban} please`)).toBe(true);
             expect(looksLikePaymentDetails('my iban is AT61 1904 3002 3457 3201, thanks')).toBe(true);
             expect(looksLikePaymentDetails('at61-1904-3002-3457-3201')).toBe(true);
