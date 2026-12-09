@@ -37,13 +37,11 @@ export interface PaymentRow {
 
 export interface BoardRow {
     readonly payer: ExpectedPayer;
-    readonly isExpected: boolean;
     readonly dueCents: number | null;
     readonly payment: PaymentRow | null;
 }
 
 export interface Board {
-    readonly prices: GamePrices;
     readonly rows: readonly BoardRow[];
     readonly totals: {
         readonly expected: number;

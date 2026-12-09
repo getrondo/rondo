@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { markPaid } from '@rondo/core/payments/game-payment';
 import { createSession } from '@rondo/core/sessions/session.service';
 import { gamePayment, payee } from '@rondo/db/schema/finance.schema';
 import { auditLog } from '@rondo/db/schema/platform.schema';
@@ -284,6 +285,32 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(sessionId).not.toBe(second);
             expect(greeting).toContain('Пока я работаю с администраторами');
             expect(member.screen().text).toBe('Сейчас ничего оплачивать не нужно.');
+        })
+    );
+
+    it.effect('opens /pay at once on the one open game even when an older game is already paid', () =>
+        Effect.gen(function* () {
+            const { communityId, sessionId, people } = yield* teamsGame('pay-older', { groupChatId: -4014, adminId: 416, players: 2 });
+            yield* seedPayments(communityId, { payee: true });
+            const older = yield* createSession({
+                communityId,
+                timezone: 'Europe/Vienna',
+                localDate: '2026-11-25',
+                localTime: '19:00',
+                venueId: null,
+                capacityMax: 22,
+                title: null,
+                actorPersonId: null
+            });
+            yield* Db.use(db => db.insert(signup).values({ sessionId: older, personId: people[0] ?? '', status: 'in' }));
+            yield* markPaid({ communityId, sessionId: older, personId: people[0] ?? '', actorPersonId: null }, 1000);
+            const player = conversation(recorder, playerOf(41_600, 'Andriy'));
+            yield* player.type('/pay');
+
+            expect(player.screen().text).toContain('Пт 27.11 19:00');
+            expect(player.screen().text).toContain('Ціна гри: <b>10 €</b>');
+            expect(labelsOf(player.screen())).toEqual(['✅ Я оплатив', '⬅️ Усі оплати']);
+            expect(sessionId).not.toBe(older);
         })
     );
 

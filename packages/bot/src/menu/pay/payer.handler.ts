@@ -75,36 +75,35 @@ const lookupGame = Effect.fn('Bot.lookupPayGame')(function* (payer: Payer, short
 });
 
 // The way back to the list is offered only when there is a list to go back to
-const showLookup = Effect.fn('Bot.showPayLookup')(function* (payer: Payer, messageId: number | null, found: Lookup) {
+const showLookup = Effect.fn('Bot.showPayLookup')(function* (payer: Payer, messageId: number | null, found: Lookup, hasSeveral: boolean) {
     if (found._tag === 'refused') {
         return yield* showScreen(payer.chatId, messageId, { text: menuText(payer.locale, found.notice), keyboard: [] });
     }
 
-    const games = yield* payableGamesOf(payer.personId, payer.now);
-
-    return yield* showScreen(payer.chatId, messageId, payGameScreen(payer, found, games.length > 1));
+    return yield* showScreen(payer.chatId, messageId, payGameScreen(payer, found, hasSeveral));
 });
 
-const openPayGame = Effect.fn('Bot.openPayGame')(function* (payer: Payer, shortId: string | null, messageId: number | null) {
+const openPayGame = Effect.fn('Bot.openPayGame')(function* (payer: Payer, shortId: string | null, hasSeveral: boolean) {
     const found = yield* lookupGame(payer, shortId);
-    yield* showLookup(payer, messageId, found);
+    yield* showLookup(payer, null, found, hasSeveral);
 });
 
 export const handlePayStart = Effect.fn('Bot.handlePayStart')(function* (from: User, shortId: string) {
     const payer = yield* payerOf(from);
-    yield* openPayGame(payer, shortId, null);
+    const games = yield* payableGamesOf(payer.personId, payer.now);
+    yield* openPayGame(payer, shortId, games.length > 1);
 });
 
 // Only the explicit /pay opens this: a plain /start never shows a payment
 export const handlePayCommand = Effect.fn('Bot.handlePayCommand')(function* (from: User) {
     const payer = yield* payerOf(from);
     const games = yield* payableGamesOf(payer.personId, payer.now);
-    const [only, ...others] = games;
+    const [only, ...others] = games.filter(entry => entry.row.payment?.status !== 'confirmed');
 
-    if (!isDefined(only)) {
+    if (isEmptyArray(games)) {
         yield* sendPrivate(payer.chatId, menuText(payer.locale, 'payNothing'));
-    } else if (isEmptyArray(others)) {
-        yield* openPayGame(payer, toShortId(only.game.id), null);
+    } else if (isDefined(only) && isEmptyArray(others)) {
+        yield* openPayGame(payer, toShortId(only.game.id), games.length > 1);
     } else {
         yield* showScreen(payer.chatId, null, payListScreen(payer.locale, games));
     }
@@ -119,9 +118,10 @@ const payTap = Effect.fn('Bot.payTap')(function* (payer: Payer, data: PayData, m
     }
 
     const found = yield* lookupGame(payer, data.shortId);
+    const hasSeveral = (yield* payableGamesOf(payer.personId, payer.now)).length > 1;
 
     if (found._tag === 'refused' || data.op === 'o') {
-        yield* showLookup(payer, messageId, found);
+        yield* showLookup(payer, messageId, found, hasSeveral);
 
         return Option.none<string>();
     }
@@ -137,7 +137,7 @@ const payTap = Effect.fn('Bot.payTap')(function* (payer: Payer, data: PayData, m
         return toast;
     }
 
-    yield* showLookup(payer, messageId, refreshed);
+    yield* showLookup(payer, messageId, refreshed, hasSeveral);
 
     return toast;
 });

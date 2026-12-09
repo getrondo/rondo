@@ -42,13 +42,11 @@ export const boardOf = Effect.fn('Core.boardOf')(function* (sessionId: string) {
     const paymentOf = (personId: string): PaymentRow | null => payments.find(payment => payment.personId === personId) ?? null;
     const expectedRows: readonly BoardRow[] = payers.map(payer => ({
         payer,
-        isExpected: true,
         dueCents: dueOf(payer, prices),
         payment: paymentOf(payer.personId)
     }));
     const extraRows: readonly BoardRow[] = unexpected.map(payment => ({
         payer: { personId: payment.personId, displayName: names.get(payment.personId) ?? '', role: 'field', isGuest: false, hostId: null },
-        isExpected: false,
         dueCents: prices.field,
         payment
     }));
@@ -58,7 +56,6 @@ export const boardOf = Effect.fn('Core.boardOf')(function* (sessionId: string) {
     const paidRows = expectedRows.filter(row => row.payment?.status === 'confirmed');
 
     return {
-        prices,
         rows,
         totals: {
             expected: expectedRows.length,
