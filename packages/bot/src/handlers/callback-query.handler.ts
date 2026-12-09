@@ -18,6 +18,7 @@ import { handleMenuTap } from '../menu/menu-callback.handler';
 import { menuText } from '../menu/menu-text';
 import { menuUserOf } from '../menu/menu-user';
 import { openNewGameFrom } from '../menu/new-game/new-game.handler';
+import { handlePayTap } from '../menu/pay/payer.handler';
 import { showScreen } from '../menu/show-screen';
 
 import type { Action } from '@rondo/core/actions/action.model';
@@ -47,7 +48,7 @@ const outcomeText = (locale: Locale, outcome: DecisionOutcome): string => {
     }
 };
 
-const menuData = /^[cgmnt]:/u;
+const menuData = /^[cfgmnt]:/u;
 
 const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query: CallbackQuery, chatId: number, messageId: number) {
     const telegram = yield* Telegram;
@@ -107,6 +108,12 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
     const telegram = yield* Telegram;
     const match = actionData.exec(query.data ?? '');
     const answer = telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id)).pipe(Effect.ignore);
+
+    if ((query.data ?? '').startsWith('p:') && query.message?.chat.type === 'private') {
+        yield* handlePayTap(query, query.message.message_id);
+
+        return;
+    }
 
     if (menuData.test(query.data ?? '') && query.message?.chat.type === 'private') {
         yield* handleMenuCallback(query, query.message.chat.id, query.message.message_id);

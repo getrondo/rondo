@@ -1,9 +1,9 @@
 import { text } from '@rondo/core/i18n/messages';
 import { Telegram } from '@rondo/telegram/service/telegram.service';
 import * as Effect from 'effect/Effect';
+import { InputFile, type Api } from 'grammy';
 
 import type { Locale } from '@rondo/core/i18n/locale';
-import type { Api } from 'grammy';
 
 type SendOptions = NonNullable<Parameters<Api['sendMessage']>[2]>;
 type EditOptions = NonNullable<Parameters<Api['editMessageText']>[3]>;
@@ -28,6 +28,13 @@ export const editPrivate = Effect.fn('Bot.editPrivate')(function* (
     yield* onlyPrivate(chatId);
 
     return yield* telegram.call('editMessageText', api => api.editMessageText(chatId, messageId, body, options));
+});
+
+export const sendPrivatePhoto = Effect.fn('Bot.sendPrivatePhoto')(function* (chatId: number, png: Uint8Array, caption: string) {
+    const telegram = yield* Telegram;
+    yield* onlyPrivate(chatId);
+
+    return yield* telegram.call('sendPhoto', api => api.sendPhoto(chatId, new InputFile(png, 'sepa.png'), { caption, parse_mode: 'HTML' }));
 });
 
 export const clearPrivateKeyboard = Effect.fn('Bot.clearPrivateKeyboard')(function* (chatId: number, messageId: number) {

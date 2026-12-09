@@ -13,6 +13,7 @@ import { homeScreen } from './home.screen';
 import { menuText } from './menu-text';
 import { DraftSchema } from './new-game/draft';
 import { continueNewGame, handleNewGameTap, liveDraftElsewhere, openNewGame } from './new-game/new-game.handler';
+import { handleBoardTap } from './pay/board.handler';
 import { showScreen } from './show-screen';
 import { replyStale } from './stale-reply';
 import { handleTeamsTap } from './teams/teams.handler';
@@ -106,6 +107,9 @@ export const handleMenuTap = Effect.fn('Bot.handleMenuTap')(function* (user: Men
         }
         case 'c': {
             return yield* handleGameTap(user, parts, messageId);
+        }
+        case 'f': {
+            return yield* handleBoardTap(user, parts, messageId);
         }
         case 'g': {
             return yield* handleGroupTap(user, parts, messageId);

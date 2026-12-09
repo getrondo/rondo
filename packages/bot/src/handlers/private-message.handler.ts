@@ -15,12 +15,12 @@ import * as Schema from 'effect/Schema';
 import { noFollowUp, type FollowUp } from '../context/follow-up';
 import { sendPrivate, sendProposal } from '../context/private-chat';
 import { toTelegramUser } from '../context/telegram-user.mapper';
+import { commandScreen } from '../menu/command-screen';
 import { handleGameInput } from '../menu/game-actions/card-input';
-import { gamesScreen } from '../menu/games.screen';
-import { homeScreen, startScreen } from '../menu/home.screen';
 import { menuUserOf } from '../menu/menu-user';
 import { DraftSchema } from '../menu/new-game/draft';
 import { handleNewGameInput, openNewGame, showNotUnderstood } from '../menu/new-game/new-game.handler';
+import { handlePayCommand, handlePayStart, keepDetailsOut } from '../menu/pay/payer.handler';
 import { showScreen } from '../menu/show-screen';
 
 import type { MenuUser } from '../menu/screen.interface';
@@ -28,15 +28,8 @@ import type { Message } from '@rondo/telegram/webhook/telegram-update.model';
 
 const telegramMessageLimit = 4000;
 const commandPattern = /^\/(\w+)(?:@\w+)?/u;
+const startPayPattern = /^\/start(?:@\w+)?\s+pay_(?<id>[\w-]{22})$/u;
 const decodeDraft = Schema.decodeUnknownOption(DraftSchema);
-
-const commandScreen = (user: MenuUser, command: string, firstName: string) => {
-    if (command === 'games') {
-        return gamesScreen(user);
-    }
-
-    return command === 'start' || command === 'help' ? startScreen(user, firstName) : homeScreen(user);
-};
 
 const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, command: string, firstName: string) {
     const telegram = yield* Telegram;
@@ -132,15 +125,26 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
     }
 
     yield* upsertTelegramUser(toTelegramUser(sender));
-    const user = yield* menuUserOf(sender);
+    const startedPay = startPayPattern.exec(body)?.groups?.id;
 
-    if (Option.isNone(user)) {
-        yield* sendPrivate(message.chat.id, text(resolveLocale(sender.language_code), 'notAdmin'));
+    if (isDefined(startedPay)) {
+        yield* handlePayStart(sender, startedPay);
 
         return noFollowUp;
     }
 
+    const user = yield* menuUserOf(sender);
     const command = commandPattern.exec(body)?.[1];
+
+    if (Option.isNone(user)) {
+        const isAnswered = (command === 'start' || command === 'pay') && (yield* handlePayCommand(sender, command));
+
+        if (!isAnswered) {
+            yield* sendPrivate(message.chat.id, text(resolveLocale(sender.language_code), 'notAdmin'));
+        }
+
+        return noFollowUp;
+    }
 
     if (isDefined(command)) {
         yield* runCommand(user.value, command, sender.first_name);
@@ -149,6 +153,10 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
     }
 
     if ((yield* typedInput(user.value, message)) || !isNotEmptyString(body)) {
+        return noFollowUp;
+    }
+
+    if (yield* keepDetailsOut(user.value, body)) {
         return noFollowUp;
     }
 

@@ -10,6 +10,7 @@ import { parseDate } from '../../utils/parse-date.util';
 import { parseTime } from '../../utils/parse-time.util';
 import { loadNewGameData } from '../new-game/new-game.data';
 import { placeOfName } from '../new-game/place-input';
+import { handlePayeeInput } from '../pay/payee-input';
 import { handleTeamsInput } from '../teams/teams-input';
 
 import { GameDraftSchema, type GameDraft } from './game-draft';
@@ -107,6 +108,10 @@ const newPlace = Effect.fn('Bot.cardNewPlace')(function* (user: MenuUser, name: 
 
 export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (user: MenuUser, row: AdminStateRow, text: string) {
     if (yield* handleTeamsInput(user, row, text)) {
+        return true;
+    }
+
+    if (yield* handlePayeeInput(user, row, text)) {
         return true;
     }
 
