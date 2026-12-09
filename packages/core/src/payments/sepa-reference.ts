@@ -37,14 +37,26 @@ export const sepaReference = (localDate: string, displayName: string): string =>
     return `Fussball ${day}.${month}${isNotEmptyString(name) ? ` ${name}` : ''}`.slice(0, referenceLimit);
 };
 
+const payloadByteLimit = 331;
+
+const trimmedToBytes = (text: string, limit: number): string => {
+    let kept = text;
+
+    while (isNotEmptyString(kept) && Buffer.byteLength(kept) > limit) {
+        kept = kept.slice(0, -1);
+    }
+
+    return kept;
+};
+
 export const epcPayload = (input: {
     readonly name: string;
     readonly iban: string;
     readonly bic: string | null;
     readonly amountCents: number | null;
     readonly reference: string;
-}): string =>
-    [
+}): string => {
+    const head = [
         'BCD',
         '002',
         '1',
@@ -54,6 +66,9 @@ export const epcPayload = (input: {
         input.iban,
         isDefined(input.amountCents) && input.amountCents > 0 ? `EUR${(input.amountCents / 100).toFixed(2)}` : '',
         '',
-        '',
-        input.reference.slice(0, referenceLimit)
+        ''
     ].join('\n');
+    const room = payloadByteLimit - Buffer.byteLength(head) - 1;
+
+    return `${head}\n${trimmedToBytes(input.reference.slice(0, referenceLimit), room)}`;
+};

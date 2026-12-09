@@ -1,8 +1,10 @@
-import { isDefined } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { gamePayment } from '@rondo/db/schema/finance.schema';
 import { membership } from '@rondo/db/schema/org.schema';
+import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -89,6 +91,35 @@ const communitiesOf = Effect.fn('Core.paymentCommunities')(function* (personId: 
     return [...new Set([...members, ...played].map(row => row.communityId))];
 });
 
+// One query per table instead of a board per game: only games the person can be on are worth a board
+const gamesWithPerson = Effect.fn('Core.gamesWithPerson')(function* (personId: string, sessionIds: readonly string[]) {
+    const db = yield* Db;
+
+    if (!isNotEmptyArray(sessionIds)) {
+        return new Set<string>();
+    }
+
+    const ids = [...sessionIds];
+    const signed = yield* db
+        .select({ sessionId: signup.sessionId })
+        .from(signup)
+        .where(and(eq(signup.personId, personId), inArray(signup.sessionId, ids)));
+    const posted = yield* db
+        .select({ sessionId: teamMember.sessionId })
+        .from(teamMember)
+        .where(and(eq(teamMember.personId, personId), inArray(teamMember.sessionId, ids)));
+    const imported = yield* db
+        .select({ sessionId: lineupEntry.sessionId })
+        .from(lineupEntry)
+        .where(and(eq(lineupEntry.personId, personId), inArray(lineupEntry.sessionId, ids)));
+    const paid = yield* db
+        .select({ sessionId: gamePayment.sessionId })
+        .from(gamePayment)
+        .where(and(eq(gamePayment.personId, personId), inArray(gamePayment.sessionId, ids)));
+
+    return new Set([...signed, ...posted, ...imported, ...paid].map(row => row.sessionId));
+});
+
 export const payableGamesOf = Effect.fn('Core.payableGamesOf')(function* (personId: string, now: Date) {
     const found: PayableGame[] = [];
 
@@ -105,7 +136,13 @@ export const payableGamesOf = Effect.fn('Core.payableGamesOf')(function* (person
             to: addDays(today, paymentWindowDays.ahead)
         });
 
-        for (const game of sessions.filter(candidate => isPayableGame(candidate))) {
+        const payable = sessions.filter(candidate => isPayableGame(candidate));
+        const mine = yield* gamesWithPerson(
+            personId,
+            payable.map(candidate => candidate.id)
+        );
+
+        for (const game of payable.filter(candidate => mine.has(candidate.id))) {
             const row = (yield* boardOf(game.id)).rows.find(candidate => candidate.payer.personId === personId);
 
             if (isDefined(row)) {

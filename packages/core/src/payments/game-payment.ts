@@ -130,12 +130,18 @@ export const markCash = Effect.fn('Core.markCash')(function* (target: PaymentTar
     const [marked] = yield* db
         .insert(gamePayment)
         .values({ communityId: target.communityId, sessionId: target.sessionId, personId: target.personId, ...values })
-        .onConflictDoUpdate({ target: [gamePayment.sessionId, gamePayment.personId], set: { ...values, updatedAt: now } })
+        .onConflictDoUpdate({
+            target: [gamePayment.sessionId, gamePayment.personId],
+            set: { ...values, updatedAt: now },
+            setWhere: eq(gamePayment.status, 'claimed')
+        })
         .returning(selection);
 
     if (isDefined(marked)) {
         yield* auditOf(target, 'payment_cash', marked);
     }
+
+    return isDefined(marked);
 });
 
 export const clearPayment = Effect.fn('Core.clearPayment')(function* (target: PaymentTarget) {

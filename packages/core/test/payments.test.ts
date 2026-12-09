@@ -5,7 +5,9 @@ import { team, lineupEntry } from '@rondo/db/schema/play.schema';
 import { attendance, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { eq } from 'drizzle-orm';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 
 import { syncMember } from '../src/identity/telegram-user';
@@ -221,6 +223,72 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('game payments', it => {
             expect(log).not.toContain(iban);
             expect(log).not.toContain(card);
             expect(log).not.toContain('Test Holder');
+        })
+    );
+    it.effect('keeps an IBAN and a card out of the error of a failed payee write', () =>
+        Effect.gen(function* () {
+            const { communityId } = yield* seedPricedGames('payments-failed-write');
+            const failed = yield* Effect.exit(
+                savePayeeField({ communityId, actorPersonId: null, change: { field: 'iban', value: 'ZZ-not-an-iban' } })
+            );
+            const failedCard = yield* Effect.exit(
+                savePayeeField({
+                    communityId: 'not-a-uuid',
+                    actorPersonId: null,
+                    change: { field: 'card', value: { number: card, holder: 'Test Holder' } }
+                })
+            );
+            const shown = `${Cause.pretty(Exit.isFailure(failed) ? failed.cause : Cause.empty)}${JSON.stringify(failed)}${Cause.pretty(Exit.isFailure(failedCard) ? failedCard.cause : Cause.empty)}${JSON.stringify(failedCard)}`;
+
+            expect([Exit.isFailure(failed), Exit.isFailure(failedCard)]).toEqual([true, true]);
+            expect(shown).not.toContain('ZZ-not-an-iban');
+            expect(shown).not.toContain(card);
+            expect(shown).not.toContain('Test Holder');
+        })
+    );
+
+    it.effect('does not take a sentence for an IBAN, and still finds one with or without spaces', () =>
+        Effect.sync(() => {
+            const sentences = [
+                'add 14 players to Friday game at Donauinsel',
+                'create a game on Friday at 19:30 for 18 players at Park Field',
+                'move the Saturday game to Sunday, 20 places',
+                'who played most this month and how many goals did Andriy score'
+            ];
+
+            expect(sentences.map(sentence => looksLikePaymentDetails(sentence))).toEqual([false, false, false, false]);
+            expect(looksLikePaymentDetails(`pay to ${iban} please`)).toBe(true);
+            expect(looksLikePaymentDetails('my iban is AT61 1904 3002 3457 3201, thanks')).toBe(true);
+            expect(looksLikePaymentDetails('at61-1904-3002-3457-3201')).toBe(true);
+        })
+    );
+
+    it.effect('keeps a confirmed payment when cash is marked over it', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, plain } = yield* seedPricedGames('payments-cash-over');
+            const [payer = ''] = yield* players(communityId, 94_000, 1);
+            yield* db.insert(signup).values({ sessionId: plain, personId: payer, status: 'in' });
+            const target = { communityId, sessionId: plain, personId: payer, actorPersonId: null };
+            yield* claimPayment(target, { method: 'sepa', amountCents: 1000 });
+            yield* confirmPayment(target);
+            const isMarked = yield* markCash(target, 1000);
+
+            expect(isMarked).toBe(false);
+            expect(yield* paymentsOf(plain)).toMatchObject([{ method: 'sepa', status: 'confirmed' }]);
+        })
+    );
+
+    it.effect('limits the EPC payload to 331 bytes by trimming the reference', () =>
+        Effect.sync(() => {
+            const reference = `Fussball 04.12 ${'x'.repeat(125)}`;
+            const payload = epcPayload({ name: 'é'.repeat(70), iban, bic: 'BKAUATWW', amountCents: 1050, reference });
+            const lines = payload.split('\n');
+
+            expect(reference).toHaveLength(140);
+            expect(Buffer.byteLength(payload)).toBeLessThanOrEqual(331);
+            expect(lines[10]?.length).toBeGreaterThan(50);
+            expect(reference.startsWith(lines[10] ?? '?')).toBe(true);
         })
     );
 });

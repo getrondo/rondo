@@ -2,6 +2,7 @@ import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/sha
 import { payee, priceRule } from '@rondo/db/schema/finance.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { eq } from 'drizzle-orm';
+import * as Cause from 'effect/Cause';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -77,7 +78,13 @@ export const savePayeeField = Effect.fn('Core.savePayeeField')(function* (input:
     yield* db
         .insert(payee)
         .values({ communityId: input.communityId, ...columns })
-        .onConflictDoUpdate({ target: payee.communityId, set: { ...columns, updatedAt: now } });
+        .onConflictDoUpdate({ target: payee.communityId, set: { ...columns, updatedAt: now } })
+        .pipe(
+            // The driver's error carries the query parameters, which here are an IBAN or a card
+            Effect.catchCause(cause =>
+                Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.die(new Error('payee write failed'))
+            )
+        );
     yield* recordAudit({
         communityId: input.communityId,
         actorPersonId: input.actorPersonId,

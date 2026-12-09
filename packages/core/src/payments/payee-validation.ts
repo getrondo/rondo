@@ -67,19 +67,18 @@ export const formatCard = groupsOfFour;
 
 export const maskCard = (number: string): string => `•••• ${number.slice(-4)}`;
 
-const hasIbanWithin = (text: string): boolean => {
-    const letters = compact(text);
+const minimumIbanDigits = 8;
 
-    for (const match of letters.matchAll(/[A-Z]{2}\d{2}/gu)) {
-        for (let length = 34; length >= 15; length -= 1) {
-            if (isIban(letters.slice(match.index, match.index + length))) {
-                return true;
-            }
-        }
-    }
+// Only a span that starts a word is looked at, so words around it cannot join it into an IBAN
+const hasIbanWithin = (text: string): boolean =>
+    [...text.matchAll(/(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:[\s-]?[A-Za-z0-9]){11,30}/gu)].some(match => {
+        const span = compact(match[0]);
 
-    return false;
-};
+        return (
+            span.replaceAll(/\D/gu, '').length >= minimumIbanDigits &&
+            Array.from({ length: 20 }, (_unused, index) => 34 - index).some(length => isIban(span.slice(0, length)))
+        );
+    });
 
 const hasCardWithin = (text: string): boolean =>
     [...text.matchAll(/\d(?:[ -]?\d){15,18}/gu)].some(match => isCardNumber(match[0].replaceAll(/\D/gu, '')));
