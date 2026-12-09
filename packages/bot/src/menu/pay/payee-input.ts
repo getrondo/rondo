@@ -113,8 +113,9 @@ export const handlePayeeInput = Effect.fn('Bot.handlePayeeInput')(function* (use
             row.revision
         );
 
+        // Text typed at a payee prompt is never passed on to the assistant, even when another update won
         if (Option.isNone(kept)) {
-            return false;
+            return true;
         }
 
         if (isDefined(row.messageId)) {
@@ -149,7 +150,7 @@ export const handlePayeeInput = Effect.fn('Bot.handlePayeeInput')(function* (use
     );
 
     if (!isDone) {
-        return false;
+        return true;
     }
 
     const shown = yield* payeeScreen(user, canEdit, canEdit ? 'payeeSaved' : null);
