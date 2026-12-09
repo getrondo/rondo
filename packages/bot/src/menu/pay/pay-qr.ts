@@ -1,14 +1,18 @@
 import { epcPayload, sepaReference } from '@rondo/core/payments/sepa-reference';
 import * as Effect from 'effect/Effect';
+import QRCode from 'qrcode';
 
 import { sendPrivatePhoto } from '../../context/private-chat';
 import { menuText } from '../menu-text';
 import { clearKeyboard, showScreen } from '../show-screen';
 
 import { paySepaScreen } from './payer.screens';
-import { sepaQrPng } from './sepa-qr';
 
 import type { PayableLookup, Payer } from './payer.interface';
+
+// Drawn here, never by an external service, because the code carries the IBAN
+const sepaQrPng = (payload: string) =>
+    Effect.tryPromise(() => QRCode.toBuffer(payload, { errorCorrectionLevel: 'M', type: 'png', margin: 2, width: 512 })).pipe(Effect.orDie);
 
 export const sendQr = Effect.fn('Bot.sendPayQr')(function* (payer: Payer, messageId: number, found: PayableLookup) {
     const { game, row, payee } = found;

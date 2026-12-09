@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { gamePayment, payee } from '@rondo/db/schema/finance.schema';
 import { auditLog } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
+import { attendance, session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
 import { eq } from 'drizzle-orm';
@@ -267,6 +267,63 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(homeAfter).toContain('💶 Оплата');
             expect(cardAfter).toContain('💶 Оплата');
             expect(cardAfter.indexOf('💶 Оплата')).toBe(cardAfter.length - 3);
+        })
+    );
+    it.effect('leaves the payee prompt for good when Back is tapped after a refused value', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId } = yield* teamsGame('pay-prompt', { groupChatId: -4010, adminId: 411, players: 2 });
+            yield* seedPayments(communityId);
+            const approver = conversation(recorder, adminNumbered(411));
+            yield* approver.type('/pay');
+            yield* approver.tap('💳 Реквізити');
+            yield* approver.tap('✏️ IBAN');
+            yield* approver.type('AT61 1904 3002 3457 3202');
+            const refused = approver.screen();
+            yield* approver.tap('⬅️ Назад');
+            yield* approver.type('hello');
+
+            expect(refused.text).toContain('⚠️ Це не схоже на правильний IBAN');
+            expect(approver.screen().text).not.toContain('IBAN');
+            expect(yield* db.select().from(payee).where(eq(payee.communityId, communityId))).toEqual([]);
+        })
+    );
+
+    it.effect('keeps a confirmed payment when the organizer taps cash on it', () =>
+        Effect.gen(function* () {
+            const { communityId, sessionId, people } = yield* teamsGame('pay-cash-over', { groupChatId: -4011, adminId: 412, players: 2 });
+            yield* seedPayments(communityId, { payee: true });
+            const player = conversation(recorder, playerOf(41_200, 'Andriy'));
+            const admin = conversation(recorder, adminNumbered(412));
+            yield* player.type(`/start pay_${toShortId(sessionId)}`);
+            yield* player.tap('🏦 SEPA');
+            yield* player.tap('✅ Я оплатив');
+            yield* admin.press(`f:c:${toShortId(sessionId)}:${toShortId(people[0] ?? '')}:0`);
+            yield* admin.press(`f:k:${toShortId(sessionId)}:${toShortId(people[0] ?? '')}:0`);
+            const toast = recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload;
+
+            expect(String(toast?.text)).toBe('Екран застарів');
+            expect(yield* paymentsOf(sessionId)).toMatchObject([{ method: 'sepa', status: 'confirmed' }]);
+        })
+    );
+
+    it.effect('shows the list, not a refusal, when the player is off the board after taking the claim back', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, sessionId, people } = yield* teamsGame('pay-withdraw-off', {
+                groupChatId: -4012,
+                adminId: 413,
+                players: 2
+            });
+            yield* seedPayments(communityId, { payee: true });
+            const player = conversation(recorder, playerOf(41_300, 'Andriy'));
+            yield* player.type(`/start pay_${toShortId(sessionId)}`);
+            yield* player.tap('🏦 SEPA');
+            yield* player.tap('✅ Я оплатив');
+            yield* db.insert(attendance).values({ sessionId, personId: people[0] ?? '', outcome: 'no_show', source: 'manual' });
+            yield* player.tap('↩️ Я ще не оплатив');
+
+            expect(player.screen().text).toBe('Зараз нічого оплачувати не треба.');
         })
     );
 });

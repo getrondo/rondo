@@ -49,10 +49,10 @@ const decide = Effect.fn('Bot.decidePayment')(function* (user: MenuUser, op: str
     }
 
     if (op === 'k') {
-        yield* markCash(target, row.dueCents);
-    } else {
-        yield* clearPayment(target);
+        return yield* markCash(target, row.dueCents);
     }
+
+    yield* clearPayment(target);
 
     return true;
 });

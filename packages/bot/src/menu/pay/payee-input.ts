@@ -98,32 +98,30 @@ export const handlePayeeInput = Effect.fn('Bot.handlePayeeInput')(function* (use
     const parsed = parsedAs(draft.value.payee, text);
 
     if (canEdit && Option.isNone(parsed.change)) {
+        const shown = yield* payeeScreen(user, canEdit, parsed.refusal);
+        const messageId = yield* showScreen(user.chatId, null, shown);
+        // Awaiting stays on the screen that was just sent, so its Back clears it
         yield* saveAdminState({
             tgUserId: user.tgUserId,
             communityId: user.communityId,
-            messageId: row.messageId,
+            messageId,
             awaiting: payeeAwaited,
             draft: row.draft,
             now: user.now
         });
-        const shown = yield* payeeScreen(user, canEdit, parsed.refusal);
-        yield* showScreen(user.chatId, null, shown);
 
         return true;
     }
 
-    const taken = yield* takeAwaiting(user.tgUserId, row.revision, user.now);
-
-    if (Option.isNone(taken)) {
-        return false;
+    if (canEdit && Option.isSome(parsed.change)) {
+        const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
+        yield* savePayeeField({ communityId: user.communityId, actorPersonId, change: parsed.change.value });
     }
 
-    if (canEdit && Option.isSome(parsed.change)) {
-        yield* savePayeeField({
-            communityId: user.communityId,
-            actorPersonId: yield* personIdOfTelegramUser(user.tgUserId),
-            change: parsed.change.value
-        });
+    const taken = yield* takeAwaiting(user.tgUserId, row.revision, user.now);
+
+    if (Option.isNone(taken) && !canEdit) {
+        return false;
     }
 
     const shown = yield* payeeScreen(user, canEdit, canEdit ? 'payeeSaved' : null);

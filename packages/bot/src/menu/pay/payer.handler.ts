@@ -163,6 +163,14 @@ const payTap = Effect.fn('Bot.payTap')(function* (payer: Payer, data: PayData, m
         case 'x': {
             const toast = yield* withdraw(payer, found.game);
             const refreshed = yield* lookupGame(payer, data.shortId);
+
+            if (refreshed._tag === 'refused') {
+                const games = yield* payableGamesOf(payer.personId, payer.now);
+                yield* showScreen(payer.chatId, messageId, payListScreen(payer.locale, games));
+
+                return toast;
+            }
+
             yield* showLookup(payer, messageId, refreshed, payGameScreen);
 
             return toast;
