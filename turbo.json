@@ -5,14 +5,8 @@
         "build": {
             "dependsOn": ["^build"],
             "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-            "inputs": ["$TURBO_DEFAULT$", "!test/**", "!**/*.md", "!vitest.config.ts"],
+            "inputs": ["$TURBO_DEFAULT$", "!test/**", "!**/*.md"],
             "env": ["NODE_ENV", "VERCEL_ENV"]
-        },
-        "ts": {
-            "dependsOn": ["transit"],
-            "outputs": ["*.tsbuildinfo"],
-            "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
-            "env": ["TSRS_*"]
         },
         "dev": {
             "cache": false,
@@ -25,14 +19,8 @@
         "test": {
             "dependsOn": ["transit"],
             "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
-            "env": ["CI", "NODE_ENV", "TZ", "LANG"],
+            "env": ["NODE_ENV", "TZ", "LANG"],
             "outputs": []
-        },
-        "//#ts:root": {
-            "dependsOn": ["^transit"],
-            "inputs": ["tsconfig.json", "tsconfig.base.json", "*.config.ts", "lint-rules/**", "package.json"],
-            "outputs": ["*.tsbuildinfo"],
-            "env": ["TSRS_*"]
         }
     },
     "globalPassThroughEnv": ["NODE_OPTIONS"]

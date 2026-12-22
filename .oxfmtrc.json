@@ -16,5 +16,5 @@
         "sortSideEffects": false
     },
     "sortPackageJson": false,
-    "ignorePatterns": [".agents/**", "docs/**", "**/*.md", "drizzle/**", "pnpm-lock.yaml"]
+    "ignorePatterns": [".agents/**", "docs/**", "**/*.md", "drizzle/**", "bun.lock"]
 }

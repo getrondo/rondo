@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@effect/vitest';
 
 import { pairKey } from '../src/teams/habits';
 import { solveTeams } from '../src/teams/solve-teams';

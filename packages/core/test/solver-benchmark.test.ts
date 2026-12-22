@@ -1,5 +1,5 @@
+import { describe, expect, it } from '@effect/vitest';
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { describe, expect, it } from 'vitest';
 
 import { solveTeams } from '../src/teams/solve-teams';
 

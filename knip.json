@@ -4,14 +4,11 @@
         ".": {
             "entry": ["lint-rules/**/*.mjs"],
             "project": ["*.{ts,mjs}", "lint-rules/**/*.mjs"],
-            "ignoreDependencies": ["@effect/language-service", "@effect/vitest", "effect", "oxlint"]
+            "ignoreDependencies": ["@effect/language-service", "@effect/vitest", "effect", "oxlint"],
+            "ignoreBinaries": ["lint"]
         },
         "packages/*": {
             "project": ["src/**/*.ts"],
-            "includeEntryExports": true
-        },
-        "tests/test-kit": {
-            "entry": ["src/**/*.ts"],
             "includeEntryExports": true
         },
         "apps/*": {

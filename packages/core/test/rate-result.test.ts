@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@effect/vitest';
 
 import { badgeOfEmoji, badgeOfRow, defaultColours } from '../src/teams/badges';
 import { rateResult, unknownRating } from '../src/teams/rate-result';

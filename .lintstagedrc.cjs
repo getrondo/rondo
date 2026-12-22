@@ -6,10 +6,11 @@ module.exports = {
         const lintCommands =
             scriptFileNames.length > 0
                 ? [
-                      `effect-tsgo --tsrs-lint oxlint --type-aware --fix --deny-warnings --no-error-on-unmatched-pattern ${quoteFileNames(scriptFileNames)}`
+                      `bun lint --no-script --type-aware --fix --deny-warnings --no-error-on-unmatched-pattern ${quoteFileNames(scriptFileNames)}`,
+                      `effect-tsgo --tsrs-lint oxlint --config .oxlintrc.effect.json --type-aware --fix --deny-warnings --no-error-on-unmatched-pattern ${quoteFileNames(scriptFileNames)}`
                   ]
                 : [];
 
-        return [...lintCommands, `oxfmt --no-error-on-unmatched-pattern ${quoteFileNames(fileNames)}`];
+        return [...lintCommands, `bun fmt --no-script --no-error-on-unmatched-pattern ${quoteFileNames(fileNames)}`];
     }
 };

@@ -1,2 +1,2 @@
-pnpm exec lint-staged
-pnpm ts
+bunx --no-install lint-staged
+bun run ts

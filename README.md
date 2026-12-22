@@ -45,14 +45,13 @@ packages/core             Domain: sessions, sign-ups, teams, stats, people, live
 packages/telegram         Effect Telegram client (grammY Api), webhook secret, HTML helpers
 packages/db               Drizzle schema per bounded context, migrations, Effect Db service
 packages/ingest-telegram  Telegram export → database importer (Effect)
-tests/test-kit            Shared Vitest configuration
 docs/                     Vision, research, epics, architecture, ADRs, runbooks
 ```
 
 ```bash
-pnpm install
-pnpm db:up && pnpm db:migrate   # local Postgres 18 on :54329
-pnpm check                      # format, types, lint, dead code, duplication, tests
+bun install
+bun run db:up && bun run db:migrate   # local Postgres 18 on :54329
+bun run check                         # format, types, lint, dead code, duplication, tests
 ```
 
 ## Principles (short)

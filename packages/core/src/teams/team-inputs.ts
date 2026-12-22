@@ -48,7 +48,7 @@ export const teamSettingsOf = Effect.fn('Core.teamSettingsOf')(function* (commun
 
     return {
         leadMinutes: Option.match(teams, { onNone: () => 60, onSome: value => value.leadMinutes ?? 60 }),
-        showHandles: Option.match(teams, { onNone: () => false, onSome: value => value.showHandles ?? false })
+        showHandles: Option.exists(teams, value => value.showHandles ?? false)
     } satisfies TeamSettings;
 });
 

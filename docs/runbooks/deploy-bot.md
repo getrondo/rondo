@@ -27,14 +27,15 @@ isec run getrondo prod -- sh -c 'printf %s "$CRON_SECRET" | vercel env add CRON_
 ## Deploy
 
 Merging to `main` deploys production. The production build first runs
-`pnpm -F @rondo/db db:migrate` against the unpooled Neon URL, then builds the app.
+`bun run --filter @rondo/db db:migrate` against the unpooled Neon URL, then builds the app.
+The Vercel project must not set `ENABLE_EXPERIMENTAL_COREPACK`: Corepack does not know Bun and stops the build. Going back to pnpm needs it at `1` again.
 
 After the first production deploy, and whenever the domain, `allowed_updates` or the command list changes, register the webhook.
 It also sets the commands: everyone sees `/start`; each owner from `RONDO_OWNER_TG_USER_IDS` sees
 `/newgame`, `/games`, `/menu`, `/start`, `/reset`. Other admins get the same list the first time they open `/start` or `/menu`:
 
 ```bash
-isec run getrondo prod -- sh -c 'RONDO_WEBHOOK_URL=https://<production-domain>/api/telegram pnpm -F @rondo/telegram webhook:set'
+isec run getrondo prod -- sh -c 'RONDO_WEBHOOK_URL=https://<production-domain>/api/telegram bun run --filter @rondo/telegram webhook:set'
 ```
 
 ## Connect the community group

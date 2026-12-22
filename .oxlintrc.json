@@ -1,6 +1,5 @@
 {
-    "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
-    "extends": ["./node_modules/@effect/tsgo/oxlint-presets/strict.json"],
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
     "plugins": ["typescript", "import", "promise", "node", "unicorn", "oxc"],
     "jsPlugins": [
         {
@@ -82,7 +81,12 @@
             }
         ],
         "func-style": "off",
-        "import/no-unassigned-import": ["error", { "allow": ["server-only"] }],
+        "import/no-unassigned-import": [
+            "error",
+            {
+                "allow": ["server-only"]
+            }
+        ],
         "grouped-accessor-pairs": "error",
         "guard-for-in": "error",
         "id-denylist": "error",
@@ -211,6 +215,11 @@
             {
                 "object": "vi",
                 "property": "doMock",
+                "message": "Replace module mocking with a real dependency seam such as a test Layer."
+            },
+            {
+                "object": "mock",
+                "property": "module",
                 "message": "Replace module mocking with a real dependency seam such as a test Layer."
             },
             {
@@ -632,28 +641,6 @@
             }
         ],
         "unicorn/no-useless-iterator-to-array": "error",
-        "effecttsgo/all-of-map-to-for-each": "off",
-        "effecttsgo/any-unknown-in-error-context": "error",
-        "effecttsgo/effect-try-without-catch": "off",
-        "effecttsgo/global-console-in-effect": "error",
-        "effecttsgo/global-date-in-effect": "error",
-        "effecttsgo/global-fetch": "error",
-        "effecttsgo/global-fetch-in-effect": "error",
-        "effecttsgo/global-random-in-effect": "error",
-        "effecttsgo/global-timers-in-effect": "error",
-        "effecttsgo/instance-of-schema": "error",
-        "effecttsgo/map-map-error-to-map-both": "error",
-        "effecttsgo/missing-effect-service-dependency": "error",
-        "effecttsgo/new-schema-class": "error",
-        "effecttsgo/prefer-schema-type-property": "error",
-        "effecttsgo/process-env-in-effect": "error",
-        "effecttsgo/provide-merge-all-to-array": "error",
-        "effecttsgo/schema-union-of-literals": "error",
-        "effecttsgo/service-not-as-class": "error",
-        "effecttsgo/strict-effect-provide": "error",
-        "effecttsgo/type-union-to-schema-union": "error",
-        "effecttsgo/unsafe-effect-type-assertion": "error",
-        "effecttsgo/yield-in-call-argument": "error",
         "promise/spec-only": "error",
         "oxc/bad-bitwise-operator": "error",
         "unicorn/no-abusive-eslint-disable": "error",
@@ -670,11 +657,6 @@
         "typescript/parameter-properties": "error",
         "typescript/class-literal-property-style": "error",
         "typescript/no-var-requires": "error",
-        "effecttsgo/effect-do-notation": "error",
-        "effecttsgo/extends-native-error": "error",
-        "effecttsgo/nested-effect-gen-yield": "error",
-        "effecttsgo/prefer-schema-tagged-error": "error",
-        "effecttsgo/unnecessary-arrow-block": "error",
         "eslint-js/no-invalid-this": "error",
         "regexp/grapheme-string-literal": "error",
         "regexp/hexadecimal-escape": "error",
@@ -703,7 +685,8 @@
         "n/prefer-global/url": "error",
         "n/prefer-global/timers": "error",
         "n/prefer-promises/dns": "error",
-        "n/prefer-promises/fs": "error"
+        "n/prefer-promises/fs": "error",
+        "unicorn/no-array-callback-reference": "off"
     },
     "overrides": [
         {
@@ -778,25 +761,7 @@
             }
         },
         {
-            "files": ["**/src/**/service/*.service.ts", "**/src/**/program/*.program.ts"],
-            "rules": {
-                "effecttsgo/global-console": "error",
-                "effecttsgo/global-random": "error",
-                "effecttsgo/global-timers": "error",
-                "effecttsgo/new-promise": "error",
-                "effecttsgo/process-env": "error"
-            }
-        },
-        {
-            "files": ["**/test/**", "tests/**", "**/worker/*.worker.ts"],
-            "rules": {
-                "effecttsgo/strict-effect-provide": "off",
-                "effecttsgo/yield-in-call-argument": "off",
-                "effecttsgo/global-date-in-effect": "off"
-            }
-        },
-        {
-            "files": ["**/test/**", "tests/**", "lint-rules/**"],
+            "files": ["**/test/**", "lint-rules/**"],
             "rules": {
                 "no-restricted-properties": [
                     "error",
@@ -818,6 +783,11 @@
                     {
                         "object": "vi",
                         "property": "doMock",
+                        "message": "Replace module mocking with a real dependency seam such as a test Layer."
+                    },
+                    {
+                        "object": "mock",
+                        "property": "module",
                         "message": "Replace module mocking with a real dependency seam such as a test Layer."
                     }
                 ]
@@ -828,12 +798,11 @@
             "rules": {
                 "no-console": "off",
                 "n/no-process-exit": "off",
-                "effecttsgo/global-fetch": "off",
                 "rondo/shared-guards": "off"
             }
         },
         {
-            "files": ["apps/*/test/**", "packages/*/test/**", "tests/test-kit/**", "scripts/**/*.test.ts"],
+            "files": ["apps/*/test/**", "packages/*/test/**", "scripts/**/*.test.ts"],
             "rules": {
                 "no-restricted-properties": [
                     "error",
@@ -858,9 +827,18 @@
                         "message": "Replace module mocking with a real dependency seam such as a test Layer."
                     },
                     {
+                        "object": "mock",
+                        "property": "module",
+                        "message": "Replace module mocking with a real dependency seam such as a test Layer."
+                    },
+                    {
                         "object": "Date",
                         "property": "now",
                         "message": "Real time makes a test depend on when it runs. Use TestClock, or fake timers with a fixed system time."
+                    },
+                    {
+                        "property": "only",
+                        "message": "A focused test skips the others, and CI does not reject it at run time."
                     }
                 ]
             }

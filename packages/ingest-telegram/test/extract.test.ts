@@ -1,3 +1,4 @@
+import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { extractLineup } from '@rondo/core/extract/extract-lineup';
 import { makeVenueMatcher } from '@rondo/core/extract/extract-poll';
@@ -6,7 +7,6 @@ import { findLocalTime, resolveGameDate } from '@rondo/core/extract/game-date';
 import { normalizeAlias } from '@rondo/core/extract/normalize';
 import { zonedToInstant } from '@rondo/core/extract/zoned-time';
 import { aliasesIn } from '@rondo/core/identity/aliases-in';
-import { describe, expect, it } from 'vitest';
 
 import { assemblePlan, type ImportPlan } from '../src/extract/assemble-plan';
 import { extractAll } from '../src/extract/extract-all';

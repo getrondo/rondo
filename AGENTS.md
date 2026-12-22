@@ -11,23 +11,23 @@ Prefer the simplest solution that satisfies the goal and fits the existing code.
 ## Commands
 
 ```bash
-pnpm install
-pnpm db:up                 # Postgres 18 on localhost:54329 (docker compose)
-pnpm db:generate           # drizzle-kit generate (packages/db)
-pnpm db:migrate            # apply migrations to DATABASE_URL
-pnpm db:check              # drizzle-kit check, fails on a drifted migration set
+bun install
+bun run db:up                 # Postgres 18 on localhost:54329 (docker compose)
+bun run db:generate           # drizzle-kit generate (packages/db)
+bun run db:migrate            # apply migrations to DATABASE_URL
+bun run db:check              # drizzle-kit check, fails on a drifted migration set
 
-pnpm fmt                   # oxfmt, run first, may modify files
-pnpm ts                    # tsrs typecheck, every workspace plus the root
-pnpm lint:check            # oxlint with the Effect language-service rules and the local lint-rules plugin
-pnpm deadcode              # knip
-pnpm cpd                   # jscpd
-pnpm test                  # vitest per workspace through turbo, PGlite in-process Postgres (layer in @rondo/db/testing)
+bun run fmt                   # bun fmt, run first, may modify files
+bun run ts                    # bun check, every workspace plus the root
+bun run lint:check            # bun lint with the local lint-rules plugin, then the Effect rules through effect-tsgo and Oxlint
+bun run deadcode              # knip
+bun run cpd                   # jscpd
+bun run test                  # bun test per workspace through turbo, PGlite in-process Postgres (layer in @rondo/db/testing)
 
-pnpm check                 # fmt:check, ts, lint:check, deadcode, cpd, test
+bun run check                 # fmt:check, ts, lint:check, deadcode, cpd, test
 ```
 
-Run `pnpm fmt && pnpm ts && pnpm lint:check && pnpm deadcode && pnpm cpd && pnpm test` before pushing. Never use `--no-verify`.
+Run `bun run fmt && bun run ts && bun run lint:check && bun run deadcode && bun run cpd && bun run test` before pushing. Never use `--no-verify`.
 
 ## Layout
 
@@ -41,8 +41,6 @@ packages/
   db/                   Drizzle schema per bounded context, migrations, DB layer
   ingest-telegram/      Telegram history importer (parse, load, CLIs); depends on core, never the reverse
   telegram/             Telegram client layer and webhook
-tests/
-  test-kit/             @rondo/test-kit: vitest config factory and shared test helpers (the PGlite layer lives in @rondo/db/testing)
 lint-rules/             Local oxlint plugin (effect-fn-name, effect-service-id, effect-no-run, ...)
 docs/
   vision.md             Product vision
@@ -73,7 +71,7 @@ Links: [vision](docs/vision.md), [epics](docs/epics), [data model](docs/architec
 1. **No `any`.** Everything is typed.
 2. **No type assertions**, in tests too. Never `as Type`, `@ts-ignore`, `@ts-expect-error`. `as const` is allowed. Narrow with guards or decode with `Schema`.
 3. **No comments that say what the code does.** Self-documenting names. A single-line comment is allowed when it says why: a rule, an order or a risk the code cannot show.
-4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json`, as narrow as possible.
+4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json` (Effect rules: `.oxlintrc.effect.json`), as narrow as possible.
 5. **No `console`.** Log through Effect (`Effect.logDebug`, `Effect.logError`), once, at the edge.
 6. **Brace every control-flow body.** `if`, `else`, `for`, `while`.
 7. **No abbreviated names.** `transaction` not `tx`, `message` not `msg`.
@@ -131,13 +129,13 @@ export const requirePerson = Effect.fn('Core.requirePerson')(function* (personId
 - **Validation.** Effect `Schema` at boundaries (`Schema.decodeUnknownEffect`). No zod.
 - **Database.** Drizzle over `drizzle-orm/effect-postgres` and `@effect/sql-pg`. Row types come from `typeof table.$inferSelect` and `$inferInsert`. Query functions return Effects, never builders.
 - **Concurrency and time.** `Schedule`, `Effect.retry`, `Effect.timeout`, `Semaphore`, `FiberMap`, `Effect.acquireRelease`. No `setTimeout` loops or `Promise.race`.
-- **Tests.** `@effect/vitest`: every test is `it.effect('...', () => Effect.gen(function* () {...}))`, `it.layer` for shared layers. DB tests run on PGlite provided as a layer from `@rondo/db/testing/test-db.layer`. No `async` bodies, no `runPromise`, no `vi.mock`. Time-dependent tests use `TestClock`.
+- **Tests.** `@effect/vitest`: every test is `it.effect('...', () => Effect.gen(function* () {...}))`, `it.layer` for shared layers, `it.effect.each` for tables (`it.each` throws under `bun test`). DB tests run on PGlite provided as a layer from `@rondo/db/testing/test-db.layer`. No `async` bodies, no `runPromise`, no `vi.mock` or `mock.module`, no `.only`. The test scripts set `CI=false`, because `@effect/vitest` reads `it.only` when it loads and Bun throws on that in CI. Time-dependent tests use `TestClock`.
 
 ## Git
 
 - Conventional commits, validated by commitlint: `type(scope): subject`. Types: feat, fix, refactor, perf, docs, style, test, chore, ci, revert. Scope is a workspace name (for example `db`, `bot`, `ingest-telegram`). The PR title follows the same format and is linted.
 - One PR per session, branch `type/kebab-slug`. Release notes are generated by release-please from the squash-merge titles.
-- Migrations: change the Drizzle schema, run `pnpm db:generate`, commit the generated SQL and snapshot, and make sure `pnpm db:check` passes. Never edit an applied migration.
+- Migrations: change the Drizzle schema, run `bun run db:generate`, commit the generated SQL and snapshot, and make sure `bun run db:check` passes. Never edit an applied migration.
 
 ## Privacy
 
