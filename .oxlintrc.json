@@ -218,6 +218,11 @@
                 "message": "Replace module mocking with a real dependency seam such as a test Layer."
             },
             {
+                "object": "mock",
+                "property": "module",
+                "message": "Replace module mocking with a real dependency seam such as a test Layer."
+            },
+            {
                 "object": "Map",
                 "property": "groupBy",
                 "message": "Needs Chrome 117, Firefox 119, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
@@ -756,7 +761,7 @@
             }
         },
         {
-            "files": ["**/test/**", "tests/**", "lint-rules/**"],
+            "files": ["**/test/**", "lint-rules/**"],
             "rules": {
                 "no-restricted-properties": [
                     "error",
@@ -778,6 +783,11 @@
                     {
                         "object": "vi",
                         "property": "doMock",
+                        "message": "Replace module mocking with a real dependency seam such as a test Layer."
+                    },
+                    {
+                        "object": "mock",
+                        "property": "module",
                         "message": "Replace module mocking with a real dependency seam such as a test Layer."
                     }
                 ]
@@ -814,6 +824,11 @@
                     {
                         "object": "vi",
                         "property": "doMock",
+                        "message": "Replace module mocking with a real dependency seam such as a test Layer."
+                    },
+                    {
+                        "object": "mock",
+                        "property": "module",
                         "message": "Replace module mocking with a real dependency seam such as a test Layer."
                     },
                     {

@@ -47,4 +47,4 @@ program composed from `Layer`s; promises exist only at foreign boundaries.
 - One language, one effect system and one error model from the database to the Mini App.
 - Postgres is the single source of truth, including claims of jobs and analytics (materialized views).
 - Community-specific knowledge (organizer names, venue catalog, squad tags) lives in private config, never in code.
-- Drizzle 1.0 and Effect 4 are young; versions are pinned exactly, and the 24h release quarantine (`minimumReleaseAge`) exempts only those vendor families.
+- Drizzle 1.0 and Effect 4 are young; versions are pinned exactly, and the 24h release quarantine (`minimumReleaseAge` in `bunfig.toml`) covers them too.

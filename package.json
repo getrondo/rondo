@@ -12,8 +12,8 @@
         "fmt:check": "bun fmt --no-script --check",
         "deadcode": "knip",
         "cpd": "jscpd",
-        "test": "turbo run test --concurrency=2",
-        "test:race": "bun test --no-script --isolate --timeout=60000 .race.test",
+        "test": "CI=false turbo run test --concurrency=2",
+        "test:race": "CI=false bun test --no-script --isolate --timeout=60000 .race.test",
         "test:watch": "bun test --no-script --watch --timeout=60000",
         "check": "bun run fmt:check && bun run ts && bun run lint:check && bun run deadcode && bun run cpd && bun run test",
         "prepare": "husky",
@@ -42,7 +42,6 @@
         "knip": "6.57.0",
         "lint-staged": "17.7.1",
         "oxlint": "1.98.0",
-        "tsrs": "7.1.0",
         "turbo": "2.11.17",
         "typescript": "npm:@typescript/typescript6@6.0.2"
     },
@@ -58,7 +57,5 @@
     "overrides": {
         "typescript": "npm:@typescript/typescript6@6.0.2"
     },
-    "trustedDependencies": [
-        "esbuild"
-    ]
+    "trustedDependencies": []
 }

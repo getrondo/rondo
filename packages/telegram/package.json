@@ -8,7 +8,7 @@
     },
     "scripts": {
         "test": "bun test --no-script --parallel=4 --timeout=60000",
-        "webhook:set": "bun src/webhook/set-webhook.main.ts"
+        "webhook:set": "bun --no-env-file src/webhook/set-webhook.main.ts"
     },
     "dependencies": {
         "@effect/platform-node": "4.2.1",

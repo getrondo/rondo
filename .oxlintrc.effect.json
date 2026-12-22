@@ -68,7 +68,7 @@
             }
         },
         {
-            "files": ["**/test/**", "tests/**", "**/worker/*.worker.ts"],
+            "files": ["**/test/**", "**/worker/*.worker.ts"],
             "rules": {
                 "effecttsgo/strict-effect-provide": "off",
                 "effecttsgo/yield-in-call-argument": "off",

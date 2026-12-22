@@ -129,7 +129,7 @@ export const requirePerson = Effect.fn('Core.requirePerson')(function* (personId
 - **Validation.** Effect `Schema` at boundaries (`Schema.decodeUnknownEffect`). No zod.
 - **Database.** Drizzle over `drizzle-orm/effect-postgres` and `@effect/sql-pg`. Row types come from `typeof table.$inferSelect` and `$inferInsert`. Query functions return Effects, never builders.
 - **Concurrency and time.** `Schedule`, `Effect.retry`, `Effect.timeout`, `Semaphore`, `FiberMap`, `Effect.acquireRelease`. No `setTimeout` loops or `Promise.race`.
-- **Tests.** `@effect/vitest`: every test is `it.effect('...', () => Effect.gen(function* () {...}))`, `it.layer` for shared layers, `it.effect.each` for tables (`it.each` throws under `bun test`). DB tests run on PGlite provided as a layer from `@rondo/db/testing/test-db.layer`. No `async` bodies, no `runPromise`, no `vi.mock`. Time-dependent tests use `TestClock`.
+- **Tests.** `@effect/vitest`: every test is `it.effect('...', () => Effect.gen(function* () {...}))`, `it.layer` for shared layers, `it.effect.each` for tables (`it.each` throws under `bun test`). DB tests run on PGlite provided as a layer from `@rondo/db/testing/test-db.layer`. No `async` bodies, no `runPromise`, no `vi.mock` or `mock.module`, no `.only`. The root test scripts set `CI=false`, because `@effect/vitest` reads `it.only` when it loads and Bun throws on that in CI. Time-dependent tests use `TestClock`.
 
 ## Git
 

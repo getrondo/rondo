@@ -9,8 +9,8 @@
     "scripts": {
         "test": "bun test --no-script --parallel=4 --timeout=60000",
         "ingest": "bun --env-file=../../.env src/main.ts",
-        "rehearse": "bun src/rehearsal/rehearse.main.ts",
-        "groups": "bun src/groups/groups.main.ts",
+        "rehearse": "bun --no-env-file src/rehearsal/rehearse.main.ts",
+        "groups": "bun --no-env-file src/groups/groups.main.ts",
         "approvals": "bun --env-file=../../.env src/approvals/approvals.main.ts"
     },
     "dependencies": {
