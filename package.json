@@ -12,7 +12,7 @@
         "fmt:check": "bun fmt --no-script --check",
         "deadcode": "knip",
         "cpd": "jscpd",
-        "test": "CI=false turbo run test --concurrency=2",
+        "test": "turbo run test --concurrency=2",
         "test:race": "CI=false bun test --no-script --isolate --timeout=60000 .race.test",
         "test:watch": "bun test --no-script --watch --timeout=60000",
         "check": "bun run fmt:check && bun run ts && bun run lint:check && bun run deadcode && bun run cpd && bun run test",
@@ -47,7 +47,7 @@
     },
     "engines": {
         "node": ">=26.13.0",
-        "bun": ">=1.5.0"
+        "bun": "1.5.0"
     },
     "packageManager": "bun@1.5.0",
     "workspaces": [

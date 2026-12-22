@@ -7,7 +7,7 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
-        "test": "bun test --no-script --parallel=4 --timeout=60000",
+        "test": "CI=false bun test --no-script --parallel=4 --timeout=60000 ./test",
         "webhook:set": "bun --no-env-file src/webhook/set-webhook.main.ts"
     },
     "dependencies": {

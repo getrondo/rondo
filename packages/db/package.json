@@ -7,7 +7,7 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
-        "test": "bun test --no-script --parallel=4 --timeout=60000",
+        "test": "CI=false bun test --no-script --parallel=4 --timeout=60000 ./test",
         "db:generate": "drizzle-kit generate",
         "db:custom": "drizzle-kit generate --custom",
         "db:check": "drizzle-kit check",

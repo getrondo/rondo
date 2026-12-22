@@ -7,7 +7,7 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
-        "test": "bun test --no-script --parallel=4 --timeout=60000"
+        "test": "CI=false bun test --no-script --parallel=4 --timeout=60000 ./test"
     },
     "dependencies": {
         "@rnw-community/shared": "3.0.5",

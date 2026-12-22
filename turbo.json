@@ -19,7 +19,7 @@
         "test": {
             "dependsOn": ["transit"],
             "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
-            "env": ["CI", "NODE_ENV", "TZ", "LANG"],
+            "env": ["NODE_ENV", "TZ", "LANG"],
             "outputs": []
         }
     },
