@@ -15,5 +15,8 @@ const sameSecret = (received: string, expected: string): boolean => {
     return left.length === right.length && timingSafeEqual(left, right);
 };
 
-export const verifyWebhookSecret = (received: string | null, expected: Redacted.Redacted): Effect.Effect<void, InvalidWebhookSecretError> =>
+export const verifyWebhookSecret = (
+    received: string | null,
+    expected: Redacted.Redacted
+): Effect.Effect<void, InvalidWebhookSecretError> =>
     isDefined(received) && sameSecret(received, Redacted.value(expected)) ? Effect.void : Effect.fail(InvalidWebhookSecretError.make({}));

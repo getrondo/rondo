@@ -1,5 +1,5 @@
 export default {
-    extends: ['@commitlint/config-conventional', '@commitlint/config-pnpm-scopes'],
+    extends: ['@commitlint/config-conventional', '@commitlint/config-workspace-scopes'],
     rules: {
         'type-enum': [2, 'always', ['feat', 'fix', 'refactor', 'perf', 'docs', 'style', 'test', 'chore', 'ci', 'revert']],
         'scope-empty': [0],

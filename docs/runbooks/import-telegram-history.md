@@ -46,12 +46,12 @@ A JSON file validated by `CommunityConfigSchema` (`packages/core/src/config/comm
 ## 3. Run
 
 ```bash
-pnpm db:up                       # local Postgres 18 (docker compose, port 54329)
-pnpm db:migrate                  # DATABASE_URL from .env
+bun run db:up                       # local Postgres 18 (docker compose, port 54329)
+bun run db:migrate                  # DATABASE_URL from .env
 DATABASE_URL=postgres://rondo:rondo@localhost:54329/rondo \
 RONDO_EXPORT_DIR=/path/to/ChatExport_... \
 RONDO_COMMUNITY_CONFIG=/path/to/community.json \
-pnpm -F @rondo/ingest-telegram ingest
+bun run --filter @rondo/ingest-telegram ingest
 psql "$DATABASE_URL" -c "select analytics.refresh_all()"
 ```
 
@@ -67,7 +67,7 @@ Run it outside game hours. The import holds the community lock, so live line-ups
 production (20,078 messages, 405 games) one import takes about 5 seconds; over the network to Neon expect longer.
 
 The lock test needs two real sessions and is skipped without a local Postgres:
-`RONDO_TEST_DATABASE_URL=postgres://… pnpm -F @rondo/core test`.
+`RONDO_TEST_DATABASE_URL=postgres://… bun run --filter @rondo/core test`.
 
 An import that would remove more than 5% of the imported games, or of the stored squads and their attendance, stops and prints the dates. Check them, then run it with
 `RONDO_ALLOW_REMOVAL=true`.
@@ -98,8 +98,8 @@ the import, so the import already follows them. Loading again changes nothing, a
 
 ```bash
 export RONDO_COMMUNITY_CONFIG=/path/to/community.json RONDO_APPROVALS_DECIDED_AT=2026-11-24 RONDO_APPROVALS_MODE=load
-RONDO_APPROVALS_FILE=/path/to/approved-links.txt pnpm -F @rondo/ingest-telegram approvals
-RONDO_APPROVALS_CONTENT=games RONDO_APPROVALS_FILE=/path/to/game-decisions.txt pnpm -F @rondo/ingest-telegram approvals
+RONDO_APPROVALS_FILE=/path/to/approved-links.txt bun run --filter @rondo/ingest-telegram approvals
+RONDO_APPROVALS_CONTENT=games RONDO_APPROVALS_FILE=/path/to/game-decisions.txt bun run --filter @rondo/ingest-telegram approvals
 ```
 
 After the import, run the same commands with `RONDO_APPROVALS_MODE=compare`: it only reads and prints counts and message ids, no
@@ -115,8 +115,8 @@ order: #77, which writes no names into new events, is live before the migration 
 ```bash
 psql "$DATABASE_URL" -c "select community_id, person_id from org.membership join identity.telegram_account using (person_id) where tg_user_id = <Telegram id>"
 export RONDO_COMMUNITY_ID=<community id> RONDO_ERASE_PERSON_ID=<person id>
-pnpm -F @rondo/core erase
-RONDO_ERASE_MODE=erase pnpm -F @rondo/core erase
+bun run --filter @rondo/core erase
+RONDO_ERASE_MODE=erase bun run --filter @rondo/core erase
 ```
 
 Games, attendance and votes stay under "Former player". Later imports, approvals and group posts mask the erased nicknames, so a new player with
@@ -130,7 +130,7 @@ On a restored copy of production on localhost:
 ```bash
 DATABASE_URL=postgres://rondo:rondo@localhost:54330/rondo \
 RONDO_EXPORT_DIR=/path/to/export RONDO_COMMUNITY_CONFIG=/path/to/community.json \
-pnpm -F @rondo/ingest-telegram rehearse
+bun run --filter @rondo/ingest-telegram rehearse
 ```
 
 It migrates, imports twice and prints counts before and after. It refuses any other host and prints no names. The second

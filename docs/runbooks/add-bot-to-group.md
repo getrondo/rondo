@@ -24,7 +24,7 @@ Nothing is posted in a group until the organizer (the approver) allowed that gro
    is also in `otherChats` of the import config. Load it, after asking the owner because it writes to production:
 
    ```bash
-   isec run getrondo prod -- sh -c 'RONDO_GROUPS_FILE=<private file> pnpm -F @rondo/ingest-telegram groups'
+   isec run getrondo prod -- sh -c 'RONDO_GROUPS_FILE=<private file> bun run --filter @rondo/ingest-telegram groups'
    ```
 
 5. In @BotFather, `/setprivacy` must be **Disable**, so the bot hears the group.

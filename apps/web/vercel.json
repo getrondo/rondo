@@ -2,8 +2,8 @@
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "framework": "nextjs",
     "regions": ["fra1"],
-    "installCommand": "pnpm install --frozen-lockfile",
-    "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then DATABASE_URL=\"$DATABASE_URL_UNPOOLED\" pnpm -F @rondo/db db:migrate; fi && pnpm exec turbo run build --filter=@rondo/web",
+    "installCommand": "bunx bun@1.5.0 install --frozen-lockfile",
+    "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then DATABASE_URL=\"$DATABASE_URL_UNPOOLED\" bunx bun@1.5.0 run --filter @rondo/db db:migrate; fi && bunx --no-install turbo run build --filter=@rondo/web",
     "crons": [
         {
             "path": "/api/cron/maintenance",

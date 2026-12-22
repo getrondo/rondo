@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
 set -e
 
-pnpm deadcode
-pnpm cpd
+bun run deadcode
+bun run cpd

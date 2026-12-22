@@ -1,0 +1,86 @@
+{
+    "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+    "extends": ["./node_modules/@effect/tsgo/oxlint-presets/strict.json"],
+    "categories": {
+        "correctness": "off",
+        "suspicious": "off",
+        "pedantic": "off",
+        "style": "off",
+        "perf": "off",
+        "restriction": "off"
+    },
+    "options": {
+        "typeAware": true,
+        "reportUnusedDisableDirectives": "error"
+    },
+    "ignorePatterns": [
+        "**/.next/**",
+        "**/next-env.d.ts",
+        ".turbo/**",
+        "dist/**",
+        "coverage/**",
+        "node_modules/**",
+        ".claude/**",
+        ".agents/**",
+        "**/*.d.ts",
+        "drizzle/**"
+    ],
+    "rules": {
+        "typescript/no-unsafe-class-instance-assignment": "error",
+        "unicorn/no-array-callback-reference": "error",
+        "effecttsgo/all-of-map-to-for-each": "off",
+        "effecttsgo/any-unknown-in-error-context": "error",
+        "effecttsgo/effect-try-without-catch": "off",
+        "effecttsgo/global-console-in-effect": "error",
+        "effecttsgo/global-date-in-effect": "error",
+        "effecttsgo/global-fetch": "error",
+        "effecttsgo/global-fetch-in-effect": "error",
+        "effecttsgo/global-random-in-effect": "error",
+        "effecttsgo/global-timers-in-effect": "error",
+        "effecttsgo/instance-of-schema": "error",
+        "effecttsgo/map-map-error-to-map-both": "error",
+        "effecttsgo/missing-effect-service-dependency": "error",
+        "effecttsgo/new-schema-class": "error",
+        "effecttsgo/prefer-schema-type-property": "error",
+        "effecttsgo/process-env-in-effect": "error",
+        "effecttsgo/provide-merge-all-to-array": "error",
+        "effecttsgo/schema-union-of-literals": "error",
+        "effecttsgo/service-not-as-class": "error",
+        "effecttsgo/strict-effect-provide": "error",
+        "effecttsgo/type-union-to-schema-union": "error",
+        "effecttsgo/unsafe-effect-type-assertion": "error",
+        "effecttsgo/yield-in-call-argument": "error",
+        "effecttsgo/effect-do-notation": "error",
+        "effecttsgo/extends-native-error": "error",
+        "effecttsgo/nested-effect-gen-yield": "error",
+        "effecttsgo/prefer-schema-tagged-error": "error",
+        "effecttsgo/unnecessary-arrow-block": "error"
+    },
+    "overrides": [
+        {
+            "files": ["**/src/**/service/*.service.ts", "**/src/**/program/*.program.ts"],
+            "rules": {
+                "effecttsgo/global-console": "error",
+                "effecttsgo/global-random": "error",
+                "effecttsgo/global-timers": "error",
+                "effecttsgo/new-promise": "error",
+                "effecttsgo/process-env": "error"
+            }
+        },
+        {
+            "files": ["**/test/**", "tests/**", "**/worker/*.worker.ts"],
+            "rules": {
+                "effecttsgo/strict-effect-provide": "off",
+                "effecttsgo/yield-in-call-argument": "off",
+                "effecttsgo/global-date-in-effect": "off"
+            }
+        },
+        {
+            "files": ["scripts/**"],
+            "rules": {
+                "effecttsgo/global-fetch": "off"
+            }
+        }
+    ],
+    "plugins": ["typescript", "unicorn"]
+}

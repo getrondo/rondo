@@ -1,5 +1,5 @@
+import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { describe, expect, it } from 'vitest';
 
 import { extractLineup } from '../src/extract/extract-lineup';
 import { makeVenueMatcher } from '../src/extract/extract-poll';

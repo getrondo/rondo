@@ -4,6 +4,7 @@ import { extractLineup } from '@rondo/core/extract/extract-lineup';
 import { extractPoll, makeVenueMatcher } from '@rondo/core/extract/extract-poll';
 import { extractCancellation } from '@rondo/core/extract/extract-signals';
 import { answerChoice } from '@rondo/core/extract/poll-answers';
+import * as Effect from 'effect/Effect';
 
 import { assemblePlan } from '../src/extract/assemble-plan';
 import { extractAll } from '../src/extract/extract-all';
@@ -102,16 +103,18 @@ describe('squads by structure', () => {
 });
 
 describe('cancellations', () => {
-    it.each([
+    it.effect.each([
         'Вечерняя игра: отмена!',
         'Сегодня вечером играть мы не будем',
         'Решено: ИГРЫ НЕ БУДЕТ',
         'Поле мокрое.\nПереносим всё на завтра'
-    ])('cancels on a plain statement: %s', text => {
-        expect(cancel(text)).toMatchObject({ localDate: '2025-05-05', isExplicit: true });
-    });
+    ])('cancels on a plain statement: %s', text =>
+        Effect.sync(() => {
+            expect(cancel(text)).toMatchObject({ localDate: '2025-05-05', isExplicit: true });
+        })
+    );
 
-    it.each([
+    it.effect.each([
         'Состав полный? Отмена никому не нужна?',
         'Если заболели, отмена до полудня',
         'Приходите вовремя, чтобы игра не отменилась',
@@ -119,19 +122,23 @@ describe('cancellations', () => {
         'Кто тут за перенос на субботу!?',
         'Матч не отменяем',
         'Игроки, кто отменяется, пишите мне'
-    ])('does not cancel on asking, conditions, negation or how-to: %s', text => {
-        expect(cancel(text)).toBeUndefined();
-    });
+    ])('does not cancel on asking, conditions, negation or how-to: %s', text =>
+        Effect.sync(() => {
+            expect(cancel(text)).toBeUndefined();
+        })
+    );
 
-    it.each([
+    it.effect.each([
         'Он отменился',
         'Мест больше нет, отмена платная',
         'Ждём ответа зала, возможно игры не будет',
         'Запись закрыта, отмена участия стоит 5 евро',
         'Без вратарей играть мы не будем'
-    ])('is unclear: %s', text => {
-        expect(cancel(text)).toMatchObject({ isExplicit: false });
-    });
+    ])('is unclear: %s', text =>
+        Effect.sync(() => {
+            expect(cancel(text)).toMatchObject({ isExplicit: false });
+        })
+    );
 
     it('takes the day from the sentence that cancels', () => {
         expect(cancel('В среду не будет футбола. Сегодня может тоже')).toMatchObject({ localDate: '2025-05-07' });

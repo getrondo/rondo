@@ -13,7 +13,6 @@ ChatExport*/
 coverage
 *.tsbuildinfo
 .env
-.pnpm-store/
 .claude/worktrees/
 graphify-out/
 .next/

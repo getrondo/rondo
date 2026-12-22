@@ -18,12 +18,12 @@ program composed from `Layer`s; promises exist only at foreign boundaries.
 
 | Concern | Choice |
 |---|---|
-| Runtime | Node 26 (`.nvmrc`); pnpm 12 workspaces; Turborepo |
+| Runtime | Node 26 (`.nvmrc`); Bun 1.5 for packages, scripts and checks; Turborepo |
 | Core library | `effect` 4.x: `Context.Service`, `Layer`, `Schema`, `Config`, `Schema.TaggedError`, `effect/FileSystem` |
 | Database | PostgreSQL 18, one schema per bounded context ([data model](../architecture/data-model.md)) |
 | Data access | Drizzle ORM 1.0 (`drizzle-orm/effect-postgres`) over `@effect/sql-pg`; queries are Effects; `Db` service in `@rondo/db` |
 | Migrations | `drizzle-kit generate` from the TypeScript schema, plus hand-written SQL migrations for invariants Drizzle can't express (exclusion constraints, deferred triggers, role grants, materialized views; row-level security arrives with the second tenant, no epic yet) |
-| Tests | Vitest 5 and `@effect/vitest`; integration tests run real SQL on in-process Postgres (PGlite served over the wire protocol with `@electric-sql/pglite-socket`), so CI needs no Docker; the PGlite test layer is exported from `@rondo/db/testing` |
+| Tests | `bun test` with `@effect/vitest`; integration tests run real SQL on in-process Postgres (PGlite served over the wire protocol with `@electric-sql/pglite-socket`), so CI needs no Docker; the PGlite test layer is exported from `@rondo/db/testing` |
 | Bot | grammY behind an Effect `Telegram` service (webhook mode); updates are decoded with `Schema` |
 | Durable work | Claims and receipts in Postgres, hourly and nightly jobs ([ADR 0002](0002-bot-runtime-and-assistant.md)); an outbox with workers was planned and is not built |
 | Mini App and API | React and Vite with `@effect/atom-react`; Effect `HttpApi` for the typed API shared with the client; auth via signed Telegram `initData` |
@@ -31,7 +31,7 @@ program composed from `Layer`s; promises exist only at foreign boundaries.
 | Ratings | `openskill` (Weng-Lin) behind a `Rating` service; private schema `play_private` |
 | Weather and holidays | GeoSphere Austria API (fallback Open-Meteo); `date-holidays` (AT, Vienna) |
 | Observability | Effect logger and tracer → OpenTelemetry; `/health` endpoint |
-| Quality gates | oxfmt; `effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings` with local Effect rules (`lint-rules/`); knip; jscpd at threshold 0; commitlint; husky with lint-staged |
+| Quality gates | `bun fmt`; `bun check`; `bun lint` with local rules (`lint-rules/`); `effect-tsgo` with Oxlint for the Effect rules, which Bun cannot run yet; knip; jscpd at threshold 0; commitlint; husky with lint-staged |
 | CI/CD | GitHub Actions on GitHub-hosted `ubuntu-latest` runners: quality job (format, types, lint, dead code, duplication, tests, `drizzle-kit check`, `db:generate` leaves a clean worktree); release-please |
 | Hosting | Superseded by [ADR 0002](0002-bot-runtime-and-assistant.md): Vercel functions and Neon Postgres in Frankfurt |
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@effect/vitest';
 
 import { affinitiesOf, coloursFor, solveColoured } from '../src/teams/home-colours';
 
