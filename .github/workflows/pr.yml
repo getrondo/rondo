@@ -75,6 +75,9 @@ jobs:
             - name: Tests
               id: test
               continue-on-error: true
+              env:
+                  # @effect/vitest reads it.only when it loads, and Bun throws on that when CI is true. Lint rejects focused tests.
+                  CI: 'false'
               run: bun run test
 
             - name: Migrations
@@ -194,6 +197,8 @@ jobs:
 
             - name: Postgres race tests
               env:
+                  # @effect/vitest reads it.only when it loads, and Bun throws on that when CI is true. Lint rejects focused tests.
+                  CI: 'false'
                   RONDO_TEST_DATABASE_URL: postgres://rondo:rondo@localhost:5432/rondo
               run: bun run test:race
 

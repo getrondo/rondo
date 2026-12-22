@@ -792,7 +792,7 @@
             }
         },
         {
-            "files": ["apps/*/test/**", "packages/*/test/**", "tests/test-kit/**", "scripts/**/*.test.ts"],
+            "files": ["apps/*/test/**", "packages/*/test/**", "scripts/**/*.test.ts"],
             "rules": {
                 "no-restricted-properties": [
                     "error",
@@ -820,6 +820,10 @@
                         "object": "Date",
                         "property": "now",
                         "message": "Real time makes a test depend on when it runs. Use TestClock, or fake timers with a fixed system time."
+                    },
+                    {
+                        "property": "only",
+                        "message": "A focused test skips the others, and CI does not reject it at run time."
                     }
                 ]
             }
