@@ -7,7 +7,7 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
-        "test": "CI=false bun test --no-script --parallel=4 --timeout=60000 ./test",
+        "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
         "ingest": "bun --env-file=../../.env src/main.ts",
         "rehearse": "bun --no-env-file src/rehearsal/rehearse.main.ts",
         "groups": "bun --no-env-file src/groups/groups.main.ts",

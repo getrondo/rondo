@@ -7,7 +7,7 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
-        "test": "CI=false bun test --no-script --parallel=4 --timeout=60000 ./test",
+        "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
         "erase": "bun --env-file=../../.env src/people/erase.main.ts"
     },
     "dependencies": {
