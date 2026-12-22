@@ -2,12 +2,7 @@
     "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
     "extends": ["./node_modules/@effect/tsgo/oxlint-presets/strict.json"],
     "categories": {
-        "correctness": "off",
-        "suspicious": "off",
-        "pedantic": "off",
-        "style": "off",
-        "perf": "off",
-        "restriction": "off"
+        "correctness": "off"
     },
     "options": {
         "typeAware": true,
@@ -30,7 +25,6 @@
         "unicorn/no-array-callback-reference": "error",
         "effecttsgo/all-of-map-to-for-each": "off",
         "effecttsgo/any-unknown-in-error-context": "error",
-        "effecttsgo/effect-try-without-catch": "off",
         "effecttsgo/global-console-in-effect": "error",
         "effecttsgo/global-date-in-effect": "error",
         "effecttsgo/global-fetch": "error",

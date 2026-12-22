@@ -31,7 +31,7 @@ program composed from `Layer`s; promises exist only at foreign boundaries.
 | Ratings | `openskill` (Weng-Lin) behind a `Rating` service; private schema `play_private` |
 | Weather and holidays | GeoSphere Austria API (fallback Open-Meteo); `date-holidays` (AT, Vienna) |
 | Observability | Effect logger and tracer → OpenTelemetry; `/health` endpoint |
-| Quality gates | `bun fmt`; `bun check`; `bun lint` with local rules (`lint-rules/`); `effect-tsgo` with Oxlint for the Effect rules, which Bun cannot run yet; knip; jscpd at threshold 0; commitlint; husky with lint-staged |
+| Quality gates | `bun fmt`; `bun check`; `bun lint` with local rules (`lint-rules/`); `effect-tsgo` with Oxlint for the Effect rules and two ordinary rules that Bun cannot run or misreports (`.oxlintrc.effect.json`); knip; jscpd at threshold 0; commitlint; husky with lint-staged |
 | CI/CD | GitHub Actions on GitHub-hosted `ubuntu-latest` runners: quality job (format, types, lint, dead code, duplication, tests, `drizzle-kit check`, `db:generate` leaves a clean worktree); release-please |
 | Hosting | Superseded by [ADR 0002](0002-bot-runtime-and-assistant.md): Vercel functions and Neon Postgres in Frankfurt |
 
@@ -47,4 +47,4 @@ program composed from `Layer`s; promises exist only at foreign boundaries.
 - One language, one effect system and one error model from the database to the Mini App.
 - Postgres is the single source of truth, including claims of jobs and analytics (materialized views).
 - Community-specific knowledge (organizer names, venue catalog, squad tags) lives in private config, never in code.
-- Drizzle 1.0 and Effect 4 are young; versions are pinned exactly, and the 24h release quarantine (`minimumReleaseAge` in `bunfig.toml`) covers them too.
+- Drizzle 1.0 and Effect 4 are young; versions are pinned exactly, and the 24h release quarantine (`minimumReleaseAge` in `bunfig.toml`) covers them too. Bun checks the age only when it updates `bun.lock`; a frozen install trusts the committed lockfile, so review lockfile changes.
