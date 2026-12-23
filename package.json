@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "ts": "bun check --no-script apps packages lint-rules commitlint.config.ts",
+        "ts": "bun run --filter @rondo/web typegen && bun check --no-script apps packages lint-rules commitlint.config.ts apps/web/.next/types",
         "lint:check": "bun lint --no-script --type-aware --deny-warnings && bun run lint:effect",
         "lint:effect": "effect-tsgo --tsrs-lint oxlint --config .oxlintrc.effect.json --type-aware --deny-warnings",
         "lint:fix": "bun lint --no-script --type-aware --deny-warnings --fix && bun run lint:effect --fix",
