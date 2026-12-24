@@ -19,14 +19,6 @@
             "specifier": "./lint-rules/index.mjs"
         },
         {
-            "name": "ts-eslint",
-            "specifier": "@typescript-eslint/eslint-plugin"
-        },
-        {
-            "name": "eslint-js",
-            "specifier": "./lint-rules/eslint-js.mjs"
-        },
-        {
             "name": "n",
             "specifier": "eslint-plugin-n"
         }
@@ -604,8 +596,8 @@
         "unicorn/require-array-join-separator": "error",
         "unicorn/require-module-attributes": "error",
         "typescript/no-unsafe-enum-assignment": "error",
-        "eslint-js/no-undef-init": "error",
-        "eslint-js/require-atomic-updates": [
+        "no-undef-init": "error",
+        "require-atomic-updates": [
             "error",
             {
                 "allowProperties": true
@@ -620,7 +612,7 @@
         "n/no-unsupported-features/es-builtins": "error",
         "n/process-exit-as-throw": "error",
         "n/hashbang": "error",
-        "eslint-js/camelcase": [
+        "camelcase": [
             "error",
             {
                 "properties": "never",
@@ -628,7 +620,7 @@
                 "allow": ["^[ac]_"]
             }
         ],
-        "ts-eslint/member-ordering": [
+        "typescript/member-ordering": [
             "error",
             {
                 "default": ["field", "constructor", "method"]
@@ -657,7 +649,7 @@
         "typescript/parameter-properties": "error",
         "typescript/class-literal-property-style": "error",
         "typescript/no-var-requires": "error",
-        "eslint-js/no-invalid-this": "error",
+        "no-invalid-this": "error",
         "regexp/grapheme-string-literal": "error",
         "regexp/hexadecimal-escape": "error",
         "regexp/no-control-character": "error",

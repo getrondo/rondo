@@ -19,7 +19,7 @@ bun run db:check              # drizzle-kit check, fails on a drifted migration 
 
 bun run fmt                   # bun fmt, run first, may modify files
 bun run ts                    # bun check, every workspace plus the root
-bun run lint:check            # bun lint with the local lint-rules plugin, then the Effect rules through effect-tsgo and Oxlint
+bun run lint:check            # bun lint with the local lint-rules plugin, then the Effect rules through effect-tsgo
 bun run deadcode              # knip
 bun run cpd                   # jscpd
 bun run test                  # bun test per workspace through turbo, PGlite in-process Postgres (layer in @rondo/db/testing)
@@ -41,7 +41,7 @@ packages/
   db/                   Drizzle schema per bounded context, migrations, DB layer
   ingest-telegram/      Telegram history importer (parse, load, CLIs); depends on core, never the reverse
   telegram/             Telegram client layer and webhook
-lint-rules/             Local oxlint plugin (effect-fn-name, effect-service-id, effect-no-run, ...)
+lint-rules/             Local lint plugin (effect-fn-name, effect-service-id, effect-no-run, ...)
 docs/
   vision.md             Product vision
   epics/                Epic and story write-ups
@@ -71,7 +71,7 @@ Links: [vision](docs/vision.md), [epics](docs/epics), [data model](docs/architec
 1. **No `any`.** Everything is typed.
 2. **No type assertions**, in tests too. Never `as Type`, `@ts-ignore`, `@ts-expect-error`. `as const` is allowed. Narrow with guards or decode with `Schema`.
 3. **No comments that say what the code does.** Self-documenting names. A single-line comment is allowed when it says why: a rule, an order or a risk the code cannot show.
-4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json` (Effect rules: `.oxlintrc.effect.json`), as narrow as possible.
+4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json` (Effect rules: `tsconfig.effect-rules.json`; a project with its own `plugins` list replaces it and needs a `tsconfig.effect.json` like `apps/web`), as narrow as possible.
 5. **No `console`.** Log through Effect (`Effect.logDebug`, `Effect.logError`), once, at the edge.
 6. **Brace every control-flow body.** `if`, `else`, `for`, `while`.
 7. **No abbreviated names.** `transaction` not `tx`, `message` not `msg`.

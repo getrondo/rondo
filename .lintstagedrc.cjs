@@ -7,7 +7,7 @@ module.exports = {
             scriptFileNames.length > 0
                 ? [
                       `bun lint --no-script --type-aware --fix --deny-warnings --no-error-on-unmatched-pattern ${quoteFileNames(scriptFileNames)}`,
-                      `effect-tsgo --tsrs-lint oxlint --config .oxlintrc.effect.json --type-aware --fix --deny-warnings --no-error-on-unmatched-pattern ${quoteFileNames(scriptFileNames)}`
+                      'bun run lint:effect'
                   ]
                 : [];
 

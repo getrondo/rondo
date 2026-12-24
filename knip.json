@@ -4,8 +4,11 @@
         ".": {
             "entry": ["lint-rules/**/*.mjs"],
             "project": ["*.{ts,mjs}", "lint-rules/**/*.mjs"],
-            "ignoreDependencies": ["@effect/language-service", "@effect/vitest", "effect", "oxlint"],
-            "ignoreBinaries": ["lint"]
+            "ignoreDependencies": ["@effect/language-service", "@effect/tsgo", "@effect/vitest", "effect"],
+            "ignoreBinaries": ["lint"],
+            "oxlint": {
+                "config": [".oxlintrc.json"]
+            }
         },
         "packages/*": {
             "project": ["src/**/*.ts"],

@@ -6,8 +6,8 @@
     "scripts": {
         "ts": "bun run --filter @rondo/web typegen && bun check --no-script apps packages lint-rules commitlint.config.ts apps/web/.next/types",
         "lint:check": "bun lint --no-script --type-aware --deny-warnings && bun run lint:effect",
-        "lint:effect": "effect-tsgo --tsrs-lint oxlint --config .oxlintrc.effect.json --type-aware --deny-warnings",
-        "lint:fix": "bun lint --no-script --type-aware --deny-warnings --fix && bun run lint:effect --fix",
+        "lint:effect": "git ls-files '*tsconfig.json' '*tsconfig.effect.json' ':!apps/web/tsconfig.json' | xargs -P 4 -I{} effect-tsgo tsrs --noEmit --incremental false -p {}",
+        "lint:fix": "bun lint --no-script --type-aware --deny-warnings --fix",
         "fmt": "bun fmt --no-script",
         "fmt:check": "bun fmt --no-script --check",
         "deadcode": "knip",
@@ -30,9 +30,7 @@
         "@effect/tsgo": "0.79.0",
         "@effect/vitest": "4.2.1",
         "@types/node": "26.6.6",
-        "@typescript-eslint/eslint-plugin": "8.73.0",
         "effect": "4.2.1",
-        "eslint": "10.15.0",
         "eslint-plugin-n": "18.5.0",
         "eslint-plugin-no-comment-slop": "0.6.1",
         "eslint-plugin-regexp": "3.3.3",
@@ -41,7 +39,6 @@
         "jscpd": "5.4.2",
         "knip": "6.57.0",
         "lint-staged": "17.7.1",
-        "oxlint": "1.98.0",
         "turbo": "2.11.17",
         "typescript": "npm:@typescript/typescript6@6.0.2"
     },
