@@ -71,7 +71,7 @@ Links: [vision](docs/vision.md), [epics](docs/epics), [data model](docs/architec
 1. **No `any`.** Everything is typed.
 2. **No type assertions**, in tests too. Never `as Type`, `@ts-ignore`, `@ts-expect-error`. `as const` is allowed. Narrow with guards or decode with `Schema`.
 3. **No comments that say what the code does.** Self-documenting names. A single-line comment is allowed when it says why: a rule, an order or a risk the code cannot show.
-4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json` (Effect rules: the `@effect/language-service` plugin in `tsconfig.base.json`), as narrow as possible.
+4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json` (Effect rules: `tsconfig.effect-rules.json`; a project with its own `plugins` list replaces it and needs a `tsconfig.effect.json` like `apps/web`), as narrow as possible.
 5. **No `console`.** Log through Effect (`Effect.logDebug`, `Effect.logError`), once, at the edge.
 6. **Brace every control-flow body.** `if`, `else`, `for`, `while`.
 7. **No abbreviated names.** `transaction` not `tx`, `message` not `msg`.

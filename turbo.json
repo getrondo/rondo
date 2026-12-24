@@ -1,6 +1,6 @@
 {
     "$schema": "https://turborepo.dev/schema.json",
-    "globalDependencies": ["tsconfig.base.json"],
+    "globalDependencies": ["tsconfig.base.json", "tsconfig.effect-rules.json"],
     "tasks": {
         "build": {
             "dependsOn": ["^build"],

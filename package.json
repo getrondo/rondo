@@ -6,7 +6,7 @@
     "scripts": {
         "ts": "bun run --filter @rondo/web typegen && bun check --no-script apps packages lint-rules commitlint.config.ts apps/web/.next/types",
         "lint:check": "bun lint --no-script --type-aware --deny-warnings && bun run lint:effect",
-        "lint:effect": "git ls-files '*tsconfig.json' | xargs -P 4 -I{} effect-tsgo tsrs --noEmit --incremental false -p {}",
+        "lint:effect": "git ls-files '*tsconfig.json' '*tsconfig.effect.json' ':!apps/web/tsconfig.json' | xargs -P 4 -I{} effect-tsgo tsrs --noEmit --incremental false -p {}",
         "lint:fix": "bun lint --no-script --type-aware --deny-warnings --fix",
         "fmt": "bun fmt --no-script",
         "fmt:check": "bun fmt --no-script --check",
