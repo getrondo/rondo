@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { gamePost } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { venue, venueAlias } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -7,6 +8,7 @@ import * as Effect from 'effect/Effect';
 
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
+import { markPostStale } from '../record/mark-post-stale';
 
 import type { CommunityConfig } from '../config/community-config';
 
@@ -72,6 +74,22 @@ export const withKnownVenues = Effect.fn('Core.withKnownVenues')(function* (comm
     return { ...config, venues: [...config.venues, ...known] } satisfies CommunityConfig;
 });
 
+export const attachVenue = Effect.fn('Core.attachVenue')(function* (communityId: string, sessionId: string, venueId: string) {
+    const db = yield* Db;
+    yield* db.transaction(() =>
+        Effect.gen(function* () {
+            const attached = yield* db
+                .update(session)
+                .set({ venueId })
+                .where(and(eq(session.id, sessionId), eq(session.communityId, communityId), isNull(session.venueId)))
+                .returning({ id: session.id });
+            if (isNotEmptyArray(attached)) {
+                yield* markPostStale(sessionId, 'list');
+            }
+        })
+    );
+});
+
 export const createVenue = Effect.fn('Core.createVenue')(function* (
     input: {
         readonly communityId: string;
@@ -98,10 +116,7 @@ export const createVenue = Effect.fn('Core.createVenue')(function* (
             const venueId = created?.id ?? '';
 
             if (isNotEmptyString(sessionId)) {
-                yield* db
-                    .update(session)
-                    .set({ venueId })
-                    .where(and(eq(session.id, sessionId), eq(session.communityId, communityId), isNull(session.venueId)));
+                yield* attachVenue(communityId, sessionId, venueId);
             }
 
             yield* recordAudit({
@@ -176,6 +191,12 @@ export const updateVenue = Effect.fn('Core.updateVenue')(function* (input: {
                 .update(venue)
                 .set({ ...columns, name, ...status })
                 .where(eq(venue.id, before.id));
+            if (name !== before.name) {
+                yield* markPostStale(
+                    sql`${gamePost.sessionId} in (select id from scheduling.session where venue_id = ${before.id}::uuid)`,
+                    'list'
+                );
+            }
             yield* recordAudit({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,

@@ -22,7 +22,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const stepped = recorder.calls.findLast(call => call.method === 'editMessageText' && call.payload.message_id === draft.id);
 
             expect(String(stepped?.payload.text)).toContain('Опитування буде таким:');
-            expect(JSON.stringify(stepped?.payload.reply_markup)).toContain('👥 23');
+            expect(JSON.stringify(stepped?.payload.reply_markup)).toContain('Макс. 23');
         })
     );
 });

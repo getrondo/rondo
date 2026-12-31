@@ -1,14 +1,18 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { footballHistory } from '@rondo/core/menu/game-history.repository';
+import { minimumAt, sizeAt } from '@rondo/core/menu/game-suggestions';
 import { suggestAliasLinks } from '@rondo/core/people/alias-links.service';
 import { searchPeople, unresolvedAliases } from '@rondo/core/people/people.service';
+import { minimumOf } from '@rondo/core/sessions/session.model';
 import { gamesToReview, listSessions, listVenues, requireSession } from '@rondo/core/sessions/session.service';
 import { signedUpByVotes } from '@rondo/core/signups/signed-up-by-votes';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { rankings, topPlayers } from '@rondo/core/stats/participation.service';
 import { communitySummary, inactivePlayers, playerHistory, venueUsage } from '@rondo/core/stats/stats.service';
 import { publishTeamsAction } from '@rondo/core/teams/team.service';
+import { addDays } from '@rondo/core/utils/add-days.util';
 import { tool } from 'ai';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
@@ -29,6 +33,7 @@ const Range = Schema.Struct({ from: IsoDate, to: IsoDate });
 const Limit = optionalNullable(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })));
 const SessionRef = Schema.Struct({ sessionId: Schema.String.annotate({ description: 'session id from list_sessions' }) });
 const FieldCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 }));
+const Minimum = Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })));
 const PollNote = Schema.String.annotate({ description: 'extra last line of the poll, only in the words of the admin' });
 const CancelReason = Schema.Literals(['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other']);
 
@@ -136,12 +141,14 @@ const readTools = (scope: ToolScope, run: ToolRunner) => ({
 
 const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
     propose_create_session: tool({
-        description: 'Propose a new game. announce=true also posts the sign-up poll in the group after confirmation.',
+        description:
+            'Propose a new game. Omit capacityMin and capacityMax to use the usual size. Set capacityMax to null for no limit. announce=true posts the poll and player list after confirmation.',
         inputSchema: toolSchema(
             Schema.Struct({
                 localDate: IsoDate,
                 localTime: LocalTime,
                 venueId: optionalNullable(Schema.String),
+                capacityMin: Minimum,
                 capacityMax: optionalNullable(Schema.Int),
                 fieldsPlanned: optionalNullable(FieldCount),
                 title: optionalNullable(Schema.String),
@@ -151,13 +158,23 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
         ),
         execute: async input =>
             await run(
-                propose(scope, {
-                    _tag: 'create_session',
-                    ...input,
-                    venueId: input.venueId ?? null,
-                    capacityMax: input.capacityMax ?? null,
-                    fieldsPlanned: input.fieldsPlanned ?? null,
-                    title: input.title ?? null
+                Effect.gen(function* () {
+                    const venueId = input.venueId ?? null;
+                    const history = yield* footballHistory(scope.communityId, addDays(input.localDate, -400), ['training']);
+                    const suggested = sizeAt(history, venueId, input.localDate);
+                    const fieldsPlanned = input.fieldsPlanned ?? suggested.fields;
+                    const capacityMax = Predicate.isUndefined(input.capacityMax)
+                        ? Math.max(suggested.places ?? 15 * (fieldsPlanned ?? 1), input.capacityMin ?? 0)
+                        : input.capacityMax;
+                    return yield* propose(scope, {
+                        _tag: 'create_session',
+                        ...input,
+                        venueId,
+                        capacityMin: minimumOf(input.capacityMin ?? minimumAt(history, venueId), capacityMax, fieldsPlanned),
+                        capacityMax,
+                        fieldsPlanned,
+                        title: input.title ?? null
+                    });
                 })
             )
     }),
@@ -170,6 +187,7 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
                 localDate: optionalNullable(IsoDate),
                 localTime: optionalNullable(LocalTime),
                 venueId: optionalNullable(Schema.String),
+                capacityMin: Minimum,
                 capacityMax: optionalNullable(Schema.Int),
                 fieldsPlanned: optionalNullable(FieldCount),
                 notify: Schema.Boolean
@@ -184,6 +202,7 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
                     ...(isDefined(input.localDate) ? { localDate: input.localDate } : {}),
                     ...(isDefined(input.localTime) ? { localTime: input.localTime } : {}),
                     ...(Predicate.isNotUndefined(input.venueId) ? { venueId: input.venueId } : {}),
+                    ...(isDefined(input.capacityMin) ? { capacityMin: input.capacityMin } : {}),
                     ...(Predicate.isNotUndefined(input.capacityMax) ? { capacityMax: input.capacityMax } : {}),
                     ...(Predicate.isNotUndefined(input.fieldsPlanned) ? { fieldsPlanned: input.fieldsPlanned } : {})
                 })

@@ -143,7 +143,9 @@ const runGameAction = Effect.fn('Bot.runGameAction')(function* (
     const previewed = isNoticeAction(action) || action._tag === 'announce_session' || action._tag === 'forward_poll';
 
     if (outcome.failure.code === 'preview_changed' && previewed) {
-        yield* showConfirm(user, withoutTopic(action), { messageId: tap.messageId, expected: tap.expected }, outcome.text);
+        // A silent change keeps an old preview, and the screen has to show the limits as they are now
+        const again = isNoticeAction(action) ? { ...action, notify: true } : withoutTopic(action);
+        yield* showConfirm(user, again, { messageId: tap.messageId, expected: tap.expected }, outcome.text);
 
         return Option.none<string>();
     }

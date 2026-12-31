@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
 import { addMillis } from '@rondo/core/utils/add-millis.util';
 import { processedUpdate } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -114,7 +115,7 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
     }
 
     const isGroupMessage = 'message' in update && update.message.chat.type !== 'private';
-    const followUp = yield* route(update).pipe(
+    const { value: followUp, lists } = yield* collectListUpdates(route(update)).pipe(
         Effect.tapCause(cause => Effect.logError(`[update ${update.update_id}] failed`, isGroupMessage ? causeCodes(cause) : cause)),
         Effect.onError(() => releaseUpdate(update.update_id).pipe(Effect.ignore)),
         Effect.catchCause(cause =>
@@ -129,5 +130,6 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
     const doneAt = yield* DateTime.nowAsDate;
     yield* db.update(processedUpdate).set({ doneAt }).where(eq(processedUpdate.updateId, update.update_id));
 
-    return followUp;
+    // The next vote can commit while the previous update waits for the group's edit interval
+    return lists.size > 0 ? Option.some(refreshLists(lists).pipe(Effect.andThen(Option.getOrElse(followUp, () => Effect.void)))) : followUp;
 });

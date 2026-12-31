@@ -58,8 +58,9 @@ const withDestination = Effect.fn('Bot.withDestination')(function* (
     const chats = yield* postingChatsOf(user.communityId);
     const chat = isDefined(action.chatId) ? chats.find(entry => String(entry.chatId) === action.chatId) : chats[0];
 
+    // Without a group now, a group switched on before the tap must not receive what was shown as private
     if (!isDefined(chat)) {
-        return action;
+        return { ...action, chatId: self };
     }
 
     const placed = {

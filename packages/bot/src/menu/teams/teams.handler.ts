@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { requireSession } from '@rondo/core/sessions/session.service';
-import { guestsOf, joinCandidates, markedNoShows, waitingOf } from '@rondo/core/signups/roster.service';
+import { guestsOf, joinCandidates, markedNoShows } from '@rondo/core/signups/roster.service';
+import { seatsTaken } from '@rondo/core/signups/signup.service';
 import { playersOf } from '@rondo/core/teams/draft-state';
 import { personNames } from '@rondo/core/teams/team-inputs';
 import * as Effect from 'effect/Effect';
@@ -65,7 +66,7 @@ const viewScreen = Effect.fn('Bot.teamsViewScreen')(function* (user: MenuUser, v
             return joinersScreen(user, view, candidates);
         }
         case 'r': {
-            const { taken } = yield* waitingOf(view.row.sessionId);
+            const taken = yield* seatsTaken(view.row.sessionId);
             const limit = view.inputs.game.capacityMax;
             const isKeeper = view.inputs.members.some(member => member.personId === selected && member.isGk);
             // The first in the queue is named only when this removal really frees a field seat
@@ -102,7 +103,7 @@ const isDirectRemoval = (user: MenuUser, view: EditorView, tap: TeamsTap): boole
 
 const fullScreen = Effect.fn('Bot.teamsFull')(function* (user: MenuUser, tap: TeamsTap) {
     const view = yield* loadView(user, tap.sessionId, { page: tap.page });
-    const { taken } = yield* waitingOf(tap.sessionId);
+    const taken = yield* seatsTaken(tap.sessionId);
     const limit = view.inputs.game.capacityMax;
     const isGuests = tap.op === 'P';
     const coming = isGuests ? Number(tap.args[1]) : 1;

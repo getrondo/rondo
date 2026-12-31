@@ -241,7 +241,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
                 summary: summary.replace('\n\n', '\n\nMore\n\n')
             });
             const prefixed = yield* decide(shorter);
-            yield* db.update(session).set({ capacityMax: 9 }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ capacityMin: 9, capacityMax: 9 }).where(eq(session.id, sessionId));
             const changed = yield* decide(actionId);
             const sentChanged = countOfCalls('sendPoll') - before;
             const first = yield* confirm(communityId, announce);
@@ -264,7 +264,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
             const sessionId = yield* createSession(gameOf(communityId));
             const before = countOfCalls('stopPoll');
             const last = yield* confirm(communityId, { ...createAction, localTime: '11:00' });
-            const messageId = Predicate.hasProperty(last.result, 'messageId') ? Number(last.result.messageId) + 2 : 0;
+            const messageId = Predicate.hasProperty(last.result, 'messageId') ? Number(last.result.messageId) + 3 : 0;
             yield* db.insert(telegramPoll).values({
                 pollId: 'committed',
                 chatId: group.chatId,

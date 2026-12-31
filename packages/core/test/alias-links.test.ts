@@ -14,9 +14,10 @@ import { syncMember, upsertTelegramUser } from '../src/identity/telegram-user';
 import { ingestGroupMessage } from '../src/live/live-ingest';
 import { linkAlias, linkEntry, reviewEntries, suggestAliasLinks, unlinkAlias, unlinkEntry } from '../src/people/alias-links.service';
 import { mergePeople, renamePerson, searchPeople } from '../src/people/people.service';
-import { createSession, updateSession, requireSession } from '../src/sessions/session.service';
+import { createSession, requireSession } from '../src/sessions/session.service';
+import { updateSession } from '../src/sessions/update-session';
 import { signedUpByVotes } from '../src/signups/signed-up-by-votes';
-import { applyPollAnswer } from '../src/signups/signup.service';
+import { applyPollAnswer, rosterOf } from '../src/signups/signup.service';
 import { personStatistics, topPlayers } from '../src/stats/participation.service';
 import { inactivePlayers } from '../src/stats/stats.service';
 import { publishLineup } from '../src/teams/publish-lineup';
@@ -304,9 +305,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
             );
             const target = yield* requireSession(communityId, sessionId);
             yield* updateSession(target, { capacityMax: 2 }, 'Europe/Vienna', null);
+            const afterIncrease = yield* rosterOf(sessionId);
+            expect(afterIncrease.filter(player => player.personId === account).map(player => player.status)).toEqual(['in']);
+            expect(afterIncrease.filter(player => player.status === 'waitlisted').map(player => player.personId)).toEqual([others[1]]);
             const outcome = yield* applyPollAnswer({ pollId: 'promote', user: { id: 150n, firstName: 'P150' }, optionIds: [2] });
 
-            expect(outcome).toMatchObject({ value: { promoted: [{ personId: account }, { personId: others[1] }] } });
+            expect(outcome).toMatchObject({ value: { promoted: [{ personId: others[1] }] } });
         })
     );
 

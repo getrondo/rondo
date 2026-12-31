@@ -14,26 +14,16 @@ import { linkAlias, requireAlias, unlinkAlias } from '../people/alias-links.serv
 import { arePeopleOf, createPerson, mergePeople, renamePerson } from '../people/people.service';
 import { deleteSession } from '../sessions/delete-session';
 import { instantOf, localTimeOf, todayIn } from '../sessions/local-time';
-import { cancelSession, createSession, findSameGame, requireSession, updateSession } from '../sessions/session.service';
+import { cancelSession, createSession, findSameGame, requireSession } from '../sessions/session.service';
+import { updateSession } from '../sessions/update-session';
 import { forwardPoll } from '../signups/forward-poll';
 import { publishPoll } from '../signups/publish-poll';
 import { closePollsOf, requirePollClosed } from '../signups/signup.service';
 import { executePublishTeams, setSeedRating } from '../teams/team.service';
 import { createVenue, requireVenue, updateVenue } from '../venues/venue.service';
 
-import type { Locale } from '../i18n/locale';
-import type { GroupTarget } from '../interface/group-target.interface';
 import type { Approval } from '../telegram/write-to-chat';
-import type { Action } from './action.model';
-
-export interface ActionContext {
-    readonly communityId: string;
-    readonly timezone: string;
-    readonly group: Option.Option<GroupTarget>;
-    readonly groupLocale: Locale;
-    readonly actorPersonId: string | null;
-    readonly requester?: bigint;
-}
+import type { Action, ActionContext } from './action.model';
 
 interface Decision {
     readonly approval: Extract<Approval, { _tag: 'approver' }>;

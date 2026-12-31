@@ -94,6 +94,7 @@ const words = {
         forward: '📣 Відкрити опитування для',
         remove: '🗑 Видалити гру',
         closesAfter: 'закріплю й закрию після гри',
+        list: 'оновлюватиму список гравців під опитуванням',
         closes: 'Опитування закриється і в пересланих копіях',
         staysOpen: 'Опитування лишиться відкритим',
         closePoll: '🔒 Закрити опитування',
@@ -127,6 +128,7 @@ const words = {
         forward: '📣 Открыть опрос для',
         remove: '🗑 Удалить игру',
         closesAfter: 'закреплю и закрою после игры',
+        list: 'буду обновлять список игроков под опросом',
         closes: 'Опрос закроется и в пересланных копиях',
         staysOpen: 'Опрос останется открытым',
         closePoll: '🔒 Закрыть опрос',
@@ -172,20 +174,27 @@ const chatTitle = Effect.fn('Core.chatTitle')(function* (chatId: string, locale:
 // A topic has no name the bot could know, its number tells two topics apart
 const placeOfPoll = Effect.fn('Core.placeOfPoll')(function* (
     { chatId, topicId }: { readonly chatId?: string | undefined; readonly topicId?: number | null | undefined },
-    locale: Locale
+    locale: Locale,
+    original = true
 ) {
     const topic = isDefined(topicId) ? ` 🧵 ${topicId}` : '';
 
-    const closes = chatId?.startsWith('-') === true ? `, ${words[locale].closesAfter}` : '';
+    const list = original ? `, ${words[locale].list}` : '';
+    const closes = chatId?.startsWith('-') === true ? `, ${words[locale].closesAfter}${list}` : '';
 
     return isDefined(chatId) ? ` «${yield* chatTitle(chatId, locale)}»${topic}${closes}` : '';
 });
 
 const sizeOf = (
     locale: Locale,
-    { fieldsPlanned, capacityMax }: { readonly fieldsPlanned?: number | null; readonly capacityMax?: number | null }
+    {
+        fieldsPlanned,
+        capacityMin,
+        capacityMax
+    }: { readonly capacityMin?: number; readonly fieldsPlanned?: number | null; readonly capacityMax?: number | null }
 ): string[] => [
     ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
+    ...(isDefined(capacityMin) ? [`${locale === 'uk' ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),
     ...(isDefined(capacityMax) ? [countOf(locale, 'place', capacityMax)] : [])
 ];
 
@@ -269,7 +278,7 @@ export const describeAction = Effect.fn('Core.describeAction')(function* (action
             return `${word.closePoll}: ${yield* sessionLabel(locale, action.sessionId)}${yield* closureText(action, locale)}`;
         }
         case 'forward_poll': {
-            return `${word.forward}${yield* placeOfPoll({ chatId: action.chatId }, locale)}: ${yield* sessionLabel(locale, action.sessionId)}`;
+            return `${word.forward}${yield* placeOfPoll({ chatId: action.chatId }, locale, false)}: ${yield* sessionLabel(locale, action.sessionId)}`;
         }
         case 'publish_teams': {
             const to = action.preview.to

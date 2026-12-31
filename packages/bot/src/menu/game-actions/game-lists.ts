@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { cancelReasonText, formatSessionLabel } from '@rondo/core/i18n/messages';
+import { cancelReasonText, countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
 import { dayChoices, placeSizes, rankVenues, timeChoices } from '@rondo/core/menu/game-suggestions';
+import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model';
 import { escapeHtml } from '@rondo/telegram/format/html';
 
 import { buttonBudget } from '../../utils/button-budget.util';
@@ -14,7 +15,6 @@ import { venuePage } from '../venue-page';
 import type { NewGameData } from '../new-game/draft';
 import type { MenuButton, MenuUser, Screen } from '../screen.interface';
 import type { GameListView } from './game-draft';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 type ButtonOf = (text: string, choice: string, arg: string) => MenuButton;
 
@@ -92,13 +92,14 @@ const venueRows = ({ user, game, data, page, button }: ListContext) => {
 
 const sizeRows = ({ user, game, data, button }: ListContext) => {
     const current = game.capacityMax;
+    const minimum = minimumOf(game.capacityMin, current, game.fieldsPlanned);
     const known = placeSizes(data.history, game.venueId);
     const sizes = (isNotEmptyArray(known) ? known : newPlaceSizes).filter(size => size !== current).toSorted((left, right) => left - right);
     const step = isDefined(current)
         ? [
               [
                   ...(current > 1 ? [button('−1', 'zs', String(current - 1))] : []),
-                  button(`👥 ${current}`, 'z', ''),
+                  button(`${message(user.locale, 'maximumShort')} ${current}`, 'z', ''),
                   ...(current < 99 ? [button('+1', 'zs', String(current + 1))] : [])
               ]
           ]
@@ -106,8 +107,13 @@ const sizeRows = ({ user, game, data, button }: ListContext) => {
 
     return [
         ...step,
+        [
+            ...(minimum > 1 ? [button('−1', 'zi', String(minimum - 1))] : []),
+            button(`${message(user.locale, 'minimumShort')} ${minimum}`, 'z', ''),
+            ...(minimum < 99 ? [button('+1', 'zi', String(minimum + 1))] : [])
+        ],
         ...chunk(
-            sizes.map(size => button(`👥 ${size}`, 'zs', String(size))),
+            sizes.map(size => button(countOf(user.locale, 'place', size), 'zs', String(size))),
             3
         ),
         ...(isDefined(current) ? [[button(menuText(user.locale, 'noLimit'), 'zs', '0')]] : [])
@@ -145,7 +151,11 @@ export const gameListScreen = (
     const back = list.view === 'venues' || list.view === 'venue_name' ? `c:v:${id}` : `m:g:${id}`;
 
     return {
-        text: `⚽ <b>${escapeHtml(formatSessionLabel(user.locale, game))}</b>\n${menuText(user.locale, list.notice ?? prompts[list.view])}`,
+        text: [
+            `⚽ <b>${escapeHtml(formatSessionLabel(user.locale, game))}</b>`,
+            menuText(user.locale, list.notice ?? prompts[list.view]),
+            ...(list.view === 'size' && !isDefined(list.notice) ? [menuText(user.locale, 'minimumHint')] : [])
+        ].join('\n'),
         keyboard: [...rowsOf[list.view]({ user, game, data, page: list.page, button }), navRow(user.locale, back)]
     };
 };

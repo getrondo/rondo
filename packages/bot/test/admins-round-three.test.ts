@@ -59,7 +59,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* seedSeason('r4-announce-kickoff', { groupChatId: -27_011, adminId: 2711 });
             const admin = conversation(recorder, adminNumbered(2711));
             yield* admin.type('/newgame');
-            yield* walkManual(admin, ['🛠 З нуля', 'Сьогодні 26.11', 'Park Field', '18:30', '👥 18', '💾 Зберегти без опитування']);
+            yield* walkManual(admin, ['🛠 З нуля', 'Сьогодні 26.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
             yield* setNow(Date.parse('2026-11-26T17:20:00Z'));
             yield* admin.type('/games');
             yield* admin.tap('Чт 26.11 18:30');

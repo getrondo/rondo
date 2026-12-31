@@ -2,7 +2,7 @@ import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/sha
 import { person } from '@rondo/db/schema/identity.schema';
 import { attendance, signup, signupEvent } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -167,7 +167,7 @@ export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: Ro
         yield* markNoShow(change, personId);
     }
 
-    yield* markPostStale(change.sessionId);
+    yield* markPostStale(change.sessionId, 'both');
 });
 
 export const guestsOf = Effect.fn('Core.guestsOf')(function* (sessionId: string, hostPersonId: string) {
@@ -184,19 +184,6 @@ export const guestsOf = Effect.fn('Core.guestsOf')(function* (sessionId: string,
                 inArray(signup.status, ['in', 'waitlisted'])
             )
         );
-});
-
-export const waitingOf = Effect.fn('Core.waitingOf')(function* (sessionId: string) {
-    const db = yield* Db;
-    const rows = yield* db
-        .select({ personId: signup.personId, displayName: person.displayName })
-        .from(signup)
-        .innerJoin(person, eq(person.id, signup.personId))
-        .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'waitlisted')))
-        .orderBy(asc(signup.updatedAt));
-    const taken = yield* seatsTaken(sessionId);
-
-    return { waiting: rows, taken };
 });
 
 export const removeFromGame = Effect.fn('Core.removeFromGame')(function* (

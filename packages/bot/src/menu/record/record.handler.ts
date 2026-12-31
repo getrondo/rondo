@@ -4,6 +4,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { findLinkedChat } from '@rondo/core/community/community.repository';
 import { resolveLocale } from '@rondo/core/i18n/locale';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { adoptPost } from '@rondo/core/record/deliver-post';
 import { addEntries, loadGame, requireRecorder, winnerOf, type GameView } from '@rondo/core/record/game-record.service';
 import { plainText } from '@rondo/core/utils/plain-text.util';
 import { Telegram } from '@rondo/telegram/service/telegram.service';
@@ -17,7 +18,7 @@ import { fromShortId } from '../../utils/from-short-id.util';
 import { failureText } from '../failure-text';
 import { menuText } from '../menu-text';
 
-import { adoptPost, refreshPost } from './deliver-post';
+import { refreshPost } from './deliver-post';
 import { parseRecordData } from './record-callback';
 import { agreeCard, goalsCard, pairsCard, playersCard, removeCard, resultCard, scoreCard, type CardUser } from './record-cards';
 import { scoreLabel } from './record-post';

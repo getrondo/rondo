@@ -47,9 +47,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(first.text).toContain('8. Player 9608');
             expect(first.text).not.toContain('9. Player 9609');
             expect(second.text).toContain('10. Player 9610');
-            expect(confirmation.startsWith('Так буде в «Games»:')).toBe(true);
+            expect(confirmation.startsWith('Якщо повідомити, так буде в «Games»:')).toBe(true);
             expect(confirmation).toContain(
-                'Опитування в чаті не зміниться, там залишиться стара дата. Гравці дізнаються з цього повідомлення.'
+                'Опитування в чаті не зміниться, там залишиться стара дата. Список під опитуванням оновиться сам.'
             );
             expect(moved).toBeDefined();
         })
@@ -60,7 +60,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* seedSeason('r1-mine', { groupChatId: null, adminId: 1602 });
             const admin = conversation(recorder, adminNumbered(1602));
             yield* admin.type('/newgame');
-            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', '👥 18', '💾 Зберегти без опитування']);
+            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
             const saved = admin.screen();
             yield* admin.tap('👤 Надіслати опитування мені');
             const ask = admin.screen().text;
@@ -104,7 +104,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* seedSeason('r1-private', { groupChatId: -16_003, adminId: 1603 });
             const admin = conversation(recorder, adminNumbered(1603));
             yield* admin.type('/newgame');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.type('1');
             yield* admin.tap('📤 Куди');
             yield* admin.tap('👤 Тільки мені');
@@ -144,7 +144,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(cancel).toContain('Опитування закриється в будь-якому разі, і в пересланих копіях теж.');
             expect(limit).toMatch(/<blockquote>[\s\S]*👥 Місць: 22 → 20[\s\S]*<\/blockquote>/u);
             expect(limit).toContain(
-                'Опитування в чаті не зміниться, там залишиться старе число місць. Гравці дізнаються з цього повідомлення.'
+                'Опитування в чаті не зміниться, там залишиться старе число місць. Список під опитуванням оновиться сам.'
             );
         })
     );

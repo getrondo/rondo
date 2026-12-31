@@ -12,7 +12,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const recorder = makeRecorder();
 const changed = '⚠️ Дані змінилися, нічого не надіслано. Переглянь ще раз і натисни ✅.';
-const saveManual = ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', '👥 18', '💾 Зберегти без опитування'];
+const saveManual = ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування'];
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('previewed chats and topics', it => {
     it.effect('posts a card poll only to the previewed chat and topic and shows a fresh preview after a move', () =>

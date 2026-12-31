@@ -25,6 +25,7 @@ export const changeOf = (user: MenuUser, sessionId: string, tap: { readonly op: 
         ts: () => ({ _tag: 'update_session', sessionId, localTime: `${tap.arg.slice(0, 2)}:${tap.arg.slice(2, 4)}`, notify: true }),
         ds: () => ({ _tag: 'update_session', sessionId, localDate: compact(tap.arg), notify: true }),
         vs: () => (isDefined(venueId) ? { _tag: 'update_session', sessionId, venueId, notify: true } : null),
+        zi: () => (/^[1-9]\d?$/u.test(tap.arg) ? { _tag: 'update_session', sessionId, capacityMin: Number(tap.arg), notify: true } : null),
         zs: () => ({ _tag: 'update_session', sessionId, capacityMax: tap.arg === '0' ? null : Number(tap.arg), notify: true }),
         xr: () =>
             reasonLiterals.has(tap.arg)

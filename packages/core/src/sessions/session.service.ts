@@ -6,14 +6,14 @@ import { Db, type Database } from '@rondo/db/service/db.service';
 import { and, asc, between, eq, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
+import { markPostStale } from '../record/mark-post-stale';
 import { addMillis } from '../utils/add-millis.util';
 
 import { gameDurationMinutes, instantOf, localTimeOf } from './local-time';
-import { closedStatuses, type CancelReason, type SessionPatch, type SessionView } from './session.model';
+import { closedStatuses, type CancelReason, type SessionView } from './session.model';
 
 const selection = {
     id: session.id,
@@ -31,6 +31,7 @@ const selection = {
     venueLng: venue.lng,
     venueMapUrl: venue.mapUrl,
     fieldsPlanned: session.fieldsPlanned,
+    capacityMin: session.capacityMin,
     capacityMax: session.capacityMax,
     gkSlots: session.gkSlots,
     title: session.title,
@@ -120,6 +121,7 @@ export interface CreateSessionInput {
     readonly localDate: string;
     readonly localTime: string;
     readonly venueId: string | null;
+    readonly capacityMin?: number;
     readonly capacityMax: number | null;
     readonly fieldsPlanned?: number | null;
     readonly title: string | null;
@@ -140,6 +142,7 @@ export const createSession = Effect.fn('Core.createSession')(function* (input: C
             startsAt,
             endsAt: addMillis(startsAt, gameDurationMinutes * 60_000),
             status: 'open',
+            capacityMin: input.capacityMin,
             capacityMax: input.capacityMax,
             fieldsPlanned: input.fieldsPlanned,
             title: input.title,
@@ -157,39 +160,6 @@ export const createSession = Effect.fn('Core.createSession')(function* (input: C
     });
 
     return sessionId;
-});
-
-export const updateSession = Effect.fn('Core.updateSession')(function* (
-    before: SessionView,
-    patch: SessionPatch,
-    timezone: string,
-    actorPersonId: string | null
-) {
-    const db = yield* Db;
-    const localDate = patch.localDate ?? before.localDate;
-    const localTime = patch.localTime ?? before.localTime;
-    const startsAt = instantOf(localDate, localTime, timezone);
-
-    yield* db
-        .update(session)
-        .set({
-            localDate,
-            startsAt,
-            endsAt: addMillis(startsAt, gameDurationMinutes * 60_000),
-            ...(Predicate.isNotUndefined(patch.venueId) ? { venueId: patch.venueId } : {}),
-            ...(Predicate.isNotUndefined(patch.capacityMax) ? { capacityMax: patch.capacityMax } : {}),
-            ...(Predicate.isNotUndefined(patch.fieldsPlanned) ? { fieldsPlanned: patch.fieldsPlanned } : {})
-        })
-        .where(eq(session.id, before.id));
-    yield* db.insert(sessionChange).values({ sessionId: before.id, actorPersonId, diff: { before, patch } });
-    yield* recordAudit({
-        communityId: before.communityId,
-        actorPersonId,
-        action: 'session.update',
-        entityType: 'session',
-        entityId: before.id,
-        diff: patch
-    });
 });
 
 export const cancelSession = Effect.fn('Core.cancelSession')(function* (
@@ -211,6 +181,7 @@ export const cancelSession = Effect.fn('Core.cancelSession')(function* (
                 return yield* ActionFailedError.make({ failure: { code: 'game_over' } });
             }
 
+            yield* markPostStale(target.id, 'list');
             yield* db.delete(attendance).where(eq(attendance.sessionId, target.id));
             yield* db.insert(sessionChange).values({ sessionId: target.id, actorPersonId, diff: { status: 'cancelled', reason } });
 

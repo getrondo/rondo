@@ -22,7 +22,7 @@ import { writeState } from '../write-state';
 import { audienceOfDraft } from './audience';
 import { DraftSchema, emptyDraft, type Draft, type NewGameData, type TypedInput } from './draft';
 import { loadNewGameData } from './new-game.data';
-import { applyOp, awaitingOf, startDraft } from './new-game.flow';
+import { applyOp, awaitingOf, draftMinimum, startDraft } from './new-game.flow';
 import { newGameKeyboard } from './new-game.keyboard';
 import { actionOf, newGameText, withSummary } from './new-game.screen';
 import { applyPlaceInput } from './place-input';
@@ -49,7 +49,8 @@ const presentNewGame = Effect.fn('Bot.presentNewGame')(function* (
     at: { readonly messageId: number | null; readonly expected: number | null }
 ) {
     const { messageId } = at;
-    const prepared = yield* withSummary(user, { ...draft, targets: targetsOf(draft, data) }, data);
+    const minimum = draft.view === 'main' || isDefined(draft.minimum) ? draftMinimum(draft, data) : null;
+    const prepared = yield* withSummary(user, { ...draft, minimum, targets: targetsOf(draft, data) }, data);
     const saved = yield* writeState(user, { messageId, awaiting: awaitingOf(prepared), draft: prepared }, at.expected);
 
     if (Option.isNone(saved)) {
@@ -111,6 +112,7 @@ export const openNewGameFrom = Effect.fn('Bot.openNewGameFrom')(function* (
         localTime: action.localTime,
         venueId: action.venueId,
         fields: action.fieldsPlanned ?? null,
+        minimum: action.capacityMin,
         places: action.capacityMax,
         sized: true,
         custom: true,

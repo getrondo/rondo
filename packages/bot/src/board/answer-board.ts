@@ -6,13 +6,13 @@ import { formatSessionLabel } from '@rondo/core/i18n/messages';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { addEntries, loadGame, requireRecorder, type GameView } from '@rondo/core/record/game-record.service';
 import { teamName } from '@rondo/core/teams/lineup-post';
+import { digestOf } from '@rondo/core/utils/digest-of.util';
 import { verifyInitData } from '@rondo/telegram/mini-app/verify-init-data';
 import * as Config from 'effect/Config';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { digestOf } from '../utils/digest-of.util';
 import { fromShortId } from '../utils/from-short-id.util';
 
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);

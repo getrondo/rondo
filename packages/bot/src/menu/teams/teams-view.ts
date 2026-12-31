@@ -2,7 +2,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { loadAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
-import { waitingOf } from '@rondo/core/signups/roster.service';
+import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
 import { planLineup } from '@rondo/core/teams/lineup-plan';
 import { changeDraft, openDraft, rebalanced, type DraftRow } from '@rondo/core/teams/team-draft.service';
 import { loadTeamInputs, personNames } from '@rondo/core/teams/team-inputs';
@@ -74,14 +74,14 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
     const opened = { row: placed?.row ?? loaded.row, inputs: loaded.inputs };
     const plan = yield* planOf(user, opened);
     const pages = Math.max(1, Math.ceil(opened.row.state.teams.length / 2));
-    const { waiting } = yield* waitingOf(sessionId);
+    const roster = yield* rosterOf(sessionId);
     const names = yield* personNames([...opened.row.state.joined, ...opened.row.state.left]);
 
     return {
         row: opened.row,
         inputs: opened.inputs,
         plan,
-        waiting: waiting.map(entry => entry.displayName),
+        waiting: queueOf(roster).map(entry => entry.displayName),
         joinedNames: opened.row.state.joined.map(personId => names.get(personId) ?? '?'),
         leftNames: opened.row.state.left.map(personId => names.get(personId) ?? '?'),
         selected: null,

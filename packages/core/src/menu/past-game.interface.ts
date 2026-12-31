@@ -5,6 +5,7 @@ export interface PastGame {
     readonly localTime: string;
     readonly venueId: string | null;
     readonly fieldsPlanned: number | null;
+    readonly capacityMin?: number | null;
     readonly capacityMax: number | null;
     readonly status: SessionStatus;
     readonly chatIds?: readonly string[];

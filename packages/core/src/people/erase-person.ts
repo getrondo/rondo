@@ -14,6 +14,7 @@ import { ActionFailedError } from '../error/action-failed.error';
 import { ErasePreviewError } from '../error/erase-preview.error';
 import { normalizeAlias } from '../extract/normalize';
 import { erasedKey, erasedName, isErasedKey, scrubErasedEntries } from '../identity/mask-erased';
+import { invalidateNames, markPostStale } from '../record/mark-post-stale';
 
 import { arePeopleOf } from './people.service';
 
@@ -234,17 +235,12 @@ const eraseInLock = Effect.fn('Core.eraseInLock')(function* ({ communityId, pers
         .from(person)
         .where(sql`${person.id} in ${mergedInto(personId)}`);
     const personIds = people.map(({ id }) => id);
-    // The next run of the jobs edits the posts of all groups of this person without the name
-    yield* db
-        .update(gamePost)
-        .set({ shown: null })
-        .where(
-            and(
-                isNotNull(gamePost.shown),
-                sql`${gamePost.sessionId} in (select game.id from scheduling.session game where game.community_id = ${communityId}::uuid
-                    or game.community_id in (select community_id from org.membership where person_id = any(${sql.param(personIds)}::uuid[])))`
-            )
-        );
+    yield* markPostStale(
+        sql`${gamePost.sessionId} in (select game.id from scheduling.session game where game.community_id = ${communityId}::uuid
+                    or game.community_id in (select community_id from org.membership where person_id = any(${sql.param(personIds)}::uuid[])))`,
+        'record'
+    );
+    yield* invalidateNames(personIds, 'all');
     const tgUserIds = accounts.map(({ tgUserId }) => tgUserId);
     const usernames = accounts.flatMap(({ username }) => (isNotEmptyString(username) ? [username] : []));
     const fullNames = accounts.map(({ firstName, lastName }) => [firstName, lastName].filter(part => isNotEmptyString(part)).join(' '));

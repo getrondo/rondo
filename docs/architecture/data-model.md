@@ -110,7 +110,10 @@ erDiagram
 | `team_draft`                             | `session_id`, `community_id`, `version`, `state jsonb` (teams, colours, locks, keepers, pending, three proposals, undo history), `proposed_at?`, `changed_at?`, `notified_at?`, `published_at?`, `publish_token?`, `publish_at?` | One shared draft per game; every change checks `version`; `publish_token` lets one publish of the game run at a time (taken over after a minute). See `team-balancing.md`. |
 | `game_entry` | `id` (made on the device), `sequence`, `session_id`, `person_id`, `is_admin`, `body jsonb`, `happened_at`, `created_at` | What players recorded, append only (a merge of two people renames them inside `body`); the record of the game is computed from it. See ADR-0004. |
 | `game_rules` | `session_id`, `team_count`, `field_count`, `minutes`, `goal_limit?`, `draw_rule`, `updated_by?` | Match rules of a game, chosen by an admin; the last choice for as many teams and pitches is the default. |
-| `game_post` | `session_id`, `chat_id?`, `topic_id?`, `message_id?`, `status?`, `shown?` | The one group post of the record: a row exists once the approver was asked, where it is and what it shows. |
+| `game_post` | `(session_id, kind)`, `chat_id?`, `topic_id?`, `message_id?`, `status?`, `shown?`, `editing_at?`, `next_edit_at?`, `refresh_at?` | One row per game for each of the player list and the game record. A null digest on a sent row means the post needs an edit. |
+
+A list also has a `game_card` message reference in the chat of the original poll. `editing_at` reserves an edit,
+`next_edit_at` spaces out edits and keeps a wait that Telegram asked for, and `refresh_at` schedules removal of the headline at kick-off.
 
 ### `finance`: double-entry ledger (track only)
 

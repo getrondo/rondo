@@ -94,6 +94,9 @@ export const sizeOfPlace = (games: readonly PastGame[], venueId: string | null):
     };
 };
 
+export const minimumAt = (games: readonly PastGame[], venueId: string | null) =>
+    games.find(game => game.venueId === venueId && isDefined(game.capacityMin) && heldStatuses.has(game.status))?.capacityMin;
+
 export const sizeAt = (games: readonly PastGame[], venueId: string | null, localDate: string): GameSize => {
     const held = heldGames(games);
     const scopes = [held.filter(game => game.venueId === venueId), onWeekdayOf(held, localDate), held];

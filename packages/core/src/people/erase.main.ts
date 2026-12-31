@@ -9,9 +9,15 @@ const program = Effect.gen(function* () {
     const communityId = yield* Config.String('RONDO_COMMUNITY_ID');
     const personId = yield* Config.String('RONDO_ERASE_PERSON_ID');
     const mode = yield* Config.Literals(['preview', 'erase'], 'RONDO_ERASE_MODE').pipe(Config.withDefault('preview' as const));
-    const counts = yield* (mode === 'erase' ? erasePerson : previewErasure)({ communityId, personId });
+    const input = { communityId, personId };
+    if (mode === 'preview') {
+        const counts = yield* previewErasure(input);
+        yield* Effect.logInfo('Preview, nothing was changed', counts);
+        return;
+    }
 
-    return yield* Effect.logInfo(mode === 'erase' ? 'Person erased' : 'Preview, nothing was changed', counts);
+    const erased = yield* erasePerson(input);
+    yield* Effect.logInfo('Person erased, the posts in Telegram follow within hours', erased);
 });
 
 NodeRuntime.runMain(program.pipe(Effect.provide(Db.layer)));

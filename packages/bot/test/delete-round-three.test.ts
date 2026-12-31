@@ -86,7 +86,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* seedSeason('r3-delete-saved', { groupChatId: -22_004, adminId: 2204 });
             const saver = conversation(recorder, adminNumbered(2204));
             yield* saver.type('/newgame');
-            yield* walkManual(saver, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', '👥 18', '💾 Зберегти без опитування']);
+            yield* walkManual(saver, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
             const saved = saver.screen();
 
             expect(labelsOf(withLineup).some(label => label.startsWith('🗑'))).toBe(false);

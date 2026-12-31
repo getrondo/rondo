@@ -105,7 +105,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
 
             expect(poll?.chatId).toBe(-1_000_026_004n);
             expect(refs).toEqual([]);
-            expect(moved).toHaveLength(1);
+            expect(moved).toHaveLength(2);
             expect(claim?.chatId).toBe(-1_000_026_004n);
         })
     );

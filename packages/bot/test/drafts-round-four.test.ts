@@ -23,7 +23,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tapOn(draft, '+1');
             const after = admin.seen().find(message => message.id === draft.id);
 
-            expect(labelsOf(after ?? draft)).toContain('👥 19');
+            expect(labelsOf(after ?? draft)).toContain('Макс. 19');
         })
     );
 
@@ -49,8 +49,8 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(asked.text).toBe('Есть незаконченная новая игра. Продолжить её или начать заново?');
             expect(labelsOf(asked)).toEqual(['▶️ Продолжить', '🔄 Начать заново']);
             expect(continued.id).toBe(home.id);
-            expect(labelsOf(continued)).toContain('👥 23');
-            expect(labelsOf(restarted)).toContain('👥 22');
+            expect(labelsOf(continued)).toContain('Макс. 23');
+            expect(labelsOf(restarted)).toContain('Макс. 22');
         })
     );
 
@@ -92,7 +92,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
 
             expect(asked?.text).toBe('Є незавершена нова гра. Продовжити її чи почати заново?');
             expect(labelsOf(asked ?? card)).toEqual(['▶️ Продовжити', '📣 Немає, надіслати в «Games»']);
-            expect(labelsOf(kept ?? draft)).toContain('👥 23');
+            expect(labelsOf(kept ?? draft)).toContain('Макс. 23');
             expect(confirmation.text.split('\n')[0]).toBe('Так буде в «Games»:');
         })
     );

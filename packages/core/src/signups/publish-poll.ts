@@ -14,6 +14,7 @@ import { ActionFailedError } from '../error/action-failed.error';
 import { requireSession } from '../sessions/session.service';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
+import { playerList } from './player-list';
 import { pollFor, previewOf } from './poll-for';
 import { lockSession } from './signup.service';
 
@@ -128,6 +129,9 @@ export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailu
         );
 
     if (chatId < 0n) {
+        yield* playerList
+            .publishPost({ sessionId: result.sessionId, target, approval, isAgain: false, now: yield* DateTime.nowAsDate })
+            .pipe(Effect.catchCause(() => Effect.logWarning('[list] not published')));
         yield* writeToChat({ target, approval, content: { _tag: 'pin', messageId: result.messageId } }).pipe(
             Effect.catch(error => Effect.logInfo('[poll] not pinned', error))
         );

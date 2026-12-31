@@ -108,8 +108,8 @@ layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { time
                 ],
                 [
                     'propose_update_session',
-                    { sessionId, localTime: '20:00', capacityMax: 18, notify: true },
-                    { _tag: 'update_session', sessionId, localTime: '20:00', capacityMax: 18, notify: true }
+                    { sessionId, localTime: '20:00', capacityMin: 12, capacityMax: 18, notify: true },
+                    { _tag: 'update_session', sessionId, localTime: '20:00', capacityMin: 12, capacityMax: 18, notify: true }
                 ],
                 [
                     'propose_cancel_session',
@@ -183,8 +183,9 @@ layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { time
                     })
             });
 
-            expect(payload).toMatchObject({ chatId: '-9501', topicId: 7 });
+            expect(payload).toMatchObject({ chatId: '-9501', topicId: 7, capacityMin: 10, capacityMax: 15 });
             expect(row?.summary).toContain('«Games» 🧵 7');
+            expect(row?.summary).toContain('список гравців');
             expect(outcome).toMatchObject({ _tag: 'failed', failure: { code: 'preview_changed' } });
         })
     );

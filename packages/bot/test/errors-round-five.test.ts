@@ -18,7 +18,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const { communityId } = yield* seedSeason('r5-template', { groupChatId: -33_001, adminId: 3301 });
             const admin = conversation(recorder, adminNumbered(3301));
             yield* admin.type('/newgame');
-            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', '👥 18', '💾 Зберегти без опитування']);
+            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
             yield* db
                 .update(community)
                 .set({ settings: sql`${community.settings} || ${JSON.stringify({ poll: { question: 7 } })}::jsonb` })

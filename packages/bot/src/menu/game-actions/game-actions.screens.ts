@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { formatSessionLabel } from '@rondo/core/i18n/messages';
 import { isNoticeAction, noticeOf } from '@rondo/core/notify/notice-preview';
+import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { closureOutlook } from '@rondo/core/signups/poll-chats';
 import { pollFor } from '@rondo/core/signups/poll-for';
@@ -21,7 +22,6 @@ import { targetOfAction, type GameTarget } from './game-target';
 
 import type { MenuButton, MenuUser, Screen } from '../screen.interface';
 import type { Action } from '@rondo/core/actions/action.model';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const full = buttonBudget(1);
 
@@ -48,9 +48,9 @@ const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: Se
 
 const okLabel = (user: MenuUser, action: Action, target: GameTarget, loud: boolean): string => {
     const { where } = target;
-    const pick = (toKey: MenuKey, meKey: MenuKey, [quietKey, quietMeKey]: readonly [MenuKey, MenuKey]) => {
+    const pick = (toKey: MenuKey, meKey: MenuKey, quietKey: MenuKey) => {
         if (!loud) {
-            return menuText(user.locale, target.me ? quietMeKey : quietKey);
+            return menuText(user.locale, quietKey);
         }
 
         if (target.me) {
@@ -66,18 +66,45 @@ const okLabel = (user: MenuUser, action: Action, target: GameTarget, loud: boole
     };
 
     if (action._tag === 'update_session') {
-        return pick('notifyTo', 'notifyMe', ['notifyNo', 'notifyNoMe']);
+        return pick('notifyTo', 'notifyMe', 'notifyNo');
     }
 
     if (action._tag === 'cancel_session') {
-        return pick('cancelTo', 'cancelMe', ['cancelNo', 'cancelNoMe']);
+        return pick('cancelTo', 'cancelMe', 'cancelNo');
     }
 
     if (action._tag === 'delete_session') {
         return menuText(user.locale, 'deleteYes');
     }
 
-    return pick('sendTo', action._tag === 'publish_teams' ? 'sendMeShort' : 'sendMe', ['notifyNo', 'notifyNoMe']);
+    return pick('sendTo', action._tag === 'publish_teams' ? 'sendMeShort' : 'sendMe', 'notifyNo');
+};
+
+const isOptional = (action: Action) => action._tag === 'update_session' || action._tag === 'cancel_session';
+
+const seesText = (user: MenuUser, action: Action, target: GameTarget): string => {
+    if (target.silent) {
+        return menuText(user.locale, 'noAudience');
+    }
+    if (target.me) {
+        return menuText(user.locale, 'meSees');
+    }
+
+    return isDefined(target.reached)
+        ? menuText(user.locale, isOptional(action) ? 'noticeSeesIf' : 'noticeSees', { where: escapeHtml(target.reached.sees) })
+        : menuText(user.locale, isOptional(action) ? 'groupSeesIf' : 'groupSees', { where: escapeHtml(target.where) });
+};
+
+const loudChoices = (action: Action, silent: boolean): readonly boolean[] => {
+    if (!isOptional(action)) {
+        return [true];
+    }
+    if (silent) {
+        return [false];
+    }
+
+    // The list shows a new minimum by itself, so an announcement is the exception
+    return action._tag === 'update_session' && isDefined(action.capacityMin) ? [false, true] : [true, false];
 };
 
 export const confirmScreen = Effect.fn('Bot.confirmScreen')(function* (
@@ -115,21 +142,26 @@ export const confirmScreen = Effect.fn('Bot.confirmScreen')(function* (
         } satisfies Screen;
     }
 
-    const groupSees = isDefined(target.reached)
-        ? menuText(user.locale, 'noticeSees', { where: escapeHtml(target.reached.sees) })
-        : menuText(user.locale, 'groupSees', { where: escapeHtml(target.where) });
-    const reached = target.me ? menuText(user.locale, 'meSees') : groupSees;
-    const sees = target.silent ? menuText(user.locale, 'noAudience') : reached;
-    const notes = action._tag === 'update_session' ? yield* changeNotes(user, game, { action, loud: !target.me }) : [];
+    const notes = action._tag === 'update_session' ? yield* changeNotes(user, game, action) : [];
     const isGroupPoll = (action._tag === 'announce_session' || action._tag === 'forward_poll') && !target.me;
     const closing = action._tag === 'cancel_session' && outlook.hasPoll ? closes : [];
-    const later = isGroupPoll ? [menuText(user.locale, 'closesAfter')] : [];
-    const quiet = action._tag === 'update_session' || action._tag === 'cancel_session';
+    const count = String(minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned));
+    const later = isGroupPoll
+        ? [
+              menuText(user.locale, 'closesAfter'),
+              ...(action._tag === 'announce_session' ? [menuText(user.locale, 'listUnderPoll', { count })] : [])
+          ]
+        : [];
 
     return {
-        text: [...(isDefined(notice) ? [notice] : []), sees, yield* groupHtml(user, game, action), ...notes, ...closing, ...later].join(
-            '\n'
-        ),
-        keyboard: [...(target.silent && quiet ? [] : [[ok(true)]]), ...(quiet ? [[ok(false)]] : []), nav]
+        text: [
+            ...(isDefined(notice) ? [notice] : []),
+            seesText(user, action, target),
+            yield* groupHtml(user, game, action),
+            ...notes,
+            ...closing,
+            ...later
+        ].join('\n'),
+        keyboard: [...loudChoices(action, target.silent).map(loud => [ok(loud)]), nav]
     } satisfies Screen;
 });

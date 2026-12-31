@@ -5,14 +5,14 @@ import * as Predicate from 'effect/Predicate';
 
 import { displayOfVenue } from '../actions/describe-action';
 import { ActionFailedError } from '../error/action-failed.error';
+import { changedCapacity } from '../sessions/capacity';
 import { requireSession } from '../sessions/session.service';
 import { noticeTargets } from '../signups/audience';
 import { closureOf } from '../signups/poll-chats';
 
 import { sessionCancelledHtml, sessionChangedHtml } from './notifier';
 
-import type { Action } from '../actions/action.model';
-import type { ActionContext } from '../actions/execute-action';
+import type { Action, ActionContext } from '../actions/action.model';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { SessionView } from '../sessions/session.model';
 
@@ -31,7 +31,7 @@ const afterChange = Effect.fn('Core.afterChange')(function* (game: SessionView, 
         ...display,
         localDate: action.localDate ?? game.localDate,
         localTime: action.localTime ?? game.localTime,
-        capacityMax: Predicate.isUndefined(action.capacityMax) ? game.capacityMax : action.capacityMax,
+        ...changedCapacity(game, action),
         venueId: action.venueId ?? game.venueId
     };
 });
@@ -69,7 +69,24 @@ export const noticeOf = Effect.fn('Core.noticeOf')(function* (action: NoticeActi
     return { html, targets: targets.map(target => ({ chatId: String(target.chatId), topicId: target.topicId })) };
 });
 
-export const withNotice = Effect.fn('Core.withNotice')(function* (action: Action, context: NoticeContext) {
+// A higher minimum raises the maximum: the action names it, and the limits it was confirmed against
+const withLimits = Effect.fn('Core.withLimits')(function* (action: Action, communityId: string) {
+    if (action._tag !== 'update_session' || (!isDefined(action.capacityMin) && Predicate.isUndefined(action.capacityMax))) {
+        return action;
+    }
+    const game = yield* requireSession(communityId, action.sessionId);
+    const { capacityMax } = changedCapacity(game, action);
+    const asked = Predicate.isUndefined(action.capacityMax) ? game.capacityMax : action.capacityMax;
+
+    return {
+        ...action,
+        ...(capacityMax === asked ? {} : { capacityMax }),
+        seen: { capacityMin: game.capacityMin, capacityMax: game.capacityMax }
+    };
+});
+
+export const withNotice = Effect.fn('Core.withNotice')(function* (requested: Action, context: NoticeContext) {
+    const action = yield* withLimits(requested, context.communityId);
     const isClosing = action._tag === 'cancel_session' || action._tag === 'delete_session' || action._tag === 'close_poll';
     const closing = isClosing ? { ...action, closes: yield* closureOf(action.sessionId) } : action;
 

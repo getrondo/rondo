@@ -1,0 +1,134 @@
+{
+    "type": "diff",
+    "version": "10",
+    "dialect": "postgres",
+    "id": "f9cba64e-01b7-4e3b-b984-11a1c0d72f73",
+    "prevIds": ["ddc293b6-ea79-435c-a331-cbe428081060"],
+    "footprints": [
+        {
+            "statementType": "create_enum",
+            "statementTarget": ["enum", "play", "game_post_kind"],
+            "writes": [
+                "s|enum|play.game_post_kind",
+                "n|enum|play.game_post_kind",
+                "e|enum|play.game_post_kind",
+                "n|type|play.game_post_kind"
+            ],
+            "reads": ["n|sch|play"]
+        },
+        {
+            "statementType": "add_column",
+            "statementTarget": ["column", "play", "game_post", "kind"],
+            "writes": ["s|col|play.game_post.kind", "n|col|play.game_post.kind", "e|col|play.game_post.kind"],
+            "reads": ["n|tbl|play.game_post", "n|sch|play", "n|enum|play.game_post_kind"]
+        },
+        {
+            "statementType": "add_column",
+            "statementTarget": ["column", "play", "game_post", "editing_at"],
+            "writes": ["s|col|play.game_post.editing_at", "n|col|play.game_post.editing_at", "e|col|play.game_post.editing_at"],
+            "reads": ["n|tbl|play.game_post", "n|sch|play"]
+        },
+        {
+            "statementType": "add_column",
+            "statementTarget": ["column", "play", "game_post", "next_edit_at"],
+            "writes": ["s|col|play.game_post.next_edit_at", "n|col|play.game_post.next_edit_at", "e|col|play.game_post.next_edit_at"],
+            "reads": ["n|tbl|play.game_post", "n|sch|play"]
+        },
+        {
+            "statementType": "add_column",
+            "statementTarget": ["column", "play", "game_post", "refresh_at"],
+            "writes": ["s|col|play.game_post.refresh_at", "n|col|play.game_post.refresh_at", "e|col|play.game_post.refresh_at"],
+            "reads": ["n|tbl|play.game_post", "n|sch|play"]
+        },
+        {
+            "statementType": "alter_pk",
+            "statementTarget": ["table", "play", "game_post"],
+            "writes": ["s|pk|play.game_post"],
+            "reads": ["n|tbl|play.game_post", "n|sch|play", "n|col|play.game_post.session_id", "n|col|play.game_post.kind"],
+            "sharedWrites": ["e|uniqueness|play.game_post.session_id"],
+            "sqlHash": "5cc7667a3db9bde5"
+        }
+    ],
+    "deltas": [
+        {
+            "op": "create",
+            "row": {
+                "schema": "play",
+                "name": "game_post_kind",
+                "values": ["record", "list"],
+                "entityType": "enums"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "play",
+                "table": "game_post",
+                "name": "kind",
+                "type": "game_post_kind",
+                "typeSchema": "play",
+                "notNull": true,
+                "dimensions": 0,
+                "default": "'record'",
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "play",
+                "table": "game_post",
+                "name": "editing_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "play",
+                "table": "game_post",
+                "name": "next_edit_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "play",
+                "table": "game_post",
+                "name": "refresh_at",
+                "type": "timestamp with time zone",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "alter",
+            "key": "pks\u0000[\"play\",\"game_post\",\"game_post_pkey\"]",
+            "set": {
+                "columns": ["session_id", "kind"]
+            }
+        }
+    ]
+}

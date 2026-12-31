@@ -7,6 +7,8 @@ import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
 import * as Effect from 'effect/Effect';
 
 import { conversation } from './support/conversation';
+import { advanceNow } from './support/fixed-clock';
+import { gameGroup } from './support/game-group';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
@@ -36,12 +38,17 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.type('20:15');
             const confirmTime = admin.screen();
             yield* admin.tap('✅ Змінити й написати в «Games»');
+            const list = gameGroup(recorder, -2001);
+            expect(list.post().text).toContain('20:15');
+            yield* advanceNow(3000);
             yield* admin.tap('📍 Місце');
             yield* admin.tap('Park Field');
-            yield* admin.tap('Змінити, у групу не писати');
+            yield* admin.tap('Змінити без повідомлення');
+            expect(list.post().text).toContain('Park Field');
+            yield* advanceNow(3000);
             yield* admin.tap('👥 Ліміт');
             yield* admin.type('20');
-            yield* admin.tap('Змінити, у групу не писати');
+            yield* admin.tap('Змінити без повідомлення');
             const [game] = yield* gamesOn(communityId, '2026-11-27');
             const posts = groupPosts(-2001).slice(before);
 
@@ -52,9 +59,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                 ['🗑 Видалити гру'],
                 ['⬅️ Назад', '🏠 Меню']
             ]);
-            expect(confirmTime.text.startsWith('Так буде в «Games»:')).toBe(true);
+            expect(confirmTime.text.startsWith('Якщо повідомити, так буде в «Games»:')).toBe(true);
             expect(confirmTime.text).toContain(
-                'Опитування в чаті не зміниться, там залишиться старий час. Гравці дізнаються з цього повідомлення.'
+                'Опитування в чаті не зміниться, там залишиться старий час. Список під опитуванням оновиться сам.'
             );
             expect(confirmTime.text).toContain('🕐 Час: 19:00 → 20:15');
             expect(posts).toHaveLength(1);
@@ -74,7 +81,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('Пт 27.11');
             yield* admin.tap('North Arena');
             yield* admin.tap('19:00');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.tap('💾 Сохранить без опроса');
             const [game] = yield* gamesOn(communityId, '2026-11-27');
             yield* signUp(communityId, game?.id ?? '', 4);
@@ -101,6 +108,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(String(lineup?.payload.text)).not.toContain('Σ');
             expect(String(cancelled?.payload.text)).toContain('Скасовано');
             expect(after?.status).toBe('cancelled');
+            expect(gameGroup(recorder, -2002).post().text).toBe('<p><b>❌ Гру скасовано</b></p><p>Пт 27.11 19:00 · North Arena</p>');
         })
     );
 });

@@ -22,7 +22,7 @@ const postedGame = Effect.fn('test.postedGame')(function* (slug: string, chatId:
     const { communityId } = yield* seedSeason(slug, { groupChatId: chatId, adminId });
     const admin = conversation(recorder, adminNumbered(adminId));
     yield* admin.type('/newgame');
-    yield* admin.tap('👥 22');
+    yield* admin.tap('Макс. 22');
     yield* admin.type(places);
     yield* admin.tap('✅ Надіслати');
     const [game] = yield* db

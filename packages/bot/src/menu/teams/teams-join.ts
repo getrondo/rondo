@@ -1,5 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
-import { joinGame, waitingOf } from '@rondo/core/signups/roster.service';
+import { joinGame } from '@rondo/core/signups/roster.service';
+import { seatsTaken } from '@rondo/core/signups/signup.service';
 import { syncByAdmin } from '@rondo/core/teams/draft-state';
 import { lookupName } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, goalkeepersOf, rebalanced } from '@rondo/core/teams/team-draft.service';
@@ -36,7 +37,7 @@ export const joinTyped = Effect.fn('Bot.joinTyped')(function* (user: MenuUser, s
         return true;
     }
 
-    const { taken } = yield* waitingOf(sessionId);
+    const taken = yield* seatsTaken(sessionId);
     const limit = view.inputs.game.capacityMax;
 
     if (isDefined(limit) && taken + 1 > limit) {

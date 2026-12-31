@@ -18,13 +18,13 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as TestClock from 'effect/testing/TestClock';
 
 import { handleUpdate } from '../src/handle-update';
 
 import { groupPoll, keyboardOf } from './support/conversation';
 import { chatRow, linkGroup } from './support/groups';
 
-import type { Action } from '@rondo/core/actions/action.model';
 import type { Update } from 'grammy/types';
 
 const owner = { id: 42, is_bot: false, first_name: 'Alex', language_code: 'uk' };
@@ -77,7 +77,7 @@ const message = (from: typeof owner, chat: Incoming['chat'], text: string) =>
 
 const deliver = (update: Update) => handleUpdate(update).pipe(Effect.flatMap(Option.getOrElse(() => Effect.void)));
 const confirm = (data: string) =>
-    handleUpdate(
+    deliver(
         nextUpdate({
             callback_query: {
                 id: `cb-${data}`,
@@ -88,8 +88,11 @@ const confirm = (data: string) =>
             }
         })
     );
-const confirmAction = (communityId: string, action: Action) =>
-    proposeAs(communityId, BigInt(owner.id), action).pipe(Effect.flatMap(actionId => confirm(`act:${actionId}:y`)));
+const confirmAction = (communityId: string, action: Parameters<typeof proposeAs>[2]) =>
+    TestClock.adjust('3 seconds').pipe(
+        Effect.andThen(proposeAs(communityId, BigInt(owner.id), action)),
+        Effect.flatMap(actionId => confirm(`act:${actionId}:y`))
+    );
 const groupUpdate = (from: typeof owner, chatId: number, body: Partial<Omit<Incoming, 'chat'>>) =>
     nextUpdate({
         message: {
@@ -115,7 +118,9 @@ const pollIn = Effect.fn('test.pollIn')(function* (chatId: number) {
     return { pollId: row?.pollId ?? '', sessionId: row?.sessionId ?? '' };
 });
 const vote = (pollId: string, user: typeof owner, optionIds: number[]) =>
-    handleUpdate(nextUpdate({ poll_answer: { poll_id: pollId, user, option_ids: optionIds, option_persistent_ids: [] } }));
+    TestClock.adjust('3 seconds').pipe(
+        Effect.andThen(deliver(nextUpdate({ poll_answer: { poll_id: pollId, user, option_ids: optionIds, option_persistent_ids: [] } })))
+    );
 const promoteIn = Effect.fn('test.promoteIn')(function* (chatId: number, communityId: string, venueId: string | null) {
     const game = { localDate: '2026-12-04', localTime: '19:30', venueId, capacityMax: 1, title: null, announce: true };
     yield* confirmAction(communityId, { _tag: 'create_session', ...game });
@@ -163,16 +168,16 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const answer = nextUpdate({
                 poll_answer: { poll_id: stored?.pollId ?? '', user: player, option_ids: [0], option_persistent_ids: ['in'] }
             });
-            yield* handleUpdate(answer);
-            yield* handleUpdate(answer);
+            yield* deliver(answer);
+            yield* deliver(answer);
             const signups = yield* db
                 .select()
                 .from(signup)
                 .where(eq(signup.sessionId, created?.id ?? ''));
 
-            expect(String(proposal?.payload.text)).toContain('➕ Нова гра: Пт 04.12 19:30, 14 місць');
+            expect(String(proposal?.payload.text)).toContain('➕ Нова гра: Пт 04.12 19:30, мінімум 10 місць, 14 місць');
             expect(confirmData).toMatch(/^act:[\da-f-]{36}:y$/u);
-            expect(created).toMatchObject({ localDate: '2026-12-04', capacityMax: 14, status: 'open' });
+            expect(created).toMatchObject({ localDate: '2026-12-04', capacityMin: 10, capacityMax: 14, status: 'open' });
             expect(poll?.payload).toMatchObject({ chat_id: groupChat.id });
             expect(recorder.calls.some(call => call.method === 'editMessageText' && String(call.payload.text).includes('Виконано'))).toBe(
                 true
@@ -382,7 +387,11 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             expect(read.map(row => row.localDate)).toEqual(['2026-05-07']);
             expect(members).toHaveLength(2);
             expect(venues.map(row => row.name).toSorted()).toEqual(['Games', 'North Arena', 'Park Field']);
-            expect(posts.map(call => call.method)).toEqual(['sendPoll', ...Array.from({ length: 4 }, () => 'sendMessage')]);
+            expect(posts.map(call => call.method)).toEqual([
+                'sendPoll',
+                'sendRichMessage',
+                ...Array.from({ length: 4 }, () => 'sendMessage')
+            ]);
             expect(posts.every(call => call.payload.message_thread_id === 7)).toBe(true);
         })
     );
@@ -398,6 +407,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             yield* handleUpdate(groupUpdate(owner, chatId, organizerPoll('Среда, 6 мая, 19.00 Park')));
             const chat = yield* chatRow(chatId);
             const read = yield* db.select().from(session).where(eq(session.communityId, communityId)).orderBy(session.localDate);
+            expect(callsTo(chatId).some(call => call.method === 'sendRichMessage')).toBe(false);
             yield* confirmAction(communityId, { _tag: 'announce_session', sessionId: read[0]?.id ?? '' });
             const posts = callsTo(chatId);
 
@@ -418,9 +428,14 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             yield* handleUpdate(groupUpdate(owner, chatId, { text: '/link language-fc' }));
             const sessionId = yield* promoteIn(chatId, communityId, null);
             yield* confirmAction(communityId, { _tag: 'cancel_session', sessionId, reason: 'weather', notify: true });
-            const texts = callsTo(chatId).map(call => String(call.payload.text ?? call.payload.question));
+            const texts = callsTo(chatId)
+                .filter(call => call.method === 'sendMessage')
+                .map(call => String(call.payload.text ?? call.payload.question));
 
             expect(JSON.stringify(callsTo(chatId)[0]?.payload)).toContain('Играю');
+            const edits = callsTo(chatId).filter(call => call.method === 'editMessageText');
+            expect(JSON.stringify(edits[0]?.payload.rich_message)).toContain('Кто играет · 1');
+            expect(edits.at(-1)?.payload.rich_message).toMatchObject({ html: '<p><b>❌ Игра отменена</b></p><p>Пт 04.12 19:30</p>' });
             expect(texts.some(entry => entry.includes('освободилось место'))).toBe(true);
             expect(texts.at(-1)).toContain('Отменено: Пт 04.12 19:30');
             expect(texts.at(-1)).toContain('погода');

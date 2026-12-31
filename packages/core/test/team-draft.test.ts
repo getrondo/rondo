@@ -554,7 +554,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-seats', 8, 90_100);
             const loose = yield* syncMember(communityId, { id: 90_190n, firstName: 'Loose' }, 'active');
-            yield* db.update(session).set({ capacityMax: 7 }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ capacityMin: 7, capacityMax: 7 }).where(eq(session.id, sessionId));
             yield* importSquad(sessionId, [...people, loose]);
             const [guest] = yield* addGuests(
                 { communityId, sessionId, actorPersonId: null },

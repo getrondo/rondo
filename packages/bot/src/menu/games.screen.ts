@@ -1,13 +1,13 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { postingChatsOf } from '@rondo/core/community/community.repository';
-import { countOf, formatSessionLabel } from '@rondo/core/i18n/messages';
+import { countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
 import { hasOpenPoll } from '@rondo/core/menu/game-history.repository';
 import { hasOnlyAdminVotes, isDeletableSession } from '@rondo/core/sessions/delete-session';
-import { isClosed, type SessionView } from '@rondo/core/sessions/session.model';
+import { minimumOf, isClosed, type SessionView } from '@rondo/core/sessions/session.model';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { audienceOf } from '@rondo/core/signups/audience';
 import { unknownForwardsOf } from '@rondo/core/signups/forward-poll';
-import { rosterOf } from '@rondo/core/signups/signup.service';
+import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
 import { squadFingerprint, storedTeams } from '@rondo/core/teams/lineup-of-draft';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { escapeHtml } from '@rondo/telegram/format/html';
@@ -164,7 +164,9 @@ const countLine = (user: MenuUser, game: SessionView, signedLine: string, signed
     if (signed === 0) {
         const places = isDefined(game.capacityMax) ? [countOf(user.locale, 'place', game.capacityMax)] : [];
 
-        return [menuText(user.locale, 'nobodyYet'), ...places].join(' · ');
+        const minimum = `${message(user.locale, 'minimumWord').toLowerCase()} ${minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)}`;
+
+        return [menuText(user.locale, 'nobodyYet'), ...places, minimum].join(' · ');
     }
 
     const free =
@@ -260,7 +262,7 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
         page,
         hasTeams: isNotEmptyArray(stored)
     };
-    const waiting = roster.filter(entry => entry.status === 'waitlisted');
+    const waiting = queueOf(roster);
     const keepers = roster.filter(entry => entry.status === 'in' && entry.role === 'gk');
     const closed = closedText[user.locale][game.status];
     const signedLine = yield* signedUpLine(user, game);

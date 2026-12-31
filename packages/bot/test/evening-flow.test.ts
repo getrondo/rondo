@@ -10,7 +10,7 @@ import * as Effect from 'effect/Effect';
 import { runTeamsTick } from '../src/jobs/teams.job';
 
 import { conversation, deliver, keyboardOf, lastPollId, pollsTo } from './support/conversation';
-import { setNow } from './support/fixed-clock';
+import { advanceNow, setNow } from './support/fixed-clock';
 import { gameGroup } from './support/game-group';
 import { kickOff, matchNight } from './support/match-night';
 import { gamesOn, seedSeason } from './support/season';
@@ -19,14 +19,18 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const recorder = makeRecorder();
 const vote = (pollId: string, id: number, optionIds: number[]) =>
-    deliver({
-        poll_answer: {
-            poll_id: pollId,
-            user: { id, is_bot: false, first_name: `Player ${id % 100}` },
-            option_ids: optionIds,
-            option_persistent_ids: []
-        }
-    });
+    advanceNow(3000).pipe(
+        Effect.andThen(
+            deliver({
+                poll_answer: {
+                    poll_id: pollId,
+                    user: { id, is_bot: false, first_name: `Player ${id % 100}` },
+                    option_ids: optionIds,
+                    option_persistent_ids: []
+                }
+            })
+        )
+    );
 // The same numbers for the same seed, so a failing evening can be played again
 const dice = (seed: number) => {
     let state = seed;
@@ -56,6 +60,7 @@ layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
                 yield* vote(pollId, id, [0]);
             }
 
+            expect(group.post().text).toContain('✅ Граємо. Ще 1 на третю команду');
             yield* vote(pollId, 61_113, []);
             yield* vote(pollId, 61_112, [1]);
             yield* openOverview(admin);
@@ -63,13 +68,14 @@ layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
             const [game] = yield* gamesOn(communityId, '2026-11-27');
             const sessionId = game?.id ?? '';
             yield* runTeamsTick(new Date(kickOff - 60 * 60_000));
-            expect(group.posts()).toBe(0);
+            expect(group.posts()).toBe(1);
+            expect(group.post().text).toContain('Хто грає · 12');
 
             yield* setNow(kickOff);
             yield* runTeamsTick(new Date(kickOff));
             yield* admin.tap('✅ Надіслати в «Games»');
             expect(pollsTo(recorder, groupId)).toHaveLength(1);
-            expect(group.posts()).toBe(1);
+            expect(group.posts()).toBe(2);
 
             yield* setNow(kickOff + 2 * 60 * 60_000);
             yield* group.tap(first, 'Матч');
@@ -94,7 +100,7 @@ layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
             expect(view.players).toHaveLength(12);
             expect([...view.record.totals.values()].toSorted((left, right) => left - right)).toStrictEqual([1, 2]);
             expect(winnerOf(view)).toBe(2);
-            expect(group.posts()).toBe(1);
+            expect(group.posts()).toBe(2);
 
             yield* setNow(kickOff + 31 * 24 * 60 * 60_000);
             yield* group.tap(first, 'Червоні');
