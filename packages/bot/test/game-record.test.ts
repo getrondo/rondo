@@ -1,0 +1,274 @@
+import { expect, layer } from '@effect/vitest';
+import { syncMember } from '@rondo/core/identity/telegram-user';
+import { erasePerson } from '@rondo/core/people/erase-person';
+import { createPerson, mergePeople } from '@rondo/core/people/people.service';
+import { loadGame } from '@rondo/core/record/game-record.service';
+import { recordResult } from '@rondo/core/teams/team-result';
+import { gamePost } from '@rondo/db/schema/play.schema';
+import { attendance } from '@rondo/db/schema/scheduling.schema';
+import { Db } from '@rondo/db/service/db.service';
+import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { eq } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+
+import { runTeamsTick } from '../src/jobs/teams.job';
+import { recordData } from '../src/menu/record/record-callback';
+
+import { conversation } from './support/conversation';
+import { gameGroup } from './support/game-group';
+import { kickOff, matchNight } from './support/match-night';
+import { postedNight } from './support/posted-night';
+import { adminNumbered, menuTestLayer } from './support/test-layer';
+
+const recorder = makeRecorder();
+
+const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: string, afterMinutes = 60) {
+    const db = yield* Db;
+    const [row] = yield* db.select().from(gamePost).where(eq(gamePost.sessionId, sessionId));
+    expect(row?.shown).toBeNull();
+    yield* runTeamsTick(new Date(kickOff + afterMinutes * 60_000));
+});
+
+layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the record of a game', it => {
+    it.effect('asks the approver once, posts once and never again', () =>
+        Effect.gen(function* () {
+            const { admin, group } = yield* postedNight(recorder, 'record-post', { adminId: 501, teams: 3 });
+            const asked = admin.seen().length;
+            yield* runTeamsTick(new Date(kickOff + 60 * 60_000));
+            yield* admin.press(`m:rs:${'A'.repeat(22)}`);
+
+            expect(group.posts()).toBe(1);
+            expect(admin.seen()).toHaveLength(asked);
+            expect(group.post().text).toContain('Хто сьогодні переміг?');
+            expect(group.post().buttons.map(({ text }) => text)).toStrictEqual([
+                '🔴 Червоні',
+                '🔵 Сині',
+                '🟢 Зелені',
+                '⚽ Мої голи',
+                '➕ Матч'
+            ]);
+        })
+    );
+
+    it.effect('takes the winner with one tap and changes it only after a second player agrees', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered } = yield* postedNight(recorder, 'record-winner', { adminId: 502, teams: 3 });
+            yield* group.tap(playerNumbered(0), 'Червоні');
+            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
+            yield* group.tap(playerNumbered(1), 'Сині');
+            expect(group.toast()).toContain('Чекаємо згоди');
+            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
+            expect(group.post().text).toContain('Bohdan: 🏆 🔴 Червоні → 🔵 Сині');
+            yield* group.tap(playerNumbered(2), 'Переглянути');
+            yield* group.tapCard(playerNumbered(2), 'Сині');
+            expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
+            expect(group.post().text).not.toContain('⏳');
+        })
+    );
+
+    it.effect('keeps the goals of a player whose two profiles are merged', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered, people, communityId, sessionId } = yield* postedNight(recorder, 'record-merge', {
+                adminId: 513,
+                teams: 3
+            });
+            yield* group.tap(playerNumbered(0), 'Мої голи');
+            yield* group.tapCard(playerNumbered(0), '3');
+            const intoPersonId = yield* createPerson({ communityId, displayName: 'Bruno', actorPersonId: null });
+            yield* mergePeople({ communityId, fromPersonId: people[0] ?? '', intoPersonId, actorPersonId: null, decidedBy: 513n });
+            const { record, players } = yield* loadGame(sessionId);
+
+            expect(record.totals).toStrictEqual(new Map([[intoPersonId, 3]]));
+            expect(players.some(({ personId }) => personId === intoPersonId)).toBe(true);
+        })
+    );
+
+    it.effect('takes the name of an erased player off the post', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered, people, communityId, sessionId } = yield* postedNight(recorder, 'record-erase', {
+                adminId: 512,
+                teams: 3
+            });
+            yield* group.tap(playerNumbered(0), 'Мої голи');
+            yield* group.tapCard(playerNumbered(0), '3');
+            expect(group.post().text).toContain('Andriy 3');
+            yield* erasePerson({ communityId, personId: people[0] ?? '' });
+            yield* repairStalePost(sessionId, 90 * 24 * 60);
+
+            expect(group.post().text).not.toContain('Andriy');
+        })
+    );
+
+    it.effect('stops the taps of a player an admin marked as absent', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { group, playerNumbered, people, sessionId } = yield* postedNight(recorder, 'record-absent', { adminId: 514, teams: 3 });
+            yield* db.insert(attendance).values({ sessionId, personId: people[0] ?? '', outcome: 'no_show', source: 'manual' });
+            yield* group.tap(playerNumbered(0), 'Червоні');
+
+            expect(group.post().text).toContain('Хто сьогодні переміг?');
+        })
+    );
+
+    it.effect('shows the result an admin recorded, and repairs the post when that edit never left', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered, communityId, sessionId } = yield* postedNight(recorder, 'record-official', {
+                adminId: 515,
+                teams: 3
+            });
+            yield* group.tap(playerNumbered(0), 'Червоні');
+            yield* recordResult({ communityId, sessionId, winner: 2, actorPersonId: null, now: new Date(kickOff + 60 * 60_000) });
+            yield* runTeamsTick(new Date(kickOff + 60 * 60_000));
+
+            expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
+        })
+    );
+
+    it.effect('keeps own goals and the goals of others from a card only the player sees', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered } = yield* postedNight(recorder, 'record-goals', { adminId: 503, teams: 3 });
+            yield* group.tap(playerNumbered(0), 'Мої голи');
+            yield* group.tapCard(playerNumbered(0), '3');
+            yield* group.tapCard(playerNumbered(0), '3');
+            yield* group.tapCard(playerNumbered(0), 'Інший гравець');
+            yield* group.tapCard(playerNumbered(0), 'Bohdan');
+            yield* group.tapCard(playerNumbered(0), '1');
+            expect(group.post().text).toContain('Голи: Andriy 3, Bohdan');
+            yield* group.tap(playerNumbered(3), 'Мої голи');
+            yield* group.tapCard(playerNumbered(3), '11+');
+            yield* group.tapCard(playerNumbered(3), '12');
+            expect(group.post().text).toContain('12');
+            expect(group.posts()).toBe(1);
+        })
+    );
+
+    it.effect('adds matches in any order, shows colours and counts three, one and no points', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered } = yield* postedNight(recorder, 'record-matches', { adminId: 504, teams: 3 });
+            yield* group.tap(playerNumbered(4), 'Матч');
+            yield* group.tapCard(playerNumbered(4), '🔴 – 🔵');
+            yield* group.tapCard(playerNumbered(4), 'Інший рахунок');
+            yield* group.tapCard(playerNumbered(4), '2');
+            yield* group.tapCard(playerNumbered(4), '1');
+            yield* group.tapCard(playerNumbered(4), '🔴 – 🟢');
+            yield* group.tapCard(playerNumbered(4), '🔴 0:0 🟢');
+            const { text } = group.post();
+            expect(text).toContain('🏆 <b>🔴 Червоні</b>');
+            expect(text).toContain('<tr><td>🔴 Червоні</td><td>2</td><td>2:1</td><td><b>4</b></td></tr>');
+            expect(text).toContain('<tr><td>1</td><td>🔴 Червоні</td><td><b>2:1</b></td><td>🔵 Сині</td></tr>');
+            yield* group.tapCard(playerNumbered(4), 'Скасувати 🔴 0:0 🟢');
+            expect(group.post().text).toContain('Матчі (1)');
+            expect(group.card().text).toContain('🗑 Прибрано: 🔴 0:0 🟢');
+            expect(group.card().text).toContain('Уже є: 🔴 2:1 🔵');
+            yield* group.tapCard(playerNumbered(4), 'Прибрати матч');
+            yield* group.tapCard(playerNumbered(4), '1. 🔴 2:1 🔵');
+            expect(group.post().text).not.toContain('Матчі');
+        })
+    );
+
+    it.effect('refuses somebody who did not play', () =>
+        Effect.gen(function* () {
+            const { group, communityId, sessionId } = yield* postedNight(recorder, 'record-stranger', { adminId: 505, teams: 3 });
+            yield* syncMember(communityId, { id: 99_505n, firstName: 'Stranger' }, 'active');
+            yield* group.tap(99_505, 'Сині');
+            yield* group.tap(99_506, 'Сині');
+            expect(group.toast()).toContain('ті, хто грав');
+            expect((yield* loadGame(sessionId)).entries).toHaveLength(0);
+        })
+    );
+
+    it.effect('keeps the record when Telegram refuses the edit and repairs the post within the hour', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered, sessionId } = yield* postedNight(recorder, 'record-repair', { adminId: 506, teams: 3 });
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Gateway', 502));
+            yield* group.tap(playerNumbered(0), 'Зелені');
+            recorder.failures.delete('editMessageText');
+            expect(group.post().text).toContain('Хто сьогодні переміг?');
+            expect((yield* loadGame(sessionId)).record.winner).toBe(3);
+            yield* repairStalePost(sessionId);
+            expect(group.post().text).toContain('🏆 <b>🟢 Зелені</b>');
+        })
+    );
+
+    it.effect('lets the approver send a new post after somebody deleted it', () =>
+        Effect.gen(function* () {
+            const { admin, group, playerNumbered } = yield* postedNight(recorder, 'record-deleted', { adminId: 509, teams: 3 });
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Request: message to edit not found'));
+            yield* group.tap(playerNumbered(0), 'Сині');
+            recorder.failures.delete('editMessageText');
+            yield* admin.tap('Назад');
+            yield* admin.tap('Допис');
+            yield* admin.tap('✅ Надіслати в «Games»');
+            expect(group.posts()).toBe(2);
+            expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
+        })
+    );
+
+    it.effect('never sends a second post by itself when Telegram does not answer', () =>
+        Effect.gen(function* () {
+            const game = yield* matchNight('record-uncertain', { adminId: 507, groupChatId: -5070, teams: 2 });
+            const admin = conversation(recorder, adminNumbered(507));
+            yield* runTeamsTick(new Date(kickOff));
+            recorder.failures.set('sendRichMessage', new Error('socket closed'));
+            yield* admin.tap('✅ Надіслати');
+            recorder.failures.delete('sendRichMessage');
+            expect(admin.screen().text).toContain('Не знаю, чи дійшов допис');
+            yield* runTeamsTick(new Date(kickOff + 60 * 60_000));
+            expect(gameGroup(recorder, -5070).posts()).toBe(0);
+            yield* admin.tap('Нема, надіслати ще раз');
+            expect(gameGroup(recorder, -5070).posts()).toBe(1);
+            expect((yield* loadGame(game.sessionId)).teams).toHaveLength(2);
+        })
+    );
+
+    it.effect('keeps a post up to date that arrived without an answer, once somebody taps it', () =>
+        Effect.gen(function* () {
+            const { sessionId } = yield* matchNight('record-adopted', { adminId: 511, groupChatId: -5110, teams: 2 });
+            const admin = conversation(recorder, adminNumbered(511));
+            const group = gameGroup(recorder, -5110);
+            yield* runTeamsTick(new Date(kickOff));
+            recorder.failures.set('sendRichMessage', new Error('socket closed'));
+            yield* admin.tap('✅ Надіслати');
+            recorder.failures.delete('sendRichMessage');
+            yield* group.press(51_101, recordData(sessionId, 'w', 1), false);
+            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
+            expect(group.posts()).toBe(0);
+        })
+    );
+
+    it.effect('lets the author take a change back and another player decline it', () =>
+        Effect.gen(function* () {
+            const { group, playerNumbered } = yield* postedNight(recorder, 'record-decline', { adminId: 510, teams: 3 });
+            yield* group.tap(playerNumbered(1), 'Червоні');
+            yield* group.tap(playerNumbered(2), 'Сині');
+            yield* group.tap(playerNumbered(2), 'Переглянути');
+            yield* group.tapCard(playerNumbered(2), 'Скасувати');
+            expect(group.post().text).not.toContain('Чекає на згоду');
+            yield* group.tap(playerNumbered(2), 'Зелені');
+            yield* group.tap(playerNumbered(3), 'Переглянути');
+            yield* group.tapCard(playerNumbered(3), 'Червоні');
+            expect(group.post().text).not.toContain('Чекає на згоду');
+            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
+        })
+    );
+
+    it.effect('remembers the rules an admin chose for as many teams', () =>
+        Effect.gen(function* () {
+            const { admin, sessionId } = yield* postedNight(recorder, 'record-rules', { adminId: 508, teams: 3 });
+            expect((yield* loadGame(sessionId)).rules).toStrictEqual({
+                minutes: 7,
+                goalLimit: 2,
+                drawRule: 'players_decide',
+                fieldCount: 1
+            });
+            yield* admin.tap('Назад');
+            yield* admin.tap('Правила матчів');
+            yield* admin.tap('Нічия:');
+            expect(admin.labels().flat()).not.toContain('👋 Ідуть обидві');
+            yield* admin.tap('Друга нічия');
+            yield* admin.tap('⏱');
+            yield* admin.tap('8 хв');
+            expect((yield* loadGame(sessionId)).rules).toMatchObject({ minutes: 8, drawRule: 'second_draw_leaves' });
+        })
+    );
+});

@@ -18,6 +18,7 @@ import { handleMenuTap } from '../menu/menu-callback.handler';
 import { menuText } from '../menu/menu-text';
 import { menuUserOf } from '../menu/menu-user';
 import { openNewGameFrom } from '../menu/new-game/new-game.handler';
+import { handleRecordTap } from '../menu/record/record.handler';
 import { showScreen } from '../menu/show-screen';
 
 import type { Action } from '@rondo/core/actions/action.model';
@@ -107,6 +108,12 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
     const telegram = yield* Telegram;
     const match = actionData.exec(query.data ?? '');
     const answer = telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id)).pipe(Effect.ignore);
+
+    if (query.data?.startsWith('r:') === true) {
+        yield* handleRecordTap(query);
+
+        return;
+    }
 
     if (menuData.test(query.data ?? '') && query.message?.chat.type === 'private') {
         yield* handleMenuCallback(query, query.message.chat.id, query.message.message_id);

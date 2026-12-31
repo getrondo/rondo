@@ -4,7 +4,6 @@ import { takeAwaiting } from '@rondo/core/menu/admin-state.repository';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
 
 import { parseDate } from '../../utils/parse-date.util';
 import { parseTime } from '../../utils/parse-time.util';
@@ -12,7 +11,7 @@ import { loadNewGameData } from '../new-game/new-game.data';
 import { placeOfName } from '../new-game/place-input';
 import { handleTeamsInput } from '../teams/teams-input';
 
-import { GameDraftSchema, type GameDraft } from './game-draft';
+import { decodeGameDraft, type GameDraft } from './game-draft';
 import { showConfirm, showGameList } from './show-confirm';
 
 import type { MenuKey } from '../menu-text';
@@ -26,8 +25,6 @@ type Typed =
     | { readonly _tag: 'change'; readonly change: Partial<Extract<Action, { _tag: 'update_session' }>> }
     | { readonly _tag: 'notice'; readonly notice: MenuKey }
     | null;
-
-const decodeGameDraft = Schema.decodeUnknownOption(GameDraftSchema);
 
 const isPast = (data: NewGameData, localDate: string, localTime: string): boolean => localDate === data.today && localTime <= data.nowTime;
 

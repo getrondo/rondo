@@ -59,3 +59,34 @@ export const sendProposal = Effect.fn('Bot.sendProposal')(function* (
         reply_markup: confirmationKeyboard(locale, proposal.actionId)
     });
 });
+
+type CardOptions = Pick<SendOptions, 'reply_markup' | 'parse_mode'>;
+
+// A card in the group that only the person who tapped sees. Telegram ties it to the tap, so it needs no approval
+export const sendCard = Effect.fn('Bot.sendCard')(function* (chatId: number, queryId: string, body: string, options: CardOptions) {
+    const telegram = yield* Telegram;
+
+    return yield* telegram.call('sendMessage', api =>
+        api.sendMessage(chatId, body, { ...options, ephemeral_message_parameters: { callback_query_id: queryId } })
+    );
+});
+
+export interface CardRef {
+    readonly chatId: number;
+    readonly tgUserId: number;
+    readonly cardId: number;
+}
+
+export const editCard = Effect.fn('Bot.editCard')(function* (card: CardRef, body: string, options: EditOptions) {
+    const telegram = yield* Telegram;
+
+    return yield* telegram.call('editEphemeralMessageText', api =>
+        api.editEphemeralMessageText(card.chatId, card.tgUserId, card.cardId, body, options)
+    );
+});
+
+export const closeCard = Effect.fn('Bot.closeCard')(function* (card: CardRef) {
+    const telegram = yield* Telegram;
+
+    return yield* telegram.call('deleteEphemeralMessage', api => api.deleteEphemeralMessage(card.chatId, card.tgUserId, card.cardId));
+});

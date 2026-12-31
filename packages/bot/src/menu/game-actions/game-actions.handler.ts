@@ -1,5 +1,4 @@
 import { isDefined } from '@rnw-community/shared';
-import { ActionSchema, type Action } from '@rondo/core/actions/action.model';
 import { consumeAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
 import { requireSession } from '@rondo/core/sessions/session.service';
@@ -7,10 +6,10 @@ import { claimOfToken } from '@rondo/core/signups/forward-poll';
 import { escapeHtml } from '@rondo/telegram/format/html';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
 
 import { fromShortId } from '../../utils/from-short-id.util';
-import { gameCardScreen, gamesScreen, type RetryTarget } from '../games.screen';
+import { gamesScreen } from '../games-list.screen';
+import { gameCardScreen, type RetryTarget } from '../games.screen';
 import { menuText } from '../menu-text';
 import { loadNewGameData } from '../new-game/new-game.data';
 import { showSelfReceipt } from '../new-game/self-receipt';
@@ -19,16 +18,15 @@ import { showScreen } from '../show-screen';
 import { plainReceipt, rememberDone, replyStale, showAfterSuccess } from '../stale-reply';
 
 import { changeOf, ownVenue } from './card-changes';
-import { GameDraftSchema, listViews, sessionOf } from './game-draft';
+import { decodeAction, decodeGameDraft, listViews, sessionOf } from './game-draft';
 import { targetOfAction, type GameTarget } from './game-target';
 import { confirmRetry } from './retry-confirm';
 import { showConfirm, showGameList } from './show-confirm';
 
 import type { MenuUser } from '../screen.interface';
+import type { Action } from '@rondo/core/actions/action.model';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
-const decodeGameDraft = Schema.decodeUnknownOption(GameDraftSchema);
-const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 const isToMe = (user: MenuUser, action: Action): boolean =>
     (action._tag === 'announce_session' || action._tag === 'forward_poll') && action.chatId === String(user.tgUserId);
 

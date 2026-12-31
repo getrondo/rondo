@@ -66,7 +66,9 @@ const CallbackQuerySchema = Schema.Struct({
     id: Schema.String,
     from: TelegramUserSchema,
     data: Schema.optionalKey(Schema.String),
-    message: Schema.optionalKey(Schema.Struct({ message_id: Schema.Int, chat: ChatSchema }))
+    message: Schema.optionalKey(
+        Schema.Struct({ message_id: Schema.Int, ephemeral_message_id: Schema.optionalKey(Schema.Int), chat: ChatSchema })
+    )
 });
 
 export const TelegramUpdateSchema = Schema.Union([

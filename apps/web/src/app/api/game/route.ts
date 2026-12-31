@@ -1,0 +1,31 @@
+import { postRoute, runAfterwards } from '@/server/post-route';
+import { readJson } from '@/server/read-json';
+import { answerBoard } from '@rondo/bot/board/answer-board';
+import { refreshPost } from '@rondo/bot/menu/record/deliver-post';
+import * as Effect from 'effect/Effect';
+
+export const maxDuration = 60;
+
+const refuse = (status: number, code: string) => Effect.succeed(Response.json({ code }, { status }));
+
+export const POST = postRoute(request =>
+    Effect.gen(function* () {
+        const body = yield* readJson(request);
+        const { sessionId, answer, isChanged } = yield* answerBoard(body);
+
+        if (isChanged) {
+            // The phone does not wait for Telegram. A post that stays behind is repaired by the next run of the jobs
+            yield* runAfterwards(
+                refreshPost(sessionId).pipe(Effect.catchCause(cause => Effect.logError('[board] post not refreshed', cause)))
+            );
+        }
+
+        return Response.json(answer, { headers: { 'cache-control': 'no-store' } });
+    }).pipe(
+        Effect.catchTags({
+            InvalidInitDataError: () => refuse(401, 'open_again'),
+            ActionFailedError: ({ failure }) => refuse(409, failure.code),
+            SchemaError: () => refuse(400, 'malformed')
+        })
+    )
+);

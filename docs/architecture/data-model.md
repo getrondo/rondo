@@ -108,6 +108,9 @@ erDiagram
 | `rating_event` _(schema `play_private`)_ | `person_id`, `activity_id`, `match_id?`, `session_id?`, `mu_before/after`, `sigma_before/after`, `at`                                                     | Explainability and back-testing.                     |
 | `lineup_delivery`                        | `session_id`, `chat_id`, `topic_id?`, `message_id?`, `text?`, `status` (`claimed`/`sent`/`uncertain`/`refused`), `token` | One claim and receipt per destination of a line-up; the random token is rotated on every claim and binds a retry button. |
 | `team_draft`                             | `session_id`, `community_id`, `version`, `state jsonb` (teams, colours, locks, keepers, pending, three proposals, undo history), `proposed_at?`, `changed_at?`, `notified_at?`, `published_at?`, `publish_token?`, `publish_at?` | One shared draft per game; every change checks `version`; `publish_token` lets one publish of the game run at a time (taken over after a minute). See `team-balancing.md`. |
+| `game_entry` | `id` (made on the device), `sequence`, `session_id`, `person_id`, `is_admin`, `body jsonb`, `happened_at`, `created_at` | What players recorded, append only (a merge of two people renames them inside `body`); the record of the game is computed from it. See ADR-0004. |
+| `game_rules` | `session_id`, `team_count`, `field_count`, `minutes`, `goal_limit?`, `draw_rule`, `updated_by?` | Match rules of a game, chosen by an admin; the last choice for as many teams and pitches is the default. |
+| `game_post` | `session_id`, `chat_id?`, `topic_id?`, `message_id?`, `status?`, `shown?` | The one group post of the record: a row exists once the approver was asked, where it is and what it shows. |
 
 ### `finance`: double-entry ledger (track only)
 

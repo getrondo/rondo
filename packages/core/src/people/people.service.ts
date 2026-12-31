@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { aliasLink, person, personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
 import { community, membership } from '@rondo/db/schema/org.schema';
+import { gameEntry } from '@rondo/db/schema/play.schema';
 import { attendance, session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
@@ -12,6 +13,7 @@ import { ActionFailedError } from '../error/action-failed.error';
 import { normalizeAlias } from '../extract/normalize';
 import { refreshNames } from '../identity/refresh-names';
 import { ensureMembership } from '../identity/telegram-user';
+import { markPostStale } from '../record/mark-post-stale';
 
 import { recordDecision } from './alias-decisions';
 
@@ -189,6 +191,17 @@ export const mergePeople = Effect.fn('Core.mergePeople')((input: MergeInput) =>
                     })
                 )
             );
+            // The database function moves columns only, and an entry names its players in its body
+            const renamed = yield* db
+                .update(gameEntry)
+                .set({ body: sql`replace(${gameEntry.body}::text, ${input.fromPersonId}, ${input.intoPersonId})::jsonb` })
+                .where(sql`strpos(${gameEntry.body}::text, ${input.fromPersonId}) > 0`)
+                .returning({ sessionId: gameEntry.sessionId });
+
+            for (const sessionId of new Set(renamed.map(entry => entry.sessionId))) {
+                yield* markPostStale(sessionId);
+            }
+
             yield* confirmMergedNicknames(
                 input,
                 confirmed.map(({ id }) => id)

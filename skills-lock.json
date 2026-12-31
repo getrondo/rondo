@@ -8,6 +8,18 @@
             "skillPath": "skills/ai-sdk/SKILL.md",
             "computedHash": "59cd2dc82c5458f2819992fc3d27204ed16edfc9170870c6f8f04c44bac17772"
         },
+        "animate": {
+            "source": "emilkowalski/skills",
+            "sourceType": "github",
+            "skillPath": "skills/animate/SKILL.md",
+            "computedHash": "7598d33e7f60dd5c24531eaaa897621cc3bdb48e8050324211627973bc59c4ce"
+        },
+        "apple-design": {
+            "source": "emilkowalski/skills",
+            "sourceType": "github",
+            "skillPath": "skills/apple-design/SKILL.md",
+            "computedHash": "0190417d092a0df447b000154e39733ea6d97efad6d3bec8a6ce3845aeb88914"
+        },
         "effect-ts": {
             "source": "Effect-TS/skills",
             "commit": "155c50c911f9c99c294ef8a4461981c5bbe6453e",
@@ -21,12 +33,29 @@
             "skillPath": "skills/effect-v3-to-v4/SKILL.md",
             "computedHash": "df1435662eee2663a39a051d6933fa854eb206ffa6ce24500325e3c7ee183386"
         },
+        "emil-design-eng": {
+            "source": "emilkowalski/skills",
+            "sourceType": "github",
+            "skillPath": "skills/emil-design-eng/SKILL.md",
+            "computedHash": "51f2537e04d15911b41d78e2de24c36a0e26d41beae15e82a954fe5496a5eda9"
+        },
+        "frontend-design": {
+            "source": "anthropics/skills",
+            "sourceType": "github",
+            "computedHash": "063a0e6448123cd359ad0044cc46b0e490cc7964d45ef4bb9fd842bd2ffbca67"
+        },
         "neon-postgres": {
             "source": "neondatabase/agent-skills",
             "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
             "sourceType": "github",
             "skillPath": "skills/neon-postgres/SKILL.md",
             "computedHash": "0e1db49f25e9208cb24fa2084a542d52d60a85c09271b915acc3dad6901de6a0"
+        },
+        "review-animations": {
+            "source": "emilkowalski/skills",
+            "sourceType": "github",
+            "skillPath": "skills/review-animations/SKILL.md",
+            "computedHash": "b4e5f0f4fe3e2743c85bf7354108f48a0b9d502cb20ef5c4a9c195da91f93736"
         },
         "supabase-postgres-best-practices": {
             "source": "supabase/agent-skills",
@@ -41,6 +70,16 @@
             "sourceType": "github",
             "skillPath": "skills/turborepo/SKILL.md",
             "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4"
+        },
+        "vercel-react-best-practices": {
+            "source": "vercel-labs/agent-skills",
+            "sourceType": "github",
+            "computedHash": "43ca6c197f8ec13055079da7053232d477068b03ca443f9ac1bc819b95cdd432"
+        },
+        "web-design-guidelines": {
+            "source": "vercel-labs/agent-skills",
+            "sourceType": "github",
+            "computedHash": "f3bc47f890f42a44db1007ab390709ec368e4b8c089baee6b0007182236ac474"
         }
     }
 }

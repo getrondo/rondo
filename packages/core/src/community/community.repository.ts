@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { messageRef, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupDelivery } from '@rondo/db/schema/play.schema';
+import { gamePost, lineupDelivery } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -113,6 +113,7 @@ export const moveChat = Effect.fn('Core.moveChat')(function* (from: bigint, to: 
                   and ((stale.chat_id = ${from} and other.chat_id = ${to} and stale.claimed_at <= other.claimed_at)
                     or (stale.chat_id = ${to} and other.chat_id = ${from} and stale.claimed_at < other.claimed_at))`);
 
+            yield* db.update(gamePost).set({ chatId: to }).where(eq(gamePost.chatId, from));
             yield* db.update(pollForward).set({ chatId: to }).where(eq(pollForward.chatId, from));
             yield* db.execute(sql`
                 delete from play.lineup_delivery stale

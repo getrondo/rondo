@@ -1,0 +1,284 @@
+.pitch {
+    --centre: 45%;
+    --circle: clamp(108px, 34vw, 136px);
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1 0 300px;
+    max-height: 700px;
+    overflow: hidden;
+    border-radius: 24px;
+    isolation: isolate;
+}
+
+.pitch .goal {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0;
+    transition:
+        filter 160ms var(--ease-out),
+        background-color 200ms ease,
+        color 200ms ease;
+}
+
+/* Mown stripes and light from the masts, over the plain team colour */
+.goal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(120% 60% at var(--mast) -8%, rgb(255 241 216 / 17%), transparent 70%),
+        repeating-linear-gradient(180deg, rgb(255 255 255 / 3.5%) 0 72px, rgb(0 0 0 / 3.5%) 72px 144px),
+        linear-gradient(180deg, transparent 60%, rgb(33 22 37 / 14%));
+}
+
+.goal:nth-of-type(1) {
+    --mast: 0%;
+}
+
+.goal:nth-of-type(2) {
+    --mast: 100%;
+}
+
+.pitch .goal:active {
+    filter: brightness(1.14);
+}
+
+.team {
+    position: absolute;
+    inset: 26px 18px auto;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.score {
+    position: absolute;
+    top: var(--centre);
+    left: 0;
+    width: calc(100% - var(--circle) / 2);
+    font-family: var(--numbers), system-ui, sans-serif;
+    font-size: clamp(84px, 29vw, 122px);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.05em;
+    line-height: 1;
+    text-align: center;
+    translate: 0 -52%;
+}
+
+.goal:nth-of-type(2) .score {
+    left: calc(var(--circle) / 2);
+}
+
+.score[data-wide='true'] {
+    font-size: clamp(56px, 19vw, 78px);
+}
+
+.score[data-scored='true'] {
+    animation: scored 340ms var(--ease-out);
+}
+
+@keyframes scored {
+    from {
+        transform: scale(1.32);
+        opacity: 0.4;
+    }
+}
+
+.names {
+    position: absolute;
+    inset: calc(var(--centre) + var(--circle) / 2 + 10px) 14px auto;
+    display: grid;
+    gap: 3px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.names span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Chalk lines take the text colour, so they also show on a white or yellow team */
+.goal::after {
+    content: '';
+    position: absolute;
+    inset: 10px 0 10px 10px;
+    border: solid;
+    border-width: 2px 1px 2px 2px;
+    border-radius: 14px 0 0 14px;
+    opacity: 0.4;
+}
+
+.goal:nth-of-type(2)::after {
+    inset: 10px 10px 10px 0;
+    border-width: 2px 2px 2px 1px;
+    border-radius: 0 14px 14px 0;
+}
+
+/* The centre circle: each half draws its side in its own chalk */
+.ring {
+    position: absolute;
+    top: var(--centre);
+    right: 0;
+    width: calc(var(--circle) + 18px);
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    border: 2px solid;
+    border-radius: 50%;
+    opacity: 0.4;
+    translate: 50% -50%;
+}
+
+.goal:nth-of-type(2) .ring {
+    right: auto;
+    left: 0;
+    translate: -50% -50%;
+}
+
+.pitch .clock {
+    position: absolute;
+    top: var(--centre);
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: var(--circle);
+    height: var(--circle);
+    padding: 0;
+    border-radius: 50%;
+    background: #211625;
+    color: #fff1d8;
+    translate: -50% -50%;
+    transition:
+        transform 140ms var(--ease-out),
+        background-color 200ms ease,
+        color 200ms ease;
+}
+
+.pitch .clock:active {
+    transform: scale(0.96);
+}
+
+.pitch .clock[data-state='waiting'] {
+    background: #fff1d8;
+    color: #211625;
+}
+
+.pitch .clock[data-state='over'] {
+    background: #ffb46b;
+    color: #211625;
+}
+
+.clock svg {
+    position: absolute;
+    inset: 0;
+    fill: none;
+    overflow: visible;
+}
+
+.clock .sign {
+    position: static;
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    fill: currentColor;
+}
+
+.track {
+    stroke: currentColor;
+    stroke-width: 7;
+    opacity: 0.14;
+}
+
+.arc {
+    stroke: #ffb46b;
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    transform: rotate(-90deg);
+    transform-origin: 50px 50px;
+}
+
+.pass {
+    fill: #ffb46b;
+    transform-origin: 50px 50px;
+}
+
+/* Only a running clock glides. A new match starts from zero at once */
+[data-state='running'] .arc {
+    transition: stroke-dashoffset 250ms linear;
+}
+
+[data-state='running'] .pass {
+    transition: transform 250ms linear;
+}
+
+[data-state='waiting'] .arc {
+    stroke: #cb543b;
+}
+
+[data-state='waiting'] .pass {
+    fill: #cb543b;
+}
+
+[data-state='over'] .arc {
+    stroke: #211625;
+}
+
+[data-state='over'] .pass {
+    opacity: 0;
+}
+
+.time {
+    font-family: var(--numbers), system-ui, sans-serif;
+    font-size: clamp(30px, 9.6vw, 38px);
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    line-height: 1;
+}
+
+[data-state='over'] .time {
+    font-size: clamp(26px, 8.2vw, 32px);
+}
+
+.label {
+    min-height: 19px;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+/* The sheet with a question needs this room on a small phone */
+@media (max-height: 640px) {
+    .pitch {
+        --centre: 35%;
+    }
+
+    .team {
+        inset: 20px 16px auto;
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .score[data-scored='true'] {
+        animation: none;
+    }
+
+    .pitch .goal,
+    .pitch .clock,
+    [data-state='running'] .arc,
+    [data-state='running'] .pass {
+        transition: none;
+    }
+}

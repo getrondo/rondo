@@ -1,6 +1,7 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { telegramChat } from '@rondo/db/schema/org.schema';
 import { telegramPoll } from '@rondo/db/schema/platform.schema';
+import { gamePost } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { Telegram, type CallOptions } from '@rondo/telegram/service/telegram.service';
 import { and, eq } from 'drizzle-orm';
@@ -16,6 +17,7 @@ import { pollChatsOf } from '../signups/poll-chats';
 import { topicOptions } from '../utils/topic-options.util';
 
 import type { Closes } from '../actions/action.model';
+import type { ChatButton } from '../interface/chat-button.interface';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { PollText } from '../interface/poll.interface';
 
@@ -28,13 +30,21 @@ export type Approval =
           readonly closes?: Closes | undefined;
           readonly isClosure?: boolean | undefined;
       }
-    | { readonly _tag: 'mention' };
+    | { readonly _tag: 'mention' }
+    // The approver allowed the post of this game once, and it may be edited after that
+    | { readonly _tag: 'game_post'; readonly sessionId: string };
 
 type ChatContent =
     | { readonly _tag: 'text'; readonly html: string; readonly hasLinkPreview: boolean }
     | { readonly _tag: 'edit'; readonly messageId: number; readonly html: string }
     | { readonly _tag: 'poll'; readonly poll: PollText; readonly sessionId: string }
     | { readonly _tag: 'forward'; readonly fromChatId: bigint; readonly messageId: number; readonly sessionId: string }
+    | {
+          readonly _tag: 'game_post';
+          readonly html: string;
+          readonly keyboard: readonly (readonly ChatButton[])[];
+          readonly messageId: number | null;
+      }
     | { readonly _tag: 'pin'; readonly messageId: number }
     | { readonly _tag: 'stop_poll'; readonly messageId: number };
 
@@ -47,6 +57,16 @@ interface ChatWrite {
 
 const refused = (code: 'group_off' | 'not_approved' | 'preview_changed' | 'time_passed') => ActionFailedError.make({ failure: { code } });
 
+const isOwnPost = Effect.fn('Core.isOwnPost')(function* (chatId: bigint, sessionId: string, messageId: number) {
+    const db = yield* Db;
+    const [post] = yield* db
+        .select({ sessionId: gamePost.sessionId })
+        .from(gamePost)
+        .where(and(eq(gamePost.sessionId, sessionId), eq(gamePost.chatId, chatId), eq(gamePost.messageId, messageId)));
+
+    return isDefined(post);
+});
+
 const isAllowed = (chat: typeof telegramChat.$inferSelect, approval: Approval, content: ChatContent) => {
     switch (approval._tag) {
         case 'approver': {
@@ -54,6 +74,11 @@ const isAllowed = (chat: typeof telegramChat.$inferSelect, approval: Approval, c
         }
         case 'mention': {
             return Effect.succeed(chat.isMentioning && content._tag === 'text');
+        }
+        case 'game_post': {
+            return content._tag === 'game_post' && isDefined(content.messageId)
+                ? isOwnPost(chat.chatId, approval.sessionId, content.messageId)
+                : Effect.succeed(false);
         }
         default: {
             return Effect.succeed(false);
@@ -87,7 +112,10 @@ const requireChat = Effect.fn('Core.requireGroupPass')(function* (
         return yield* refused('not_approved');
     }
 
-    return chat.topicId !== target.topicId && ['text', 'poll', 'forward'].includes(content._tag) ? yield* refused('preview_changed') : chat;
+    const isNewMessage =
+        ['text', 'poll', 'forward'].includes(content._tag) || (content._tag === 'game_post' && !isDefined(content.messageId));
+
+    return chat.topicId !== target.topicId && isNewMessage ? yield* refused('preview_changed') : chat;
 });
 
 const requirePass = Effect.fn('Core.requirePass')(function* (write: ChatWrite) {
@@ -156,6 +184,28 @@ export const writeToChat = Effect.fn('Core.writeToChat')(function* (write: ChatW
             );
 
             return sent(content.messageId);
+        }
+        case 'game_post': {
+            const { messageId } = content;
+            const markup = { reply_markup: { inline_keyboard: content.keyboard.map(row => [...row]) } };
+
+            if (isDefined(messageId)) {
+                yield* telegram.call(
+                    'editMessageText',
+                    api => api.editMessageText(chatId, messageId, { html: content.html }, markup),
+                    options
+                );
+
+                return sent(messageId);
+            }
+
+            const message = yield* telegram.call(
+                'sendRichMessage',
+                api => api.sendRichMessage(chatId, { html: content.html }, { ...markup, ...topicOptions(target) }),
+                options
+            );
+
+            return sent(message.message_id);
         }
         case 'poll': {
             const { question, answers, description, route } = content.poll;

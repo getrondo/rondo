@@ -10,6 +10,7 @@ import * as Schema from 'effect/Schema';
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
 import { arePeopleOf } from '../people/people.service';
+import { markPostStale } from '../record/mark-post-stale';
 import { requireSession } from '../sessions/session.service';
 import { unsignedSquad } from '../teams/team-inputs';
 
@@ -165,6 +166,8 @@ export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: Ro
     } else {
         yield* markNoShow(change, personId);
     }
+
+    yield* markPostStale(change.sessionId);
 });
 
 export const guestsOf = Effect.fn('Core.guestsOf')(function* (sessionId: string, hostPersonId: string) {

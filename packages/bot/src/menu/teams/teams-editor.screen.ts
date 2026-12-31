@@ -14,7 +14,7 @@ import { labelWidth } from '../../utils/label-width.util';
 import { teamsData, type TeamsBase } from './teams-callback';
 import { teamOf, teamsText, towardsTeam } from './teams-text';
 
-import type { MenuButton, MenuUser, Screen } from '../screen.interface';
+import type { MenuButton, MenuUser, Screen, ScreenButton } from '../screen.interface';
 import type { EditorView } from './teams-view.interface';
 import type { Locale } from '@rondo/core/i18n/locale';
 import type { PlannedDelivery } from '@rondo/core/teams/interface/publish.interface';
@@ -44,10 +44,12 @@ export const buttonNames = (names: readonly string[]): Map<string, string> => {
     return labels;
 };
 
-const fitRows = (rows: readonly (readonly MenuButton[])[]): MenuButton[][] =>
-    rows.map(row => row.map(button => ({ text: fitLabel(button.text, buttonBudget(row.length)), callback_data: button.callback_data })));
+const fitted = (button: ScreenButton, perRow: number): ScreenButton => ({ ...button, text: fitLabel(button.text, buttonBudget(perRow)) });
 
-export const stackRows = (rows: readonly (readonly MenuButton[])[]): MenuButton[][] =>
+const fitRows = (rows: readonly (readonly ScreenButton[])[]): ScreenButton[][] =>
+    rows.map(row => row.map(button => fitted(button, row.length)));
+
+export const stackRows = (rows: readonly (readonly ScreenButton[])[]): ScreenButton[][] =>
     fitRows(
         rows.flatMap(row =>
             row.every(button => labelWidth(button.text) <= buttonBudget(row.length)) ? [row] : row.map(button => [button])

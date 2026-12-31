@@ -7,12 +7,14 @@ import * as Schema from 'effect/Schema';
 import { fromShortId } from '../utils/from-short-id.util';
 
 import { handleGameTap } from './game-actions/game-actions.handler';
-import { gameCardPage, gamesScreen, pastGamesScreen } from './games.screen';
+import { gamesScreen, pastGamesScreen } from './games-list.screen';
+import { gameCardPage } from './games.screen';
 import { handleGroupTap } from './groups/groups.handler';
 import { homeScreen } from './home.screen';
 import { menuText } from './menu-text';
 import { DraftSchema } from './new-game/draft';
 import { continueNewGame, handleNewGameTap, liveDraftElsewhere, openNewGame } from './new-game/new-game.handler';
+import { postScreen, rulesScreen } from './record/record.screens';
 import { showScreen } from './show-screen';
 import { replyStale } from './stale-reply';
 import { handleTeamsTap } from './teams/teams.handler';
@@ -65,6 +67,21 @@ const navigate = Effect.fn('Bot.navigate')(function* (user: MenuUser, parts: rea
         }
 
         yield* showScreen(user.chatId, messageId, card.value);
+
+        return Option.none<string>();
+    }
+
+    if (['rp', 'rs', 'rt', 'rr'].includes(screen ?? '')) {
+        const sessionId = fromShortId(id ?? '');
+
+        if (!isDefined(sessionId)) {
+            return Option.some(menuText(user.locale, 'stale'));
+        }
+
+        const opened = yield* screen === 'rr'
+            ? rulesScreen(user, sessionId, parts.slice(3))
+            : postScreen(user, sessionId, screen ?? '', parts[3]);
+        yield* showScreen(user.chatId, messageId, opened);
 
         return Option.none<string>();
     }

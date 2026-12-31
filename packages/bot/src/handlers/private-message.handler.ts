@@ -16,7 +16,7 @@ import { noFollowUp, type FollowUp } from '../context/follow-up';
 import { sendPrivate, sendProposal } from '../context/private-chat';
 import { toTelegramUser } from '../context/telegram-user.mapper';
 import { handleGameInput } from '../menu/game-actions/card-input';
-import { gamesScreen } from '../menu/games.screen';
+import { gamesScreen } from '../menu/games-list.screen';
 import { homeScreen, startScreen } from '../menu/home.screen';
 import { menuUserOf } from '../menu/menu-user';
 import { DraftSchema } from '../menu/new-game/draft';

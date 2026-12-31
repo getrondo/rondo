@@ -1,0 +1,165 @@
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    addGoal,
+    choosePair,
+    creditGoal,
+    endMatch,
+    fieldView,
+    lastDone,
+    toggleClock,
+    undoLast,
+    type FieldView
+} from '@rondo/core/board/phone';
+import { useRef, useState } from 'react';
+
+import { FieldPanel, freePairs, type Panel } from './field-panel';
+import { LiveActions } from './live-actions';
+import { Pitch } from './pitch';
+import { Resting } from './resting';
+import { feel } from './telegram-bridge';
+import { prepareSignal } from './time-signal';
+import { useAwakeScreen, useMatchClock, useTimeSignal } from './use-clock';
+
+import type { BoardStore } from './board-store';
+import type { BoardWords } from './board-text';
+import type { BoardView } from '@rondo/core/board/board-view.model';
+import type { Done, Phone } from '@rondo/core/board/phone.model';
+import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
+
+// Two goals of one team in less than a second are one goal and a shaking finger
+const doubleTapMs = 900;
+
+const tapNow = () => ({ now: Date.now(), newId: () => crypto.randomUUID() });
+
+// The same two teams come again only because the others still play on the other pitch
+const isRematch = ({ isBegun, busy, teams }: FieldView, last: Done | undefined): boolean =>
+    !isBegun && isNotEmptyArray(busy) && last?.kind === 'end' && last.teams.join('-') === teams.join('-');
+
+interface LiveFieldProps {
+    readonly store: BoardStore;
+    readonly phone: Phone;
+    readonly board: BoardView;
+    readonly field: 1 | 2;
+    readonly isOffline: boolean;
+    readonly words: BoardWords;
+}
+
+export const LiveField = ({ store, phone, board, field, isOffline, words }: LiveFieldProps) => {
+    const [panel, setPanel] = useState<Panel>({ kind: 'idle', recorded: null });
+    const [incoming, setIncoming] = useState<number | null>(null);
+    const lastTap = useRef({ at: 0, side: 0 });
+    const view = fieldView(phone, board, field);
+    const { teams, score } = view;
+    const clock = useMatchClock(view, board.rules.minutes);
+    useTimeSignal(clock.isOver, clock.isRunning);
+    useAwakeScreen(clock.isRunning);
+    const proposed = view.next.kind === 'pair' ? view.next.teams : null;
+    const nextPair: Pair | null =
+        isDefined(proposed) && isDefined(incoming) && view.resting.includes(incoming) && !proposed.includes(incoming)
+            ? [proposed[0], incoming]
+            : proposed;
+
+    // Another window may have moved on, and its taps belong to the board it had
+    const change = (step: (before: Phone, current: BoardView) => Phone) => store.change(before => step(before, before.board ?? board));
+
+    const goal = (side: 0 | 1) => {
+        const at = Date.now();
+
+        if (lastTap.current.side === side && at - lastTap.current.at < doubleTapMs) {
+            return;
+        }
+
+        lastTap.current = { at, side };
+        const goalId = crypto.randomUUID();
+        change((before, current) => addGoal(before, current, tapNow(), { goalId, field, side }));
+        feel('goal');
+        setPanel({ kind: 'scorer', goalId, team: teams[side], isEverybody: false });
+    };
+    const finish = (options: { readonly leaves?: number; readonly pair?: Pair } = {}) => {
+        const { leaves, pair } = options;
+        change((before, current) => {
+            const ended = endMatch(before, current, tapNow(), { field, ...(isDefined(leaves) ? { leaves } : {}) });
+
+            return isDefined(pair) ? choosePair(ended, field, pair) : ended;
+        });
+        feel('light');
+        setIncoming(null);
+        setPanel({ kind: 'idle', recorded: { teams, score } });
+    };
+    const goOn = () => {
+        if (!view.isBegun) {
+            setPanel({ kind: 'pairs' });
+        } else if (isDefined(nextPair)) {
+            finish(isDefined(incoming) ? { pair: nextPair } : {});
+        } else if (isNotEmptyArray(view.resting)) {
+            setPanel({ kind: 'leaves' });
+        } else {
+            finish();
+        }
+    };
+    const undo = () => {
+        store.change(before => undoLast(before, tapNow(), field));
+        feel('light');
+        setPanel({ kind: 'idle', recorded: null });
+    };
+    // Whoever recorded one goal knows how
+    const isKnown = isNotEmptyArray(phone.done);
+    const last = lastDone(phone, field);
+    const isUrgent = clock.isOver || view.isGoalLimit;
+    const isChoosing = panel.kind === 'leaves' || panel.kind === 'pairs';
+    const canChange = !isDefined(view.match) && freePairs(board, view.busy).some(pair => pair.join('-') !== teams.join('-'));
+    // A match began with the wrong teams
+    const isRescue = view.isBegun && !clock.isOver && canChange;
+
+    return (
+        <>
+            <Pitch
+                board={board}
+                view={view}
+                clock={clock}
+                words={words}
+                isKnown={isKnown}
+                onGoal={goal}
+                onClock={() => {
+                    prepareSignal();
+                    feel('light');
+                    change((before, current) => toggleClock(before, current, field, Date.now()));
+                    setPanel(shown => (shown.kind === 'idle' ? { kind: 'idle', recorded: null } : shown));
+                }}
+            >
+                <FieldPanel
+                    panel={panel}
+                    board={board}
+                    view={view}
+                    isOffline={isOffline}
+                    isRematch={isRematch(view, last)}
+                    canChange={isDefined(last) && isRescue}
+                    words={words}
+                    onPanel={setPanel}
+                    onCredit={credit => store.change(before => creditGoal(before, tapNow(), credit))}
+                    onLeaves={team => finish({ leaves: team })}
+                    onPair={pair => {
+                        store.change(before => choosePair(before, field, pair));
+                        setPanel({ kind: 'idle', recorded: null });
+                    }}
+                />
+            </Pitch>
+            {/* It keeps its room while another question is open */}
+            <Resting board={board} view={view} nextPair={isChoosing ? null : nextPair} words={words} onIncoming={setIncoming} />
+            <LiveActions
+                board={board}
+                view={view}
+                last={last}
+                nextPair={nextPair}
+                isUrgent={isUrgent}
+                isChoosing={isChoosing}
+                canChange={canChange}
+                isRescue={isRescue}
+                words={words}
+                onUndo={undo}
+                onChange={() => setPanel({ kind: 'pairs' })}
+                onGoOn={goOn}
+            />
+        </>
+    );
+};

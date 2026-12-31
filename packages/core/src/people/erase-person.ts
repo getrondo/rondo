@@ -2,7 +2,7 @@ import { isDefined, isEmptyArray, isNotEmptyString } from '@rnw-community/shared
 import { person, personAlias, telegramAccount, telegramAuthor } from '@rondo/db/schema/identity.schema';
 import { membership, roleGrant } from '@rondo/db/schema/org.schema';
 import { adminState, assistantMessage, pendingAction } from '@rondo/db/schema/platform.schema';
-import { homeColour, lineupDelivery, lineupEntry, teamDraft } from '@rondo/db/schema/play.schema';
+import { gamePost, homeColour, lineupDelivery, lineupEntry, teamDraft } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
 import { and, eq, inArray, isNotNull, isNull, ne, not, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
@@ -234,6 +234,17 @@ const eraseInLock = Effect.fn('Core.eraseInLock')(function* ({ communityId, pers
         .from(person)
         .where(sql`${person.id} in ${mergedInto(personId)}`);
     const personIds = people.map(({ id }) => id);
+    // The next run of the jobs edits the posts of all groups of this person without the name
+    yield* db
+        .update(gamePost)
+        .set({ shown: null })
+        .where(
+            and(
+                isNotNull(gamePost.shown),
+                sql`${gamePost.sessionId} in (select game.id from scheduling.session game where game.community_id = ${communityId}::uuid
+                    or game.community_id in (select community_id from org.membership where person_id = any(${sql.param(personIds)}::uuid[])))`
+            )
+        );
     const tgUserIds = accounts.map(({ tgUserId }) => tgUserId);
     const usernames = accounts.flatMap(({ username }) => (isNotEmptyString(username) ? [username] : []));
     const fullNames = accounts.map(({ firstName, lastName }) => [firstName, lastName].filter(part => isNotEmptyString(part)).join(' '));
