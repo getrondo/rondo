@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { community } from '@rondo/db/schema/org.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, venue } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -28,7 +26,7 @@ const game = {
 const bare = { ...game, venueName: null, venueShortName: null, venueStation: null, fieldsPlanned: null, capacityMax: null };
 
 const seed = Effect.fn('test.seed')(function* (slug: string, defaultLocale: 'uk' | 'ru' | 'de', poll?: unknown) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* db
         .update(community)
@@ -143,7 +141,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
 
     it.effect('shows the admin the poll of a new game, with the venue as it is displayed', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const communityId = yield* seed('poll-preview-fc', 'ru', template);
             const [park] = yield* db.select().from(venue).where(eq(venue.communityId, communityId)).orderBy(venue.name).offset(1);
             const venueId = park?.id ?? '';

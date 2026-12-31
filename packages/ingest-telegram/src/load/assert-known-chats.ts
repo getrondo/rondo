@@ -1,5 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -16,7 +16,7 @@ const StoredChatsSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ cha
 export const assertKnownChats = Effect.fn('IngestTelegram.assertKnownChats')(function* (
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { slug, otherChats = [] } = config;
     const mainId = yield* mainChatId(config);
     const result = yield* db.execute(sql`

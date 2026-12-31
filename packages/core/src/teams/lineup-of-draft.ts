@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { lineupEntry, team, teamColor, teamMember } from '@rondo/db/schema/play.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry, person, signup, team, teamColor, teamMember } from '@rondo/db';
 import { and, asc, eq, gt, max, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -56,7 +53,7 @@ export const placementOf = (teams: readonly PostTeam[]): TeamPlacement[] =>
     );
 
 export const publishedPlacement = Effect.fn('Core.publishedPlacement')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({
             personId: teamMember.personId,
@@ -81,7 +78,7 @@ export const publishedPlacement = Effect.fn('Core.publishedPlacement')(function*
 });
 
 export const squadOf = Effect.fn('Core.squadOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const posted = yield* db
         .select({
             ordinal: team.ordinal,
@@ -109,7 +106,7 @@ export const squadOf = Effect.fn('Core.squadOf')(function* (sessionId: string) {
 
 // A «no» counts only when it is newer than the posted squad: a squad typed later overrules an older one
 export const outAfterSquad = Effect.fn('Core.outAfterSquad')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [posted] = yield* db
         .select({ at: max(team.publishedAt) })
         .from(team)
@@ -123,7 +120,7 @@ export const outAfterSquad = Effect.fn('Core.outAfterSquad')(function* (sessionI
 });
 
 export const storedTeams = Effect.fn('Core.storedTeams')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const squad = yield* squadOf(sessionId);
     const rows = yield* db
         .select({ ordinal: team.ordinal, rank: team.rank, emoji: teamColor.emoji, colour: teamColor.name })

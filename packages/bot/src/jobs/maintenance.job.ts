@@ -2,8 +2,7 @@ import { removeActionTexts } from '@rondo/core/actions/remove-action-texts';
 import { finishPastSessions } from '@rondo/core/sessions/finish-session';
 import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
 import { addMillis } from '@rondo/core/utils/add-millis.util';
-import { assistantMessage, processedUpdate } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, assistantMessage, processedUpdate } from '@rondo/db';
 import { and, count, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -19,7 +18,7 @@ const closePollsMs = 20_000;
 const finishAfterMs = 2 * 60 * 60_000;
 
 const droppedUpdates = Effect.fn('Bot.droppedUpdates')(function* (now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ dropped: count() })
         .from(processedUpdate)
@@ -45,7 +44,7 @@ const closePolls = Effect.gen(function* () {
 });
 
 export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const before = yield* Effect.all([
         isDone('expiry of proposals', tellExpired(now)),
         isDone('removal of proposal texts', removeActionTexts(addMillis(now, -30 * dayMs)))

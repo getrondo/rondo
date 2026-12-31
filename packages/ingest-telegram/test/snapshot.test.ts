@@ -2,13 +2,28 @@ import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { applyApproved } from '@rondo/core/identity/apply-approved';
 import { loadEvidence } from '@rondo/core/identity/load-evidence';
-import { aliasLink, person, personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { activity, community, membership, telegramChat } from '@rondo/db/schema/org.schema';
-import { importedPoll, messageRef, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session, sessionChange } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import {
+    DbService,
+    activity,
+    aliasLink,
+    attendance,
+    community,
+    importedPoll,
+    lineupEntry,
+    membership,
+    messageRef,
+    person,
+    personAlias,
+    pollVote,
+    session,
+    sessionChange,
+    team,
+    teamMember,
+    telegramAccount,
+    telegramChat,
+    telegramPoll
+} from '@rondo/db';
+import { testDbLayer } from '@rondo/db/testing';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -121,7 +136,7 @@ const load = Effect.fn('test.load')(function* (
     source: readonly TelegramMessage[] = [...messages, ...chat],
     allowRemoval?: boolean
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const config = { ...testConfig, slug };
     const content = yield* snapshotOf(slug);
     const stats = yield* importMessages({
@@ -145,7 +160,7 @@ const load = Effect.fn('test.load')(function* (
 });
 
 const namedOn = Effect.fn('test.namedOn')(function* (communityId: string, date: string, personIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({ raw: lineupEntry.raw, personId: lineupEntry.personId, resolvedBy: lineupEntry.resolvedBy })
@@ -160,7 +175,7 @@ const resolutions = (entries: readonly { readonly entry: typeof lineupEntry.$inf
 layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
     it.effect('loads accounts, votes, entries and one certain vote link', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, stats, entries, aliases, alias } = yield* load('snapshot-fc');
             const striker = yield* accountPerson(ids.striker);
             const members = yield* db.select().from(membership).where(eq(membership.communityId, communityId));
@@ -224,7 +239,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('gives the same result twice, keeps manual overrides, unlinked nicknames and live line-ups', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'twice-fc';
             const first = yield* load(slug);
             const again = yield* load(slug);
@@ -276,7 +291,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('upgrades an earlier import in place', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'upgrade-fc';
             const before = yield* load(slug, messages);
             const [legacy] = yield* db.insert(person).values({ displayName: 'Legacy', source: 'import' }).returning({ id: person.id });
@@ -313,7 +328,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps what an admin changed in an imported game, even its date', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'edited-fc';
             const first = yield* load(slug);
             const gameOn = (date: string): string => first.entries.find(({ localDate }) => localDate === date)?.entry.sessionId ?? '';
@@ -348,7 +363,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('backfills a live line-up of the old bot and keeps its game and its nicknames', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'old-bot-fc';
             const day = 2;
             const rest = messages.filter(({ id }) => id !== pollMessage(day) && id !== pollMessage(day) + 1);
@@ -417,7 +432,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps a game whose only manual work is an entry, and manual entries a new line-up does not match', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'manual-entry-fc';
             const first = yield* load(slug);
             const other = yield* accountPerson(ids.other);
@@ -459,7 +474,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('writes line-ups only under the community lock', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             yield* db.execute(sql`
                 create function play.require_lock() returns trigger language plpgsql as $$
                 begin
@@ -484,7 +499,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('counts a person with two accounts as one voter and loads the evidence once', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-accounts-fc';
             const { communityId } = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
@@ -515,7 +530,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('leaves teams the bot published alone', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'published-fc';
             const first = yield* load(slug);
             const published = first.entries.find(({ localDate }) => localDate === '2025-05-03')?.entry;
@@ -542,7 +557,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps published teams of a game that also has entries with vote links', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'balanced-fc';
             const first = yield* load(slug);
             const linked = first.entries.find(({ entry, localDate }) => entry.resolvedBy === 'vote' && localDate === '2025-05-05')?.entry;
@@ -587,7 +602,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('pins approved links and lets a rejection block new ones, without storing automatic ones', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'approve-fc';
             const first = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
@@ -642,7 +657,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('loads a private list of approvals once and compares it after an import', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'list-fc';
             const first = yield* load(slug);
             const other = yield* accountPerson(ids.other);
@@ -700,7 +715,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('gives no team to a player whose team is undecided, but keeps the attendance', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'undecided-fc';
             const first = yield* load(slug);
             const other = yield* accountPerson(ids.other);
@@ -718,7 +733,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('fills only what is missing from a snapshot and skips a handle that another account holds', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'fill-fc';
             const { communityId } = yield* load(slug);
             const accountOf = (id: number) =>
@@ -761,7 +776,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('refuses to remove many imported games without a flag and never removes a game with published teams', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'removal-fc';
             const first = yield* load(slug);
             const few = messages.slice(0, 4);
@@ -780,7 +795,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('loads lists before the first import, day by day, in any order and only once', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const decidedAt = new Date('2026-11-24T00:00:00Z');
             const line = (raw: string, id: number, index: number) => `${raw}|${id}|${pollMessage(index) + 1}|2025-05-${dayOf(index)}`;
             const first = yield* parseApprovals([line('Гонзо', ids.other, 0), line('Гонзо', ids.other, 5)].join('\n'), testConfig);
@@ -823,7 +838,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps a decided game after an import that says otherwise', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'decided-fc';
             const unclear = [
                 message(950, '2025-05-12T09:00:00Z', '', {
@@ -892,7 +907,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('lets manual entries and players already listed win over an approval', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'pin-limits-fc';
             const first = yield* load(slug);
             const organizer = yield* accountPerson(ids.org);
@@ -919,7 +934,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('gives a player with an approved nickname no second automatic one and keeps decided nicknames', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'one-name-fc';
             const first = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
@@ -948,7 +963,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('links a shared nickname by votes unless the player was rejected for it', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'shared-votes-fc';
             const isDouble = (index: number): boolean => index % 3 === 0;
             const voters = (index: number): number[] =>
@@ -1004,7 +1019,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('stores reserve and other polls without turning their votes into participation', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'poll-kinds-fc';
             const content = yield* snapshotOf(slug);
             const posts = [
@@ -1056,7 +1071,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('does not let an unreadable answer hide a yes vote from the evidence', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, entries } = yield* load('readable-fc');
             const striker = yield* accountPerson(ids.striker);
             const sessionId = entries.find(({ localDate }) => localDate === '2025-05-04')?.entry.sessionId ?? '';
@@ -1075,7 +1090,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('prefers the narrowest approval, changes only what differs and names a player once per game', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'narrow-fc';
             const first = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
@@ -1117,7 +1132,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps account entries ahead of an approval for the same player', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'ahead-fc';
             const mentioned = messages.map(item => (item.id === 12 ? { ...item, text: `${item.text}, @Striker` } : item));
             const first = yield* load(slug, mentioned);
@@ -1147,7 +1162,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('gives the second slot of a nickname to its other approved player', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const mentioned = messages.map(item => (item.id === 12 ? { ...item, text: `${item.text}, @Striker` } : item));
             const first = yield* load('two-slots-fc', mentioned);
             const striker = yield* accountPerson(ids.striker);
@@ -1177,7 +1192,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('lets an approval of the owner replace the rejection of that day and reports other players on it', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'replace-fc';
             const first = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
@@ -1214,7 +1229,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('refuses to lose many stored votes without a flag', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'lost-votes-fc';
             const first = yield* load(slug, messages);
             const content = yield* snapshotOf(slug);
@@ -1262,7 +1277,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('adds no second game beside a decided one, also a game of the bot', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'beside-fc';
             yield* db.insert(community).values({ slug, name: slug });
             const [home] = yield* db.select().from(community).where(eq(community.slug, slug));
@@ -1319,7 +1334,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps the attendance of a game whose only entries are guests from chat', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'chat-guest-fc';
             const squadless = messages.filter(item => item.id !== 12);
             const first = yield* load(slug, squadless);
@@ -1348,7 +1363,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('never takes over polls of another community', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const first = yield* load('polls-home-fc');
             const before = yield* db.select().from(importedPoll).where(eq(importedPoll.communityId, first.communityId));
             const content = yield* snapshotOf('polls-home-fc');

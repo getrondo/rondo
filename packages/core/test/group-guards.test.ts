@@ -1,9 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, messageRef, session, telegramAccount, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -40,7 +36,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the approver', it => {
 
     it.effect('is one account, not its person, and nobody else may merge that person', () =>
         helpedGroup(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('guard-merge'));
             const approver = yield* syncMember(communityId, { id: 9001n, firstName: 'Approver' }, 'active');
             const twin = yield* syncMember(communityId, { id: 9002n, firstName: 'Twin' }, 'active');
@@ -82,7 +78,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the approver', it => {
 
     it.effect('is validated before anything is stored, and a chat of another community is refused', () =>
         helpedGroup(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('guard-load'));
             const { communityId: foreignId } = yield* seedCommunity(seedConfig('guard-load-other'));
             const own = yield* syncMember(communityId, { id: 9021n, firstName: 'Approver' }, 'active');
@@ -121,7 +117,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the approver', it => {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
     it.effect('needs the approver when a copy is in a linked group, and the nightly job needs that stored', () =>
         helpedGroup(function* ({ sentTo, recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, ask } = yield* helped('guard-close', -9031, 9031);
             const other = yield* helped('guard-close-private', -9032, 9032);
             yield* db.insert(telegramPoll).values([
@@ -167,7 +163,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
 
     it.effect('after the game is covered by the ✅ of the poll in each of its groups, while the bot may write there', () =>
         helpedGroup(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-after', -9101, 9101);
             yield* linkGroup(communityId, { chatId: -9102, title: 'Second', purpose: 'other' });
             const summaryOf = (actionId: string) => actionRow(actionId).pipe(Effect.map(row => row?.summary));
@@ -218,7 +214,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
 
     it.effect('follows a group that became a supergroup, and not a ✅ of who is no longer the approver', () =>
         helpedGroup(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-after-move', -9111, 9111);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9111' });
             yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
@@ -290,7 +286,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a group write in progress',
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request', it => {
     it.effect('ends 30 minutes later after the kick-off, and at a kick-off that was moved forward', () =>
         helpedGroup(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, ask } = yield* helped('guard-time', -9071, 9071);
             const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
             yield* db.insert(telegramPoll).values({ pollId: 'guard-time', chatId: -9071n, messageId: 71, sessionId, options: ['in'] });
@@ -320,7 +316,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request', it => {
 
     it.effect('for another group survives the opening of this one', () =>
         helpedGroup(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-drain', -9081, 9081);
             yield* linkGroup(communityId, { chatId: -9082, title: 'Second', purpose: 'other' });
             const here = yield* proposeAs(communityId, 42n, { _tag: 'announce_session', sessionId, chatId: '-9082' });

@@ -1,5 +1,4 @@
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, telegramAccount } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -38,7 +37,7 @@ export const message = (id: number, sentAt: string, text: string, overrides: Par
 });
 
 export const accountPerson = Effect.fn('test.accountPerson')(function* (id: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select()
         .from(telegramAccount)

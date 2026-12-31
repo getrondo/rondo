@@ -5,13 +5,8 @@ import { Access } from '@rondo/core/access/admin-access';
 import { createSession } from '@rondo/core/sessions/session.service';
 import { proposeAs, teamsActionAsOwner } from '@rondo/core/testing/confirm-action';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community, membership } from '@rondo/db/schema/org.schema';
-import { processedUpdate, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import { DbService, community, membership, processedUpdate, session, signup, telegramAccount, telegramPoll, venue } from '@rondo/db';
+import { testDbLayer } from '@rondo/db/testing';
 import { TelegramService } from '@rondo/telegram';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -113,7 +108,7 @@ const organizerPoll = (question: string) => ({
 const inTopic = (topicId: number) => ({ message_thread_id: topicId, is_topic_message: true });
 const replyThread = { message_thread_id: 55 };
 const pollIn = Effect.fn('test.pollIn')(function* (chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select()
         .from(telegramPoll)
@@ -148,7 +143,7 @@ const record = recordingTest(() => {
 layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     it.effect('lets the owner create a game through the assistant, confirm it and collect sign-ups', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('e2e-fc'));
 
             yield* linkGroup(communityId, { chatId: groupChat.id }, owner.id);
@@ -205,7 +200,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('retries a failed update up to three times and ignores confirmations outside a private chat', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const failing = message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'boom');
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Too many requests', { error_code: 429 }));
             const exits = yield* Effect.all(Array.from({ length: 4 }, () => Effect.exit(handleUpdate(failing))));
@@ -232,7 +227,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('does not run an update that another attempt is still handling', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const update = message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'привет');
             const at = new Date(0);
             yield* db.insert(processedUpdate).values({ updateId: update.update_id, at });
@@ -246,7 +241,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('asks the admin privately before a cancellation written in the group is applied', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const group = { id: -100_700, type: 'supergroup' as const, title: 'Third' };
             const { communityId } = yield* seedCommunity(seedConfig('cancel-fc'));
             const sessionId = yield* createSession({
@@ -279,7 +274,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('syncs members and proposes an unknown venue to the admin who posted the poll', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const group = { id: -100_600, type: 'supergroup' as const, title: 'Second' };
             const { communityId } = yield* seedCommunity(seedConfig('directory-fc'));
             const newcomer = { id: 88, is_bot: false, first_name: 'New' };
@@ -333,7 +328,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('follows joins and kicks from member updates and ignores bots', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const group = { id: -100_800, type: 'supergroup' as const, title: 'Fourth' };
             const { communityId } = yield* seedCommunity(seedConfig('presence-fc'));
             yield* linkGroup(communityId, { chatId: group.id }, owner.id);
@@ -365,7 +360,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('reads games only in the topic of a linked group and posts there', () =>
         record(function* ({ callsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chatId = -100_901;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('topic-fc'));
             yield* linkGroup(communityId, { chatId, topicId: 7 }, owner.id);
@@ -403,7 +398,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('addresses General, and a group without topics, without a topic id', () =>
         record(function* ({ callsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chatId = -100_902;
             const { communityId } = yield* seedCommunity(seedConfig('general-fc'));
             yield* linkGroup(communityId, { chatId }, owner.id);
@@ -425,7 +420,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('writes to the group in the community language and to a user in theirs', () =>
         record(function* ({ callsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chatId = -100_903;
             const { communityId } = yield* seedCommunity(seedConfig('language-fc'));
             yield* db.update(community).set({ defaultLocale: 'ru' }).where(eq(community.id, communityId));
@@ -468,7 +463,7 @@ layer(testLayer, { timeout: 60_000 })('request deadlines', it => {
     it.effect('releases an interrupted update before a send and suppresses replay during a send', () =>
         record(function* ({ recorder }) {
             const telegram = yield* TelegramService;
-            const db = yield* Db;
+            const db = yield* DbService;
             const interrupt = (update: Update) =>
                 Effect.gen(function* () {
                     const within = yield* requestDeadline;

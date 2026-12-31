@@ -1,9 +1,8 @@
 import { expect, layer } from '@effect/vitest';
 import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
 import { Access } from '@rondo/core/access/admin-access';
-import { roleGrant } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import { DbService, roleGrant } from '@rondo/db';
+import { testDbLayer } from '@rondo/db/testing';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { eq, sql } from 'drizzle-orm';
@@ -201,7 +200,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
 
     it.effect('keeps two admins apart, consumes ✅ once and refuses an expired or revoked draft', () =>
         record(function* ({ recorder, pollsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('ng-two', { groupChatId: -1007, adminId: 107 });
             const owner = adminNumbered(107);
             const second = adminNumbered(143, 'ru');

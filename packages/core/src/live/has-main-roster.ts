@@ -1,11 +1,10 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry, teamMember } from '@rondo/db';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const hasMainRoster = Effect.fn('Core.hasMainRoster')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const squad = yield* db
         .select({ id: lineupEntry.id })
         .from(lineupEntry)

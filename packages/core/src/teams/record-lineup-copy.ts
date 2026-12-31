@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { lineupDelivery } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupDelivery, messageRef, session } from '@rondo/db';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -14,7 +11,7 @@ export const recordLineupCopy = Effect.fn('Core.recordLineupCopy')(function* (in
     readonly messageId: number;
     readonly text: string;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const delivered = yield* db
         .select({ sessionId: lineupDelivery.sessionId, text: lineupDelivery.text })
         .from(lineupDelivery)

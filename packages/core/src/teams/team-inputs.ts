@@ -1,11 +1,20 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { CommunitySettingsSchema } from '@rondo/contracts';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community, playerProfile } from '@rondo/db/schema/org.schema';
-import { telegramPoll } from '@rondo/db/schema/platform.schema';
-import { homeColour, rating, team, teamColor, teamMember } from '@rondo/db/schema/play.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import {
+    DbService,
+    community,
+    homeColour,
+    person,
+    playerProfile,
+    rating,
+    session,
+    signup,
+    team,
+    teamColor,
+    teamMember,
+    telegramAccount,
+    telegramPoll
+} from '@rondo/db';
 import { and, asc, eq, inArray, lt, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -41,7 +50,7 @@ const tierOfLevel = (level: number): Tier => {
 const decodeSettings = Schema.decodeUnknownOption(CommunitySettingsSchema.mapFields(Struct.pick(['teams'])));
 
 export const teamSettingsOf = Effect.fn('Core.teamSettingsOf')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ settings: community.settings }).from(community).where(eq(community.id, communityId));
     const teams = decodeSettings(row?.settings).pipe(Option.flatMap(settings => Option.fromNullishOr(settings.teams)));
 
@@ -52,7 +61,7 @@ export const teamSettingsOf = Effect.fn('Core.teamSettingsOf')(function* (commun
 });
 
 export const ratingsOf = Effect.fn('Core.ratingsOf')(function* (activityId: string, personIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const ratings = isNotEmptyArray(personIds)
         ? yield* db
               .select()
@@ -77,7 +86,7 @@ export const ratingsOf = Effect.fn('Core.ratingsOf')(function* (activityId: stri
 
 // Squad members without a «yes» who still play: no sign-up in a game without a bot poll, or a «no» older than the squad
 export const unsignedSquad = Effect.fn('Core.unsignedSquad')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const polls = yield* db
         .select({ pollId: telegramPoll.pollId })
         .from(telegramPoll)
@@ -129,7 +138,7 @@ export const unsignedSquad = Effect.fn('Core.unsignedSquad')(function* (sessionI
 });
 
 export const membersOf = Effect.fn('Core.membersOf')(function* (sessionId: string, activityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const account = primaryAccount(db, sessionId);
     const rows = yield* db
         .select({
@@ -171,7 +180,7 @@ export const membersOf = Effect.fn('Core.membersOf')(function* (sessionId: strin
 });
 
 const historyRows = Effect.fn('Core.historyRows')(function* (communityId: string, before: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({
             game: teamMember.sessionId,
@@ -197,7 +206,7 @@ const historyRows = Effect.fn('Core.historyRows')(function* (communityId: string
 });
 
 export const loadTeamInputs = Effect.fn('Core.loadTeamInputs')(function* (communityId: string, sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const game = yield* requireSession(communityId, sessionId);
     const [activity] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, sessionId));
     const activityId = activity?.activityId ?? '';
@@ -258,7 +267,7 @@ export const loadTeamInputs = Effect.fn('Core.loadTeamInputs')(function* (commun
 });
 
 export const personNames = Effect.fn('Core.personNames')(function* (personIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = isNotEmptyArray(personIds)
         ? yield* db
               .select({ personId: person.id, name: person.displayName })

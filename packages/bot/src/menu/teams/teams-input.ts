@@ -6,7 +6,7 @@ import { badgeOfColour } from '@rondo/core/teams/badges';
 import { playersOf, setColour, teamIndexOf, withChange, movePlayers } from '@rondo/core/teams/draft-state';
 import { applyPaste, choose, isSameName, openQuestion, parsePaste, resolvePaste } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, loadDraft, lockedVersion } from '@rondo/core/teams/team-draft.service';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -69,7 +69,11 @@ const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
 
         return true;
     },
-    work => Db.use(db => db.transaction(() => work))
+    work =>
+        Effect.gen(function* () {
+            const db = yield* DbService;
+            return yield* db.transaction(() => work);
+        })
 );
 
 const questionScreen = (
@@ -266,29 +270,28 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: M
         draft: { ...draft.value, paste: next },
         now: user.now
     });
-    const outcome = yield* Db.use(db =>
-        db.transaction(() =>
-            Effect.gen(function* () {
-                const claimed = yield* replaceAdminState(withPaste(null), state.value.revision);
+    const db = yield* DbService;
+    const outcome = yield* db.transaction(() =>
+        Effect.gen(function* () {
+            const claimed = yield* replaceAdminState(withPaste(null), state.value.revision);
 
-                if (Option.isNone(claimed)) {
-                    return null;
-                }
+            if (Option.isNone(claimed)) {
+                return null;
+            }
 
-                // A paste answered over teams changed meanwhile applies nothing: the list is pasted again
-                if ((yield* lockedVersion(tap.sessionId)) !== tap.version) {
-                    return { _tag: 'stale' as const };
-                }
+            // A paste answered over teams changed meanwhile applies nothing: the list is pasted again
+            if ((yield* lockedVersion(tap.sessionId)) !== tap.version) {
+                return { _tag: 'stale' as const };
+            }
 
-                const placed = yield* placePaste(user, tap.sessionId, answered, tap.op === 'U' ? first === '1' : null);
+            const placed = yield* placePaste(user, tap.sessionId, answered, tap.op === 'U' ? first === '1' : null);
 
-                if (placed._tag === 'question') {
-                    yield* replaceAdminState(withPaste(placed.paste), claimed.value.revision);
-                }
+            if (placed._tag === 'question') {
+                yield* replaceAdminState(withPaste(placed.paste), claimed.value.revision);
+            }
 
-                return placed;
-            })
-        )
+            return placed;
+        })
     );
 
     if (outcome?._tag === 'stale') {

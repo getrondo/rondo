@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -75,7 +74,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('button widths on a 390 px phone', it => {
     it.effect('keeps every button within its row width in Ukrainian and Russian, with long names', () =>
         record(function* ({ recorder, overflowing }) {
-            const db = yield* Db;
+            const db = yield* DbService;
 
             for (const [locale, id, chat] of [
                 ['uk', 1301, -13_001],

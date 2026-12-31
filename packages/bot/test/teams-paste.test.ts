@@ -1,8 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { syncMember } from '@rondo/core/identity/telegram-user';
 import { addGuests } from '@rondo/core/signups/roster.service';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session, signup } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -40,7 +39,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
 
     it.effect('answers typed guests for a cancelled game with the reason instead of an error', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-paste-cancelled', { groupChatId: -3302, adminId: 332, players: 8 });
             const admin = conversation(recorder, adminNumbered(332));
             yield* openEditor(admin);
@@ -96,7 +95,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
 
     it.effect('gives a typed guest the host that was tapped even when the list of players changed in between', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, people } = yield* teamsGame('teams-guest-host', { groupChatId: -3305, adminId: 335, players: 10 });
             const admin = conversation(recorder, adminNumbered(335));
             yield* openEditor(admin);
@@ -118,7 +117,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
 
     it.effect('adds one waiting guest when the place button of a full game is tapped twice', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-guest-full', { groupChatId: -3306, adminId: 336, players: 22 });
             const admin = conversation(recorder, adminNumbered(336));
             yield* openEditor(admin);
@@ -140,7 +139,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
 
     it.effect('never brings back a player who left, never drops one who came and never moves a locked one', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-undo', { groupChatId: -3701, adminId: 371, players: 12 });
             const admin = conversation(recorder, adminNumbered(371));
             yield* openEditor(admin);

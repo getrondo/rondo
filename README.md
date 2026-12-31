@@ -47,7 +47,7 @@ packages/core             Domain: sessions, sign-ups, teams, stats, people, live
 packages/board            Rules of a recorded game, shared by the phone and the server
 packages/contracts        Every stored or sent shape, declared once with Effect Schema
 packages/telegram         Effect Telegram client (grammY Api), webhook secret, HTML helpers
-packages/db               Drizzle schema per bounded context, migrations, Effect Db service
+packages/db               Drizzle schema per bounded context, migrations, Effect DbService
 packages/ingest-telegram  Telegram export → database importer (Effect)
 packages/lint             Architecture and Rondo lint rules with fixture tests
 docs/                     Vision, research, epics, architecture, ADRs, runbooks

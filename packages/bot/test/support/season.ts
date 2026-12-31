@@ -5,9 +5,7 @@ import { createSession } from '@rondo/core/sessions/session.service';
 import { linkGroup } from '@rondo/core/testing/link-group';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
 import { addDays } from '@rondo/core/utils/add-days.util';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, session } from '@rondo/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -28,7 +26,7 @@ export const seedSeason = Effect.fn('test.seedSeason')(function* (
     slug: string,
     options: { readonly groupChatId: number | null; readonly adminId: number }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId, venueIdByName } = yield* seedCommunity(seedConfig(slug));
     const north = venueIdByName.get('North Arena') ?? null;
     const park = venueIdByName.get('Park Field') ?? null;
@@ -60,7 +58,7 @@ export const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
     communityId: string,
     chats: { readonly main: number; readonly second: number; readonly venueId: string }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: 'other' });
     const base = { communityId, timezone: 'Europe/Vienna', title: null, actorPersonId: null, fieldsPlanned: 1 };
     const wednesdays = [1, 2, 3, 4].map(week => addDays('2026-11-25', -7 * week));
@@ -91,7 +89,7 @@ export const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
 });
 
 export const gamesOn = Effect.fn('test.gamesOn')(function* (communityId: string, localDate: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select()

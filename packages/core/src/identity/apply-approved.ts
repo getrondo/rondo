@@ -1,8 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { aliasLink, personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, aliasLink, lineupEntry, personAlias, session } from '@rondo/db';
 import { and, asc, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -15,7 +12,7 @@ const fixed = ['manual', 'account', 'handle'] as const;
 
 // One player is named once per game: fixed entries first, then approvals from the narrowest, then everything else
 export const applyApproved = Effect.fn('Core.applyApproved')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const inScope = and(eq(session.communityId, communityId), eq(lineupEntry.isGuest, false));
     const columns = {
         id: lineupEntry.id,

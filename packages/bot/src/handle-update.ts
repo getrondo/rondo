@@ -3,8 +3,7 @@ import { requestLeaseMs } from '@rondo/core/@generic/constant/request-lease-ms.c
 import { causeCodes } from '@rondo/core/@generic/util/cause-codes.util';
 import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
 import { addMillis } from '@rondo/core/utils/add-millis.util';
-import { processedUpdate } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, processedUpdate } from '@rondo/db';
 import { TelegramApiError, TelegramService, TelegramUpdateSchema, type TelegramUpdateType } from '@rondo/telegram';
 import { and, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
@@ -30,7 +29,7 @@ import { updateShape } from './utils/update-shape.util';
 export const maxAttempts = 3;
 
 const claimUpdate = Effect.fn('Bot.claimUpdate')(function* (updateId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const at = yield* DateTime.nowAsDate;
     const rows = yield* db
         .insert(processedUpdate)
@@ -68,7 +67,7 @@ const sends = new Set(['sendMessage', 'sendRichMessage', 'sendPoll', 'forwardMes
 // A replay after a lost Telegram answer could send a second copy
 const settleUpdate = (updateId: number) =>
     Effect.fn('Bot.settleUpdate')(function* <Value, Failure, Requirements>(work: Effect.Effect<Value, Failure, Requirements>) {
-        const db = yield* Db;
+        const db = yield* DbService;
         let mayHaveSent = false;
         const noteSend = (exit: Exit.Exit<unknown, unknown>) =>
             Effect.sync(() => {

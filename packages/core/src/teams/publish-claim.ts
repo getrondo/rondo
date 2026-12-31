@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { teamDraft } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, teamDraft } from '@rondo/db';
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -10,7 +9,7 @@ import { addMillis } from '../utils/add-millis.util';
 export const busyMs = 60_000;
 
 export const claimPublish = Effect.fn('Core.claimPublish')(function* (sessionId: string, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [claimed] = yield* db
         .update(teamDraft)
         .set({ publishToken: sql`gen_random_uuid()`, publishAt: now })
@@ -25,7 +24,7 @@ export const claimPublish = Effect.fn('Core.claimPublish')(function* (sessionId:
 export const ownPublish = (sessionId: string, token: string) => and(eq(teamDraft.sessionId, sessionId), eq(teamDraft.publishToken, token));
 
 export const isPublishing = Effect.fn('Core.isPublishing')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const now = yield* DateTime.nowAsDate;
     const [busy] = yield* db
         .select({ sessionId: teamDraft.sessionId })

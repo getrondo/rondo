@@ -1,4 +1,4 @@
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import { testDbLayer } from '@rondo/db/testing';
 import * as Layer from 'effect/Layer';
 
 import { Access } from '../access/admin-access';

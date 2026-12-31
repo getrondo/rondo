@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -61,7 +60,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('previewed 
 
     it.effect('posts the card poll only as it was previewed and shows a fresh preview when the game changed', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r5-card-summary', { groupChatId: -28_031, adminId: 2804 });
             const admin = conversation(recorder, adminNumbered(2804));
             yield* admin.type('/newgame');

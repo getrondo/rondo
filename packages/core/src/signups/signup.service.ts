@@ -1,9 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { PollChoiceEnum, type SignupRoleEnum } from '@rondo/contracts';
-import { person } from '@rondo/db/schema/identity.schema';
-import { pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session, signup, signupEvent } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction, person, pollVote, session, signup, signupEvent, telegramPoll } from '@rondo/db';
 import { and, asc, count, eq, inArray, isNull, ne, notExists, notInArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as DateTime from 'effect/DateTime';
@@ -36,7 +33,7 @@ export interface PollAnswerOutcome {
 }
 
 const fieldPlayersIn = Effect.fn('Core.fieldPlayersIn')(function* (sessionId: string, exceptPersonId: string | null) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const conditions = [
         eq(signup.sessionId, sessionId),
         eq(signup.status, 'in'),
@@ -65,7 +62,7 @@ const writeSignup = Effect.fn('Core.writeSignup')(function* (input: {
     readonly role: `${SignupRoleEnum}`;
     readonly status: 'in' | 'out' | 'waitlisted';
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [previous] = yield* db
         .select({ id: signup.id, status: signup.status, role: signup.role })
         .from(signup)
@@ -93,7 +90,7 @@ const writeSignup = Effect.fn('Core.writeSignup')(function* (input: {
 });
 
 const promoteWaitlisted = Effect.fn('Core.promoteWaitlisted')(function* (sessionId: string, freeSeats: number | null) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (isDefined(freeSeats) && freeSeats <= 0) {
         return [];
@@ -118,7 +115,7 @@ const promoteWaitlisted = Effect.fn('Core.promoteWaitlisted')(function* (session
 });
 
 const refreshFullness = Effect.fn('Core.refreshFullness')(function* (sessionId: string, capacityMax: number | null) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     const taken = isDefined(capacityMax) ? yield* seatsTaken(sessionId) : 0;
     const [current] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
@@ -142,7 +139,7 @@ export const fillFreeSeats = Effect.fn('Core.fillFreeSeats')(function* (sessionI
 });
 
 export const lockSession = Effect.fn('Core.lockSession')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ status: session.status, capacityMax: session.capacityMax })
         .from(session)
@@ -158,7 +155,7 @@ const setSignup = Effect.fn('Core.setSignup')(function* (
     choice: `${PollChoiceEnum}`,
     asksGoalkeeper: boolean
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const locked = yield* lockSession(sessionId);
 
     if (Option.isNone(locked)) {
@@ -190,7 +187,7 @@ interface Ballot {
 }
 
 const storeBallot = Effect.fn('Core.storeBallot')(function* ({ choice, ...ballot }: Ballot) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isDefined(choice)) {
         yield* db.delete(pollVote).where(and(eq(pollVote.pollId, ballot.pollId), eq(pollVote.tgUserId, ballot.tgUserId)));
@@ -210,7 +207,7 @@ export const applyPollAnswer = Effect.fn('Core.applyPollAnswer')(function* (inpu
     readonly user: TelegramUser;
     readonly optionIds: readonly number[];
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [poll] = yield* db
         .select({ sessionId: telegramPoll.sessionId, communityId: session.communityId, options: telegramPoll.options })
         .from(telegramPoll)
@@ -246,7 +243,7 @@ export const applyPollAnswer = Effect.fn('Core.applyPollAnswer')(function* (inpu
 });
 
 export const rosterOf = Effect.fn('Core.rosterOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const host = alias(person, 'host');
 
     return yield* db
@@ -273,7 +270,7 @@ export const queueOf = <Entry extends { readonly status: string; readonly update
 
 // The groups whose poll could not be closed because nothing may be written there
 export const closePollsOf = Effect.fn('Core.closePollsOf')(function* (sessionId: string, approval: Approval | null) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const open = yield* db
         .select()
         .from(telegramPoll)
@@ -318,7 +315,7 @@ export const requirePollClosed = Effect.fn('Core.requirePollClosed')(function* (
 
 // The games whose poll the gate kept open, as far as the time reached. Once the approver has the button, only a tap closes it
 export const closeFinishedPolls = Effect.fn('Core.closeFinishedPolls')(function* (budgetMs: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const told = db
         .select({ id: pendingAction.id })
         .from(pendingAction)

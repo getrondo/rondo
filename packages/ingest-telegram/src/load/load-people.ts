@@ -2,7 +2,7 @@ import { isDefined } from '@rnw-community/shared';
 import { aliasesIn } from '@rondo/core/identity/aliases-in';
 import { ensureAliases } from '@rondo/core/identity/ensure-aliases';
 import { insertMany } from '@rondo/core/utils/insert-many.util';
-import { personAlias, telegramAuthor } from '@rondo/db/schema/identity.schema';
+import { personAlias, telegramAuthor } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

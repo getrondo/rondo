@@ -70,6 +70,7 @@ Use full words and kebab-case paths. Each file has one named export matching its
 | `schema`, `type`, `interface`, `enum`, `error`, `service`, `repository`, `layer` | Schema, derived type, internal shape, named values, typed failure, business operations, SQL or dependency wiring |
 | `constant`, `util`, `type-guard`, `mapper` | One value, pure helper, guard or conversion |
 | `handler`, `provider`, `runtime`, `task`, `prompt` | Update handler, external adapter, runtime, scheduled job or AI prompt |
+| `table` | One Drizzle table. Postgres schemas and enums use `constant`. |
 | `endpoint` | One HTTP API endpoint |
 | `hook`, `component`, `rule` | React hook, component or lint rule |
 
@@ -91,7 +92,7 @@ Use full words and kebab-case paths. Each file has one named export matching its
 
 ## Tests and checks
 
-Use `@effect/vitest` and `it.effect`, `it.effect.each`, shared layers and `TestClock` for Effect code. Swap layers, never mock modules or focus tests. Test SQL against PGlite from `@rondo/db/testing/test-db.layer`. Effect test scripts set `CI=false` because Bun rejects the adapter’s access to `it.only` in CI. Plain tooling uses `bun:test`. Use synthetic data and exercise failures and interruptions.
+Use `@effect/vitest` and `it.effect`, `it.effect.each`, shared layers and `TestClock` for Effect code. Swap layers, never mock modules or focus tests. Test SQL against PGlite from `@rondo/db/testing`. Effect test scripts set `CI=false` because Bun rejects the adapter’s access to `it.only` in CI. Plain tooling uses `bun:test`. Use synthetic data and exercise failures and interruptions.
 
 Use Bun 1.5.0 and the Node version in `.nvmrc`. `bun install` installs the hooks. Run checks only through root scripts and use Turbo filters for one workspace. Before pushing run `bun run format`, `bun run typecheck`, `bun run lint` and the affected tests once. Hooks check staged files and commit messages, then types, `bun run deadcode` and `bun run cpd` on push. CI runs `bun run format:check`, all tests, migrations, `bun run test:race` with Postgres and `bun run build`. Local Postgres starts with `bun run db:up` on port 54329. Run `bun run db:migrate` against the designated local database.
 

@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { auditLog, messageRef, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, auditLog, messageRef, pollVote, session, signup, telegramPoll } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -24,7 +22,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting a poll to myself', it => {
     it.effect('posts to myself without a group, counts votes from a forwarded copy and sends notices to my private chat', () =>
         record(function* ({ recorder, pollIdTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('self-nogroup', { groupChatId: null, adminId: 1101 });
             const admin = conversation(recorder, adminNumbered(1101));
             yield* admin.type('/newgame');
@@ -88,7 +86,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting a 
 
     it.effect('deletes a future test game without player votes once and refuses one with them', () =>
         record(function* ({ recorder, pollIdTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('self-delete', { groupChatId: null, adminId: 1104 });
             const admin = conversation(recorder, adminNumbered(1104));
             yield* admin.type('/newgame');

@@ -1,5 +1,4 @@
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, telegramChat } from '@rondo/db';
 import { and, asc, eq, notInArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -10,7 +9,7 @@ export const mainChatId = Effect.fn('IngestTelegram.mainChatId')(function* ({
     slug,
     otherChats = []
 }: typeof CommunitySettingsSchema.fields.ingest.schema.Type) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const others = otherChats.map(({ chatId }) => BigInt(chatId));
     const [row] = yield* db
         .select({ chatId: telegramChat.chatId })

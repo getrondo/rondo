@@ -1,7 +1,4 @@
-import { community } from '@rondo/db/schema/org.schema';
-import { teamColor } from '@rondo/db/schema/play.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, teamColor, venue } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import type { CommunitySettingsSchema } from '@rondo/contracts';
@@ -26,7 +23,7 @@ export const seedConfig = (slug: string): typeof CommunitySettingsSchema.fields.
 export const seedCommunity = Effect.fn('Testing.seedCommunity')(function* (
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .insert(community)
         .values({ slug: config.slug, name: config.name, timezone: config.timeZone, settings: { ingest: config } })

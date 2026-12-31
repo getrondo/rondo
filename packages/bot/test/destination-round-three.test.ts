@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, telegramChat } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -13,7 +12,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('destinations after the council', it => {
     it.effect('sends nothing when the previewed group moved to another topic and shows a fresh preview', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r3-topic', { groupChatId: -21_101, adminId: 2111 });
             const admin = conversation(recorder, adminNumbered(2111));
             yield* admin.type('/newgame');

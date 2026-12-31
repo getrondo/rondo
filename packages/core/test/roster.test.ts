@@ -1,8 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { auditLog } from '@rondo/db/schema/platform.schema';
-import { signup, signupEvent } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, auditLog, signup, signupEvent, telegramAccount } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -17,7 +14,7 @@ import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer'
 import { seedGame } from '../src/testing/seed-game';
 
 const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax: number, players: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(slug, capacityMax);
     const people: string[] = [];
 
@@ -35,7 +32,7 @@ const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax
 });
 
 const statusOf = Effect.fn('test.statusOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({ personId: signup.personId, status: signup.status, isGuest: signup.isGuest, hostId: signup.guestOfPersonId })
@@ -47,7 +44,7 @@ const statusOf = Effect.fn('test.statusOf')(function* (sessionId: string) {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('roster changes by an admin', it => {
     it.effect('adds guests of a host into the limit as one-game people without Telegram, waitlisting over it', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId, people, change } = yield* gameWith('roster-guests', 4, 2);
             const [host = ''] = people;
             const added = yield* addGuests(change, { hostPersonId: host, count: 3, name: null });
@@ -99,7 +96,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('roster changes by an admin'
 
     it.effect('removes a host with or without the guests and promotes the earliest waiting with events and audit', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, people, change } = yield* gameWith('roster-remove', 3, 3);
             const [host = '', second = '', third = ''] = people;
             const guests = yield* addGuests(change, { hostPersonId: host, count: 2, name: null });

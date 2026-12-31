@@ -4,8 +4,7 @@ import { upsertTelegramUser } from '@rondo/core/identity/telegram-user';
 import { createSession } from '@rondo/core/sessions/session.service';
 import { linkGroup } from '@rondo/core/testing/link-group';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, venue } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 
@@ -54,7 +53,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
 
     it.effect('creates a new place from a Google Maps link', () =>
         record(function* ({ recorder, pollTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('more-link', { groupChatId: -5002, adminId: 802 });
             const admin = conversation(recorder, adminNumbered(802));
             yield* admin.type('/newgame');
@@ -175,7 +174,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
 
     it.effect('shows the same question, description and route in the preview as in the poll', () =>
         record(function* ({ recorder, pollTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { north } = yield* seedSeason('more-same', { groupChatId: -5007, adminId: 807 });
             yield* db.update(venue).set({ address: 'Arena Way 2', lat: 48.3, lng: 16.5, station: 'U2 Stadium' }).where(eq(venue.id, north));
             const admin = conversation(recorder, adminNumbered(807));

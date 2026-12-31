@@ -3,7 +3,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import { GroupsFileSchema } from '@rondo/contracts';
 import { Access } from '@rondo/core/access/admin-access';
 import { loadGroups } from '@rondo/core/community/group-settings';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -19,4 +19,4 @@ const program = Effect.gen(function* () {
     yield* Effect.logInfo('Groups loaded', loaded);
 });
 
-NodeRuntime.runMain(program.pipe(Effect.provide([NodeServices.layer, Db.layer, Access.layer])));
+NodeRuntime.runMain(program.pipe(Effect.provide([NodeServices.layer, DbService.layer, Access.layer])));

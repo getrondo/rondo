@@ -4,8 +4,7 @@ import { syncMember } from '@rondo/core/identity/telegram-user';
 import { linkAlias, unlinkAlias } from '@rondo/core/people/alias-links.service';
 import { localPostgresLayer, raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { personAlias } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, personAlias } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -59,14 +58,17 @@ const importGames = (slug: string) =>
 
 const waitFor = (lockType: 'advisory' | 'relation') =>
     Effect.gen(function* () {
-        const db = yield* Db;
+        const db = yield* DbService;
         const { rows } = yield* db.execute(sql`select 1 from pg_locks where locktype = ${lockType} and not granted`);
 
         return yield* isNotEmptyArray(rows) ? Effect.void : Effect.fail('nobody waits');
     }).pipe(Effect.retry({ schedule: Schedule.spaced('20 millis'), times: 250 }));
 
-const duringImport = Effect.fn('test.duringImport')(function* <Value, Failure>(slug: string, change: Effect.Effect<Value, Failure, Db>) {
-    const db = yield* Db;
+const duringImport = Effect.fn('test.duringImport')(function* <Value, Failure>(
+    slug: string,
+    change: Effect.Effect<Value, Failure, DbService>
+) {
+    const db = yield* DbService;
     const held = yield* Deferred.make<boolean>();
     const release = yield* Deferred.make<boolean>();
     const holder = yield* Effect.forkChild(
@@ -89,7 +91,7 @@ const duringImport = Effect.fn('test.duringImport')(function* <Value, Failure>(s
 });
 
 const aliasNamed = Effect.fn('test.aliasNamed')(function* (communityId: string, aliasNorm: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [alias] = yield* db
         .select()
         .from(personAlias)
@@ -122,7 +124,7 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
         it.effect.skipIf(isEmptyString(raceDatabaseUrl))('refuses a link to a nickname the import has just removed', () =>
             Effect.gen(function* () {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const slug = `lock-gone-${performance.now()}`;
                 const { communityId } = yield* seedCommunity(seedConfig(slug));
                 yield* importGames(slug);

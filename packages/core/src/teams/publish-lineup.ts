@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { lineupDelivery, team, teamColor, teamDraft, teamMember } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, lineupDelivery, team, teamColor, teamDraft, teamMember } from '@rondo/db';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -25,7 +23,7 @@ import type { PostTeam } from './interface/lineup-post.interface';
 import type { DeliveryOutcome, LineupPlan, PlannedDelivery, PublishOutcome } from './interface/publish.interface';
 
 const colourIdOf = Effect.fn('Core.colourIdOf')(function* (communityId: string, colour: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db.select().from(teamColor).where(eq(teamColor.communityId, communityId));
     const found = rows.find(row => badgeOfRow(row)?.colour === colour);
 
@@ -43,7 +41,7 @@ const colourIdOf = Effect.fn('Core.colourIdOf')(function* (communityId: string, 
 });
 
 const storeSquad = Effect.fn('Core.storeSquad')(function* (communityId: string, sessionId: string, teams: readonly PostTeam[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const publishedAt = yield* DateTime.nowAsDate;
     const existing = yield* db.select({ id: team.id, ordinal: team.ordinal }).from(team).where(eq(team.sessionId, sessionId));
     yield* db.delete(team).where(and(eq(team.sessionId, sessionId), gt(team.ordinal, teams.length)));
@@ -72,7 +70,7 @@ const storeSquad = Effect.fn('Core.storeSquad')(function* (communityId: string, 
 });
 
 const claimDelivery = Effect.fn('Core.claimLineupDelivery')(function* (sessionId: string, delivery: PlannedDelivery, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isDefined(delivery.stored)) {
         const [inserted] = yield* db
@@ -180,7 +178,7 @@ const storeApproved = Effect.fn('Core.storeApprovedSquad')(function* (
     input: { readonly communityId: string; readonly sessionId: string; readonly actorPersonId: string | null },
     { plan, token, before }: Squad
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const now = yield* DateTime.nowAsDate;
     const [own] = yield* db.select({ sessionId: teamDraft.sessionId }).from(teamDraft).where(ownPublish(input.sessionId, token));
 
@@ -215,7 +213,7 @@ const storeApproved = Effect.fn('Core.storeApprovedSquad')(function* (
 });
 
 const releasePublish = Effect.fn('Core.releasePublish')(function* (sessionId: string, token: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db.update(teamDraft).set({ publishToken: null, publishAt: null }).where(ownPublish(sessionId, token));
 });
 
@@ -230,7 +228,7 @@ const deliverAll = Effect.fn('Core.deliverLineups')(function* (
     const approve = storeApproved(input, squad).pipe(Effect.flatMap(outcome => Ref.set(approved, outcome)));
     const delivered: DeliveryOutcome[] = [];
 
-    const db = yield* Db;
+    const db = yield* DbService;
     const interrupted = Effect.gen(function* () {
         for (const [index, { token, delivery }] of claims.slice(delivered.length).entries()) {
             const previous = delivery.stored === 'sent' ? 'sent' : 'refused';
@@ -271,7 +269,8 @@ export const publishLineup = Effect.fn('Core.publishLineup')(function* (
         readonly approval: Approval | null;
     }
 ) {
-    const { plan, claims, token, before } = yield* withCommunityLock({ id: input.communityId }, startPublish(input));
+    const db = yield* DbService;
+    const { plan, claims, token, before } = yield* db.withCommunityLock({ id: input.communityId }, startPublish(input));
     const delivered = isDefined(token)
         ? yield* deliverAll(input, { plan, token, before }, claims).pipe(
               Effect.ensuring(

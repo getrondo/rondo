@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { personAlias, type telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, personAlias, type telegramAuthor } from '@rondo/db';
 import { and, eq, like, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -23,7 +22,7 @@ export const erasedKey = (communityId: string, name: string): string =>
     keyPrefix + createHash('sha256').update(`${communityId}|${name}`).digest('hex');
 
 export const loadNicknameMask = Effect.fn('Core.loadNicknameMask')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const stored = yield* db
         .select({ key: personAlias.aliasNorm })
         .from(personAlias)
@@ -62,7 +61,7 @@ export const maskLineups = Effect.fn('Core.maskLineups')(function* (communityId:
 });
 
 export const scrubErasedEntries = Effect.fn('Core.scrubErasedEntries')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.execute(sql`
         update play.lineup_entry entry set raw = null from scheduling.session game, identity.person erased

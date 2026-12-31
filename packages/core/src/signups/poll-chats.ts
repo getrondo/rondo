@@ -1,7 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, pollForward, telegramChat, telegramPoll } from '@rondo/db';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -12,7 +10,7 @@ export const isSettledPoll = (description: string): boolean => /poll has already
 
 // Groups the poll of a game is in: the original, recorded copies and forwards that may have arrived
 export const pollChatsOf = Effect.fn('Core.pollChatsOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const copies = yield* db
         .select({ chatId: messageRef.chatId })
         .from(messageRef)
@@ -28,7 +26,7 @@ export const pollChatsOf = Effect.fn('Core.pollChatsOf')(function* (sessionId: s
 });
 
 export const openPollOf = Effect.fn('Core.openPollOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [poll] = yield* db
         .select()
         .from(telegramPoll)
@@ -48,7 +46,7 @@ export const closureOf = Effect.fn('Core.closureOf')(function* (sessionId: strin
 });
 
 export const titlesOfChats = Effect.fn('Core.titlesOfChats')(function* (chatIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = isNotEmptyArray(chatIds)
         ? yield* db
               .select({ title: telegramChat.title })
@@ -61,7 +59,7 @@ export const titlesOfChats = Effect.fn('Core.titlesOfChats')(function* (chatIds:
 
 // Whether the poll closes where it is, or a group that is switched off or gone keeps it open
 export const closureOutlook = Effect.fn('Core.closureOutlook')(function* (closes: typeof ClosesSchema.Type | null | undefined) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const chatIds = closes?.chatIds ?? [];
     const where = yield* titlesOfChats(chatIds);
     const open = yield* db

@@ -1,8 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { swapPlayers } from '@rondo/core/teams/draft-state';
 import { changeDraft } from '@rondo/core/teams/team-draft.service';
-import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, session, signup } from '@rondo/db';
 import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -45,7 +44,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
 
     it.effect('marks and unmarks a no-show of a played game without touching the sign-up', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, people } = yield* teamsGame('round-four-played', { groupChatId: -4102, adminId: 412, players: 8 });
             const admin = conversation(recorder, adminNumbered(412));
             yield* openEditor(admin);

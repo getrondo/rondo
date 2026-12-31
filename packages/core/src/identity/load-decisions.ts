@@ -1,7 +1,4 @@
-import { aliasLink, personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, aliasLink, lineupEntry, personAlias, session } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -11,7 +8,7 @@ export interface LinkDecisions {
 }
 
 export const loadDecisions = Effect.fn('Core.loadDecisions')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rejections = yield* db
         .selectDistinct({ aliasId: aliasLink.aliasId, personId: aliasLink.personId, sessionId: lineupEntry.sessionId })
         .from(aliasLink)

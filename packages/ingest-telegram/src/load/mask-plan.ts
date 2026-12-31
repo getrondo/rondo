@@ -1,7 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { erasedKey, isErasedKey, maskLineups } from '@rondo/core/identity/mask-erased';
-import { person, telegramAccount, telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, telegramAccount, telegramAuthor } from '@rondo/db';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -13,7 +12,7 @@ export const maskErased = Effect.fn('IngestTelegram.maskErased')(function* (
     plan: ImportPlan,
     snapshot: TelegramSnapshot | undefined
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const accounts = yield* db
         .select({ tgUserId: telegramAccount.tgUserId })
         .from(telegramAccount)

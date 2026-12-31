@@ -1,11 +1,10 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, telegramAccount } from '@rondo/db';
 import { inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const releaseUsernames = Effect.fn('Core.releaseUsernames')(function* (usernames: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (isNotEmptyArray(usernames)) {
         yield* db

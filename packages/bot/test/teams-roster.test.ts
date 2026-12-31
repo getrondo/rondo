@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { syncMember } from '@rondo/core/identity/telegram-user';
-import { person } from '@rondo/db/schema/identity.schema';
-import { rating } from '@rondo/db/schema/play.schema';
-import { attendance, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, person, rating, signup } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -15,18 +12,20 @@ import { buttonData, draftTeams, openEditor, labelsOf, playerData } from './supp
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const seats = Effect.fn('test.seats')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db.select({ status: signup.status, isGuest: signup.isGuest }).from(signup).where(eq(signup.sessionId, sessionId));
 });
 
-const statusOf = (sessionId: string, personId: string) =>
-    Db.use(db =>
-        db
-            .select({ status: signup.status })
-            .from(signup)
-            .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, personId)))
-    ).pipe(Effect.map(rows => rows[0]?.status ?? null));
+const statusOf = Effect.fn('test.statusOf')(function* (sessionId: string, personId: string) {
+    const db = yield* DbService;
+    const rows = yield* db
+        .select({ status: signup.status })
+        .from(signup)
+        .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, personId)));
+
+    return rows[0]?.status ?? null;
+});
 
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and the roster in the team editor', it => {
     it.effect('adds guests of a host in three taps, by «Name +2» and by a typed name, all counted in the limit', () =>
@@ -63,7 +62,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('asks about guests when a host leaves or moves, gives the seat to the first waiting and places a late joiner', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, communityId } = yield* teamsGame('teams-remove', { groupChatId: -3102, adminId: 312, players: 12 });
             const admin = conversation(recorder, adminNumbered(312));
             const waiting = yield* syncMember(communityId, { id: 31_299n, firstName: 'Waiting' }, 'active');
@@ -100,7 +99,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('records a no-show on the field and rebalances, and sets tiers by tapping, never shown in the post', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-field', { groupChatId: -3103, adminId: 313, players: 13 });
             const admin = conversation(recorder, adminNumbered(313, 'ru'));
             yield* setNow(Date.parse('2026-11-27T18:05:00Z'));
@@ -164,7 +163,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('asks before a late joiner goes over the limit of a full game and otherwise puts him in the queue', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-seats-full', { groupChatId: -3601, adminId: 361, players: 22 });
             const waiting = yield* syncMember(communityId, { id: 936_101n, firstName: 'Queued' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: waiting, status: 'waitlisted' });
@@ -193,7 +192,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('asks after the kick-off whether a player did not come or left, and lets a no-show who came after all join again', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-seats-noshow', { groupChatId: -3602, adminId: 362, players: 12 });
             const admin = conversation(recorder, adminNumbered(362));
             yield* setNow(Date.parse('2026-11-27T18:10:00Z'));
@@ -232,7 +231,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('tells the guests of a host with a long name apart on their buttons', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { people } = yield* teamsGame('teams-guest-labels', { groupChatId: -3112, adminId: 316, players: 10 });
             yield* db
                 .update(person)

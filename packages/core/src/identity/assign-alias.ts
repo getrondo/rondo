@@ -1,7 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { person, personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry, person, personAlias } from '@rondo/db';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -20,7 +18,7 @@ interface AliasAssignment {
 }
 
 export const assignAlias = Effect.fn('Core.assignAlias')(function* ({ alias, personId, resolution, resolvedBy }: AliasAssignment) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const placed = [
         ...(alias.kind === 'placeholder' ? [] : [isNotNull(lineupEntry.personId)]),
         ...(resolvedBy === 'vote' ? [ne(lineupEntry.resolvedBy, 'alias'), isNull(lineupEntry.chatId)] : [])
@@ -41,7 +39,7 @@ export const assignAlias = Effect.fn('Core.assignAlias')(function* ({ alias, per
 });
 
 export const guestPersonOf = Effect.fn('Core.guestPersonOf')(function* (alias: Alias) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (isDefined(alias.guestPersonId)) {
         return alias.guestPersonId;

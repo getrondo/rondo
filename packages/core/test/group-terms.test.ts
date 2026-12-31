@@ -1,8 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, messageRef, session, signup, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -35,14 +32,14 @@ const cancelOf = (sessionId: string, notify = false): typeof ActionSchema.Type =
 });
 
 const copyIn = Effect.fn('test.copyIn')(function* (sessionId: string, chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db
         .insert(messageRef)
         .values({ chatId: BigInt(chatId), messageId: 900, purpose: 'poll', entityType: 'session', entityId: sessionId });
 });
 
 const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
 
     return row?.status;
@@ -51,7 +48,7 @@ const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: string) {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it => {
     it.effect('refuse a poll whose copy is in a group that is not linked any more, and say it stays open', () =>
         helpedGroup(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('terms-unlinked', -9201, 9201);
             yield* db.insert(telegramPoll).values({ pollId: 'terms-unlinked', chatId: 42n, messageId: 1, sessionId, options: ['in'] });
             yield* copyIn(sessionId, -9201);
@@ -66,7 +63,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
 
     it.effect('are the poll and the groups that were shown, for the ✅ and for the nightly job', () =>
         helpedGroup(function* ({ recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('terms-shown', -9211, 9211);
             yield* linkGroup(communityId, { chatId: -9212, title: 'Second', purpose: 'other' });
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9211' });
@@ -94,7 +91,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
 
     it.effect('of a played game are those of the very poll that got the ✅', () =>
         helpedGroup(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('terms-poll', -9221, 9221);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9221' });
             yield* db.update(telegramPoll).set({ closedAt: new Date() }).where(eq(telegramPoll.sessionId, sessionId));
@@ -110,7 +107,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a write', it => {
     it.effect('are its deadline and the kick-off of now, also after a rate limit', () =>
         helpedGroup(function* ({ recorder, untilSent, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* helped('terms-late', -9231, 9231);
             const target = { chatId: -9231n, topicId: null };
             const forward = { _tag: 'forward', fromChatId: 42n, messageId: 1, sessionId } as const;
@@ -162,7 +159,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a write', it =
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the settings of the groups', it => {
     it.effect('name an organizer or owner as the approver, and a reconnected group keeps its topic', () =>
         helpedGroup(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('terms-load'));
             const personId = yield* syncMember(communityId, { id: 9241n, firstName: 'Member' }, 'active');
             const file = {
@@ -193,7 +190,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the settings of the groups'
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('a passed-on notice', it => {
     it.effect('whose mentions changed comes back refreshed, and only the fresh one is sent', () =>
         helpedGroup(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId, ask } = yield* helped('terms-fresh', -9251, 9251);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9251' });
             const old = yield* ask(cancelOf(sessionId, true));
@@ -269,7 +266,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a closure of its own', it =
 
     it.effect('and a request that was refreshed can still be withdrawn, by who asked only', () =>
         helpedGroup(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId, ask } = yield* helped('terms-withdraw', -9291, 9291);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9291' });
             const old = yield* ask(cancelOf(sessionId, true));

@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { activity, community } from '@rondo/db/schema/org.schema';
-import { attendance, session, sessionChange } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db, type Database } from '@rondo/db/service/db.service';
+import { DbService, activity, attendance, community, session, sessionChange, type DatabaseType, venue } from '@rondo/db';
 import { and, asc, between, eq, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -45,7 +42,7 @@ type SessionRow = { readonly timezone: string } & Omit<SessionView, 'localTime'>
 
 const toView = ({ timezone, ...row }: SessionRow): SessionView => ({ ...row, localTime: localTimeOf(row.startsAt, timezone) });
 
-const baseQuery = (db: Database) =>
+const baseQuery = (db: DatabaseType) =>
     db
         .select(selection)
         .from(session)
@@ -54,7 +51,7 @@ const baseQuery = (db: Database) =>
         .leftJoin(venue, eq(venue.id, session.venueId));
 
 export const getSession = Effect.fn('Core.getSession')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* baseQuery(db).where(eq(session.id, sessionId));
 
     return Option.fromNullishOr(row).pipe(Option.map(found => toView(found)));
@@ -73,7 +70,7 @@ export const listSessions = Effect.fn('Core.listSessions')(function* (
     communityId: string,
     range: { readonly from: string; readonly to: string }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* baseQuery(db)
         .where(and(eq(session.communityId, communityId), between(session.localDate, range.from, range.to)))
         .orderBy(asc(session.startsAt));
@@ -82,7 +79,7 @@ export const listSessions = Effect.fn('Core.listSessions')(function* (
 });
 
 export const footballActivity = Effect.fn('Core.footballActivity')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db.insert(activity).values({ communityId, sport: 'football', name: 'football' }).onConflictDoNothing();
     const [row] = yield* db
         .select({ id: activity.id })
@@ -99,7 +96,7 @@ export const findSameGame = Effect.fn('Core.findSameGame')(function* (input: {
     readonly localTime: string;
     readonly venueId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const activityId = yield* footballActivity(input.communityId);
     const [found] = yield* db
         .select({ id: session.id })
@@ -133,7 +130,7 @@ export interface CreateSessionInput {
 }
 
 export const createSession = Effect.fn('Core.createSession')(function* (input: CreateSessionInput) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const activityId = yield* footballActivity(input.communityId);
     const startsAt = instantOf(input.localDate, input.localTime, input.timezone);
     const [row] = yield* db
@@ -171,7 +168,7 @@ export const cancelSession = Effect.fn('Core.cancelSession')(function* (
     reason: `${CancelReasonEnum}`,
     actorPersonId: string | null
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.transaction(() =>
         Effect.gen(function* () {
@@ -202,7 +199,7 @@ export const cancelSession = Effect.fn('Core.cancelSession')(function* (
 });
 
 export const gamesToReview = Effect.fn('Core.gamesToReview')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({ sessionId: session.id, localDate: session.localDate, reviewReason: session.reviewReason })
@@ -212,7 +209,7 @@ export const gamesToReview = Effect.fn('Core.gamesToReview')(function* (communit
 });
 
 export const listVenues = Effect.fn('Core.listVenues')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({

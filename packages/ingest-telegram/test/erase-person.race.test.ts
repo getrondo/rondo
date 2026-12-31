@@ -7,9 +7,7 @@ import { addGuests } from '@rondo/core/signups/roster.service';
 import { localPostgresLayer, raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
 import { seedGame } from '@rondo/core/testing/seed-game';
-import { person, telegramAccount, telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, signup, telegramAccount, telegramAuthor } from '@rondo/db';
 import { eq, sql } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -43,7 +41,7 @@ const prepare = Effect.fn('test.prepare')(function* (id: bigint) {
 
 // Waits until another session waits for this one
 const othersWait = Effect.gen(function* () {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { rows } = yield* db.execute(
         sql`select 1 from pg_locks waiting where not waiting.granted and pg_backend_pid() = any(pg_blocking_pids(waiting.pid)) limit 1`
     );
@@ -53,11 +51,11 @@ const othersWait = Effect.gen(function* () {
 
 // Runs the blocker, starts the rival while its locks are held, then lets it finish
 const whileHeld = Effect.fn('test.whileHeld')(function* <First, FirstError, Second, SecondError>(
-    first: Effect.Effect<First, FirstError, Db>,
-    second: Effect.Effect<Second, SecondError, Db>,
-    last: Effect.Effect<unknown, FirstError, Db> = Effect.void
+    first: Effect.Effect<First, FirstError, DbService>,
+    second: Effect.Effect<Second, SecondError, DbService>,
+    last: Effect.Effect<unknown, FirstError, DbService> = Effect.void
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const held = yield* Deferred.make<boolean>();
     const holder = yield* Effect.forkChild(
         db.transaction(() => first.pipe(Effect.andThen(Deferred.succeed(held, true)), Effect.andThen(othersWait), Effect.andThen(last)))
@@ -70,7 +68,7 @@ const whileHeld = Effect.fn('test.whileHeld')(function* <First, FirstError, Seco
 });
 
 const namesOf = Effect.fn('test.namesOf')(function* (id: bigint, communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const people = yield* db
         .select({ displayName: person.displayName, firstName: telegramAccount.firstName })
         .from(person)
@@ -94,7 +92,7 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
         'waits for a message that holds the account and renames the person, without a deadlock',
         () =>
             Effect.gen(function* () {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const id = uniqueId();
                 const { communityId, personId, rename, message } = yield* prepare(id);
                 const lockAccount = db.select().from(telegramAccount).where(eq(telegramAccount.tgUserId, id)).for('update');
@@ -161,7 +159,7 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('scrubs guests that are added meanwhile, whichever comes first', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
 
             for (const isGuestFirst of [true, false]) {
                 const { communityId, sessionId } = yield* seedGame(`erase-race-guests-${performance.now()}`);

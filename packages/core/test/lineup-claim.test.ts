@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { lineupDelivery, teamDraft } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupDelivery, teamDraft } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
@@ -15,7 +14,7 @@ import { publishPlanned, twoGroupGame } from './support/two-group-game';
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send', it => {
     it.effect('releases the publish claim but never repeats an interrupted line-up send', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const game = yield* twoGroupGame('delivery-interrupted', [-7941, -7942], 79_400);
             yield* interruptSend(publishPlanned(game), 'sendMessage');
             const [draft] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, game.sessionId));
@@ -30,7 +29,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send
 
     it.effect('keeps the claim fresh before every send and sends outside the community lock', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const telegram = yield* TelegramService;
             const game = yield* twoGroupGame('delivery-unlocked', [-7921, -7922], 79_200);
             const ages: number[] = [];
@@ -63,7 +62,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send
 
     it.effect('does not report a message as sent when its claim was taken over during the send', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const telegram = yield* TelegramService;
             const game = yield* twoGroupGame('delivery-claim-lost', [-7931, -7932], 79_300);
             const token = '00000000-0000-4000-8000-000000000003';

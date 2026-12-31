@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, layer } from '@effect/vitest';
-import { person } from '@rondo/db/schema/identity.schema';
-import { community, membership, telegramChat } from '@rondo/db/schema/org.schema';
-import { pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, membership, pendingAction, person, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -94,7 +91,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
 
     it.effect('needs an approver who is still an admin and was not erased', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gate-approver-fc'));
             yield* linkGroup(communityId, { chatId: -8811 }, 8811);
             const approval = { _tag: 'approver', tgUserId: 8811n } as const;
@@ -127,7 +124,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
 
     it.effect('sends exactly the approved notice once to each destination and names the ones it missed', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gate-notice-fc'));
             yield* linkGroup(communityId, { chatId: -8821, title: 'First' });
             yield* linkGroup(communityId, { chatId: -8822, title: 'Second', purpose: 'other' });
@@ -170,7 +167,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request to the approver', it => {
     it.effect('passes a group action to the approver, who alone decides it, and two for one game post one poll', () =>
         record(function* ({ sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('request-fc'));
             yield* linkGroup(communityId, { chatId: -8831 });
             const personId = yield* upsertTelegramUser({ id: 8831n, firstName: 'Helper' });
@@ -213,7 +210,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request to the approver',
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('settings of the groups', it => {
     it.effect('are loaded by the owner, link one group without touching the other and name one main group', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'settings-fc';
             const { communityId } = yield* seedCommunity(seedConfig(slug));
             const personId = yield* syncMember(communityId, { id: 8841n, firstName: 'Approver' }, 'active');

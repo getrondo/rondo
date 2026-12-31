@@ -1,13 +1,23 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { loadEvidence } from '@rondo/core/identity/load-evidence';
-import { aliasLink, personAlias } from '@rondo/db/schema/identity.schema';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { extraction, importedPoll, messageRef, pollVote, sourceRef, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import {
+    DbService,
+    aliasLink,
+    attendance,
+    community,
+    extraction,
+    importedPoll,
+    lineupEntry,
+    messageRef,
+    personAlias,
+    pollVote,
+    session,
+    sourceRef,
+    telegramChat,
+    telegramPoll
+} from '@rondo/db';
+import { testDbLayer } from '@rondo/db/testing';
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -71,7 +81,7 @@ const load = Effect.fn('test.load')(function* (
     main: readonly Message[] = postsOn(mondays, 'Олег, Семён'),
     botPolls: ReadonlyMap<number, string> = new Map()
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const config = {
         ...testConfig,
         slug,
@@ -152,7 +162,7 @@ const approve = Effect.fn('test.approve')(function* (slug: string, dates: readon
 layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
     it.effect('adds the games of the second chat, keeps equal message ids apart and changes nothing in the first', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-ids-fc';
             const alone = yield* load(slug);
             const both = yield* load(slug, wednesdayPosts(slug));
@@ -226,7 +236,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('counts a forwarded poll once, by its votes of the first chat, and answers to the forward belong to its game', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-forward-fc';
             const main = postsOn(mondays, 'Олег, Семён').filter(({ id }) => id !== 2);
             const second: Second = {
@@ -261,7 +271,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('never reads a poll of the bot that was forwarded to a chat as an organizer poll', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-bot-fc';
             const first = yield* load(slug);
             const [game] = yield* db
@@ -335,7 +345,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('does not give it to a player who is in that squad already or was rejected for the nickname', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-limits-fc';
             const first = yield* load(slug);
             yield* approve(slug, mondays);
@@ -401,7 +411,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
             };
             const main = [...postsOn(mondays.slice(0, 1), 'Олег, Тим'), ...postsOn(mondays, 'Олег, Семён').slice(2)];
             const alone = yield* load(slug, Option.getOrUndefined(Option.none<Second>()), main);
-            const db = yield* Db;
+            const db = yield* DbService;
             const { entries, communityId, stats } = yield* load(slug, second, main);
             const late = yield* accountPerson(ids.late);
             const [repeated] = yield* db
@@ -420,7 +430,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('keeps manual entries of the second chat with their chat', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-manual-fc';
             const first = yield* load(slug, wednesdayPosts(slug));
             const striker = yield* accountPerson(ids.striker);
@@ -439,7 +449,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('leaves only the posts of its own chat to the bot', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-live-fc';
             const first = yield* load(slug, wednesdayPosts(slug));
             const live = first.games.find(({ localDate }) => localDate === '2025-05-07');
@@ -528,7 +538,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('accepts stored posts with the chat id of the linked main chat', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-linked-fc';
             const { communityId, games } = yield* load(slug);
             const mainChat = secondChat - 20;
@@ -547,7 +557,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('never matches main posts with live posts of a linked chat that is not configured', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-stray-fc';
             const { communityId, games } = yield* load(slug);
             const [mainChat, strayChat] = [secondChat - 30, secondChat - 31];
@@ -575,7 +585,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('leaves a squad to a live post only when the squad came from that post', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-own-roster-fc';
             const { communityId, games } = yield* load(slug);
             const mainChat = BigInt(secondChat - 40);
@@ -594,7 +604,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('never puts a main poll on a live game of the second chat 90 minutes away', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-main-near-fc';
             const [chatId, mainChat] = [secondChat - 50, secondChat - 51];
             const second = { messages: [pollOn(91, '2025-06-04')], pollIds: new Map([[91, `${slug}-s-9`]]), chatId };
@@ -647,7 +657,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('stores a poll with its first post, and takes the votes of that chat when the main one has none', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-original-fc';
             const at = (id: number, date: string, hour: number): Message => ({
                 ...pollOn(id, date),
@@ -695,7 +705,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('never puts a poll of the second chat on a stored game 90 minutes away', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-stored-fc';
             const first = yield* load(slug);
             const [stored] = yield* db
@@ -728,7 +738,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('puts an imported squad of the first chat over a live one of the second, never the other way round', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-over-fc';
             const first = yield* load(slug);
             const game = first.games.find(({ localDate }) => localDate === '2025-05-12');
@@ -766,7 +776,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('keeps a live squad of the second chat when the export has another one', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-keep-live-fc';
             const chatId = secondChat - 2;
             const second = { ...wednesdayPosts(slug), chatId };
@@ -794,7 +804,7 @@ layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('keeps votes in a bot poll of the second chat out of the evidence of the first', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'two-evidence-fc';
             const { communityId, games } = yield* load(slug, wednesdayPosts(slug));
             const monday = games.find(({ localDate }) => localDate === '2025-05-12')?.id ?? '';

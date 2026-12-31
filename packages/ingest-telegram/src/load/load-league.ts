@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { priceRule } from '@rondo/db/schema/finance.schema';
-import { competition, fixture, opponent, squad } from '@rondo/db/schema/league.schema';
+import { competition, fixture, opponent, priceRule, squad } from '@rondo/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

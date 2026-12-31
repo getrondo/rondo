@@ -1,6 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person } from '@rondo/db';
 import { and, inArray, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -25,7 +24,7 @@ const renamedByAdmin = sql`exists (
 )`;
 
 export const refreshNames = Effect.fn('Core.refreshNames')(function* (personIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (isNotEmptyArray(personIds)) {
         const renamed = yield* db

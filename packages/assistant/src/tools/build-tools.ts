@@ -23,11 +23,11 @@ import { propose, type ToolScope } from './propose';
 import { IsoDate, LocalTime, optionalNullable, toolSchema, venueFields, reasonInput } from './tool-schema';
 import { withCoverage } from './with-coverage';
 
-import type { Db } from '@rondo/db/service/db.service';
+import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
 export type ToolRunner = <Value, Failure>(
-    effect: Effect.Effect<Value, Failure, Db | TelegramService>
+    effect: Effect.Effect<Value, Failure, DbService | TelegramService>
 ) => Promise<Value | { readonly error: string }>;
 
 const create = ActionSchema.cases.create_session.fields;

@@ -1,5 +1,5 @@
 // A nickname linked in the main chat is the same player in the squads of other chats within its period
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -12,7 +12,7 @@ import { refreshNames } from './refresh-names';
 const ExtendedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: Schema.String, person_id: Schema.String })) });
 
 export const extendLinks = Effect.fn('Core.extendLinks')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const result = yield* db.execute(sql`
         with linked as (
             select entry.alias_id, entry.person_id, game.local_date

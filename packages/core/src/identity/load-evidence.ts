@@ -1,10 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community } from '@rondo/db/schema/org.schema';
-import { importedPoll, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, importedPoll, lineupEntry, personAlias, pollVote, session, telegramAccount, telegramPoll } from '@rondo/db';
 import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -74,7 +69,7 @@ export const withLinks = (evidence: LinkEvidence, personIdByEntry: ReadonlyMap<s
 });
 
 export const loadEvidence = Effect.fn('Core.loadEvidence')(function* (communityId: string, isMainOnly = false) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const otherChatPoll = db
         .select({ pollId: telegramPoll.pollId })
         .from(telegramPoll)

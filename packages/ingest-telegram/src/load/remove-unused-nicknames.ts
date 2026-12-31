@@ -1,7 +1,5 @@
 import { isErasedKey } from '@rondo/core/identity/mask-erased';
-import { aliasLink, personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance } from '@rondo/db/schema/scheduling.schema';
+import { aliasLink, attendance, lineupEntry, personAlias, teamMember } from '@rondo/db';
 import { and, eq, inArray, not, notExists } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

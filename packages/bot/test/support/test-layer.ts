@@ -1,7 +1,7 @@
 import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
 import { Access } from '@rondo/core/access/admin-access';
 import { localPostgresLayer, raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import { testDbLayer } from '@rondo/db/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import * as Layer from 'effect/Layer';
 

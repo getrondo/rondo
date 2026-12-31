@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { aliasLink } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, aliasLink, lineupEntry } from '@rondo/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -21,7 +19,7 @@ interface Decision {
 const always = '(,)';
 
 export const recordDecision = Effect.fn('Core.recordDecision')(function* ({ alias, personId, status, actorPersonId }: Decision) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const decidedAt = yield* DateTime.nowAsDate;
 
     yield* db.delete(aliasLink).where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.personId, personId)));
@@ -38,7 +36,7 @@ export const recordDecision = Effect.fn('Core.recordDecision')(function* ({ alia
 });
 
 export const linkedPersonsOf = Effect.fn('Core.linkedPersonsOf')(function* (alias: Alias) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const entries = yield* db
         .selectDistinct({ personId: lineupEntry.personId })
         .from(lineupEntry)
@@ -52,7 +50,7 @@ export const linkedPersonsOf = Effect.fn('Core.linkedPersonsOf')(function* (alia
 });
 
 export const requireNoOtherPeriod = Effect.fn('Core.requireNoOtherPeriod')(function* (alias: Alias, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const persons = [...(yield* linkedPersonsOf(alias))].filter(other => other !== personId);
     const isWhole = persons.every(other => other === alias.personId) && alias.resolution === 'vote';
     const approved = yield* db

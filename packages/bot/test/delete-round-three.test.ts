@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { createSession } from '@rondo/core/sessions/session.service';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
@@ -72,7 +71,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
 
     it.effect('offers no delete for a game without the bot poll or with a line-up of other players', () =>
         record(function* ({ postedGame, recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const lined = yield* postedGame('r3-delete-lineup', 2203, -22_003);
             yield* db.insert(lineupEntry).values({
                 sessionId: lined.sessionId,

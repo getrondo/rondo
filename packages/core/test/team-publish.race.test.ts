@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { lineupDelivery, team, teamDraft, teamMember } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupDelivery, person, session, team, teamDraft, teamMember } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -52,7 +49,7 @@ const swapped = Effect.fn('test.swapped')(function* (target: Game) {
 const resultOf = (target: Game) => recordResult({ ...target, winner: 1, actorPersonId: null, now: afterKickoff });
 
 const teamOfPlayer = Effect.fn('test.teamOfPlayer')(function* (target: Game, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ ordinal: team.ordinal, personId: teamMember.personId })
         .from(teamMember)
@@ -63,7 +60,7 @@ const teamOfPlayer = Effect.fn('test.teamOfPlayer')(function* (target: Game, per
 });
 
 const statusOf = Effect.fn('test.statusOf')(function* (target: Game) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, target.sessionId));
 
     return row?.status;
@@ -72,7 +69,7 @@ const statusOf = Effect.fn('test.statusOf')(function* (target: Game) {
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up publish on a real Postgres', it => {
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('makes a result and the end of the game wait for the line-up that is being sent', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const target = yield* game('publish-defer');
             yield* publishPlanned(target);
             const moved = yield* swapped(target);
@@ -98,7 +95,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('never replaces the squad of a result recorded after the claim ran out', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const target = yield* game('publish-result');
             yield* publishPlanned(target);
             const moved = yield* swapped(target);
@@ -127,7 +124,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('stores no squad of a game cancelled during the send', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const target = yield* game('publish-cancel');
             const { row } = yield* openDraft(target.communityId, target.sessionId, null);
             const cancel = db.update(session).set({ status: 'cancelled' }).where(eq(session.id, target.sessionId));
@@ -145,7 +142,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
         'stores the squad with the first receipt, so an interrupted publish is never without it',
         () =>
             recordTelegram(function* () {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const telegram = yield* TelegramService;
                 const target = yield* game('publish-cut');
                 const { row } = yield* openDraft(target.communityId, target.sessionId, null);
@@ -182,7 +179,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('never answers unchanged for a receipt whose squad is not stored', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const target = yield* game('publish-orphan');
             const { row } = yield* openDraft(target.communityId, target.sessionId, null);
             yield* publishPlanned(target);
@@ -200,7 +197,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
         'stops at an erasure during the send: nothing more is posted and no name is stored',
         () =>
             recordTelegram(function* ({ recorder }) {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const target = yield* game('publish-erase');
                 const { row } = yield* openDraft(target.communityId, target.sessionId, null);
                 const personId = row.state.teams[0]?.[0] ?? '';

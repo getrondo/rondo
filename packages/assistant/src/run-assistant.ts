@@ -11,7 +11,7 @@ import { buildTools, type ToolRunner } from './tools/build-tools';
 
 import type { ToolScope } from './tools/propose';
 import type { LocaleEnum } from '@rondo/contracts';
-import type { Db } from '@rondo/db/service/db.service';
+import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
 export interface AssistantRequest {
@@ -31,7 +31,7 @@ const firstLine = (cause: Cause.Cause<unknown>): string => Cause.pretty(cause).s
 
 export const runAssistant = Effect.fn('Assistant.run')(function* (request: AssistantRequest) {
     const gateway = yield* AiGateway;
-    const context = yield* Effect.context<Db | TelegramService>();
+    const context = yield* Effect.context<DbService | TelegramService>();
     const history = yield* loadHistory(request.tgUserId);
     const scope: ToolScope = { communityId: request.communityId, tgUserId: request.tgUserId, locale: request.locale, proposals: [] };
     const run: ToolRunner = async effect =>

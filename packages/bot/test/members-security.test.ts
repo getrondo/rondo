@@ -2,11 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
 import { createSession } from '@rondo/core/sessions/session.service';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { membership } from '@rondo/db/schema/org.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, membership, person, session, signup, telegramAccount, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -46,7 +42,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members and security', it => {
     it.effect('follows a member who writes, leaves, rejoins, renames and changes the username', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('members-life', { groupChatId: -8001, adminId: 1001 });
             const user = { id: 9801, first_name: 'Anna', username: 'anna_old' };
             yield* groupMessage(-8001, user, { text: 'hello' });
@@ -77,7 +73,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
 
     it.effect('rejects, expires and refuses a foreign confirmation button', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('assistant-buttons', { groupChatId: -8002, adminId: 1002 });
             const admin = conversation(recorder, adminNumbered(1002));
             const stranger = conversation(recorder, member);
@@ -153,7 +149,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
 
     it.effect('escapes names and places in every text posted to the group', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, north } = yield* seedSeason('security-html', { groupChatId: -8005, adminId: 1005 });
             yield* db
                 .update(venue)

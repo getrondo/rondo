@@ -1,11 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { community } from '@rondo/db/schema/org.schema';
-import { importedPoll, ingestRun, sourceRef } from '@rondo/db/schema/platform.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, importedPoll, ingestRun, lineupEntry, session, sourceRef } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -29,7 +25,7 @@ const post = (chatId: number, messageId: number, sentAt: string, content: { read
     });
 
 const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId } = yield* seedSeason(slug, { groupChatId: null, adminId: 2901 });
     yield* linkGroup(communityId, { chatId, title: 'Second', purpose: 'other' });
     const otherChats = [{ chatId, exportDir: 'second', matchPatterns: ['friendly'] }];
@@ -42,7 +38,7 @@ const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, c
 });
 
 const newGames = Effect.fn('test.newGames')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const games = yield* db
         .select({ date: session.localDate })
         .from(session)
@@ -69,7 +65,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a second g
 
     it.effect('moves imported posts and the match rules of a group that became a supergroup', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const communityId = yield* seedMatchChat('second-move', -29_002);
             const [game] = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, communityId)).limit(1);
             const sessionId = game?.id ?? '';

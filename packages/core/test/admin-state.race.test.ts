@@ -1,9 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined, isEmptyString } from '@rnw-community/shared';
 import { AwaitingEnum, type ActionSchema } from '@rondo/contracts';
-import { pendingAction, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction, pollForward, session, signup, telegramPoll } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -36,7 +34,7 @@ const confirmAll = (actionIds: readonly string[]) =>
         { concurrency: 'unbounded' }
     );
 const menuGame = Effect.fn('test.menuGame')(function* (communityId: string, localTime: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const action: typeof ActionSchema.Type = {
         _tag: 'create_session',
         localDate: '2030-12-04',
@@ -105,7 +103,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('creates one game when ✅ is tapped many times at once', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-ok-${performance.now()}`));
             const action: typeof ActionSchema.Type = {
                 _tag: 'create_session',
@@ -128,7 +126,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('never deletes a game whose player vote was counted at the same time', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-${unique()}`));
             yield* linkGroup(communityId, { chatId: -1 });
             const outcomes = yield* Effect.all(
@@ -174,7 +172,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('creates one game when two admins confirm the same game at once', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-same-${unique()}`));
             const action: typeof ActionSchema.Type = {
                 _tag: 'create_session',
@@ -200,7 +198,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('forwards a poll to a group once when it is sent many times at once', () =>
         record(function* ({ forwardRace }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-forward-${unique()}`));
             const sessionId = yield* createSession({
                 communityId,
@@ -250,7 +248,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('stops the poll once when two deletes of one game run at the same time', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-twice-${unique()}`));
             yield* linkGroup(communityId, { chatId: -2 });
             const sessionId = yield* menuGame(communityId, '19:00');
@@ -273,7 +271,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('sends a retried forward once when its button is tapped many times at once', () =>
         record(function* ({ forwardRace }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-resend-${unique()}`));
             const sessionId = yield* menuGame(communityId, '20:00');
             const pollId = `race-resend-${unique()}`;

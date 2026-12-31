@@ -1,6 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session, sessionChange, signup } from '@rondo/db/schema/scheduling.schema';
+import { attendance, lineupEntry, session, sessionChange, signup, teamMember } from '@rondo/db';
 import { and, eq, gt, inArray, notExists } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

@@ -1,10 +1,21 @@
 import { isDefined, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { person, personAlias, telegramAccount, telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { membership, roleGrant } from '@rondo/db/schema/org.schema';
-import { adminState, assistantMessage, pendingAction } from '@rondo/db/schema/platform.schema';
-import { gamePost, homeColour, lineupDelivery, lineupEntry, teamDraft } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import {
+    DbService,
+    adminState,
+    assistantMessage,
+    gamePost,
+    homeColour,
+    lineupDelivery,
+    lineupEntry,
+    membership,
+    pendingAction,
+    person,
+    personAlias,
+    roleGrant,
+    teamDraft,
+    telegramAccount,
+    telegramAuthor
+} from '@rondo/db';
 import { and, eq, inArray, isNotNull, isNull, ne, not, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -36,7 +47,7 @@ const mergedInto = (personId: string) => sql`(
 
 // A nickname another player is known by too stays: it is that player's name as well
 const ownNicknames = Effect.fn('Core.ownNicknames')(function* (personIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const ids = sql.param([...personIds]);
     const isOwn = sql`= any(${ids}::uuid[])`;
     const isOther = (column: SQL) => sql`${column} <> all(${ids}::uuid[]) and ${column} is distinct from ${personAlias.guestPersonId}`;
@@ -65,7 +76,7 @@ const maskNickname = Effect.fn('Core.maskNickname')(function* ({
     aliasNorm,
     guestPersonId
 }: typeof personAlias.$inferSelect) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const key = erasedKey(communityId, aliasNorm);
     const anonymizedAt = yield* DateTime.nowAsDate;
 
@@ -95,7 +106,7 @@ const eraseAuthors = Effect.fn('Core.eraseAuthors')(function* (
     tgUserIds: readonly bigint[],
     names: readonly string[]
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const authors = yield* db
         .select()
         .from(telegramAuthor)
@@ -138,7 +149,7 @@ const eraseAuthors = Effect.fn('Core.eraseAuthors')(function* (
 
 // A running publish was planned with the old names: it stops before its next send and stores no receipt
 const stopPublishing = Effect.fn('Core.stopPublishing')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const games = sql`(select game.id from scheduling.session game where game.community_id = ${communityId}::uuid)`;
 
     yield* db
@@ -158,7 +169,7 @@ const stopPublishing = Effect.fn('Core.stopPublishing')(function* (communityId: 
 
 // A guest without a typed name is called by the host's name of that day: "<host> +N"
 const eraseGuests = Effect.fn('Core.eraseGuests')(function* (hostIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const numbered = String.raw`^.+ (\+[0-9]+)$`;
     const guests = and(
         sql`${person.displayName} ~ ${numbered}`,
@@ -179,7 +190,7 @@ const eraseTexts = Effect.fn('Core.eraseTexts')(function* (
     tgUserIds: readonly bigint[],
     names: readonly string[]
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const decidedAt = yield* DateTime.nowAsDate;
     const texts = [...personIds, ...names.filter(name => name !== erasedName && name.length >= minSearchedLength)];
     const actions = yield* db
@@ -217,7 +228,7 @@ const eraseTexts = Effect.fn('Core.eraseTexts')(function* (
 });
 
 const eraseInLock = Effect.fn('Core.eraseInLock')(function* ({ communityId, personId }: Erasure) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!(yield* arePeopleOf(communityId, [personId]))) {
         return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
@@ -304,14 +315,18 @@ const eraseInLock = Effect.fn('Core.eraseInLock')(function* ({ communityId, pers
     return erased;
 });
 
-export const erasePerson = Effect.fn('Core.erasePerson')((erasure: Erasure) =>
-    withCommunityLock({ id: erasure.communityId }, eraseInLock(erasure))
-);
+export const erasePerson = Effect.fn('Core.erasePerson')(function* (erasure: Erasure) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock({ id: erasure.communityId }, eraseInLock(erasure));
+});
 
 // The preview does the whole work and rolls it back
-export const previewErasure = Effect.fn('Core.previewErasure')((erasure: Erasure) =>
-    withCommunityLock(
-        { id: erasure.communityId },
-        eraseInLock(erasure).pipe(Effect.flatMap(counts => Effect.fail(ErasePreviewError.make({ counts }))))
-    ).pipe(Effect.catchTag('ErasePreviewError', ({ counts }) => Effect.succeed(counts)))
-);
+export const previewErasure = Effect.fn('Core.previewErasure')(function* (erasure: Erasure) {
+    const db = yield* DbService;
+    return yield* db
+        .withCommunityLock(
+            { id: erasure.communityId },
+            eraseInLock(erasure).pipe(Effect.flatMap(counts => Effect.fail(ErasePreviewError.make({ counts }))))
+        )
+        .pipe(Effect.catchTag('ErasePreviewError', ({ counts }) => Effect.succeed(counts)));
+});

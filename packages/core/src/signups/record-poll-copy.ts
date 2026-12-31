@@ -1,7 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, session, telegramPoll } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -11,7 +9,7 @@ export const recordPollCopy = Effect.fn('Core.recordPollCopy')(function* (input:
     readonly chatId: bigint;
     readonly messageId: number;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [poll] = yield* db
         .select({ sessionId: telegramPoll.sessionId, communityId: session.communityId })
         .from(telegramPoll)

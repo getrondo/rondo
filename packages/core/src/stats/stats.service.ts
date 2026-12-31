@@ -1,9 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { person, personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db, type Database } from '@rondo/db/service/db.service';
+import { DbService, attendance, lineupEntry, person, personAlias, session, type DatabaseType, venue } from '@rondo/db';
 import { and, between, count, countDistinct, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -15,7 +11,7 @@ export interface DateRange {
     readonly to: string;
 }
 
-const playedGames = (db: Database) =>
+const playedGames = (db: DatabaseType) =>
     db
         .select({ personId: person.id, name: person.displayName, games: count(), lastPlayed: max(session.localDate) })
         .from(attendance)
@@ -23,7 +19,7 @@ const playedGames = (db: Database) =>
         .innerJoin(person, eq(person.id, attendance.personId));
 
 export const attendanceCoverage = Effect.fn('Core.attendanceCoverage')(function* (communityId: string, range?: DateRange) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({
             playedGames: count(),
@@ -46,7 +42,7 @@ export const inactivePlayers = Effect.fn('Core.inactivePlayers')(function* (
     communityId: string,
     input: { readonly notSince: string; readonly minGames: number; readonly limit: number }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const lastPlayed = max(session.localDate);
 
     return yield* playedGames(db)
@@ -58,7 +54,7 @@ export const inactivePlayers = Effect.fn('Core.inactivePlayers')(function* (
 });
 
 export const venueUsage = Effect.fn('Core.venueUsage')(function* (communityId: string, range: DateRange) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({
@@ -75,7 +71,7 @@ export const venueUsage = Effect.fn('Core.venueUsage')(function* (communityId: s
 });
 
 export const communitySummary = Effect.fn('Core.communitySummary')(function* (communityId: string, range: DateRange) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [sessions] = yield* db
         .select({
             sessions: count(),
@@ -115,7 +111,7 @@ export const communitySummary = Effect.fn('Core.communitySummary')(function* (co
 });
 
 export const playerHistory = Effect.fn('Core.playerHistory')(function* (communityId: string, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [known] = yield* db.select({ name: person.displayName }).from(person).where(eq(person.id, personId));
     const aliases = yield* db
         .select({ alias: personAlias.alias, occurrences: personAlias.occurrences })

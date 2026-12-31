@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { CommunitySettingsSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
-import { community } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -50,7 +49,7 @@ const fillQuestion = (question: string, values: Readonly<Record<string, string |
         .trim();
 
 export const pollFor = Effect.fn('Core.pollFor')(function* (communityId: string, game: PollGame, note: string | null | undefined) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ settings: community.settings, defaultLocale: community.defaultLocale })
         .from(community)

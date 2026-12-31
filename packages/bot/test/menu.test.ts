@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { roleGrant } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, roleGrant } from '@rondo/db';
 import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -88,7 +87,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
 
     it.effect('explains a stale button and changes nothing for a revoked admin', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('menu-revoked', { groupChatId: -3003, adminId: 303 });
             const admin = conversation(recorder, adminNumbered(303));
             yield* admin.type('/newgame');

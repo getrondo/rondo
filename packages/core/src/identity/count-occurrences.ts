@@ -1,10 +1,9 @@
-import { personAlias } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, personAlias } from '@rondo/db';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const countOccurrences = Effect.fn('Core.countOccurrences')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db
         .update(personAlias)

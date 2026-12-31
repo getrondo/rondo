@@ -1,8 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { setTier } from '@rondo/core/teams/team.service';
-import { team } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session, team } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -215,7 +213,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
         'offers once, quietly, to mark the strong after three games without levels and keeps quiet for 30 days after «Не зараз»',
         () =>
             recordTelegram(function* ({ recorder }) {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const withTeams = Effect.fn('test.withTeams')(function* (communityId: string, games: number) {
                     const played = yield* db
                         .select({ id: session.id })

@@ -7,7 +7,7 @@ import { refreshNames } from '@rondo/core/identity/refresh-names';
 import { linkByVotes, releaseVoteLinks } from '@rondo/core/identity/vote-links';
 import { alignGuests } from '@rondo/core/roster/align-guests';
 import { markUndecidedTeams } from '@rondo/core/roster/mark-undecided-teams';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { assertBeforeLive } from './assert-before-live';
@@ -37,7 +37,7 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
     imported: ImportPlan,
     { fileSha256, snapshot: importedSnapshot, allowRemoval, acknowledgeLive }: LoadOptions
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* assertUniqueVenueNames(config);
     yield* assertBeforeLive(

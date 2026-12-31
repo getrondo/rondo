@@ -1,7 +1,5 @@
 import { isDefined, isEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, signup } from '@rondo/db';
 import { escapeHtml, mentionHtml } from '@rondo/telegram';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -17,7 +15,7 @@ import type { PromotedPlayer } from '../signups/signup.service';
 import type { LocaleEnum } from '@rondo/contracts';
 
 const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const account = primaryAccount(db, sessionId);
     const rows = yield* db
         .select({ tgUserId: account.tgUserId, name: person.displayName })

@@ -1,6 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { extraction, messageRef, sourceRef } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, extraction, messageRef, sourceRef } from '@rondo/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -13,7 +12,7 @@ export const gamesOfChat = Effect.fn('Core.gamesOfChat')(function* <Game extends
     games: readonly Game[],
     { chatId, isMain }: PostingChat
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const ids = games.map(({ id }) => id);
     const live = yield* db
         .select({ sessionId: messageRef.entityId, chatId: messageRef.chatId, kind: messageRef.purpose })

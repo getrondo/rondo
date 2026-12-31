@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { gameRules } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gameRules } from '@rondo/db';
 import { and, desc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -21,7 +20,7 @@ export const rulesOf = Effect.fn('Core.rulesOf')(function* (
     game: Pick<SessionView, 'id' | 'communityId' | 'fieldsPlanned'>,
     teamCount: number
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [own] = yield* db.select().from(gameRules).where(eq(gameRules.sessionId, game.id));
 
     if (isDefined(own)) {
@@ -45,7 +44,7 @@ export const setRules = Effect.fn('Core.setRules')(function* (input: {
     readonly rules: GameRulesType;
     readonly actorPersonId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const values = { ...input.rules, teamCount: input.teamCount, updatedBy: input.actorPersonId };
 
     yield* db

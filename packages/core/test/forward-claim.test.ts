@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pollForward, telegramPoll } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -26,7 +25,7 @@ const record = recordingTest(() => {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('forward claims', it => {
     it.effect('claims a group once, keeps the claim when the result is unknown and frees it after a refusal', () =>
         record(function* ({ recorder, forwardsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('forward-claim-fc'));
             yield* linkGroup(communityId, { chatId: Number(second.chatId) });
             const sessionId = yield* createSession({

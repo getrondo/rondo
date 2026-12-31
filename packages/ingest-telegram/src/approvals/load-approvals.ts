@@ -3,12 +3,7 @@ import { applyApproved } from '@rondo/core/identity/apply-approved';
 import { erasedName, loadNicknameMask } from '@rondo/core/identity/mask-erased';
 import { alignGuests } from '@rondo/core/roster/align-guests';
 import { markUndecidedTeams } from '@rondo/core/roster/mark-undecided-teams';
-import { aliasLink, person, personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community } from '@rondo/db/schema/org.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, aliasLink, community, lineupEntry, person, personAlias, session, telegramAccount } from '@rondo/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
@@ -23,7 +18,7 @@ interface Approvals {
 }
 
 const ensurePerson = Effect.fn('Approvals.ensurePerson')(function* (tgUserId: bigint, nickname: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [account] = yield* db
         .insert(telegramAccount)
         .values({ tgUserId, firstName: '' })
@@ -42,7 +37,7 @@ const ensurePerson = Effect.fn('Approvals.ensurePerson')(function* (tgUserId: bi
 });
 
 const ensureAlias = Effect.fn('Approvals.ensureAlias')(function* (communityId: string, { aliasNorm, nickname }: ApprovalRow) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [stored] = yield* db
         .insert(personAlias)
         .values({ communityId, alias: nickname, aliasNorm })
@@ -68,7 +63,7 @@ const storeDays = Effect.fn('Approvals.storeDays')(function* (
     dates: readonly string[],
     decidedAt: Date
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.execute(sql`
         with days as (select range_agg(daterange(day, day, '[]')) as approved from unnest(${sql.param(dates)}::date[]) day),
@@ -102,7 +97,7 @@ const storeDays = Effect.fn('Approvals.storeDays')(function* (
 });
 
 const overlapDates = Effect.fn('Approvals.overlapDates')(function* (communityId: string, rows: readonly ApprovalRow[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const other = alias(aliasLink, 'other');
     const overlaps = yield* db
         .selectDistinct({ date: sql<string>`lower(${aliasLink.during})::text` })
@@ -125,11 +120,11 @@ const overlapDates = Effect.fn('Approvals.overlapDates')(function* (communityId:
         .toSorted();
 });
 
-export const loadApprovals = Effect.fn('Approvals.loadApprovals')(({ slug, rows, decidedAt }: Approvals) =>
-    withCommunityLock(
+export const loadApprovals = Effect.fn('Approvals.loadApprovals')(function* ({ slug, rows, decidedAt }: Approvals) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { slug },
         Effect.gen(function* () {
-            const db = yield* Db;
             const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
             const communityId = home?.id ?? '';
             const keyOf = yield* loadNicknameMask(communityId);
@@ -156,11 +151,11 @@ export const loadApprovals = Effect.fn('Approvals.loadApprovals')(({ slug, rows,
 
             return { rows: rows.length, stored, pinned, overlapDates: yield* overlapDates(communityId, rows) };
         })
-    )
-);
+    );
+});
 
 export const compareApprovals = Effect.fn('Approvals.compareApprovals')(function* (slug: string, rows: readonly ApprovalRow[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const stored = yield* db
         .select({
             aliasNorm: personAlias.aliasNorm,

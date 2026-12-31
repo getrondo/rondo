@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { insertMany } from '@rondo/core/utils/insert-many.util';
-import { importedPoll, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
+import { importedPoll, pollVote, session, telegramPoll } from '@rondo/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

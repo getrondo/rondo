@@ -1,6 +1,6 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { importSettings } from './import-settings';
@@ -12,4 +12,4 @@ const program = Effect.gen(function* () {
     return yield* ingest(settings);
 });
 
-NodeRuntime.runMain(program.pipe(Effect.provide([NodeServices.layer, Db.layer])));
+NodeRuntime.runMain(program.pipe(Effect.provide([NodeServices.layer, DbService.layer])));

@@ -1,8 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { messageRef, pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { team, teamMember } from '@rondo/db/schema/play.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, pendingAction, session, signup, team, teamMember, telegramPoll } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
@@ -66,7 +63,7 @@ const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId:
         });
 
     const confirm = Effect.fn('test.confirm')(function* (action: typeof ActionSchema.Type) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const summary = yield* describeAction(action, 'uk', communityId).pipe(Effect.orElseSucceed(() => action._tag));
         const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary });
         const outcome = yield* decide(actionId);
@@ -81,7 +78,7 @@ const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId:
 const reasonIn = (value: unknown): string => (Predicate.hasProperty(value, 'failure') ? JSON.stringify(value.failure) : '');
 
 const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db.select().from(session).where(eq(session.communityId, communityId));
 });
@@ -132,7 +129,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('closes the poll when a write after the send fails', () =>
         record(function* ({ recorder, failing }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, group } = yield* publishing('publish-write-fc', -103);
             const publish = Effect.flip(
                 publishPoll({
@@ -161,7 +158,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('closes the sent poll after an interruption rolls back its receipt', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, group } = yield* publishing('publish-interrupted', -104);
             const settling = yield* Deferred.make<number>();
             const before = recorder.calls.length;
@@ -195,7 +192,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('refuses a game that is over and a poll that is too long before anything is sent', () =>
         record(function* ({ countOfCalls }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, confirm } = yield* publishing('publish-early-fc', -105);
             const sessionId = yield* createSession(gameOf(communityId));
             yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
@@ -267,7 +264,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('posts one poll per game and only the poll the admin saw', () =>
         record(function* ({ countOfCalls }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, decide, confirm } = yield* publishing('publish-once-fc', -108);
             const sessionId = yield* createSession(gameOf(communityId));
             const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
@@ -298,7 +295,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('keeps the poll open when the lost commit was saved', () =>
         record(function* ({ countOfCalls }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, group, confirm } = yield* publishing('publish-commit-fc', -109);
             const sessionId = yield* createSession(gameOf(communityId));
             const before = countOfCalls('stopPoll');
@@ -329,7 +326,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('edits the posted teams and keeps them when Telegram refuses the edit, never posting a second line-up', () =>
         record(function* ({ countOfCalls, failing }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, group, confirm } = yield* publishing('publish-teams-fc', -110);
             const sessionId = yield* createSession(gameOf(communityId));
             const players = yield* Effect.all(
@@ -377,7 +374,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('keeps the poll when it cannot be pinned', () =>
         record(function* ({ failing }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, confirm } = yield* publishing('publish-pin-fc', -111);
             const refused = refusal('pinChatMessage', 'Bad Request: not enough rights to manage pinned messages in the chat');
             const { outcome, status, result } = yield* failing('pinChatMessage', refused, confirm(createAction));
@@ -396,7 +393,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('reports a confirmation that was cut off instead of running it again', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, decide } = yield* publishing('publish-cut-fc', -112);
             const actionId = yield* proposeAction({ communityId, tgUserId: admin, action: createAction, summary: 'create' });
             yield* db

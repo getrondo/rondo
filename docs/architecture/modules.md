@@ -6,7 +6,7 @@ The target of the move in epic #125. Layout rules, kinds and names are in the ro
 
 1. **Functions become services by capability, not by file.** An effectful function becomes a method of the `Context.Service` class that owns its module's topic. Pure functions stay functions in `util` or `mapper`.
 2. **A service per topic, a repository per aggregate.** A module gets a repository only when its SQL is not part of what other modules ask for. A thin service that only forwards to a repository is not written.
-3. **`Db` stays one service.** A transaction lives in the fiber, so nested calls of other services join it. No method keeps a connection in `make`, and nothing forks inside a transaction.
+3. **`DbService` stays one service.** A transaction lives in the fiber, so nested calls of other services join it. No method keeps a connection in `make`, and nothing forks inside a transaction.
 4. **Generic callbacks stay on methods.** `publish(kind, render, input)` and similar keep `Requirements` on the method, never on the layer.
 5. **`ChangedLists` stays a `Context.Reference`** in `post`. It belongs to one request, so it is not service state. List edits are sent only after the outer commit.
 6. **Shared subqueries are utils of the module that owns the table**: `latestVotes` in `post`, `primaryAccount` in `person`. They take `db`, return a builder and run nothing.
@@ -86,18 +86,21 @@ The rules of a recorded game as pure functions. The phone and the server must ag
 
 ## packages/db
 
-No root module. A table lives in the module of its topic, in one file per table (`table` kind). Imports go down this list only.
+One Drizzle table per `table` file. Postgres schemas and enum declarations are constants. Each module may import earlier rows only.
 
-| Module | Takes |
+| Module | Responsibility |
 | --- | --- |
-| `@generic` | `Db`, `withCommunityLock` as a method of it, migrations, column helpers |
-| `person`, `community`, `venue`, `session` | `identity`, `org`, `venue`, `scheduling` schema files |
-| `game` | `play` schema file: squads, entries, drafts, posts |
-| `chat` | `comms` tables: polls, votes, pending actions, admin state |
-| `ingest`, `audit` | the tables of that name |
-| `ledger`, `competition` | `finance` and `league` schema files, without a reader today |
+| `@generic` | `DbService` with `withCommunityLock`, migrations and column helpers |
+| `person` | `identity` people, accounts and aliases |
+| `community` | `org` communities, activities, chats, membership and roles |
+| `venue` | `venue` places, fields and bookings |
+| `session` | `scheduling` games, signup and attendance |
+| `game` | `play` teams, entries, drafts and posts and `play_private` ratings and home colours |
+| `chat` | `comms` polls, votes, pending actions and admin state |
+| `ingest`, `audit` | Imported history and audit log |
+| `ledger`, `competition` | `finance` accounts and ledger, `league` squads and fixtures |
 
-`./testing` exports the test database.
+The package root exports the service and the tables used outside the package. The `./migration` entry keeps the migration runner and its filesystem access out of the web bundle. The `./testing` entry exports the test database. The migration command runs `script/migrate.ts` against `drizzle/`.
 
 ## packages/core
 

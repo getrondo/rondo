@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { PollOptionsSchema } from '@rondo/contracts';
-import { pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction, pollVote, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,7 +22,7 @@ const answer = (pollId: string, optionIds: readonly number[]) =>
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots', it => {
     it.effect('keeps the original vote positions, unknown fallback and withdrawn vote distinct', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* seedGame('vote-order');
             const ballots = (id: string) => db.select({ choice: pollVote.choice }).from(pollVote).where(eq(pollVote.pollId, id));
             for (const [id, options] of [
@@ -48,7 +47,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots'
 
     it.effect('refuses to silently drop an unknown field on a new proposal', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, communityId } = yield* seedGame('strict-action');
             const action = { _tag: 'close_poll', sessionId, unrecognized: true } as const;
             const result = yield* Effect.exit(proposeAction({ communityId, tgUserId: 7n, action, summary: 'close' }));
@@ -60,7 +59,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots'
 
     it.effect('never runs a decided closure, even when cleanup retains every required field', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, communityId } = yield* seedGame('decided');
             const action = { _tag: 'close_poll', sessionId } as const;
             const actionId = yield* proposeAction({ communityId, tgUserId: 7n, action, summary: 'close' });

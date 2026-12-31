@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, telegramChat } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -72,7 +71,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('sending af
 
     it.effect('sends to the groups shown in the preview even when the linked groups change before ✅', () =>
         record(function* ({ recorder, pollsIn }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, north } = yield* seedSeason('r2-previewed', { groupChatId: -17_003, adminId: 1703 });
             const admin3 = conversation(recorder, adminNumbered(1703));
             yield* admin3.type('/newgame');

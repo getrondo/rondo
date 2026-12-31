@@ -1,9 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { ActionSchema } from '@rondo/contracts';
-import { chatKindEnum, community, telegramChat } from '@rondo/db/schema/org.schema';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, ChatKindEnum, community, pendingAction, telegramChat } from '@rondo/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -36,7 +33,7 @@ const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 // What was proposed for this group while the bot wrote only privately must be shown and approved again
 const dropProposals = Effect.fn('Core.dropProposals')(function* (communityId: string, chatId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const group = yield* mainGroupOf(communityId);
     const proposed = yield* db
         .select({ id: pendingAction.id, payload: pendingAction.payload })
@@ -56,11 +53,11 @@ const dropProposals = Effect.fn('Core.dropProposals')(function* (communityId: st
     }
 });
 
-export const linkChat = Effect.fn('Core.linkChat')((input: Link) =>
-    withCommunityLock(
+export const linkChat = Effect.fn('Core.linkChat')(function* (input: Link) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
-            const db = yield* Db;
             const { communityId, chatId } = input;
             const known = yield* findKnownChat(Number(chatId)).pipe(
                 Effect.flatMap(found => Effect.fromOption(found.pipe(Option.filter(entry => entry.communityId === communityId)))),
@@ -69,7 +66,8 @@ export const linkChat = Effect.fn('Core.linkChat')((input: Link) =>
 
             const { purpose } = known.chat;
             const { title } = input;
-            const kind = chatKindEnum.enumValues.find(value => value === input.type) ?? 'supergroup';
+            const kinds: readonly `${ChatKindEnum}`[] = Object.values(ChatKindEnum);
+            const kind = kinds.find(value => value === input.type) ?? 'supergroup';
             const topicId = Predicate.isUndefined(input.topicId) ? (known.chat.topicId ?? null) : input.topicId;
 
             if (purpose === 'main') {
@@ -101,45 +99,47 @@ export const linkChat = Effect.fn('Core.linkChat')((input: Link) =>
 
             return yield* audited(input, 'chat.link', { purpose, topicId });
         })
-    )
-);
+    );
+});
 
-export const unlinkChat = Effect.fn('Core.unlinkChat')((input: ChatOf) =>
-    withCommunityLock(
+export const unlinkChat = Effect.fn('Core.unlinkChat')(function* (input: ChatOf) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
-            const db = yield* Db;
             yield* db
                 .delete(telegramChat)
                 .where(and(eq(telegramChat.chatId, input.chatId), eq(telegramChat.communityId, input.communityId)));
             yield* audited(input, 'chat.unlink');
         })
-    )
-);
+    );
+});
 
-export const setChatSwitch = Effect.fn('Core.setChatSwitch')(
-    (input: ChatOf, change: { readonly isPosting: boolean } | { readonly isMentioning: boolean }) =>
-        withCommunityLock(
-            { id: input.communityId },
-            Effect.gen(function* () {
-                const db = yield* Db;
-                const [changed] = yield* db
-                    .update(telegramChat)
-                    .set('isPosting' in change && !change.isPosting ? { ...change, isMentioning: false } : change)
-                    .where(and(eq(telegramChat.chatId, input.chatId), eq(telegramChat.communityId, input.communityId)))
-                    .returning({ title: telegramChat.title });
+export const setChatSwitch = Effect.fn('Core.setChatSwitch')(function* (
+    input: ChatOf,
+    change: { readonly isPosting: boolean } | { readonly isMentioning: boolean }
+) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
+        { id: input.communityId },
+        Effect.gen(function* () {
+            const [changed] = yield* db
+                .update(telegramChat)
+                .set('isPosting' in change && !change.isPosting ? { ...change, isMentioning: false } : change)
+                .where(and(eq(telegramChat.chatId, input.chatId), eq(telegramChat.communityId, input.communityId)))
+                .returning({ title: telegramChat.title });
 
-                if (!isDefined(changed)) {
-                    return yield* ActionFailedError.make({ failure: { code: 'chat_not_linked' } });
-                }
+            if (!isDefined(changed)) {
+                return yield* ActionFailedError.make({ failure: { code: 'chat_not_linked' } });
+            }
 
-                if ('isPosting' in change && change.isPosting) {
-                    yield* dropProposals(input.communityId, input.chatId);
-                }
+            if ('isPosting' in change && change.isPosting) {
+                yield* dropProposals(input.communityId, input.chatId);
+            }
 
-                yield* audited(input, 'chat.switch', change);
+            yield* audited(input, 'chat.switch', change);
 
-                return changed;
-            })
-        )
-);
+            return changed;
+        })
+    );
+});

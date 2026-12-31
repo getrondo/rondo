@@ -1,5 +1,5 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
 
@@ -20,4 +20,4 @@ const program = Effect.gen(function* () {
     yield* Effect.logInfo('Person erased, the posts in Telegram follow within hours', erased);
 });
 
-NodeRuntime.runMain(program.pipe(Effect.provide(Db.layer)));
+NodeRuntime.runMain(program.pipe(Effect.provide(DbService.layer)));

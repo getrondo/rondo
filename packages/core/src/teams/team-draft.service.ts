@@ -1,7 +1,6 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
 import { DraftStateSchema } from '@rondo/contracts';
-import { team, teamColor, teamDraft } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, team, teamColor, teamDraft } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -49,7 +48,7 @@ export const minimumPlayers = 8;
 export const usualTeamCount = (players: number): number => Math.max(2, Math.min(6, Math.round(players / playersPerTeam)));
 
 export const loadDraft = Effect.fn('Core.loadDraft')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, sessionId));
 
     if (!isDefined(row)) {
@@ -141,7 +140,7 @@ export const nextVariant = (inputs: TeamInputs, state: typeof DraftStateSchema.T
 export const goalkeepersOf = (inputs: TeamInputs): string[] => inputs.members.flatMap(member => (member.isGk ? [member.personId] : []));
 
 const storedSquad = Effect.fn('Core.storedSquad')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const teams = yield* db
         .select({ ordinal: team.ordinal, emoji: teamColor.emoji, name: teamColor.name })
         .from(team)
@@ -199,7 +198,7 @@ export const createDraft = Effect.fn('Core.createDraft')(function* (
     inputs: TeamInputs,
     marks: { readonly actorPersonId: string | null; readonly proposedAt: Date | null; readonly teamCount?: number }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const stored = yield* storedSquad(inputs.game.id);
     const seeded = seededState(inputs, stored);
     const state = seeded ?? freshState(inputs, marks.teamCount ?? usualTeamCount(inputs.players.length));
@@ -233,7 +232,7 @@ const saveState = Effect.fn('Core.saveDraftState')(function* (
     state: typeof DraftStateSchema.Type,
     marks: { readonly actorPersonId: string | null; readonly changedAt?: Date | null }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [saved] = yield* db
         .update(teamDraft)
         .set({
@@ -265,13 +264,13 @@ export const openDraft = Effect.fn('Core.openDraft')(function* (communityId: str
 
 // The draft row is held until the transaction ends: its version cannot move under the caller
 export const lockedVersion = Effect.fn('Core.lockedVersion')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ version: teamDraft.version }).from(teamDraft).where(eq(teamDraft.sessionId, sessionId)).for('update');
 
     return row?.version ?? null;
 });
 
-const lockedChange = Effect.fn('Core.changeDraft')(function* <Failure, Requirements>(
+const lockedChange = Effect.fn('Core.lockedChange')(function* <Failure, Requirements>(
     tap: { readonly sessionId: string; readonly version: number; readonly key: string; readonly actorPersonId: string | null },
     transform: (state: typeof DraftStateSchema.Type) => Effect.Effect<typeof DraftStateSchema.Type, Failure, Requirements>
 ) {
@@ -300,10 +299,14 @@ const lockedChange = Effect.fn('Core.changeDraft')(function* <Failure, Requireme
           } satisfies DraftChange);
 });
 
-export const changeDraft = <Failure, Requirements>(
+export const changeDraft = Effect.fn('Core.changeDraft')(function* <Failure, Requirements>(
     tap: { readonly sessionId: string; readonly version: number; readonly key: string; readonly actorPersonId: string | null },
     transform: (state: typeof DraftStateSchema.Type) => Effect.Effect<typeof DraftStateSchema.Type, Failure, Requirements>
-) => Db.use(db => db.transaction(() => lockedChange(tap, transform)));
+) {
+    const db = yield* DbService;
+
+    return yield* db.transaction(() => lockedChange(tap, transform));
+});
 
 export const prepareProposal = Effect.fn('Core.prepareProposal')(function* (inputs: TeamInputs, row: DraftRow) {
     const synced = syncRoster(
@@ -325,7 +328,7 @@ export const prepareProposal = Effect.fn('Core.prepareProposal')(function* (inpu
 
 // A squad posted by hand replaces the draft: the bot's proposal and its notes are over, old screens go stale
 export const reseedDraft = Effect.fn('Core.reseedDraft')(function* (communityId: string, sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const found = yield* loadDraft(sessionId);
     const inputs = yield* loadTeamInputs(communityId, sessionId);
     const stored = yield* storedSquad(sessionId);
@@ -347,7 +350,7 @@ export const reseedDraft = Effect.fn('Core.reseedDraft')(function* (communityId:
 });
 
 export const markRosterChanged = Effect.fn('Core.markRosterChanged')(function* (sessionId: string, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.update(teamDraft).set({ changedAt: now }).where(eq(teamDraft.sessionId, sessionId));
 });

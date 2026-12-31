@@ -2,10 +2,18 @@ import { expect, layer } from '@effect/vitest';
 import { syncMember } from '@rondo/core/identity/telegram-user';
 import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
 import { seedGame as seedBareGame } from '@rondo/core/testing/seed-game';
-import { pendingAction, processedUpdate, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import {
+    DbService,
+    attendance,
+    lineupEntry,
+    pendingAction,
+    processedUpdate,
+    session,
+    signup,
+    team,
+    teamMember,
+    telegramPoll
+} from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -15,7 +23,7 @@ import { runMaintenance } from '../src/jobs/maintenance.job';
 const afterTheGame = new Date('2026-12-04T22:00:00Z');
 
 const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId, sessionId } = yield* seedBareGame(slug);
     const people = yield* Effect.all([1n, 2n, 3n].map(id => syncMember(communityId, { id, firstName: `P${id}` }, 'active')));
     const [first = '', second = '', third = ''] = people;
@@ -29,19 +37,19 @@ const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
 });
 
 const outcomesOf = Effect.fn('test.outcomesOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db.select().from(attendance).where(eq(attendance.sessionId, sessionId));
 
     return new Map(rows.map(row => [row.personId, row.outcome]));
 });
 
 const addPoll = Effect.fn('test.addPoll')(function* (sessionId: string, pollId: string, messageId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db.insert(telegramPoll).values({ pollId, chatId: 100n, messageId, sessionId, options: ['in', 'out'] });
 });
 
 const isClosed = Effect.fn('test.isClosed')(function* (pollId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [poll] = yield* db.select().from(telegramPoll).where(eq(telegramPoll.pollId, pollId));
 
     return poll?.closedAt instanceof Date;
@@ -58,7 +66,7 @@ const record = recordingTest(() => {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it => {
     it.effect('fills sign-ups player by player when there is no line-up, and a manual outcome wins', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, first, second } = yield* seedGame('finish-signups-fc');
             yield* db.insert(attendance).values({ sessionId, personId: first, outcome: 'no_show', source: 'manual' });
             yield* runMaintenance(afterTheGame);
@@ -78,7 +86,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('lets the line-up decide, also with a player it could not name', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const posted = yield* seedGame('finish-lineup-fc');
             const unnamed = yield* seedGame('finish-unnamed-fc');
             const entry = { messageId: 5, teamOrdinal: 1, position: 1, resolvedBy: 'account' as const };
@@ -109,7 +117,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('takes the published teams as the line-up and ignores guests counted from chat', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const published = yield* seedGame('finish-teams-fc');
             const guests = yield* seedGame('finish-guests-fc');
             const refused = yield* seedGame('finish-refused-fc');
@@ -151,7 +159,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('finishes only games that are over, and no cancelled one', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const running = yield* seedGame('finish-running-fc');
             const cancelled = yield* seedGame('finish-cancelled-fc');
             yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, cancelled.sessionId));
@@ -169,7 +177,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('tries again to close the polls of finished and cancelled games', () =>
         record(function* ({ recorder, stopsOf }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const played = yield* seedGame('close-played-fc');
             const cancelled = yield* seedGame('close-cancelled-fc');
             const later = yield* seedGame('close-later-fc');
@@ -203,7 +211,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('removes the text of finished proposals after 30 days and keeps the receipt', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedBareGame('scrub-fc');
             const kept = { _tag: 'create_session', chatId: '-100', topicId: 7 };
             const receipt = { sessionId };
@@ -244,7 +252,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('tells the owners once a day how many updates were dropped, and nothing about them', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const ownerNotes = () =>
                 recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === 42).map(call => call.payload.text);
             const row = { attempts: 3, at: new Date('2026-12-04T10:00:00Z') };
@@ -265,7 +273,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
 
     it.effect('goes on after a failed step and tells the owners once a day', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* seedGame('finish-broken-fc');
             const before = recorder.calls.length;
             const later = new Date('2026-12-05T22:00:00Z');

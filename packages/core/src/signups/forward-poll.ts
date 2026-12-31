@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { messageRef, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, pollForward, telegramPoll } from '@rondo/db';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -14,7 +13,7 @@ import { audienceOf } from './audience';
 import type { GroupTarget } from '../interface/group-target.interface';
 
 const claimForward = Effect.fn('Core.claimForward')(function* (pollId: string, target: GroupTarget, resend: string | null) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const claimedAt = yield* DateTime.nowAsDate;
 
     if (isDefined(resend)) {
@@ -55,7 +54,7 @@ const claimForward = Effect.fn('Core.claimForward')(function* (pollId: string, t
 });
 
 export const claimOfToken = Effect.fn('Core.claimOfToken')(function* (sessionId: string, token: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [claim] = yield* db
         .select({ chatId: pollForward.chatId, topicId: pollForward.topicId })
         .from(pollForward)
@@ -66,7 +65,7 @@ export const claimOfToken = Effect.fn('Core.claimOfToken')(function* (sessionId:
 });
 
 export const unknownForwardsOf = Effect.fn('Core.unknownForwardsOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ chatId: pollForward.chatId, token: pollForward.token })
         .from(pollForward)
@@ -81,7 +80,7 @@ export const forwardPoll = Effect.fn('Core.forwardPoll')(function* (
     target: GroupTarget,
     { resend, pollId, approval }: { readonly resend: string | null; readonly pollId?: string | undefined; readonly approval: Approval }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [poll] = yield* db
         .select()
         .from(telegramPoll)

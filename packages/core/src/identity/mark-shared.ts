@@ -1,7 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry, personAlias } from '@rondo/db';
 import { and, count, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -10,7 +8,7 @@ import { syncSessionRoster } from '../roster/sync-session-roster';
 const minRepeats = 2;
 
 export const markShared = Effect.fn('Core.markShared')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const repeated = db
         .select({ aliasId: lineupEntry.aliasId, sessionId: lineupEntry.sessionId })
         .from(lineupEntry)

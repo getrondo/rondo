@@ -1,5 +1,4 @@
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -33,7 +32,7 @@ export const storeLineup = Effect.fn('Core.storeLineup')(function* ({
     senderName,
     chatId
 }: LiveLineup) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [lineup = posted] = yield* maskLineups(communityId, [posted]);
     const known = yield* loadDirectory(communityId);
 

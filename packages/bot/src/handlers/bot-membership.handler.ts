@@ -3,7 +3,7 @@ import { setChatSwitch } from '@rondo/core/community/chat-links';
 import { findLinkedChat } from '@rondo/core/community/community.repository';
 import { findKnownChat, isUpgrading } from '@rondo/core/community/group-settings';
 import { addMillis } from '@rondo/core/utils/add-millis.util';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { escapeHtml, type ChatMemberType, type ChatMemberUpdatedType } from '@rondo/telegram';
 import { sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -39,7 +39,7 @@ const noticesPerDay = 3;
 
 // One notice per chat and a few a day, or a stranger could make the bot write to the owners again and again
 const claimUnknown = Effect.fn('Bot.claimUnknownGroup')(function* (chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const at = yield* DateTime.nowAsDate;
 
     return yield* db.transaction(() =>

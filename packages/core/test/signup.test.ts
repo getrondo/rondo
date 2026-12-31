@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session, signup, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -21,7 +19,7 @@ const user = (id: number) => ({ id: BigInt(id), firstName: `Player${id}` });
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot poll', it => {
     it.effect('waitlists over capacity and promotes the first waiting player when a seat frees up', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('signup-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
             const sessionId = yield* createSession({
@@ -84,7 +82,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
 
     it.effect('keeps a repeated yes in place and queues a returning field player last', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const game = yield* seedGame('signup-repeat', 1);
             const { sessionId } = game;
             const pollId = 'repeat';
@@ -127,7 +125,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
 
     it.effect('gives the last seat to one of two votes and refuses votes after the game', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('signup-race-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
             const sessionId = yield* createSession({
@@ -154,7 +152,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
 
     it.effect('rolls back every domain write of a failed transaction', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('rollback-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
             yield* Effect.exit(

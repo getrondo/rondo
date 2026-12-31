@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { importedPoll, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, importedPoll, lineupEntry, pollVote, session, signup, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,7 +20,7 @@ const range = { from: '2026-01-01', to: '2026-12-31' };
 const player = 500n;
 
 const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     const organizer = yield* upsertTelegramUser({ id: base, firstName: 'Org' });
     const personId = yield* syncMember(communityId, { id: player + base, firstName: 'Player', username: `player${base}` }, 'active');
@@ -237,7 +234,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('participation and squads as
 
     it.effect('reads the answers of bot polls poll by poll, and a retracted answer is none', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, personId, addGame } = yield* seeded('bot-poll-fc', 6000n);
             const game = yield* addGame('2026-05-04');
             const older = yield* addGame('2026-05-11');
@@ -286,7 +283,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('participation and squads as
 
     it.effect('counts late players and those who left early as recorded attendance, like the ranking', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, personId, addGame } = yield* seeded('outcomes-fc', 8000n);
             const sessionIds = yield* Effect.all(['2026-05-04', '2026-05-11', '2026-05-18', '2026-05-25'].map(date => addGame(date)));
             const outcomes = ['attended', 'late', 'left_early', 'no_show'] as const;
@@ -308,7 +305,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('participation and squads as
 
     it.effect('counts a squad with only unidentified players as a posted squad', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, addGame } = yield* seeded('unidentified-fc', 7000n);
             const sessionId = yield* addGame('2026-05-04');
             yield* db

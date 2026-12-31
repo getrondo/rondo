@@ -2,10 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
 import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
 import { seedGame } from '@rondo/core/testing/seed-game';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, messageRef, pendingAction, session, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,7 +20,7 @@ const night = new Date('2026-11-28T03:00:00Z');
 const closeButton = '🔒 Закрити опитування';
 
 const switchOff = Effect.fn('test.switchOff')(function* (chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db
         .update(telegramChat)
         .set({ isPosting: false })
@@ -31,12 +28,12 @@ const switchOff = Effect.fn('test.switchOff')(function* (chatId: number) {
 });
 
 const setStatus = Effect.fn('test.setStatus')(function* (sessionId: string, status: 'played' | 'cancelled') {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db.update(session).set({ status }).where(eq(session.id, sessionId));
 });
 
 const isPollClosed = Effect.fn('test.isPollClosed')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const polls = yield* db.select().from(telegramPoll).where(eq(telegramPoll.sessionId, sessionId));
 
     return polls.every(poll => poll.closedAt instanceof Date);
@@ -65,7 +62,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 
     it.effect('closes an interrupted approval preview but keeps a request whose buttons may have arrived', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('approval-deadline');
             yield* linkGroup(communityId, { chatId: -2301 });
             yield* linkGroup(communityId, { chatId: -2302, purpose: 'other' });
@@ -108,7 +105,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 
     it.effect('replaces an interrupted offer to close a poll once', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('closure-deadline');
             yield* linkGroup(communityId, { chatId: -2300 });
             yield* db.insert(telegramPoll).values({ pollId: 'closure', chatId: -2300n, messageId: 1, sessionId, options: ['in', 'out'] });
@@ -125,7 +122,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll that stays open', it => {
     it.effect('is told to the approver once after the game, and their one tap closes it while the group is off, and nothing else', () =>
         record(function* ({ posted, methodsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver, helper, sessionId, communityId } = yield* posted('open-night', 4501, -45_001);
             yield* switchOff(-45_001);
             yield* setStatus(sessionId, 'played');
@@ -181,7 +178,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
 
     it.effect('is offered again by the nightly job when the offer ran out without an answer', () =>
         record(function* ({ posted }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver, sessionId } = yield* posted('open-ran-out', 4691, -46_911);
             yield* switchOff(-46_911);
             yield* setStatus(sessionId, 'played');
@@ -198,7 +195,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
 
     it.effect('is told without a button for a group that is not linked any more, and to the owners when there is no approver', () =>
         record(function* ({ posted, recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const gone = yield* posted('open-unlinked', 4521, -45_021);
             yield* db.delete(telegramChat).where(eq(telegramChat.chatId, -45_021n));
             yield* setStatus(gone.sessionId, 'played');
@@ -306,7 +303,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
         'is offered again by the job when the approver was not reached, appears later or the group is linked, and after its time',
         () =>
             record(function* ({ posted, recorder }) {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const { approver, sessionId, communityId } = yield* posted('open-later', 4611, -46_011);
                 const owner = conversation(recorder, adminNumbered(42));
                 yield* switchOff(-46_011);
@@ -343,7 +340,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
 
     it.effect('that was found before the time of the job ran out is still offered', () =>
         record(function* ({ posted, recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* posted('open-timeout', 4621, -46_021);
             yield* switchOff(-46_021);
             yield* setStatus(sessionId, 'played');
@@ -364,7 +361,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
 
     it.effect('gets a fresh button when a copy was recorded after the approver was told', () =>
         record(function* ({ posted, methodsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver, communityId, sessionId } = yield* posted('open-copy', 4561, -45_061);
             yield* switchOff(-45_061);
             yield* setStatus(sessionId, 'cancelled');
@@ -390,7 +387,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the words 
     it.effect('say nothing about a poll the game does not have', () =>
         record(function* ({ posted }) {
             const { approver, sessionId } = yield* posted('words-none', 4571, -45_071);
-            const db = yield* Db;
+            const db = yield* DbService;
             yield* db.delete(telegramPoll).where(eq(telegramPoll.sessionId, sessionId));
             yield* approver.type('/games');
             yield* approver.tap('Пт 27.11 19:00');
@@ -415,7 +412,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the words 
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a request that is withdrawn', it => {
     it.effect('is over for the approver, who is told, and cannot be withdrawn after the answer', () =>
         record(function* ({ recorder, methodsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('withdraw', { groupChatId: -45_091, adminId: 4591 });
             yield* grantOrganizer(communityId, 4592);
             const approver = conversation(recorder, adminNumbered(4591));

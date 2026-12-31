@@ -1,12 +1,9 @@
-import { community } from '@rondo/db/schema/org.schema';
-import { importedPoll, pendingAction, sourceRef } from '@rondo/db/schema/platform.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, importedPoll, lineupEntry, pendingAction, sourceRef } from '@rondo/db';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const moveImportedChat = Effect.fn('Core.moveImportedChat')(function* (from: number, to: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.execute(sql`
         delete from ingest.source_ref old

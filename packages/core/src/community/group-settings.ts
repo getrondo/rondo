@@ -1,10 +1,6 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { CommunitySettingsSchema, GroupsFileSchema, resolveLocale } from '@rondo/contracts';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, community, pendingAction, person, telegramAccount, telegramChat } from '@rondo/db';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -28,7 +24,7 @@ export const isUsualDay = ({ weekdays }: Pick<KnownChat, 'weekdays'>, weekday: n
     weekdays.some(name => weekdayNames[weekday] === name);
 
 export const knownChatsOf = Effect.fn('Core.knownChatsOf')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ settings: community.settings }).from(community).where(eq(community.id, communityId));
 
     return chatsIn(row?.settings);
@@ -38,7 +34,7 @@ const supergroupsFrom = -1_000_000_000_000;
 
 // A basic group that becomes a supergroup shows up under a new id, sometimes before Telegram says so
 export const isUpgrading = Effect.fn('Core.isUpgrading')(function* (title: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const known = yield* db.select({ settings: community.settings }).from(community);
     const linked = yield* db.select({ chatId: telegramChat.chatId, title: telegramChat.title }).from(telegramChat);
 
@@ -48,7 +44,7 @@ export const isUpgrading = Effect.fn('Core.isUpgrading')(function* (title: strin
 });
 
 export const findKnownChat = Effect.fn('Core.findKnownChat')(function* (chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ communityId: community.id, settings: community.settings })
         .from(community)
@@ -60,7 +56,7 @@ export const findKnownChat = Effect.fn('Core.findKnownChat')(function* (chatId: 
 
 // One designated account, and only while it is an admin: another account of the same person is not the approver
 export const approverOf = Effect.fn('Core.approverOf')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ tgUserId: telegramAccount.tgUserId, languageCode: telegramAccount.languageCode, name: person.displayName })
         .from(community)
@@ -77,7 +73,7 @@ export const isApproverOf = (tgUserId: bigint, communityId: string) =>
     approverOf(communityId).pipe(Effect.map(Option.exists(approver => approver.tgUserId === tgUserId)));
 
 const foreignChats = Effect.fn('Core.foreignChats')(function* (communityId: string, chats: readonly KnownChat[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const others = yield* db.select({ settings: community.settings }).from(community).where(ne(community.id, communityId));
     const linked = yield* db.select().from(telegramChat).where(ne(telegramChat.communityId, communityId));
     const taken = new Set([...others.flatMap(({ settings }) => chatsIn(settings)), ...linked].map(({ chatId }) => Number(chatId)));
@@ -88,7 +84,7 @@ const foreignChats = Effect.fn('Core.foreignChats')(function* (communityId: stri
 const refused = (code: 'chat_not_linked' | 'not_admin' | 'person_not_found') => ActionFailedError.make({ failure: { code } });
 
 const storeGroups = Effect.fn('Core.storeGroups')(function* ({ slug, approverTgUserId, chats }: typeof GroupsFileSchema.Type) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const approver = BigInt(approverTgUserId);
     const [home] = yield* db.select().from(community).where(eq(community.slug, slug));
     const personId = yield* personIdOfTelegramUser(approver);
@@ -132,6 +128,7 @@ const storeGroups = Effect.fn('Core.storeGroups')(function* ({ slug, approverTgU
 });
 
 // One load at a time, whatever the community: a chat belongs to one of them
-export const loadGroups = Effect.fn('Core.loadGroups')((file: typeof GroupsFileSchema.Type) =>
-    withCommunityLock({ slug: '' }, withCommunityLock({ slug: file.slug }, storeGroups(file)))
-);
+export const loadGroups = Effect.fn('Core.loadGroups')(function* (file: typeof GroupsFileSchema.Type) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock({ slug: '' }, db.withCommunityLock({ slug: file.slug }, storeGroups(file)));
+});

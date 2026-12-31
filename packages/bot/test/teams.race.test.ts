@@ -1,8 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
 import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
-import { adminState } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, adminState } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -19,7 +18,7 @@ const withoutPostgres = isEmptyString(raceDatabaseUrl);
 layer(raceMenuLayer, { timeout: 120_000, excludeTestServices: true })('team taps on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('takes one answer when the same pasted question is answered twice at once', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const adminId = yield* Random.nextIntBetween(100_000, 900_000);
             yield* startUpdatesAt(adminId * 1000);
             yield* teamsGame(`teams-race-paste-${performance.now()}`, { groupChatId: -adminId, adminId, players: 23 });

@@ -1,9 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, lineupEntry, personAlias, session } from '@rondo/db';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -35,7 +31,7 @@ interface EntryTarget {
 }
 
 export const requireAlias = Effect.fn('Core.requireAlias')(function* (communityId: string, aliasId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [alias] = yield* db
         .select()
         .from(personAlias)
@@ -52,11 +48,11 @@ const requirePerson = Effect.fn('Core.requirePerson')(function* (communityId: st
     return personId;
 });
 
-export const linkAlias = Effect.fn('Core.linkAlias')((input: AliasTarget & { readonly personId: string }) =>
-    withCommunityLock(
+export const linkAlias = Effect.fn('Core.linkAlias')(function* (input: AliasTarget & { readonly personId: string }) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
-            const db = yield* Db;
             const alias = yield* requireAlias(input.communityId, input.aliasId);
 
             if (alias.kind === 'placeholder') {
@@ -94,11 +90,12 @@ export const linkAlias = Effect.fn('Core.linkAlias')((input: AliasTarget & { rea
 
             return input.personId;
         })
-    )
-);
+    );
+});
 
-export const unlinkAlias = Effect.fn('Core.unlinkAlias')((input: AliasTarget) =>
-    withCommunityLock(
+export const unlinkAlias = Effect.fn('Core.unlinkAlias')(function* (input: AliasTarget) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
             const alias = yield* requireAlias(input.communityId, input.aliasId);
@@ -125,11 +122,11 @@ export const unlinkAlias = Effect.fn('Core.unlinkAlias')((input: AliasTarget) =>
 
             return alias.id;
         })
-    )
-);
+    );
+});
 
 const requireEntry = Effect.fn('Core.requireEntry')(function* ({ communityId, entryId }: EntryTarget) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [found] = yield* db
         .select({ entry: lineupEntry, alias: personAlias })
         .from(lineupEntry)
@@ -141,7 +138,7 @@ const requireEntry = Effect.fn('Core.requireEntry')(function* ({ communityId, en
 });
 
 const isInLineup = Effect.fn('Core.isInLineup')(function* (entry: LineupEntry, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ id: lineupEntry.id })
         .from(lineupEntry)
@@ -159,7 +156,7 @@ const assignEntry = Effect.fn('Core.assignEntry')(function* (
         readonly action: 'entry.link' | 'entry.unlink';
     }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { action, ...values } = change;
 
     yield* db.update(lineupEntry).set(values).where(eq(lineupEntry.id, entry.id));
@@ -177,8 +174,9 @@ const assignEntry = Effect.fn('Core.assignEntry')(function* (
     return entry.id;
 });
 
-export const linkEntry = Effect.fn('Core.linkEntry')((input: EntryTarget & { readonly personId: string }) =>
-    withCommunityLock(
+export const linkEntry = Effect.fn('Core.linkEntry')(function* (input: EntryTarget & { readonly personId: string }) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
             const { entry } = yield* requireEntry(input);
@@ -190,11 +188,12 @@ export const linkEntry = Effect.fn('Core.linkEntry')((input: EntryTarget & { rea
 
             return yield* assignEntry(input, entry, { personId: input.personId, resolvedBy: 'manual', action: 'entry.link' });
         })
-    )
-);
+    );
+});
 
-export const unlinkEntry = Effect.fn('Core.unlinkEntry')((input: EntryTarget) =>
-    withCommunityLock(
+export const unlinkEntry = Effect.fn('Core.unlinkEntry')(function* (input: EntryTarget) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
             const { entry, alias } = yield* requireEntry(input);
@@ -216,11 +215,11 @@ export const unlinkEntry = Effect.fn('Core.unlinkEntry')((input: EntryTarget) =>
                 action: 'entry.unlink'
             });
         })
-    )
-);
+    );
+});
 
 export const reviewEntries = Effect.fn('Core.reviewEntries')(function* (communityId: string, limit: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const vote = latestVotes(db);
     const unlisted = sql`not exists (
         select 1 from play.lineup_entry listed where listed.session_id = ${lineupEntry.sessionId} and listed.person_id = ${vote.personId}
