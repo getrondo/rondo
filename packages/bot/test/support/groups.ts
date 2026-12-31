@@ -8,7 +8,7 @@ import * as Effect from 'effect/Effect';
 
 import { handleUpdate } from '../../src/handle-update';
 
-export const bot = { id: 0, is_bot: true as const, first_name: 'Rondo', username: 'rondo_bot' };
+const bot = { id: 0, is_bot: true as const, first_name: 'Rondo', username: 'rondo_bot' };
 
 export const groupOf = (id: number, title = 'Games') => ({ id, type: 'supergroup' as const, title });
 

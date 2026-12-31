@@ -38,11 +38,9 @@ const claimUpdate = Effect.fn('Bot.claimUpdate')(function* (updateId: number) {
         .onConflictDoUpdate({
             target: processedUpdate.updateId,
             set: { attempts: sql`${processedUpdate.attempts} + 1`, at },
-            setWhere: and(
-                isNull(processedUpdate.doneAt),
-                lt(processedUpdate.attempts, maxAttempts),
-                lte(processedUpdate.at, addMillis(at, -leaseMs))
-            )
+            setWhere: sql`${isNull(processedUpdate.doneAt)}
+                and ${lt(processedUpdate.attempts, maxAttempts)}
+                and ${lte(processedUpdate.at, addMillis(at, -leaseMs))}`
         })
         .returning({ updateId: processedUpdate.updateId });
 

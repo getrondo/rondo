@@ -1,7 +1,8 @@
 export default {
+    defaultIgnores: false,
     extends: ['@commitlint/config-conventional', '@commitlint/config-workspace-scopes'],
     rules: {
-        'type-enum': [2, 'always', ['feat', 'fix', 'refactor', 'perf', 'docs', 'style', 'test', 'chore', 'ci', 'revert']],
+        'type-enum': [2, 'always', ['build', 'i18n', 'feat', 'fix', 'refactor', 'perf', 'docs', 'style', 'test', 'chore', 'ci', 'revert']],
         'scope-empty': [0],
         'subject-case': [2, 'never', ['start-case', 'pascal-case', 'upper-case']],
         'subject-empty': [2, 'never'],

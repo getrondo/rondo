@@ -1,8 +1,9 @@
-import { postRoute, runAfterwards } from '@/server/post-route';
-import { readJson } from '@/server/read-json';
 import { answerBoard } from '@rondo/bot/board/answer-board';
 import { refreshPost } from '@rondo/bot/menu/record/deliver-post';
 import * as Effect from 'effect/Effect';
+
+import { postRoute, runAfterwards } from '../../../server/post-route.ts';
+import { readJson } from '../../../server/read-json.ts';
 
 export const maxDuration = 60;
 

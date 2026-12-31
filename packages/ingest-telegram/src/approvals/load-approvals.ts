@@ -175,7 +175,8 @@ export const compareApprovals = Effect.fn('Approvals.compareApprovals')(function
         .innerJoin(personAlias, eq(personAlias.id, lineupEntry.aliasId))
         .leftJoin(telegramAccount, eq(telegramAccount.personId, lineupEntry.personId))
         .where(and(eq(community.slug, slug), eq(lineupEntry.isGuest, false), ne(lineupEntry.teamOrdinal, 0)));
-    const dayOf = ({ date, chatId }: { readonly date: string; readonly chatId?: number | null }): string => `${date}|${chatId ?? 'main'}`;
+    const dayOf = ({ date, chatId }: { readonly date: string; readonly chatId?: number | null | undefined }): string =>
+        `${date}|${chatId ?? 'main'}`;
     const linked = new Set(stored.map(row => `${row.aliasNorm}|${dayOf(row)}|${row.tgUserId}`));
     const named = new Set(stored.map(row => `${row.aliasNorm}|${dayOf(row)}`));
     const messages = new Set(stored.map(row => `${dayOf(row)}|${row.messageId}`));

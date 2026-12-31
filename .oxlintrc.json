@@ -1,7 +1,12 @@
 {
     "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
-    "plugins": ["typescript", "import", "promise", "node", "unicorn", "oxc"],
+    "plugins": ["typescript", "import", "oxc", "unicorn", "promise", "node"],
     "jsPlugins": [
+        "./packages/lint/src/index.ts",
+        {
+            "name": "react-effect",
+            "specifier": "eslint-plugin-react-you-might-not-need-an-effect"
+        },
         {
             "name": "slop",
             "specifier": "eslint-plugin-slop"
@@ -15,746 +20,744 @@
             "specifier": "eslint-plugin-regexp"
         },
         {
-            "name": "rondo",
-            "specifier": "./lint-rules/index.mjs"
-        },
-        {
             "name": "n",
             "specifier": "eslint-plugin-n"
         }
     ],
-    "categories": {
-        "correctness": "error",
-        "suspicious": "error",
-        "pedantic": "error",
-        "style": "off",
-        "perf": "error",
-        "restriction": "off"
-    },
     "options": {
         "typeAware": true,
         "reportUnusedDisableDirectives": "error"
     },
-    "env": {
-        "builtin": true
+    "categories": {
+        "correctness": "error",
+        "suspicious": "error",
+        "pedantic": "error",
+        "perf": "error"
     },
+    "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/.next/**", "**/next-env.d.ts", "**/drizzle/**"],
     "settings": {
+        "architecture": {
+            "rootModules": {
+                "apps/web": "server",
+                "packages/lint": "plugin"
+            },
+            "packageDirections": {
+                "@rondo/web": ["@rondo/assistant", "@rondo/bot", "@rondo/core", "@rondo/db", "@rondo/telegram"],
+                "@rondo/assistant": ["@rondo/core", "@rondo/db", "@rondo/telegram"],
+                "@rondo/bot": ["@rondo/assistant", "@rondo/core", "@rondo/db", "@rondo/telegram"],
+                "@rondo/core": ["@rondo/db", "@rondo/telegram"],
+                "@rondo/db": [],
+                "@rondo/ingest-telegram": ["@rondo/core", "@rondo/db"],
+                "@rondo/telegram": [],
+                "@rondo/lint": []
+            },
+            "frameworkDirs": ["apps/web/src/app"],
+            "kinds": [
+                "schema",
+                "type",
+                "interface",
+                "enum",
+                "error",
+                "constant",
+                "util",
+                "type-guard",
+                "mapper",
+                "handler",
+                "service",
+                "repository",
+                "provider",
+                "layer",
+                "runtime",
+                "task",
+                "prompt",
+                "hook",
+                "component",
+                "rule"
+            ]
+        },
         "n": {
             "version": ">=26.13.0"
         }
     },
-    "ignorePatterns": [
-        "**/.next/**",
-        "**/next-env.d.ts",
-        ".turbo/**",
-        "dist/**",
-        "coverage/**",
-        "node_modules/**",
-        ".claude/**",
-        ".agents/**",
-        "**/*.d.ts",
-        "drizzle/**"
-    ],
     "rules": {
-        "arrow-body-style": ["error", "as-needed"],
-        "capitalized-comments": "off",
-        "class-methods-use-this": "off",
-        "complexity": ["error", 25],
-        "curly": ["error", "all"],
-        "default-case": "error",
-        "default-case-last": "error",
-        "default-param-last": "error",
-        "func-name-matching": "error",
-        "func-names": [
-            "error",
-            "always",
-            {
-                "generators": "never"
-            }
-        ],
-        "func-style": "off",
-        "import/no-unassigned-import": [
-            "error",
-            {
-                "allow": ["server-only"]
-            }
-        ],
-        "grouped-accessor-pairs": "error",
-        "guard-for-in": "error",
-        "id-denylist": "error",
-        "id-length": [
-            "error",
-            {
-                "min": 2,
-                "exceptions": [
-                    "i",
-                    "j",
-                    "k",
-                    "x",
-                    "y",
-                    "z",
-                    "t",
-                    "s",
-                    "e",
-                    "p",
-                    "m",
-                    "n",
-                    "a",
-                    "b",
-                    "v",
-                    "r",
-                    "w",
-                    "h",
-                    "_",
-                    "o",
-                    "d",
-                    "g",
-                    "f",
-                    "l",
-                    "c",
-                    "q",
-                    "T"
-                ]
-            }
-        ],
-        "id-match": "error",
-        "init-declarations": "off",
-        "logical-assignment-operators": "error",
-        "max-lines": [
-            "error",
-            {
-                "max": 300,
-                "skipBlankLines": true
-            }
-        ],
-        "max-lines-per-function": [
-            "error",
-            {
-                "max": 250,
-                "skipBlankLines": true
-            }
-        ],
-        "max-params": [
-            "error",
-            {
-                "max": 4
-            }
-        ],
-        "max-statements": "off",
-        "new-cap": "off",
-        "no-alert": "error",
-        "no-bitwise": "error",
-        "no-console": "error",
-        "no-continue": "off",
-        "no-div-regex": "error",
-        "no-duplicate-imports": "error",
-        "no-empty": "error",
-        "no-empty-function": [
-            "error",
-            {
-                "allow": ["constructors"]
-            }
-        ],
-        "no-eq-null": "error",
-        "no-extra-label": "error",
-        "no-implicit-coercion": "error",
-        "no-implicit-globals": "error",
-        "no-implied-eval": "error",
-        "no-label-var": "error",
-        "no-labels": "error",
-        "no-lone-blocks": "error",
-        "no-magic-numbers": "off",
-        "no-multi-assign": "error",
-        "no-multi-str": "error",
-        "no-nested-ternary": "error",
-        "no-new-func": "error",
-        "no-param-reassign": "error",
-        "no-plusplus": "error",
-        "no-proto": "error",
-        "no-regex-spaces": "error",
-        "no-restricted-imports": [
-            "error",
-            {
-                "paths": [
-                    {
-                        "name": "effect",
-                        "message": "Import Effect modules by subpath, e.g. import * as Effect from 'effect/Effect'"
-                    },
-                    {
-                        "name": "zod",
-                        "message": "Use effect/Schema."
-                    }
-                ]
-            }
-        ],
-        "no-restricted-properties": [
-            "error",
-            {
-                "object": "Reflect",
-                "property": "get",
-                "message": "Use typed property access, `in` narrowing, or decode the value with Schema."
-            },
-            {
-                "object": "Reflect",
-                "property": "apply",
-                "message": "Call the function directly with typed arguments."
-            },
-            {
-                "object": "vi",
-                "property": "mock",
-                "message": "Replace module mocking with a real dependency seam such as a test Layer."
-            },
-            {
-                "object": "vi",
-                "property": "doMock",
-                "message": "Replace module mocking with a real dependency seam such as a test Layer."
-            },
-            {
-                "object": "mock",
-                "property": "module",
-                "message": "Replace module mocking with a real dependency seam such as a test Layer."
-            },
-            {
-                "object": "Map",
-                "property": "groupBy",
-                "message": "Needs Chrome 117, Firefox 119, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Object",
-                "property": "groupBy",
-                "message": "Needs Chrome 117, Firefox 119, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Array",
-                "property": "fromAsync",
-                "message": "Needs Chrome 121, Firefox 115, Safari 16.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Promise",
-                "property": "withResolvers",
-                "message": "Needs Chrome 119, Firefox 121, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Promise",
-                "property": "try",
-                "message": "Needs Chrome 128, Firefox 134, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Iterator",
-                "property": "from",
-                "message": "Needs Chrome 122, Firefox 131, Safari 18.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "RegExp",
-                "property": "escape",
-                "message": "Needs Chrome 136, Firefox 134, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Uint8Array",
-                "property": "fromBase64",
-                "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "object": "Uint8Array",
-                "property": "fromHex",
-                "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "toBase64",
-                "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "toHex",
-                "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "symmetricDifference",
-                "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "isSubsetOf",
-                "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "isSupersetOf",
-                "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "isDisjointFrom",
-                "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "toReversed",
-                "message": "Needs Chrome 110, Firefox 115, Safari 16 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "toSpliced",
-                "message": "Needs Chrome 110, Firefox 115, Safari 16 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            },
-            {
-                "property": "with",
-                "message": "Needs Chrome 110, Firefox 115, Safari 16 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
-            }
-        ],
-        "no-return-assign": "error",
-        "no-script-url": "error",
-        "no-sequences": "error",
-        "no-template-curly-in-string": "error",
-        "no-ternary": "off",
-        "no-throw-literal": "error",
-        "no-undef": "off",
-        "no-undefined": "error",
-        "no-underscore-dangle": "off",
-        "no-unreachable-loop": "error",
-        "no-unused-vars": [
-            "error",
-            {
-                "args": "all",
-                "argsIgnorePattern": "^_",
-                "caughtErrors": "all",
-                "caughtErrorsIgnorePattern": "^_",
-                "destructuredArrayIgnorePattern": "^_",
-                "varsIgnorePattern": "(^_)|(Fields$)",
-                "ignoreRestSiblings": true
-            }
-        ],
-        "no-use-before-define": "error",
-        "no-useless-assignment": "error",
-        "no-useless-computed-key": "error",
-        "no-var": "error",
-        "no-void": "off",
-        "no-warning-comments": [
-            "error",
-            {
-                "terms": ["fixme", "xxx"],
-                "location": "start"
-            }
-        ],
-        "object-shorthand": "error",
-        "one-var": "off",
-        "operator-assignment": "error",
-        "prefer-arrow-callback": [
-            "error",
-            {
-                "allowNamedFunctions": true
-            }
-        ],
-        "prefer-const": "error",
-        "prefer-destructuring": "error",
-        "prefer-exponentiation-operator": "error",
-        "prefer-named-capture-group": "off",
-        "prefer-numeric-literals": "error",
-        "prefer-object-has-own": "error",
-        "prefer-object-spread": "error",
-        "prefer-promise-reject-errors": "error",
-        "prefer-regex-literals": "error",
-        "prefer-rest-params": "error",
-        "prefer-spread": "error",
-        "prefer-template": "error",
-        "require-await": "off",
-        "require-unicode-regexp": "off",
-        "sort-keys": "off",
-        "unicode-bom": "error",
-        "vars-on-top": "error",
-        "yoda": "error",
-        "typescript/dot-notation": "error",
-        "typescript/ban-ts-comment": [
-            "error",
-            {
-                "ts-expect-error": "allow-with-description",
-                "minimumDescriptionLength": 5
-            }
-        ],
-        "typescript/no-confusing-void-expression": [
-            "error",
-            {
-                "ignoreArrowShorthand": true,
-                "ignoreVoidOperator": true
-            }
-        ],
-        "typescript/no-deprecated": "off",
-        "typescript/no-dynamic-delete": "error",
-        "typescript/no-empty-object-type": "error",
-        "typescript/no-explicit-any": "error",
-        "typescript/no-invalid-void-type": "error",
-        "typescript/no-meaningless-void-operator": "error",
-        "typescript/no-misused-promises": "error",
-        "typescript/no-namespace": "error",
-        "typescript/no-non-null-asserted-nullish-coalescing": "error",
-        "typescript/no-non-null-assertion": "off",
-        "typescript/no-require-imports": "error",
-        "typescript/no-unnecessary-condition": "error",
-        "typescript/no-unnecessary-type-parameters": "error",
-        "typescript/prefer-literal-enum-member": "error",
-        "typescript/prefer-reduce-type-parameter": "error",
-        "typescript/prefer-return-this-type": "error",
-        "typescript/require-await": "off",
-        "typescript/restrict-plus-operands": [
-            "error",
-            {
-                "allowAny": false,
-                "allowBoolean": false,
-                "allowNullish": false,
-                "allowNumberAndString": false,
-                "allowRegExp": false
-            }
-        ],
-        "typescript/restrict-template-expressions": [
-            "error",
-            {
-                "allowNumber": true
-            }
-        ],
-        "typescript/return-await": ["error", "error-handling-correctness-only"],
-        "typescript/unified-signatures": "error",
-        "typescript/use-unknown-in-catch-callback-variable": "error",
-        "typescript/explicit-member-accessibility": [
-            "error",
-            {
-                "accessibility": "no-public"
-            }
-        ],
-        "typescript/promise-function-async": "off",
-        "typescript/explicit-function-return-type": "off",
-        "import/named": "error",
-        "import/namespace": "error",
-        "import/default": "error",
-        "import/export": "error",
-        "import/no-named-as-default": "off",
-        "import/no-named-as-default-member": "error",
-        "import/no-duplicates": "error",
-        "import/no-cycle": "error",
-        "import/extensions": "off",
-        "slop/no-chained-type-assertions": "error",
-        "slop/no-trivial-type-aliases": "error",
-        "no-comment-slop/max-comment-lines": "error",
-        "no-comment-slop/multiline-jsdoc-format": "error",
-        "no-comment-slop/no-banner-comment": "error",
-        "no-comment-slop/no-em-dash": "error",
-        "no-comment-slop/no-foreign-syntax": "error",
-        "no-comment-slop/no-jargon": "error",
-        "no-comment-slop/no-prose-semicolon": "error",
-        "no-comment-slop/no-trailing-period": "error",
-        "no-comment-slop/prefer-jsdoc-for-exports": "off",
-        "no-comment-slop/prefer-jsdoc-for-members": "off",
-        "regexp/confusing-quantifier": "error",
-        "regexp/control-character-escape": "error",
-        "regexp/match-any": "error",
-        "regexp/negation": "error",
-        "regexp/no-contradiction-with-assertion": "error",
-        "regexp/no-dupe-characters-character-class": "error",
-        "regexp/no-dupe-disjunctions": "error",
-        "regexp/no-empty-alternative": "error",
-        "regexp/no-empty-capturing-group": "error",
-        "regexp/no-empty-group": "error",
-        "regexp/no-empty-lookarounds-assertion": "error",
-        "regexp/no-empty-string-literal": "error",
-        "regexp/no-escape-backspace": "error",
-        "regexp/no-extra-lookaround-assertions": "error",
-        "regexp/no-invisible-character": "error",
-        "regexp/no-lazy-ends": "error",
-        "regexp/no-legacy-features": "error",
-        "regexp/no-misleading-capturing-group": "error",
-        "regexp/no-misleading-unicode-character": "error",
-        "regexp/no-missing-g-flag": "error",
-        "regexp/no-non-standard-flag": "error",
-        "regexp/no-obscure-range": "error",
-        "regexp/no-optional-assertion": "error",
-        "regexp/no-potentially-useless-backreference": "error",
-        "regexp/no-super-linear-backtracking": "error",
-        "regexp/no-trivially-nested-assertion": "error",
-        "regexp/no-trivially-nested-quantifier": "error",
-        "regexp/no-unused-capturing-group": "error",
-        "regexp/no-useless-assertions": "error",
-        "regexp/no-useless-backreference": "error",
-        "regexp/no-useless-character-class": "error",
-        "regexp/no-useless-dollar-replacements": "error",
-        "regexp/no-useless-flag": "error",
-        "regexp/no-useless-lazy": "error",
-        "regexp/no-useless-non-capturing-group": "error",
-        "regexp/no-useless-quantifier": "error",
-        "regexp/no-useless-range": "error",
-        "regexp/no-useless-set-operand": "error",
-        "regexp/no-useless-string-literal": "error",
-        "regexp/no-useless-two-nums-quantifier": "error",
-        "regexp/no-zero-quantifier": "error",
-        "regexp/optimal-lookaround-quantifier": "error",
-        "regexp/optimal-quantifier-concatenation": "error",
-        "regexp/prefer-character-class": "error",
-        "regexp/prefer-d": "error",
-        "regexp/prefer-plus-quantifier": "error",
-        "regexp/prefer-predefined-assertion": "error",
-        "regexp/prefer-question-quantifier": "error",
-        "regexp/prefer-range": "error",
-        "regexp/prefer-set-operation": "error",
-        "regexp/prefer-star-quantifier": "error",
-        "regexp/prefer-unicode-codepoint-escapes": "error",
-        "regexp/prefer-w": "error",
-        "regexp/simplify-set-operations": "error",
-        "regexp/sort-flags": "error",
-        "regexp/strict": "error",
-        "regexp/use-ignore-case": "error",
-        "regexp/no-super-linear-move": "error",
-        "promise/no-return-wrap": "error",
-        "promise/param-names": "error",
-        "promise/catch-or-return": "error",
-        "promise/no-nesting": "error",
-        "promise/no-promise-in-callback": "error",
-        "promise/no-callback-in-promise": "error",
-        "promise/avoid-new": "off",
-        "promise/no-return-in-finally": "error",
-        "promise/valid-params": "error",
-        "unicorn/prefer-object-from-entries": "error",
-        "unicorn/prefer-response-static-json": "error",
-        "sort-imports": "off",
-        "import/no-default-export": "off",
-        "import/consistent-type-specifier-style": "off",
-        "import/no-nodejs-modules": "off",
+        "architecture/file-layout": "error",
+        "architecture/one-export-per-file": "error",
+        "architecture/export-matches-file-name": "error",
+        "architecture/no-barrel": "error",
+        "architecture/import-ending": "error",
+        "architecture/module-boundaries": "error",
+        "architecture/hook-calls-hook": "error",
+        "architecture/workspace-name": "error",
         "unicorn/filename-case": [
             "error",
             {
                 "case": "kebabCase"
             }
         ],
-        "unicorn/no-null": "off",
-        "unicorn/prefer-top-level-await": "off",
-        "unicorn/no-nested-ternary": "error",
-        "unicorn/prefer-query-selector": "off",
-        "unicorn/no-array-for-each": "error",
-        "unicorn/no-array-reduce": "off",
-        "unicorn/switch-case-braces": "error",
-        "unicorn/prefer-number-properties": "error",
-        "unicorn/prefer-dom-node-text-content": "off",
-        "unicorn/prefer-global-this": "off",
-        "unicorn/catch-error-name": "error",
-        "typescript/consistent-type-definitions": "error",
-        "typescript/array-type": "error",
-        "typescript/no-inferrable-types": "error",
-        "unicorn/numeric-separators-style": "error",
-        "unicorn/prefer-spread": "error",
-        "unicorn/consistent-existence-index-check": "error",
-        "promise/prefer-await-to-then": "error",
+        "typescript/no-explicit-any": "error",
+        "typescript/no-non-null-assertion": "error",
+        "typescript/consistent-type-assertions": [
+            "error",
+            {
+                "assertionStyle": "never"
+            }
+        ],
+        "typescript/ban-ts-comment": [
+            "error",
+            {
+                "ts-expect-error": true
+            }
+        ],
+        "typescript/no-namespace": "error",
+        "oxc/no-const-enum": "error",
+        "typescript/consistent-type-imports": "error",
+        "typescript/no-unnecessary-condition": "error",
+        "typescript/no-confusing-void-expression": [
+            "error",
+            {
+                "ignoreArrowShorthand": true
+            }
+        ],
+        "import/no-default-export": "error",
+        "import/no-cycle": "error",
         "import/max-dependencies": [
             "error",
             {
-                "max": 25
+                "max": 20
             }
         ],
-        "typescript/no-unsafe-type-assertion": "off",
+        "max-lines": [
+            "error",
+            {
+                "max": 300,
+                "skipBlankLines": true,
+                "skipComments": true
+            }
+        ],
+        "max-lines-per-function": [
+            "error",
+            {
+                "max": 80,
+                "skipBlankLines": true,
+                "skipComments": true
+            }
+        ],
+        "max-classes-per-file": ["error", 1],
+        "no-console": "error",
+        "eslint/no-underscore-dangle": [
+            "error",
+            {
+                "allow": ["_tag"]
+            }
+        ],
+        "no-restricted-imports": [
+            "error",
+            {
+                "paths": [
+                    {
+                        "name": "effect",
+                        "message": "Import the Effect module by subpath."
+                    },
+                    {
+                        "name": "zod",
+                        "message": "Effect Schema is the only validator."
+                    }
+                ],
+                "patterns": [
+                    {
+                        "group": ["zod/**"],
+                        "message": "Effect Schema is the only validator."
+                    }
+                ]
+            }
+        ],
         "typescript/prefer-readonly-parameter-types": "off",
-        "unicorn/consistent-function-scoping": "off",
-        "typescript/prefer-nullish-coalescing": "off",
         "typescript/strict-boolean-expressions": "off",
-        "unicorn/prefer-number-coercion": "off",
+        "eslint/require-unicode-regexp": "off",
+        "eslint/require-await": "off",
+        "eslint/no-negated-condition": "off",
+        "import/no-unassigned-import": ["error", { "allow": ["server-only"] }],
+        "unicorn/no-array-callback-reference": "off",
+        "unicorn/no-useless-switch-case": "off",
+        "unicorn/no-useless-error-capture-stack-trace": "error",
+        "typescript/no-unsafe-enum-assignment": "error",
+        "oxc/no-map-spread": "off",
+        "typescript/consistent-type-definitions": ["error", "interface"],
+        "typescript/array-type": [
+            "error",
+            {
+                "default": "array"
+            }
+        ],
+        "curly": ["error", "all"],
+        "no-nested-ternary": "error",
+        "unicorn/catch-error-name": [
+            "error",
+            {
+                "name": "error"
+            }
+        ],
+        "max-params": [
+            "error",
+            {
+                "max": 3
+            }
+        ],
+        "no-restricted-properties": [
+            "error",
+            {
+                "object": "vi",
+                "property": "mock",
+                "message": "No module mocking. Provide a fake layer or port instead."
+            },
+            {
+                "object": "vi",
+                "property": "doMock",
+                "message": "No module mocking. Provide a fake layer or port instead."
+            },
+            {
+                "object": "mock",
+                "property": "module",
+                "message": "No module mocking. Provide a fake layer or port instead."
+            }
+        ],
+        "default-case-last": "error",
+        "default-param-last": "error",
+        "guard-for-in": "error",
+        "logical-assignment-operators": "error",
+        "no-empty": "error",
+        "no-labels": "error",
+        "no-proto": "error",
+        "no-return-assign": "error",
+        "no-sequences": "error",
+        "no-var": "error",
+        "object-shorthand": "error",
+        "prefer-const": "error",
+        "prefer-exponentiation-operator": "error",
+        "prefer-object-has-own": "error",
+        "prefer-object-spread": "error",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
         "import/first": "error",
-        "import/no-amd": "error",
-        "import/no-dynamic-require": "error",
         "import/no-mutable-exports": "error",
-        "import/no-named-default": "error",
-        "import/no-webpack-loader-syntax": "error",
-        "node/global-require": "error",
-        "node/no-new-require": "error",
-        "node/no-path-concat": "error",
-        "oxc/no-barrel-file": "error",
-        "oxc/no-const-enum": "error",
-        "promise/prefer-catch": "error",
-        "typescript/adjacent-overload-signatures": "error",
-        "typescript/ban-tslint-comment": "error",
-        "typescript/consistent-type-exports": "error",
-        "typescript/consistent-type-imports": "error",
-        "typescript/no-import-type-side-effects": "error",
-        "typescript/no-unnecessary-qualifier": "error",
-        "typescript/prefer-find": "error",
+        "typescript/consistent-generic-constructors": "error",
+        "typescript/consistent-indexed-object-style": "error",
+        "typescript/no-empty-object-type": [
+            "error",
+            {
+                "allowInterfaces": "with-single-extends"
+            }
+        ],
         "typescript/prefer-for-of": "error",
         "typescript/prefer-readonly": "error",
-        "typescript/prefer-regexp-exec": "error",
-        "typescript/prefer-string-starts-ends-with": "error",
+        "typescript/prefer-return-this-type": "error",
+        "typescript/unified-signatures": "error",
         "unicorn/consistent-date-clone": "error",
-        "unicorn/error-message": "error",
+        "unicorn/consistent-existence-index-check": "error",
+        "unicorn/custom-error-definition": "error",
         "unicorn/explicit-timer-delay": "error",
-        "unicorn/no-array-method-this-argument": "error",
-        "unicorn/no-console-spaces": "error",
-        "unicorn/no-length-as-slice-end": "error",
+        "unicorn/no-document-cookie": "error",
         "unicorn/no-magic-array-flat-depth": "error",
-        "unicorn/no-process-exit": "error",
         "unicorn/no-useless-collection-argument": "error",
-        "unicorn/no-useless-error-capture-stack-trace": "error",
         "unicorn/prefer-array-index-of": "error",
-        "unicorn/prefer-bigint-literals": "error",
-        "unicorn/prefer-class-fields": "error",
-        "unicorn/prefer-classlist-toggle": "error",
         "unicorn/prefer-default-parameters": "error",
-        "unicorn/prefer-includes": "error",
-        "unicorn/prefer-keyboard-event-key": "error",
-        "unicorn/prefer-modern-dom-apis": "error",
+        "unicorn/prefer-logical-operator-over-ternary": "error",
         "unicorn/prefer-modern-math-apis": "error",
         "unicorn/prefer-negative-index": "error",
         "unicorn/prefer-node-protocol": "error",
-        "unicorn/prefer-optional-catch-binding": "error",
-        "unicorn/prefer-string-trim-start-end": "error",
-        "unicorn/prefer-structured-clone": "error",
+        "unicorn/prefer-object-from-entries": "error",
+        "unicorn/prefer-response-static-json": "error",
         "unicorn/require-array-join-separator": "error",
         "unicorn/require-module-attributes": "error",
-        "typescript/no-unsafe-enum-assignment": "error",
-        "no-undef-init": "error",
-        "require-atomic-updates": [
-            "error",
-            {
-                "allowProperties": true
-            }
-        ],
-        "n/no-deprecated-api": "error",
-        "n/no-extraneous-require": "error",
-        "n/no-missing-require": "error",
-        "n/no-process-exit": "error",
-        "n/no-unpublished-import": "error",
-        "n/no-unpublished-require": "error",
-        "n/no-unsupported-features/es-builtins": "error",
-        "n/process-exit-as-throw": "error",
-        "n/hashbang": "error",
-        "camelcase": [
-            "error",
-            {
-                "properties": "never",
-                "ignoreImports": true,
-                "allow": ["^[ac]_"]
-            }
-        ],
-        "typescript/member-ordering": [
-            "error",
-            {
-                "default": ["field", "constructor", "method"]
-            }
-        ],
-        "n/no-unsupported-features/node-builtins": [
-            "error",
-            {
-                "allowExperimental": true
-            }
-        ],
-        "unicorn/no-useless-iterator-to-array": "error",
-        "promise/spec-only": "error",
-        "oxc/bad-bitwise-operator": "error",
-        "unicorn/no-abusive-eslint-disable": "error",
-        "unicorn/custom-error-definition": "error",
-        "unicorn/prefer-export-from": "error",
-        "unicorn/prefer-logical-operator-over-ternary": "error",
-        "unicorn/relative-url-style": "error",
-        "unicorn/switch-case-break-position": "error",
-        "unicorn/consistent-template-literal-escape": "error",
-        "typescript/consistent-generic-constructors": "error",
-        "typescript/consistent-type-assertions": "error",
-        "typescript/no-empty-interface": "error",
-        "typescript/prefer-function-type": "error",
-        "typescript/parameter-properties": "error",
-        "typescript/class-literal-property-style": "error",
-        "typescript/no-var-requires": "error",
-        "no-invalid-this": "error",
-        "regexp/grapheme-string-literal": "error",
-        "regexp/hexadecimal-escape": "error",
-        "regexp/no-control-character": "error",
-        "regexp/no-empty-character-class": "error",
-        "regexp/no-invalid-regexp": "error",
-        "regexp/no-octal": "error",
-        "regexp/no-standalone-backslash": "error",
-        "regexp/no-useless-escape": "error",
-        "regexp/prefer-escape-replacement-dollar-char": "error",
-        "regexp/prefer-lookaround": "error",
-        "regexp/prefer-named-backreference": "error",
-        "regexp/prefer-named-replacement": "error",
-        "regexp/prefer-regexp-exec": "error",
-        "regexp/prefer-regexp-test": "error",
-        "regexp/prefer-result-array-groups": "error",
-        "regexp/unicode-escape": "error",
-        "regexp/unicode-property": "error",
-        "n/prefer-global/buffer": "error",
-        "n/prefer-global/console": "error",
-        "n/prefer-global/crypto": "error",
-        "n/prefer-global/process": "error",
-        "n/prefer-global/text-decoder": "error",
-        "n/prefer-global/text-encoder": "error",
-        "n/prefer-global/url-search-params": "error",
-        "n/prefer-global/url": "error",
-        "n/prefer-global/timers": "error",
-        "n/prefer-promises/dns": "error",
-        "n/prefer-promises/fs": "error",
-        "unicorn/no-array-callback-reference": "off"
+        "eslint/no-unused-labels": "off",
+        "eslint/block-scoped-var": "off",
+        "typescript/ban-types": "off",
+        "unicorn/no-array-for-each": "error"
     },
     "overrides": [
         {
-            "files": ["**/*.service.ts", "**/service/**/*.ts"],
+            "files": ["apps/web/**"],
+            "plugins": ["react", "jsx-a11y"],
             "rules": {
-                "max-lines-per-function": "off",
-                "rondo/effect-no-imperative": "error",
-                "rondo/effect-no-run": "error"
+                "react/jsx-filename-extension": [
+                    "error",
+                    {
+                        "allow": "as-needed",
+                        "extensions": [".tsx"]
+                    }
+                ],
+                "react/react-in-jsx-scope": "off",
+                "react-effect/no-derived-state": "error",
+                "react-effect/no-chain-state-updates": "error",
+                "react-effect/no-event-handler": "error",
+                "react-effect/no-adjust-state-on-prop-change": "error",
+                "react-effect/no-reset-all-state-on-prop-change": "error",
+                "react-effect/no-pass-live-state-to-parent": "error",
+                "react-effect/no-pass-data-to-parent": "error",
+                "react-effect/no-external-store-subscription": "error",
+                "react-effect/no-initialize-state": "error",
+                "react/button-has-type": "error",
+                "react/jsx-boolean-value": "error",
+                "react/jsx-fragments": "error",
+                "react/no-clone-element": "error",
+                "react/no-react-children": "error",
+                "react/prefer-function-component": "error",
+                "react/self-closing-comp": "error"
             }
         },
         {
-            "files": ["**/*.test.ts"],
+            "files": ["**/test/**"],
             "plugins": ["vitest"],
             "rules": {
-                "vitest/expect-expect": "off",
+                "vitest/no-standalone-expect": [
+                    "error",
+                    {
+                        "additionalTestBlockFunctions": [
+                            "it.effect",
+                            "it.effect.each",
+                            "it.scoped",
+                            "it.live",
+                            "it.scopedLive",
+                            "it.flakyTest",
+                            "it.effect.skipIf",
+                            "it.effect.prop",
+                            "suite.effect"
+                        ]
+                    }
+                ],
                 "vitest/no-commented-out-tests": "error",
                 "vitest/no-conditional-expect": "error",
-                "vitest/no-disabled-tests": "warn",
+                "vitest/no-disabled-tests": "error",
                 "vitest/no-focused-tests": "error",
                 "vitest/no-identical-title": "error",
                 "vitest/no-import-node-test": "error",
                 "vitest/no-interpolation-in-snapshots": "error",
                 "vitest/no-mocks-import": "error",
-                "vitest/no-standalone-expect": "off",
                 "vitest/no-unneeded-async-expect-function": "error",
                 "vitest/prefer-called-exactly-once-with": "error",
                 "vitest/require-local-test-context-for-concurrent-snapshots": "error",
                 "vitest/valid-describe-callback": "error",
                 "vitest/valid-expect": "error",
                 "vitest/valid-expect-in-promise": "error",
-                "vitest/valid-title": "error",
-                "no-await-in-loop": "off",
-                "no-undefined": "off",
-                "max-classes-per-file": "off",
-                "max-lines-per-function": "off",
-                "max-lines": "off",
-                "func-names": "off",
-                "promise/no-nesting": "off",
-                "typescript/unbound-method": "off",
-                "vitest/consistent-test-it": [
+                "vitest/valid-title": "error"
+            }
+        },
+        {
+            "files": ["apps/web/**"],
+            "plugins": ["nextjs"],
+            "rules": {}
+        },
+        {
+            "files": ["**/test/**", "**/tests/**"],
+            "rules": {
+                "max-lines": [
                     "error",
                     {
-                        "fn": "it"
+                        "max": 500,
+                        "skipBlankLines": true,
+                        "skipComments": true
                     }
                 ],
-                "vitest/require-mock-type-parameters": "off",
-                "vitest/no-conditional-in-test": "off"
+                "max-lines-per-function": "off",
+                "no-restricted-properties": [
+                    "error",
+                    {
+                        "object": "vi",
+                        "property": "mock",
+                        "message": "No module mocking. Provide a fake layer or port instead."
+                    },
+                    {
+                        "object": "vi",
+                        "property": "doMock",
+                        "message": "No module mocking. Provide a fake layer or port instead."
+                    },
+                    {
+                        "object": "mock",
+                        "property": "module",
+                        "message": "No module mocking. Provide a fake layer or port instead."
+                    },
+                    {
+                        "property": "only",
+                        "message": "A focused test skips the others, and nothing rejects it at run time."
+                    }
+                ]
             }
         },
         {
-            "files": ["**/*.{ts,tsx}"],
+            "files": ["**/*.service.ts", "**/*.repository.ts", "**/*.handler.ts", "**/*.layer.ts"],
             "rules": {
-                "rondo/effect-fn-name": "error",
-                "rondo/effect-service-id": "error",
-                "rondo/shared-guards": "error"
+                "max-lines-per-function": "off"
             }
         },
         {
-            "files": ["**/type/*.type.ts"],
+            "files": ["apps/web/src/app/**", "packages/lint/src/index.ts", "**/*.config.{ts,js,mjs,cjs,mts,cts}"],
             "rules": {
-                "no-redeclare": "off"
+                "import/no-default-export": "off"
             }
         },
         {
             "files": ["**/*.{js,mjs,cjs}"],
             "rules": {
-                "typescript/no-unsafe-argument": "off",
+                "typescript/no-unsafe-member-access": "off",
                 "typescript/no-unsafe-assignment": "off",
                 "typescript/no-unsafe-call": "off",
-                "typescript/no-unsafe-member-access": "off",
+                "typescript/no-unsafe-argument": "off",
                 "typescript/no-unsafe-return": "off"
             }
         },
         {
-            "files": ["**/test/**", "lint-rules/**"],
+            "files": ["scripts/**"],
             "rules": {
+                "no-await-in-loop": "off",
+                "no-console": "off"
+            }
+        },
+        {
+            "files": ["apps/**", "packages/!(lint)/**"],
+            "rules": {
+                "arrow-body-style": ["error", "as-needed"],
+                "complexity": ["error", 25],
+                "default-case": "error",
+                "func-name-matching": "error",
+                "func-names": [
+                    "error",
+                    "always",
+                    {
+                        "generators": "never"
+                    }
+                ],
+                "grouped-accessor-pairs": "error",
+                "id-denylist": "error",
+                "id-length": [
+                    "error",
+                    {
+                        "min": 2,
+                        "exceptions": [
+                            "i",
+                            "j",
+                            "k",
+                            "x",
+                            "y",
+                            "z",
+                            "t",
+                            "s",
+                            "e",
+                            "p",
+                            "m",
+                            "n",
+                            "a",
+                            "b",
+                            "v",
+                            "r",
+                            "w",
+                            "h",
+                            "_",
+                            "o",
+                            "d",
+                            "g",
+                            "f",
+                            "l",
+                            "c",
+                            "q",
+                            "T"
+                        ]
+                    }
+                ],
+                "id-match": "error",
+                "no-alert": "error",
+                "no-bitwise": "error",
+                "no-div-regex": "error",
+                "no-duplicate-imports": "error",
+                "no-empty-function": [
+                    "error",
+                    {
+                        "allow": ["constructors"]
+                    }
+                ],
+                "no-eq-null": "error",
+                "no-extra-label": "error",
+                "no-implicit-coercion": "error",
+                "no-implicit-globals": "error",
+                "no-implied-eval": "error",
+                "no-label-var": "error",
+                "no-lone-blocks": "error",
+                "no-multi-assign": "error",
+                "no-multi-str": "error",
+                "no-new-func": "error",
+                "no-param-reassign": "error",
+                "no-plusplus": "error",
+                "no-regex-spaces": "error",
+                "no-script-url": "error",
+                "no-template-curly-in-string": "error",
+                "no-throw-literal": "error",
+                "no-unreachable-loop": "error",
+                "no-unused-vars": [
+                    "error",
+                    {
+                        "args": "all",
+                        "argsIgnorePattern": "^_",
+                        "caughtErrors": "all",
+                        "caughtErrorsIgnorePattern": "^_",
+                        "destructuredArrayIgnorePattern": "^_",
+                        "varsIgnorePattern": "(^_)|(Fields$)",
+                        "ignoreRestSiblings": true
+                    }
+                ],
+                "no-use-before-define": "error",
+                "no-useless-assignment": "error",
+                "no-useless-computed-key": "error",
+                "no-warning-comments": [
+                    "error",
+                    {
+                        "terms": ["fixme", "xxx"],
+                        "location": "start"
+                    }
+                ],
+                "operator-assignment": "error",
+                "prefer-arrow-callback": [
+                    "error",
+                    {
+                        "allowNamedFunctions": true
+                    }
+                ],
+                "prefer-destructuring": "error",
+                "prefer-numeric-literals": "error",
+                "prefer-promise-reject-errors": "error",
+                "prefer-regex-literals": "error",
+                "prefer-template": "error",
+                "unicode-bom": "error",
+                "vars-on-top": "error",
+                "yoda": "error",
+                "typescript/dot-notation": "error",
+                "typescript/no-dynamic-delete": "error",
+                "typescript/no-invalid-void-type": "error",
+                "typescript/no-meaningless-void-operator": "error",
+                "typescript/no-misused-promises": "error",
+                "typescript/no-non-null-asserted-nullish-coalescing": "error",
+                "typescript/no-require-imports": "error",
+                "typescript/no-unnecessary-type-parameters": "error",
+                "typescript/prefer-literal-enum-member": "error",
+                "typescript/prefer-reduce-type-parameter": "error",
+                "typescript/restrict-plus-operands": [
+                    "error",
+                    {
+                        "allowAny": false,
+                        "allowBoolean": false,
+                        "allowNullish": false,
+                        "allowNumberAndString": false,
+                        "allowRegExp": false
+                    }
+                ],
+                "typescript/restrict-template-expressions": [
+                    "error",
+                    {
+                        "allowNumber": true
+                    }
+                ],
+                "typescript/return-await": ["error", "error-handling-correctness-only"],
+                "typescript/use-unknown-in-catch-callback-variable": "error",
+                "typescript/explicit-member-accessibility": [
+                    "error",
+                    {
+                        "accessibility": "no-public"
+                    }
+                ],
+                "import/named": "error",
+                "import/namespace": "error",
+                "import/default": "error",
+                "import/export": "error",
+                "import/no-named-as-default-member": "error",
+                "import/no-duplicates": "error",
+                "slop/no-trivial-type-aliases": "error",
+                "no-comment-slop/max-comment-lines": "error",
+                "no-comment-slop/multiline-jsdoc-format": "error",
+                "no-comment-slop/no-banner-comment": "error",
+                "no-comment-slop/no-em-dash": "error",
+                "no-comment-slop/no-foreign-syntax": "error",
+                "no-comment-slop/no-jargon": "error",
+                "no-comment-slop/no-prose-semicolon": "error",
+                "no-comment-slop/no-trailing-period": "error",
+                "regexp/confusing-quantifier": "error",
+                "regexp/control-character-escape": "error",
+                "regexp/match-any": "error",
+                "regexp/negation": "error",
+                "regexp/no-contradiction-with-assertion": "error",
+                "regexp/no-dupe-characters-character-class": "error",
+                "regexp/no-dupe-disjunctions": "error",
+                "regexp/no-empty-alternative": "error",
+                "regexp/no-empty-capturing-group": "error",
+                "regexp/no-empty-group": "error",
+                "regexp/no-empty-lookarounds-assertion": "error",
+                "regexp/no-empty-string-literal": "error",
+                "regexp/no-escape-backspace": "error",
+                "regexp/no-extra-lookaround-assertions": "error",
+                "regexp/no-invisible-character": "error",
+                "regexp/no-lazy-ends": "error",
+                "regexp/no-legacy-features": "error",
+                "regexp/no-misleading-capturing-group": "error",
+                "regexp/no-misleading-unicode-character": "error",
+                "regexp/no-missing-g-flag": "error",
+                "regexp/no-non-standard-flag": "error",
+                "regexp/no-obscure-range": "error",
+                "regexp/no-optional-assertion": "error",
+                "regexp/no-potentially-useless-backreference": "error",
+                "regexp/no-super-linear-backtracking": "error",
+                "regexp/no-trivially-nested-assertion": "error",
+                "regexp/no-trivially-nested-quantifier": "error",
+                "regexp/no-unused-capturing-group": "error",
+                "regexp/no-useless-assertions": "error",
+                "regexp/no-useless-backreference": "error",
+                "regexp/no-useless-character-class": "error",
+                "regexp/no-useless-dollar-replacements": "error",
+                "regexp/no-useless-flag": "error",
+                "regexp/no-useless-lazy": "error",
+                "regexp/no-useless-non-capturing-group": "error",
+                "regexp/no-useless-quantifier": "error",
+                "regexp/no-useless-range": "error",
+                "regexp/no-useless-set-operand": "error",
+                "regexp/no-useless-string-literal": "error",
+                "regexp/no-useless-two-nums-quantifier": "error",
+                "regexp/no-zero-quantifier": "error",
+                "regexp/optimal-lookaround-quantifier": "error",
+                "regexp/optimal-quantifier-concatenation": "error",
+                "regexp/prefer-character-class": "error",
+                "regexp/prefer-d": "error",
+                "regexp/prefer-plus-quantifier": "error",
+                "regexp/prefer-predefined-assertion": "error",
+                "regexp/prefer-question-quantifier": "error",
+                "regexp/prefer-range": "error",
+                "regexp/prefer-set-operation": "error",
+                "regexp/prefer-star-quantifier": "error",
+                "regexp/prefer-unicode-codepoint-escapes": "error",
+                "regexp/prefer-w": "error",
+                "regexp/simplify-set-operations": "error",
+                "regexp/sort-flags": "error",
+                "regexp/strict": "error",
+                "regexp/use-ignore-case": "error",
+                "regexp/no-super-linear-move": "error",
+                "promise/no-return-wrap": "error",
+                "promise/param-names": "error",
+                "promise/catch-or-return": "error",
+                "promise/no-nesting": "error",
+                "promise/no-promise-in-callback": "error",
+                "promise/no-callback-in-promise": "error",
+                "promise/no-return-in-finally": "error",
+                "promise/valid-params": "error",
+                "unicorn/no-nested-ternary": "error",
+                "unicorn/switch-case-braces": "error",
+                "unicorn/prefer-number-properties": "error",
+                "typescript/no-inferrable-types": "error",
+                "unicorn/numeric-separators-style": "error",
+                "unicorn/prefer-spread": "error",
+                "promise/prefer-await-to-then": "error",
+                "import/no-amd": "error",
+                "import/no-dynamic-require": "error",
+                "import/no-named-default": "error",
+                "import/no-webpack-loader-syntax": "error",
+                "node/global-require": "error",
+                "node/no-new-require": "error",
+                "node/no-path-concat": "error",
+                "promise/prefer-catch": "error",
+                "typescript/adjacent-overload-signatures": "error",
+                "typescript/ban-tslint-comment": "error",
+                "typescript/consistent-type-exports": "error",
+                "typescript/no-import-type-side-effects": "error",
+                "typescript/no-unnecessary-qualifier": "error",
+                "typescript/prefer-find": "error",
+                "typescript/prefer-regexp-exec": "error",
+                "typescript/prefer-string-starts-ends-with": "error",
+                "unicorn/error-message": "error",
+                "unicorn/no-array-method-this-argument": "error",
+                "unicorn/no-console-spaces": "error",
+                "unicorn/no-length-as-slice-end": "error",
+                "unicorn/no-process-exit": "error",
+                "unicorn/prefer-bigint-literals": "error",
+                "unicorn/prefer-class-fields": "error",
+                "unicorn/prefer-classlist-toggle": "error",
+                "unicorn/prefer-includes": "error",
+                "unicorn/prefer-keyboard-event-key": "error",
+                "unicorn/prefer-modern-dom-apis": "error",
+                "unicorn/prefer-optional-catch-binding": "error",
+                "unicorn/prefer-string-trim-start-end": "error",
+                "unicorn/prefer-structured-clone": "error",
+                "no-undef-init": "error",
+                "require-atomic-updates": [
+                    "error",
+                    {
+                        "allowProperties": true
+                    }
+                ],
+                "n/no-deprecated-api": "error",
+                "n/no-extraneous-require": "error",
+                "n/no-missing-require": "error",
+                "n/no-process-exit": "error",
+                "n/no-unpublished-import": "error",
+                "n/no-unpublished-require": "error",
+                "n/no-unsupported-features/es-builtins": "error",
+                "n/process-exit-as-throw": "error",
+                "n/hashbang": "error",
+                "camelcase": [
+                    "error",
+                    {
+                        "properties": "never",
+                        "ignoreImports": true,
+                        "allow": ["^[ac]_"]
+                    }
+                ],
+                "typescript/member-ordering": [
+                    "error",
+                    {
+                        "default": ["field", "constructor", "method"]
+                    }
+                ],
+                "n/no-unsupported-features/node-builtins": [
+                    "error",
+                    {
+                        "allowExperimental": true
+                    }
+                ],
+                "unicorn/no-useless-iterator-to-array": "error",
+                "promise/spec-only": "error",
+                "oxc/bad-bitwise-operator": "error",
+                "unicorn/no-abusive-eslint-disable": "error",
+                "unicorn/prefer-export-from": "error",
+                "unicorn/relative-url-style": "error",
+                "unicorn/switch-case-break-position": "error",
+                "unicorn/consistent-template-literal-escape": "error",
+                "typescript/no-empty-interface": "error",
+                "typescript/prefer-function-type": "error",
+                "typescript/parameter-properties": "error",
+                "typescript/class-literal-property-style": "error",
+                "typescript/no-var-requires": "error",
+                "no-invalid-this": "error",
+                "regexp/grapheme-string-literal": "error",
+                "regexp/hexadecimal-escape": "error",
+                "regexp/no-control-character": "error",
+                "regexp/no-empty-character-class": "error",
+                "regexp/no-invalid-regexp": "error",
+                "regexp/no-octal": "error",
+                "regexp/no-standalone-backslash": "error",
+                "regexp/no-useless-escape": "error",
+                "regexp/prefer-escape-replacement-dollar-char": "error",
+                "regexp/prefer-lookaround": "error",
+                "regexp/prefer-named-backreference": "error",
+                "regexp/prefer-named-replacement": "error",
+                "regexp/prefer-regexp-exec": "error",
+                "regexp/prefer-regexp-test": "error",
+                "regexp/prefer-result-array-groups": "error",
+                "regexp/unicode-escape": "error",
+                "regexp/unicode-property": "error",
+                "n/prefer-global/buffer": "error",
+                "n/prefer-global/console": "error",
+                "n/prefer-global/crypto": "error",
+                "n/prefer-global/process": "error",
+                "n/prefer-global/text-decoder": "error",
+                "n/prefer-global/text-encoder": "error",
+                "n/prefer-global/url-search-params": "error",
+                "n/prefer-global/url": "error",
+                "n/prefer-global/timers": "error",
+                "n/prefer-promises/dns": "error",
+                "n/prefer-promises/fs": "error",
                 "no-restricted-properties": [
                     "error",
                     {
@@ -781,20 +784,93 @@
                         "object": "mock",
                         "property": "module",
                         "message": "Replace module mocking with a real dependency seam such as a test Layer."
+                    },
+                    {
+                        "object": "Map",
+                        "property": "groupBy",
+                        "message": "Needs Chrome 117, Firefox 119, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Object",
+                        "property": "groupBy",
+                        "message": "Needs Chrome 117, Firefox 119, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Array",
+                        "property": "fromAsync",
+                        "message": "Needs Chrome 121, Firefox 115, Safari 16.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Promise",
+                        "property": "withResolvers",
+                        "message": "Needs Chrome 119, Firefox 121, Safari 17.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Promise",
+                        "property": "try",
+                        "message": "Needs Chrome 128, Firefox 134, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Iterator",
+                        "property": "from",
+                        "message": "Needs Chrome 122, Firefox 131, Safari 18.4 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "RegExp",
+                        "property": "escape",
+                        "message": "Needs Chrome 136, Firefox 134, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Uint8Array",
+                        "property": "fromBase64",
+                        "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "object": "Uint8Array",
+                        "property": "fromHex",
+                        "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "toBase64",
+                        "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "toHex",
+                        "message": "Needs Chrome 140, Firefox 133, Safari 18.2 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "symmetricDifference",
+                        "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "isSubsetOf",
+                        "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "isSupersetOf",
+                        "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "isDisjointFrom",
+                        "message": "Needs Chrome 122, Firefox 127, Safari 17 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "toReversed",
+                        "message": "Needs Chrome 110, Firefox 115, Safari 16 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "toSpliced",
+                        "message": "Needs Chrome 110, Firefox 115, Safari 16 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
+                    },
+                    {
+                        "property": "with",
+                        "message": "Needs Chrome 110, Firefox 115, Safari 16 but the browserslist floor is Chrome 100, Firefox 100, Safari 16."
                     }
                 ]
             }
         },
         {
-            "files": ["scripts/**"],
-            "rules": {
-                "no-console": "off",
-                "n/no-process-exit": "off",
-                "rondo/shared-guards": "off"
-            }
-        },
-        {
-            "files": ["apps/*/test/**", "packages/*/test/**", "scripts/**/*.test.ts"],
+            "files": ["packages/!(lint)/test/**"],
             "rules": {
                 "no-restricted-properties": [
                     "error",
@@ -836,27 +912,274 @@
             }
         },
         {
-            "files": ["packages/*/src/**/*.ts", "apps/*/src/**/*.ts"],
+            "files": ["**/*.service.ts", "**/*.repository.ts", "**/service/**/*.ts"],
             "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "paths": [
-                            {
-                                "name": "effect",
-                                "message": "Import Effect modules by subpath, e.g. import * as Effect from 'effect/Effect'"
-                            },
-                            {
-                                "name": "zod",
-                                "message": "Use effect/Schema."
-                            }
-                        ]
-                    }
-                ]
+                "architecture/effect-no-imperative": "error",
+                "architecture/effect-no-run": "error"
             }
         },
         {
-            "files": ["packages/core/**/*.ts", "packages/db/**/*.ts"],
+            "files": ["apps/**", "packages/**"],
+            "rules": {
+                "architecture/effect-fn-name": "error",
+                "architecture/effect-service-id": "error",
+                "architecture/shared-guards": "error"
+            }
+        },
+        {
+            "files": ["packages/lint/**"],
+            "rules": {
+                "architecture/shared-guards": "off"
+            }
+        },
+        {
+            "files": ["packages/*/src/**/*.{ts,tsx}", "apps/*/src/**/*.{ts,tsx}"],
+            "rules": {
+                "architecture/telegram-write-gate": "error"
+            }
+        },
+        {
+            "files": [
+                "packages/core/src/telegram/write-to-chat.ts",
+                "packages/bot/src/context/private-chat.ts",
+                "packages/*/src/testing/**/*.ts"
+            ],
+            "rules": {
+                "architecture/telegram-write-gate": "off"
+            }
+        },
+        {
+            "files": [
+                "apps/web/src/game/board-store.ts",
+                "apps/web/src/game/field-panel.tsx",
+                "apps/web/src/game/live-field.tsx",
+                "packages/assistant/src/tools/build-tools.ts",
+                "packages/core/src/actions/describe-action.ts",
+                "packages/core/src/actions/execute-action.ts",
+                "packages/core/src/identity/apply-approved.ts",
+                "packages/core/src/record/deliver-post.ts",
+                "packages/core/src/signups/publish-poll.ts",
+                "packages/core/src/teams/deliver-lineup.ts",
+                "packages/core/src/teams/team-result.ts",
+                "packages/core/src/telegram/write-to-chat.ts"
+            ],
+            "rules": {
+                "max-lines-per-function": "off"
+            }
+        },
+        {
+            "files": [
+                "packages/bot/src/context/private-chat.ts",
+                "packages/bot/src/menu/game-actions/card-input.ts",
+                "packages/bot/src/menu/game-actions/game-actions.handler.ts",
+                "packages/bot/src/menu/game-actions/game-actions.screens.ts",
+                "packages/bot/src/menu/game-actions/game-lists.ts",
+                "packages/bot/src/menu/game-actions/retry-confirm.ts",
+                "packages/bot/src/menu/game-actions/show-confirm.ts",
+                "packages/bot/src/menu/games.screen.ts",
+                "packages/bot/src/menu/new-game/new-game.flow.ts",
+                "packages/bot/src/menu/new-game/new-game.handler.ts",
+                "packages/bot/src/menu/new-game/new-game.keyboard.ts",
+                "packages/bot/src/menu/new-game/new-game.screen.ts",
+                "packages/bot/src/menu/record/record-cards.ts",
+                "packages/bot/src/menu/record/record.screens.ts",
+                "packages/bot/src/menu/stale-reply.ts",
+                "packages/bot/src/menu/teams/teams-editor.screen.ts",
+                "packages/bot/src/menu/teams/teams-input.ts",
+                "packages/bot/test/copies-round-three.test.ts",
+                "packages/bot/test/groups.test.ts",
+                "packages/bot/test/season-simulation.test.ts",
+                "packages/bot/test/second-group.test.ts",
+                "packages/bot/test/support/groups.ts",
+                "packages/bot/test/support/list-game.ts",
+                "packages/bot/test/votes.test.ts",
+                "packages/core/src/actions/execute-action.ts",
+                "packages/core/src/board/phone.ts",
+                "packages/core/src/extract/extract-poll.ts",
+                "packages/core/src/extract/extract-signals.ts",
+                "packages/core/src/identity/suggest-links.ts",
+                "packages/core/src/identity/vote-links.ts",
+                "packages/core/src/live/live-ingest.ts",
+                "packages/core/src/menu/game-suggestions.ts",
+                "packages/core/src/notify/notifier.ts",
+                "packages/core/src/record/deliver-post.ts",
+                "packages/core/src/record/fold-record.ts",
+                "packages/core/src/roster/entries-of.ts",
+                "packages/core/src/sessions/update-session.ts",
+                "packages/core/src/signups/list-headline.ts",
+                "packages/core/src/signups/signup.service.ts",
+                "packages/core/src/teams/habits.ts",
+                "packages/core/src/teams/lineup-plan.ts",
+                "packages/core/src/teams/lineup-post.ts",
+                "packages/core/src/teams/solve-teams.ts",
+                "packages/core/src/teams/solver-repair.ts",
+                "packages/core/src/teams/solver-state.ts",
+                "packages/core/src/testing/confirm-action.ts",
+                "packages/core/test/audience.test.ts",
+                "packages/core/test/game-record.test.ts",
+                "packages/core/test/game-suggestions.test.ts",
+                "packages/core/test/live-ingest.test.ts",
+                "packages/core/test/phone.test.ts",
+                "packages/core/test/write-to-chat.test.ts",
+                "packages/ingest-telegram/src/parse/parse-html-export.ts",
+                "packages/ingest-telegram/test/fixture.ts",
+                "packages/ingest-telegram/test/import-files.test.ts",
+                "packages/ingest-telegram/test/second-chat.test.ts",
+                "packages/ingest-telegram/test/squads.test.ts",
+                "packages/ingest-telegram/test/two-chats.test.ts",
+                "packages/telegram/src/testing/recording-telegram.layer.ts",
+                "packages/telegram/test/telegram.test.ts"
+            ],
+            "rules": {
+                "max-params": "off"
+            }
+        },
+        {
+            "files": [
+                "packages/core/test/alias-links.test.ts",
+                "packages/core/test/live-ingest.test.ts",
+                "packages/core/test/team-draft.test.ts",
+                "packages/ingest-telegram/test/snapshot.test.ts",
+                "packages/ingest-telegram/test/two-chats.test.ts"
+            ],
+            "rules": {
+                "max-lines": "off"
+            }
+        },
+        {
+            "files": [
+                "packages/assistant/src/tools/build-tools.ts",
+                "packages/bot/src/handle-update.ts",
+                "packages/bot/src/handlers/callback-query.handler.ts",
+                "packages/bot/src/handlers/group-message.handler.ts",
+                "packages/bot/src/handlers/private-message.handler.ts",
+                "packages/bot/src/menu/game-actions/game-actions.handler.ts",
+                "packages/bot/src/menu/game-actions/game-actions.screens.ts",
+                "packages/bot/src/menu/game-actions/show-confirm.ts",
+                "packages/bot/src/menu/games.screen.ts",
+                "packages/bot/src/menu/groups/approval.ts",
+                "packages/bot/src/menu/groups/closure-offer.ts",
+                "packages/bot/src/menu/new-game/new-game.handler.ts",
+                "packages/bot/src/menu/record/record.handler.ts",
+                "packages/bot/src/menu/record/record.screens.ts",
+                "packages/bot/src/menu/teams/teams.handler.ts",
+                "packages/bot/test/handle-update.test.ts",
+                "packages/bot/test/player-list.test.ts",
+                "packages/core/src/actions/execute-action.ts",
+                "packages/core/src/actions/pending-action.service.ts",
+                "packages/core/src/live/live-ingest.ts",
+                "packages/core/src/record/game-record.service.ts",
+                "packages/core/src/teams/lineup-plan.ts",
+                "packages/core/src/teams/publish-lineup.ts",
+                "packages/core/src/teams/team-inputs.ts",
+                "packages/core/src/teams/team.service.ts",
+                "packages/core/test/admin-state.race.test.ts",
+                "packages/core/test/alias-links.test.ts",
+                "packages/core/test/group-guards.test.ts",
+                "packages/core/test/group-terms.test.ts",
+                "packages/core/test/lineup-delivery.test.ts",
+                "packages/core/test/publish-poll.test.ts",
+                "packages/core/test/team-draft.race.test.ts",
+                "packages/core/test/team-draft.test.ts",
+                "packages/core/test/team-publish.race.test.ts",
+                "packages/core/test/write-to-chat.test.ts",
+                "packages/ingest-telegram/src/ingest.effect.ts",
+                "packages/ingest-telegram/src/load/load-plan.ts",
+                "packages/ingest-telegram/src/load/load-sessions.ts",
+                "packages/ingest-telegram/test/erase-person.test.ts",
+                "packages/ingest-telegram/test/snapshot.test.ts"
+            ],
+            "rules": {
+                "import/max-dependencies": "off"
+            }
+        },
+        {
+            "files": [
+                "packages/bot/src/menu/record/record.handler.ts",
+                "packages/bot/test/approvals.test.ts",
+                "packages/bot/test/maintenance.test.ts",
+                "packages/bot/test/support/conversation.ts",
+                "packages/core/src/roster/entries-of.ts",
+                "packages/core/src/roster/sync-session-roster.ts",
+                "packages/core/src/stats/participation.service.ts",
+                "packages/core/src/teams/deliver-lineup.ts",
+                "packages/core/test/audience.test.ts",
+                "packages/core/test/game-record.test.ts",
+                "packages/core/test/group-guards.test.ts",
+                "packages/core/test/home-colours.test.ts",
+                "packages/core/test/participation.test.ts",
+                "packages/core/test/pending-action.test.ts",
+                "packages/core/test/signup.test.ts",
+                "packages/core/test/solve-teams.test.ts",
+                "packages/core/test/support/evaluate-teams.ts",
+                "packages/ingest-telegram/src/approvals/load-approvals.ts",
+                "packages/ingest-telegram/src/extract/assemble-plan.ts",
+                "packages/ingest-telegram/src/load/load-community.ts",
+                "packages/ingest-telegram/test/extract.test.ts",
+                "packages/ingest-telegram/test/import-files.test.ts",
+                "packages/ingest-telegram/test/load.test.ts",
+                "packages/ingest-telegram/test/match-votes.test.ts",
+                "packages/ingest-telegram/test/rehearsal.test.ts",
+                "packages/ingest-telegram/test/second-chat.test.ts",
+                "packages/ingest-telegram/test/snapshot.test.ts",
+                "packages/ingest-telegram/test/squads.test.ts",
+                "packages/ingest-telegram/test/two-chats.test.ts",
+                "packages/telegram/test/telegram.test.ts"
+            ],
+            "rules": {
+                "unicorn/consistent-function-scoping": "off"
+            }
+        },
+        {
+            "files": ["packages/ingest-telegram/src/ingest.effect.ts"],
+            "rules": {
+                "typescript/prefer-nullish-coalescing": "off"
+            }
+        },
+        {
+            "files": ["apps/web/src/game/field-panel.tsx", "apps/web/src/game/game-board.tsx", "apps/web/src/game/live-field.tsx"],
+            "rules": {
+                "jsx-a11y/prefer-tag-over-role": "off"
+            },
+            "plugins": ["jsx-a11y"]
+        },
+        {
+            "files": ["apps/web/src/game/game-board.tsx"],
+            "rules": {
+                "react/set-state-in-effect": "off"
+            },
+            "plugins": ["react"]
+        },
+        {
+            "files": ["apps/web/src/game/live-field.tsx"],
+            "rules": {
+                "react/purity": "off"
+            },
+            "plugins": ["react"]
+        },
+        {
+            "files": ["apps/web/src/game/game-board.tsx"],
+            "rules": {
+                "react-effect/no-initialize-state": "off"
+            }
+        },
+        {
+            "files": ["apps/web/src/game/use-clock.ts"],
+            "rules": {
+                "react-effect/no-external-store-subscription": "off",
+                "react-effect/no-adjust-state-on-prop-change": "off",
+                "react-effect/no-event-handler": "off"
+            }
+        },
+        {
+            "files": ["packages/bot/test/game-record.test.ts", "packages/ingest-telegram/test/erase-person.test.ts"],
+            "plugins": ["vitest"],
+            "rules": {
+                "vitest/no-standalone-expect": "off"
+            }
+        },
+        {
+            "files": ["packages/core/**", "packages/db/**"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -864,14 +1187,18 @@
                         "paths": [
                             {
                                 "name": "effect",
-                                "message": "Import Effect modules by subpath, e.g. import * as Effect from 'effect/Effect'"
+                                "message": "Import the Effect module by subpath."
                             },
                             {
                                 "name": "zod",
-                                "message": "Use effect/Schema."
+                                "message": "Effect Schema is the only validator."
                             }
                         ],
                         "patterns": [
+                            {
+                                "group": ["zod/**"],
+                                "message": "Effect Schema is the only validator."
+                            },
                             {
                                 "group": ["**/ingest-telegram", "**/ingest-telegram/**"],
                                 "message": "ingest-telegram depends on core and db, never the reverse."
@@ -882,20 +1209,399 @@
             }
         },
         {
-            "files": ["packages/*/src/**/*.ts", "apps/*/src/**/*.ts"],
+            "files": ["apps/*/src/**", "packages/!(lint)/src/**"],
             "rules": {
-                "rondo/telegram-write-gate": "error"
+                "no-undefined": "error"
             }
         },
         {
             "files": [
-                "packages/core/src/telegram/write-to-chat.ts",
-                "packages/bot/src/context/private-chat.ts",
-                "packages/telegram/src/service/telegram.service.ts",
-                "packages/*/src/testing/**/*.ts"
+                "packages/bot/test/flow-matrix.test.ts",
+                "packages/bot/test/season-simulation.test.ts",
+                "packages/core/test/evaluate-teams.test.ts",
+                "packages/core/test/home-colours.test.ts",
+                "packages/core/test/lineup-post.test.ts",
+                "packages/core/test/rate-result.test.ts",
+                "packages/core/test/solve-teams.test.ts",
+                "packages/ingest-telegram/test/match-votes.test.ts",
+                "packages/ingest-telegram/test/parse-json.test.ts"
+            ],
+            "plugins": ["vitest"],
+            "rules": {
+                "vitest/no-conditional-in-test": "off"
+            }
+        },
+        {
+            "files": [
+                "packages/bot/test/support/groups.ts",
+                "packages/core/test/support/two-group-game.ts",
+                "packages/core/test/support/helped-group.ts"
             ],
             "rules": {
-                "rondo/telegram-write-gate": "off"
+                "architecture/no-barrel": "off"
+            }
+        },
+        {
+            "files": ["apps/web/**"],
+            "rules": {
+                "architecture/workspace-name": "off"
+            }
+        },
+        {
+            "files": [
+                "apps/web/**",
+                "packages/assistant/**",
+                "packages/bot/**",
+                "packages/core/**",
+                "packages/db/**",
+                "packages/ingest-telegram/**",
+                "packages/telegram/**"
+            ],
+            "rules": {
+                "architecture/file-layout": "off",
+                "architecture/one-export-per-file": "off",
+                "architecture/export-matches-file-name": "off",
+                "architecture/import-ending": "off"
+            }
+        },
+        {
+            "files": [
+                "apps/web/src/app/api/cron/maintenance/route.ts",
+                "apps/web/src/app/api/cron/teams/route.ts",
+                "apps/web/src/app/api/game/route.ts",
+                "apps/web/src/app/api/telegram/route.ts",
+                "apps/web/src/game/board-store.ts",
+                "apps/web/src/game/board-text.ts",
+                "apps/web/src/game/field-panel.tsx",
+                "apps/web/src/game/game-board.tsx",
+                "apps/web/src/game/live-actions.tsx",
+                "apps/web/src/game/live-field.tsx",
+                "apps/web/src/game/pitch.tsx",
+                "apps/web/src/game/record-table.tsx",
+                "apps/web/src/game/resting.tsx",
+                "apps/web/src/game/team-look.ts",
+                "apps/web/src/game/team-mark.tsx",
+                "apps/web/src/game/telegram-bridge.ts",
+                "apps/web/src/game/use-clock.ts",
+                "apps/web/src/server/cron-route.ts",
+                "apps/web/src/server/post-route.ts",
+                "apps/web/src/server/server.runtime.ts",
+                "packages/assistant/src/history/conversation.repository.ts",
+                "packages/assistant/src/prompt/system.prompt.ts",
+                "packages/assistant/src/run-assistant.ts",
+                "packages/assistant/src/tools/build-tools.ts",
+                "packages/assistant/src/tools/propose.ts",
+                "packages/assistant/src/tools/with-coverage.ts",
+                "packages/assistant/test/propose-tools.test.ts",
+                "packages/bot/src/board/answer-board.ts",
+                "packages/bot/src/context/action-context.ts",
+                "packages/bot/src/context/follow-up.ts",
+                "packages/bot/src/context/is-foreign.ts",
+                "packages/bot/src/context/private-chat.ts",
+                "packages/bot/src/context/propose-to-admin.ts",
+                "packages/bot/src/context/telegram-user.mapper.ts",
+                "packages/bot/src/context/topic-of.ts",
+                "packages/bot/src/handle-update.ts",
+                "packages/bot/src/handlers/bot-membership.handler.ts",
+                "packages/bot/src/handlers/callback-query.handler.ts",
+                "packages/bot/src/handlers/chat-member.handler.ts",
+                "packages/bot/src/handlers/group-message.handler.ts",
+                "packages/bot/src/handlers/poll-answer.handler.ts",
+                "packages/bot/src/handlers/private-message.handler.ts",
+                "packages/bot/src/handlers/unknown-place.handler.ts",
+                "packages/bot/src/jobs/maintenance.job.ts",
+                "packages/bot/src/jobs/notify-owners.ts",
+                "packages/bot/src/jobs/record-posts.ts",
+                "packages/bot/src/jobs/teams.job.ts",
+                "packages/bot/src/menu/failure-text.ts",
+                "packages/bot/src/menu/game-actions/card-changes.ts",
+                "packages/bot/src/menu/game-actions/card-input.ts",
+                "packages/bot/src/menu/game-actions/change-notes.ts",
+                "packages/bot/src/menu/game-actions/game-actions.handler.ts",
+                "packages/bot/src/menu/game-actions/game-actions.screens.ts",
+                "packages/bot/src/menu/game-actions/game-draft.ts",
+                "packages/bot/src/menu/game-actions/game-lists.ts",
+                "packages/bot/src/menu/game-actions/game-target.ts",
+                "packages/bot/src/menu/game-actions/retry-confirm.ts",
+                "packages/bot/src/menu/game-actions/show-confirm.ts",
+                "packages/bot/src/menu/games-list.screen.ts",
+                "packages/bot/src/menu/games.screen.ts",
+                "packages/bot/src/menu/groups/approval.ts",
+                "packages/bot/src/menu/groups/closure-offer.ts",
+                "packages/bot/src/menu/groups/groups.handler.ts",
+                "packages/bot/src/menu/groups/groups.screen.ts",
+                "packages/bot/src/menu/groups/tell.ts",
+                "packages/bot/src/menu/groups/topic-awaited.ts",
+                "packages/bot/src/menu/home.screen.ts",
+                "packages/bot/src/menu/menu-callback.handler.ts",
+                "packages/bot/src/menu/menu-text.ts",
+                "packages/bot/src/menu/menu-user.ts",
+                "packages/bot/src/menu/new-game/audience.ts",
+                "packages/bot/src/menu/new-game/draft.ts",
+                "packages/bot/src/menu/new-game/new-game.data.ts",
+                "packages/bot/src/menu/new-game/new-game.flow.ts",
+                "packages/bot/src/menu/new-game/new-game.handler.ts",
+                "packages/bot/src/menu/new-game/new-game.keyboard.ts",
+                "packages/bot/src/menu/new-game/new-game.screen.ts",
+                "packages/bot/src/menu/new-game/place-input.ts",
+                "packages/bot/src/menu/new-game/typed-input.ts",
+                "packages/bot/src/menu/record/deliver-post.ts",
+                "packages/bot/src/menu/record/record-cards.ts",
+                "packages/bot/src/menu/record/record-post.ts",
+                "packages/bot/src/menu/record/record-text.ts",
+                "packages/bot/src/menu/record/record.handler.ts",
+                "packages/bot/src/menu/record/record.screens.ts",
+                "packages/bot/src/menu/run-confirmed.ts",
+                "packages/bot/src/menu/stale-reply.ts",
+                "packages/bot/src/menu/teams/teams-changes.ts",
+                "packages/bot/src/menu/teams/teams-editor.screen.ts",
+                "packages/bot/src/menu/teams/teams-input.ts",
+                "packages/bot/src/menu/teams/teams-join.ts",
+                "packages/bot/src/menu/teams/teams-notify.ts",
+                "packages/bot/src/menu/teams/teams-player.ts",
+                "packages/bot/src/menu/teams/teams-publish.ts",
+                "packages/bot/src/menu/teams/teams-result.ts",
+                "packages/bot/src/menu/teams/teams-screens.ts",
+                "packages/bot/src/menu/teams/teams-text.ts",
+                "packages/bot/src/menu/teams/teams-view.interface.ts",
+                "packages/bot/src/menu/teams/teams-view.ts",
+                "packages/bot/src/menu/teams/teams.handler.ts",
+                "packages/bot/src/menu/write-state.ts",
+                "packages/bot/src/utils/day-label.util.ts",
+                "packages/bot/test/admins-round-three.test.ts",
+                "packages/bot/test/approvals.test.ts",
+                "packages/bot/test/audience.test.ts",
+                "packages/bot/test/button-width.test.ts",
+                "packages/bot/test/card-round-one.test.ts",
+                "packages/bot/test/card-round-two.test.ts",
+                "packages/bot/test/copies-round-three.test.ts",
+                "packages/bot/test/create-round-one.test.ts",
+                "packages/bot/test/create-round-two.test.ts",
+                "packages/bot/test/delete-round-three.test.ts",
+                "packages/bot/test/design-round-three.test.ts",
+                "packages/bot/test/destination-round-three.test.ts",
+                "packages/bot/test/drafts-round-four.test.ts",
+                "packages/bot/test/drafts-round-three.test.ts",
+                "packages/bot/test/errors-round-five.test.ts",
+                "packages/bot/test/evening-flow.test.ts",
+                "packages/bot/test/failure-text.test.ts",
+                "packages/bot/test/forward-round-three.test.ts",
+                "packages/bot/test/game-card.test.ts",
+                "packages/bot/test/game-record.race.test.ts",
+                "packages/bot/test/game-record.test.ts",
+                "packages/bot/test/groups.test.ts",
+                "packages/bot/test/handle-update.test.ts",
+                "packages/bot/test/live-board.test.ts",
+                "packages/bot/test/maintenance.test.ts",
+                "packages/bot/test/members-security.test.ts",
+                "packages/bot/test/menu.test.ts",
+                "packages/bot/test/new-game-more.test.ts",
+                "packages/bot/test/new-game.test.ts",
+                "packages/bot/test/notice-round-three.test.ts",
+                "packages/bot/test/notices-round-four.test.ts",
+                "packages/bot/test/open-polls.test.ts",
+                "packages/bot/test/player-list.race.test.ts",
+                "packages/bot/test/player-list.test.ts",
+                "packages/bot/test/receipt-round-three.test.ts",
+                "packages/bot/test/season-simulation.test.ts",
+                "packages/bot/test/second-group.test.ts",
+                "packages/bot/test/self.test.ts",
+                "packages/bot/test/send-round-two.test.ts",
+                "packages/bot/test/support/conversation.ts",
+                "packages/bot/test/support/game-group.ts",
+                "packages/bot/test/support/groups.ts",
+                "packages/bot/test/support/list-game.ts",
+                "packages/bot/test/support/match-night.ts",
+                "packages/bot/test/support/posted-night.ts",
+                "packages/bot/test/support/season-model.ts",
+                "packages/bot/test/support/season.ts",
+                "packages/bot/test/support/teams-game.ts",
+                "packages/bot/test/support/teams-screen.ts",
+                "packages/bot/test/support/test-layer.ts",
+                "packages/bot/test/targets-round-four.test.ts",
+                "packages/bot/test/teams-design-round-three.test.ts",
+                "packages/bot/test/teams-due.test.ts",
+                "packages/bot/test/teams-editor.test.ts",
+                "packages/bot/test/teams-hourly.test.ts",
+                "packages/bot/test/teams-paste.test.ts",
+                "packages/bot/test/teams-publish.test.ts",
+                "packages/bot/test/teams-recipients.test.ts",
+                "packages/bot/test/teams-roster.test.ts",
+                "packages/bot/test/teams-round-four.test.ts",
+                "packages/bot/test/teams-timing.test.ts",
+                "packages/bot/test/teams-width.test.ts",
+                "packages/bot/test/teams.race.test.ts",
+                "packages/bot/test/update-shape.test.ts",
+                "packages/bot/test/votes.test.ts",
+                "packages/core/src/access/admin-access.ts",
+                "packages/core/src/access/recipients-of.ts",
+                "packages/core/src/actions/describe-action.ts",
+                "packages/core/src/actions/execute-action.ts",
+                "packages/core/src/actions/pending-action.service.ts",
+                "packages/core/src/actions/remove-action-texts.ts",
+                "packages/core/src/audit/record-audit.ts",
+                "packages/core/src/community/chat-links.ts",
+                "packages/core/src/community/community.repository.ts",
+                "packages/core/src/community/group-settings.ts",
+                "packages/core/src/community/move-imported-chat.ts",
+                "packages/core/src/error/action-failed.error.ts",
+                "packages/core/src/identity/apply-approved.ts",
+                "packages/core/src/identity/assign-alias.ts",
+                "packages/core/src/identity/count-occurrences.ts",
+                "packages/core/src/identity/ensure-aliases.ts",
+                "packages/core/src/identity/extend-links.ts",
+                "packages/core/src/identity/load-decisions.ts",
+                "packages/core/src/identity/load-directory.ts",
+                "packages/core/src/identity/load-evidence.ts",
+                "packages/core/src/identity/mark-shared.ts",
+                "packages/core/src/identity/mask-erased.ts",
+                "packages/core/src/identity/primary-account.ts",
+                "packages/core/src/identity/refresh-names.ts",
+                "packages/core/src/identity/release-usernames.ts",
+                "packages/core/src/identity/telegram-user.ts",
+                "packages/core/src/identity/vote-links.ts",
+                "packages/core/src/interface/directory.interface.ts",
+                "packages/core/src/live/games-of-chat.ts",
+                "packages/core/src/live/has-main-roster.ts",
+                "packages/core/src/live/live-ingest.ts",
+                "packages/core/src/menu/admin-state.repository.ts",
+                "packages/core/src/menu/game-history.repository.ts",
+                "packages/core/src/notify/notifier.ts",
+                "packages/core/src/people/alias-decisions.ts",
+                "packages/core/src/people/alias-links.service.ts",
+                "packages/core/src/people/erase-person.ts",
+                "packages/core/src/people/erase.main.ts",
+                "packages/core/src/people/people.service.ts",
+                "packages/core/src/record/deliver-post.ts",
+                "packages/core/src/record/game-record.service.ts",
+                "packages/core/src/record/game-rules.repository.ts",
+                "packages/core/src/record/mark-post-stale.ts",
+                "packages/core/src/roster/align-guests.ts",
+                "packages/core/src/roster/mark-undecided-teams.ts",
+                "packages/core/src/roster/store-lineup.ts",
+                "packages/core/src/roster/sync-session-roster.ts",
+                "packages/core/src/sessions/delete-session.ts",
+                "packages/core/src/sessions/finish-session.ts",
+                "packages/core/src/sessions/session.service.ts",
+                "packages/core/src/sessions/update-session.ts",
+                "packages/core/src/signups/audience.ts",
+                "packages/core/src/signups/claim-open-poll-notice.ts",
+                "packages/core/src/signups/closure-approval.ts",
+                "packages/core/src/signups/forward-poll.ts",
+                "packages/core/src/signups/latest-votes.ts",
+                "packages/core/src/signups/place-block.ts",
+                "packages/core/src/signups/player-list.ts",
+                "packages/core/src/signups/poll-chats.ts",
+                "packages/core/src/signups/poll-for.ts",
+                "packages/core/src/signups/publish-poll.ts",
+                "packages/core/src/signups/record-poll-copy.ts",
+                "packages/core/src/signups/roster.service.ts",
+                "packages/core/src/signups/signed-up-by-votes.ts",
+                "packages/core/src/signups/signup.service.ts",
+                "packages/core/src/stats/participation.service.ts",
+                "packages/core/src/stats/stats.service.ts",
+                "packages/core/src/teams/deliver-lineup.ts",
+                "packages/core/src/teams/lineup-of-draft.ts",
+                "packages/core/src/teams/lineup-plan.ts",
+                "packages/core/src/teams/lineup-post.ts",
+                "packages/core/src/teams/paste-lineup.ts",
+                "packages/core/src/teams/publish-claim.ts",
+                "packages/core/src/teams/publish-lineup.ts",
+                "packages/core/src/teams/record-lineup-copy.ts",
+                "packages/core/src/teams/team-draft.service.ts",
+                "packages/core/src/teams/team-inputs.ts",
+                "packages/core/src/teams/team-result.ts",
+                "packages/core/src/teams/team-schedule.ts",
+                "packages/core/src/teams/team.service.ts",
+                "packages/core/src/telegram/write-to-chat.ts",
+                "packages/core/src/testing/link-group.ts",
+                "packages/core/src/testing/local-postgres.layer.ts",
+                "packages/core/src/testing/recorded-telegram.layer.ts",
+                "packages/core/src/testing/seed-community.ts",
+                "packages/core/src/venues/venue.service.ts",
+                "packages/core/test/admin-actions.test.ts",
+                "packages/core/test/admin-state.race.test.ts",
+                "packages/core/test/alias-links.test.ts",
+                "packages/core/test/approval.race.test.ts",
+                "packages/core/test/audience.test.ts",
+                "packages/core/test/directory.test.ts",
+                "packages/core/test/forward-claim.test.ts",
+                "packages/core/test/group-guards.test.ts",
+                "packages/core/test/group-terms.test.ts",
+                "packages/core/test/guests.test.ts",
+                "packages/core/test/lineup-claim.test.ts",
+                "packages/core/test/lineup-delivery.test.ts",
+                "packages/core/test/live-ingest.test.ts",
+                "packages/core/test/participation.test.ts",
+                "packages/core/test/pending-action.test.ts",
+                "packages/core/test/poll.test.ts",
+                "packages/core/test/publish-poll.test.ts",
+                "packages/core/test/roster.test.ts",
+                "packages/core/test/signup.test.ts",
+                "packages/core/test/support/helped-group.ts",
+                "packages/core/test/support/two-group-game.ts",
+                "packages/core/test/team-draft.race.test.ts",
+                "packages/core/test/team-draft.test.ts",
+                "packages/core/test/team-publish.race.test.ts",
+                "packages/core/test/write-to-chat.test.ts",
+                "packages/ingest-telegram/src/approvals/approvals.main.ts",
+                "packages/ingest-telegram/src/approvals/game-decisions.ts",
+                "packages/ingest-telegram/src/approvals/load-approvals.ts",
+                "packages/ingest-telegram/src/approvals/parse-approvals.ts",
+                "packages/ingest-telegram/src/extract/assemble-plan.ts",
+                "packages/ingest-telegram/src/extract/extract-all.ts",
+                "packages/ingest-telegram/src/extract/extract-other-chat.ts",
+                "packages/ingest-telegram/src/extract/merge-plans.ts",
+                "packages/ingest-telegram/src/extract/original-polls.ts",
+                "packages/ingest-telegram/src/extract/plan-other-chats.ts",
+                "packages/ingest-telegram/src/extract/post-id.ts",
+                "packages/ingest-telegram/src/groups/groups.main.ts",
+                "packages/ingest-telegram/src/ingest.effect.ts",
+                "packages/ingest-telegram/src/interface/chat-content.interface.ts",
+                "packages/ingest-telegram/src/interface/load-context.interface.ts",
+                "packages/ingest-telegram/src/interface/transaction.type.ts",
+                "packages/ingest-telegram/src/load/assert-before-live.ts",
+                "packages/ingest-telegram/src/load/assert-known-chats.ts",
+                "packages/ingest-telegram/src/load/delete-stale-sessions.ts",
+                "packages/ingest-telegram/src/load/live-messages.ts",
+                "packages/ingest-telegram/src/load/load-accounts.ts",
+                "packages/ingest-telegram/src/load/load-community.ts",
+                "packages/ingest-telegram/src/load/load-league.ts",
+                "packages/ingest-telegram/src/load/load-people.ts",
+                "packages/ingest-telegram/src/load/load-plan.ts",
+                "packages/ingest-telegram/src/load/load-provenance.ts",
+                "packages/ingest-telegram/src/load/load-sessions.ts",
+                "packages/ingest-telegram/src/load/load-votes.ts",
+                "packages/ingest-telegram/src/load/main-chat-id.ts",
+                "packages/ingest-telegram/src/load/mask-plan.ts",
+                "packages/ingest-telegram/src/load/match-sessions.ts",
+                "packages/ingest-telegram/src/load/remove-unused-nicknames.ts",
+                "packages/ingest-telegram/src/load/start-of.ts",
+                "packages/ingest-telegram/src/main.ts",
+                "packages/ingest-telegram/src/parse/parse-html-export.ts",
+                "packages/ingest-telegram/src/parse/parse-json-export.ts",
+                "packages/ingest-telegram/src/parse/parse-snapshot.ts",
+                "packages/ingest-telegram/src/parse/parse-telethon-export.ts",
+                "packages/ingest-telegram/src/rehearsal/rehearse.main.ts",
+                "packages/ingest-telegram/src/rehearsal/take-counts.ts",
+                "packages/ingest-telegram/test/community-lock.race.test.ts",
+                "packages/ingest-telegram/test/erase-person.race.test.ts",
+                "packages/ingest-telegram/test/erase-person.test.ts",
+                "packages/ingest-telegram/test/extract.test.ts",
+                "packages/ingest-telegram/test/fixture.ts",
+                "packages/ingest-telegram/test/import-files.test.ts",
+                "packages/ingest-telegram/test/live-cutoff.test.ts",
+                "packages/ingest-telegram/test/load.test.ts",
+                "packages/ingest-telegram/test/match-votes.test.ts",
+                "packages/ingest-telegram/test/parse-json.test.ts",
+                "packages/ingest-telegram/test/rehearsal.test.ts",
+                "packages/ingest-telegram/test/second-chat.test.ts",
+                "packages/ingest-telegram/test/snapshot.test.ts",
+                "packages/ingest-telegram/test/squads.test.ts",
+                "packages/ingest-telegram/test/two-chats.test.ts"
+            ],
+            "rules": {
+                "architecture/module-boundaries": "off"
             }
         }
     ]

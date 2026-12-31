@@ -5,7 +5,7 @@ import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { conversation, labelsOf } from './support/conversation';
+import { conversation, keyboardOf, labelsOf } from './support/conversation';
 import { gamesOn, seedSecondGroup, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
@@ -138,13 +138,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* uk.tap('19:00');
             const buttons = recorder.calls
                 .filter(call => call.payload.chat_id === 1707)
-                .flatMap(call => {
-                    const markup = call.payload.reply_markup as
-                        | { inline_keyboard?: { text: string; callback_data?: string }[][] }
-                        | undefined;
-
-                    return markup?.inline_keyboard?.flat() ?? [];
-                });
+                .flatMap(call => keyboardOf(call.payload.reply_markup).flat());
             const sending = buttons.filter(button => sendingData.test(button.callback_data ?? ''));
             const ticked = buttons.filter(button => button.text.startsWith('✅'));
 

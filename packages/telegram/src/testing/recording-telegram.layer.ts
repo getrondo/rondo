@@ -63,22 +63,27 @@ export const recordingTelegramLayer = (recorder: TelegramRecorder): Layer.Layer<
         Telegram,
         Effect.sync(() => {
             const api = new Api('0:test');
-            api.config.use(async (_previous, method, payload) => {
-                const recorded = { ...(payload as Record<string, unknown>) };
-                const failure = recorder.failures.get(method);
+            // Synthetic replies are partial Bot API objects, so intercept the transport before grammY types the response
+            const raw = new Proxy(api.raw, {
+                get:
+                    (_target, method: string) =>
+                    async (payload: Readonly<Record<string, unknown>> = {}) => {
+                        const recorded = { ...payload };
+                        const failure = recorder.failures.get(method);
 
-                if (isDefined(failure)) {
-                    recorder.calls.push({ method, payload: recorded });
+                        if (isDefined(failure)) {
+                            recorder.calls.push({ method, payload: recorded });
 
-                    return await Promise.reject(failure);
-                }
+                            return await Promise.reject(failure);
+                        }
 
-                const result = recorder.reply(method, recorded);
-                recorder.calls.push({ method, payload: recorded, result });
+                        const result = recorder.reply(method, recorded);
+                        recorder.calls.push({ method, payload: recorded, result });
 
-                return await Promise.resolve({ ok: true as const, result: result as never });
+                        return result;
+                    }
             });
 
-            return makeTelegramClient(api);
+            return makeTelegramClient(Object.assign(api, { raw }));
         })
     );

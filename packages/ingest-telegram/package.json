@@ -11,19 +11,22 @@
         "ingest": "bun --env-file=../../.env src/main.ts",
         "rehearse": "bun --no-env-file src/rehearsal/rehearse.main.ts",
         "groups": "bun --no-env-file src/groups/groups.main.ts",
-        "approvals": "bun --env-file=../../.env src/approvals/approvals.main.ts"
+        "approvals": "bun --env-file=../../.env src/approvals/approvals.main.ts",
+        "typecheck": "bun check --no-script . test"
     },
     "dependencies": {
-        "@effect/platform-node": "4.2.1",
-        "@rnw-community/shared": "3.0.5",
+        "@effect/platform-node": "catalog:",
+        "@rnw-community/shared": "catalog:",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1",
+        "drizzle-orm": "catalog:",
+        "effect": "catalog:",
         "node-html-parser": "9.0.7"
     },
     "devDependencies": {
-        "@effect/vitest": "4.2.1",
-        "@electric-sql/pglite": "0.6.0"
+        "@effect/vitest": "catalog:",
+        "@electric-sql/pglite": "catalog:",
+        "@types/node": "catalog:",
+        "@types/bun": "catalog:"
     }
 }

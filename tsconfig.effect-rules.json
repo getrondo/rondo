@@ -3,10 +3,12 @@
         "plugins": [
             {
                 "name": "@effect/language-service",
+                "namespaceImportPackages": ["effect"],
+                "allowedUnstableApis": ["@effect/vitest", "effect/http", "@effect/sql-pg", "effect/FileSystem", "@effect/platform-node"],
                 "diagnosticSeverity": {
                     "abortControllerInEffect": "error",
                     "acquireReleaseDisposable": "error",
-                    "allOfMapToForEach": "off",
+                    "allOfMapToForEach": "error",
                     "catchAllTagDispatchToCatchTag": "error",
                     "catchAllToMapError": "error",
                     "catchChainToFirstSuccessOf": "error",
@@ -131,12 +133,18 @@
                     "extendsNativeError": "error",
                     "nestedEffectGenYield": "error",
                     "preferSchemaTaggedError": "error",
-                    "unnecessaryArrowBlock": "error"
+                    "unnecessaryArrowBlock": "error",
+                    "effectTryWithoutCatch": "error",
+                    "preferNamespaceImport": "error",
+                    "missingConcurrencyOption": "error"
                 },
-                "allowedUnstableApis": ["@effect/vitest", "effect/http", "@effect/sql-pg", "effect/FileSystem", "@effect/platform-node"],
                 "overrides": [
                     {
-                        "include": ["**/src/**/service/*.service.ts", "**/src/**/program/*.program.ts"],
+                        "include": [
+                            "**/src/**/service/*.service.ts",
+                            "**/src/**/program/*.program.ts",
+                            "**/src/**/repository/*.repository.ts"
+                        ],
                         "options": {
                             "diagnosticSeverity": {
                                 "globalConsole": "error",
@@ -148,20 +156,200 @@
                         }
                     },
                     {
-                        "include": ["**/test/**/*", "**/worker/*.worker.ts"],
+                        "include": [
+                            "packages/bot/test/card-round-one.test.ts",
+                            "packages/bot/test/groups.test.ts",
+                            "packages/bot/test/maintenance.test.ts",
+                            "packages/bot/test/support/conversation.ts",
+                            "packages/bot/test/update-shape.test.ts",
+                            "packages/core/src/sessions/finish-session.ts",
+                            "packages/core/src/utils/insert-many.util.ts",
+                            "packages/core/test/admin-actions.test.ts",
+                            "packages/core/test/admin-state.race.test.ts",
+                            "packages/core/test/alias-links.test.ts",
+                            "packages/core/test/audience.test.ts",
+                            "packages/core/test/directory.test.ts",
+                            "packages/core/test/group-guards.test.ts",
+                            "packages/core/test/guests.test.ts",
+                            "packages/core/test/participation.test.ts",
+                            "packages/core/test/pending-action.test.ts",
+                            "packages/core/test/poll.test.ts",
+                            "packages/core/test/publish-poll.test.ts",
+                            "packages/db/test/invariants.test.ts",
+                            "packages/ingest-telegram/src/approvals/game-decisions.ts",
+                            "packages/ingest-telegram/src/approvals/parse-approvals.ts",
+                            "packages/ingest-telegram/src/ingest.effect.ts",
+                            "packages/ingest-telegram/src/parse/parse-snapshot.ts",
+                            "packages/ingest-telegram/src/parse/parse-telethon-export.ts",
+                            "packages/ingest-telegram/src/rehearsal/take-counts.ts",
+                            "packages/ingest-telegram/test/import-files.test.ts",
+                            "packages/ingest-telegram/test/rehearsal.test.ts",
+                            "packages/ingest-telegram/test/snapshot.test.ts"
+                        ],
                         "options": {
                             "diagnosticSeverity": {
-                                "strictEffectProvide": "off",
-                                "yieldInCallArgument": "off",
+                                "allOfMapToForEach": "off"
+                            }
+                        }
+                    },
+                    {
+                        "include": [
+                            "apps/web/src/game/utils/quietly.util.ts",
+                            "apps/web/src/server/read-json.ts",
+                            "packages/assistant/src/extract-place.ts",
+                            "packages/assistant/src/run-assistant.ts"
+                        ],
+                        "options": {
+                            "diagnosticSeverity": {
+                                "effectTryWithoutCatch": "off"
+                            }
+                        }
+                    },
+                    {
+                        "include": [
+                            "packages/bot/test/approvals.test.ts",
+                            "packages/bot/test/audience.test.ts",
+                            "packages/bot/test/copies-round-three.test.ts",
+                            "packages/bot/test/evening-flow.test.ts",
+                            "packages/bot/test/game-record.race.test.ts",
+                            "packages/bot/test/game-record.test.ts",
+                            "packages/bot/test/groups.test.ts",
+                            "packages/bot/test/handle-update.test.ts",
+                            "packages/bot/test/live-board.test.ts",
+                            "packages/bot/test/maintenance.test.ts",
+                            "packages/bot/test/player-list.test.ts",
+                            "packages/bot/test/second-group.test.ts",
+                            "packages/bot/test/send-round-two.test.ts",
+                            "packages/bot/test/support/match-night.ts",
+                            "packages/bot/test/support/posted-night.ts",
+                            "packages/bot/test/teams-publish.test.ts",
+                            "packages/bot/test/teams-width.test.ts",
+                            "packages/core/test/alias-links.test.ts",
+                            "packages/core/test/audience.test.ts",
+                            "packages/core/test/group-guards.test.ts",
+                            "packages/core/test/group-terms.test.ts",
+                            "packages/core/test/guests.test.ts",
+                            "packages/core/test/lineup-delivery.test.ts",
+                            "packages/core/test/live-ingest.test.ts",
+                            "packages/core/test/participation.test.ts",
+                            "packages/core/test/pending-action.test.ts",
+                            "packages/core/test/publish-poll.test.ts",
+                            "packages/core/test/support/helped-group.ts",
+                            "packages/core/test/team-draft.race.test.ts",
+                            "packages/core/test/team-draft.test.ts",
+                            "packages/core/test/team-publish.race.test.ts",
+                            "packages/core/test/write-to-chat.test.ts",
+                            "packages/db/test/invariants.test.ts",
+                            "packages/ingest-telegram/test/erase-person.race.test.ts",
+                            "packages/ingest-telegram/test/erase-person.test.ts",
+                            "packages/ingest-telegram/test/import-files.test.ts",
+                            "packages/ingest-telegram/test/live-cutoff.test.ts",
+                            "packages/ingest-telegram/test/load.test.ts",
+                            "packages/ingest-telegram/test/snapshot.test.ts",
+                            "packages/ingest-telegram/test/two-chats.test.ts"
+                        ],
+                        "options": {
+                            "diagnosticSeverity": {
                                 "globalDateInEffect": "off"
                             }
                         }
                     },
                     {
-                        "include": ["scripts/**/*"],
+                        "include": [
+                            "packages/assistant/src/tools/build-tools.ts",
+                            "packages/assistant/src/tools/with-coverage.ts",
+                            "packages/bot/src/jobs/maintenance.job.ts",
+                            "packages/bot/test/create-round-two.test.ts",
+                            "packages/bot/test/groups.test.ts",
+                            "packages/bot/test/handle-update.test.ts",
+                            "packages/bot/test/maintenance.test.ts",
+                            "packages/bot/test/self.test.ts",
+                            "packages/bot/test/update-shape.test.ts",
+                            "packages/core/src/sessions/finish-session.ts",
+                            "packages/core/src/utils/insert-many.util.ts",
+                            "packages/core/test/admin-actions.test.ts",
+                            "packages/core/test/alias-links.test.ts",
+                            "packages/core/test/audience.test.ts",
+                            "packages/core/test/directory.test.ts",
+                            "packages/core/test/group-guards.test.ts",
+                            "packages/core/test/group-terms.test.ts",
+                            "packages/core/test/guests.test.ts",
+                            "packages/core/test/live-ingest.test.ts",
+                            "packages/core/test/participation.test.ts",
+                            "packages/core/test/pending-action.test.ts",
+                            "packages/core/test/poll.test.ts",
+                            "packages/core/test/publish-poll.test.ts",
+                            "packages/core/test/write-to-chat.test.ts",
+                            "packages/db/test/invariants.test.ts",
+                            "packages/ingest-telegram/src/approvals/game-decisions.ts",
+                            "packages/ingest-telegram/src/approvals/parse-approvals.ts",
+                            "packages/ingest-telegram/src/ingest.effect.ts",
+                            "packages/ingest-telegram/src/parse/parse-snapshot.ts",
+                            "packages/ingest-telegram/src/parse/parse-telethon-export.ts",
+                            "packages/ingest-telegram/src/rehearsal/take-counts.ts",
+                            "packages/ingest-telegram/test/import-files.test.ts",
+                            "packages/ingest-telegram/test/rehearsal.test.ts",
+                            "packages/ingest-telegram/test/snapshot.test.ts"
+                        ],
                         "options": {
                             "diagnosticSeverity": {
-                                "globalFetch": "off"
+                                "missingConcurrencyOption": "off"
+                            }
+                        }
+                    },
+                    {
+                        "include": [
+                            "packages/bot/test/update-shape.test.ts",
+                            "packages/ingest-telegram/test/import-files.test.ts",
+                            "packages/telegram/test/telegram.test.ts"
+                        ],
+                        "options": {
+                            "diagnosticSeverity": {
+                                "strictEffectProvide": "off"
+                            }
+                        }
+                    },
+                    {
+                        "include": [
+                            "packages/bot/test/approvals.test.ts",
+                            "packages/bot/test/audience.test.ts",
+                            "packages/bot/test/evening-flow.test.ts",
+                            "packages/bot/test/groups.test.ts",
+                            "packages/bot/test/handle-update.test.ts",
+                            "packages/bot/test/live-board.test.ts",
+                            "packages/bot/test/open-polls.test.ts",
+                            "packages/bot/test/player-list.test.ts",
+                            "packages/bot/test/second-group.test.ts",
+                            "packages/bot/test/self.test.ts",
+                            "packages/bot/test/teams-paste.test.ts",
+                            "packages/bot/test/teams-roster.test.ts",
+                            "packages/bot/test/teams-round-four.test.ts",
+                            "packages/bot/test/votes.test.ts",
+                            "packages/core/test/admin-actions.test.ts",
+                            "packages/core/test/admin-state.race.test.ts",
+                            "packages/core/test/alias-links.test.ts",
+                            "packages/core/test/audience.test.ts",
+                            "packages/core/test/group-guards.test.ts",
+                            "packages/core/test/live-ingest.test.ts",
+                            "packages/core/test/participation.test.ts",
+                            "packages/core/test/publish-poll.test.ts",
+                            "packages/core/test/roster.test.ts",
+                            "packages/core/test/team-publish.race.test.ts",
+                            "packages/core/test/write-to-chat.test.ts",
+                            "packages/db/test/drop-unused-tables.test.ts",
+                            "packages/db/test/invariants.test.ts",
+                            "packages/ingest-telegram/test/erase-person.race.test.ts",
+                            "packages/ingest-telegram/test/erase-person.test.ts",
+                            "packages/ingest-telegram/test/import-files.test.ts",
+                            "packages/ingest-telegram/test/load.test.ts",
+                            "packages/ingest-telegram/test/private-file.test.ts",
+                            "packages/ingest-telegram/test/snapshot.test.ts",
+                            "packages/ingest-telegram/test/two-chats.test.ts",
+                            "packages/telegram/test/telegram.test.ts"
+                        ],
+                        "options": {
+                            "diagnosticSeverity": {
+                                "yieldInCallArgument": "off"
                             }
                         }
                     }

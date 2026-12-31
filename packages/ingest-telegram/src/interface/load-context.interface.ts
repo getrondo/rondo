@@ -8,8 +8,8 @@ export interface LoadContext {
     readonly communityId: string;
     readonly config: CommunityConfig;
     readonly plan: ImportPlan;
-    readonly snapshot?: TelegramSnapshot;
-    readonly allowRemoval?: boolean;
+    readonly snapshot?: TelegramSnapshot | undefined;
+    readonly allowRemoval?: boolean | undefined;
 }
 
 export interface ReferenceIds {

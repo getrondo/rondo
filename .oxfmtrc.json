@@ -16,5 +16,17 @@
         "sortSideEffects": false
     },
     "sortPackageJson": false,
-    "ignorePatterns": [".agents/**", "docs/**", "**/*.md", "drizzle/**", "bun.lock"]
+    "ignorePatterns": [
+        ".agents/**",
+        "docs/**",
+        "**/*.md",
+        "drizzle/**",
+        "bun.lock",
+        ".release-please-manifest.json",
+        "**/.next/**",
+        "**/drizzle/**",
+        "packages/lint/src/{@generic,naming,structure}/**",
+        "packages/lint/src/index.ts",
+        "packages/lint/test/{@generic,naming,structure}/**"
+    ]
 }

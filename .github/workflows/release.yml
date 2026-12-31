@@ -3,11 +3,9 @@ name: Release
 on:
     push:
         branches: [main]
-    workflow_dispatch:
 
 permissions:
-    contents: write
-    pull-requests: write
+    contents: read
 
 concurrency:
     group: release
@@ -15,10 +13,105 @@ concurrency:
 
 jobs:
     release:
-        name: Release PR
+        name: Publish release
+        permissions:
+            contents: write
+            issues: write
+            pull-requests: write
+        outputs:
+            created: ${{ steps.release.outputs.release_created }}
+            sha: ${{ steps.release.outputs.sha }}
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
-            - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+            - id: release
+              uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
               with:
                   token: ${{ secrets.GITHUB_TOKEN }}
+                  skip-github-pull-request: true
+
+    release-checks:
+        name: Verify release
+        needs: release
+        if: needs.release.outputs.created == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            postgres:
+                image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+                env:
+                    POSTGRES_USER: rondo
+                    POSTGRES_PASSWORD: rondo
+                    POSTGRES_DB: rondo
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U rondo -d rondo"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ needs.release.outputs.sha }}
+                  persist-credentials: false
+            - name: Install dependencies
+              id: install
+              uses: ./.github/actions/setup
+
+            - name: Typecheck
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run typecheck
+            - name: Tests
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run test
+            - name: Postgres race tests
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              env:
+                  RONDO_TEST_DATABASE_URL: postgres://rondo:rondo@localhost:5432/rondo
+              run: bun run test:race
+            - name: Web build
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run build --filter=@rondo/web
+
+    deploy:
+        name: Deploy production
+        needs: [release, release-checks]
+        if: needs.release.outputs.created == 'true' && needs.release-checks.result == 'success'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: write
+            deployments: read
+        steps:
+            - name: Fast-forward production and verify Vercel
+              timeout-minutes: 12
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_SHA: ${{ needs.release.outputs.sha }}
+              run: |
+                  set -euo pipefail
+                  [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  repo="repos/$GITHUB_REPOSITORY"
+                  branch="$repo/git/ref/heads/production"
+                  current=$(gh api "$branch" --jq .object.sha)
+                  if [[ "$current" != "$RELEASE_SHA" ]]; then
+                    gh api -X PATCH "$repo/git/refs/heads/production" -f sha="$RELEASE_SHA" -F force=false --silent
+                  fi
+                  for attempt in {1..60}; do
+                    deployment=$(gh api "$repo/deployments?sha=$RELEASE_SHA&environment=Production&per_page=100" |
+                      jq -r --arg sha "$RELEASE_SHA" '
+                        map(select(.sha == $sha and .environment == "Production" and .creator.login == "vercel[bot]")) |
+                        first | .id // empty')
+                    if [[ -n "$deployment" ]]; then
+                      state=$(gh api "$repo/deployments/$deployment/statuses?per_page=1" --jq '.[0].state // "waiting"')
+                      echo "Vercel Production deployment $deployment, attempt $attempt: $state"
+                      case "$state" in
+                        success) [[ "$(gh api "$branch" --jq .object.sha)" == "$RELEASE_SHA" ]] && exit 0 || exit 1 ;;
+                        failure|error) exit 1 ;;
+                      esac
+                    fi
+                    sleep 10
+                  done
+                  echo "::error::Timed out waiting for Vercel Production on $RELEASE_SHA"
+                  exit 1

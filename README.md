@@ -47,6 +47,7 @@ packages/core             Domain: sessions, sign-ups, teams, stats, people, live
 packages/telegram         Effect Telegram client (grammY Api), webhook secret, HTML helpers
 packages/db               Drizzle schema per bounded context, migrations, Effect Db service
 packages/ingest-telegram  Telegram export → database importer (Effect)
+packages/lint             Architecture and Rondo lint rules with fixture tests
 docs/                     Vision, research, epics, architecture, ADRs, runbooks
 ```
 
@@ -55,6 +56,10 @@ bun install
 bun run db:up && bun run db:migrate   # local Postgres 18 on :54329
 bun run check                         # format, types, lint, dead code, duplication, tests
 ```
+
+## Contributing
+
+Use [the repository rules](AGENTS.md) for Conventional Commits and verification. Start a draft with the [PR template](.github/pull_request_template.md), link completed issues, and record the council verdict for the current head before requesting review. A normal merge does not ship a release. The [deployment runbook](docs/runbooks/deploy-bot.md) covers release PRs, verification and rollback.
 
 ## Principles (short)
 

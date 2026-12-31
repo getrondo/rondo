@@ -8,18 +8,21 @@
     },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
-        "erase": "bun --env-file=../../.env src/people/erase.main.ts"
+        "erase": "bun --env-file=../../.env src/people/erase.main.ts",
+        "typecheck": "bun check --no-script . test"
     },
     "dependencies": {
-        "@effect/platform-node": "4.2.1",
-        "@rnw-community/shared": "3.0.5",
+        "@effect/platform-node": "catalog:",
+        "@rnw-community/shared": "catalog:",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1"
+        "drizzle-orm": "catalog:",
+        "effect": "catalog:"
     },
     "devDependencies": {
-        "@effect/vitest": "4.2.1",
-        "@electric-sql/pglite": "0.6.0"
+        "@effect/vitest": "catalog:",
+        "@electric-sql/pglite": "catalog:",
+        "@types/node": "catalog:",
+        "@types/bun": "catalog:"
     }
 }

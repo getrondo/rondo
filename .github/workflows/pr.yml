@@ -1,10 +1,12 @@
 name: Pull Request
 
 concurrency:
-    group: pr-${{ github.event.pull_request.number || github.ref }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    group: pr-${{ github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 on:
+    push:
+        branches: [main]
     pull_request:
         types: [opened, synchronize, reopened, ready_for_review]
 
@@ -27,64 +29,63 @@ jobs:
                   persist-credentials: false
                   filter: blob:none
 
-            - name: Setup Bun
-              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-              with:
-                  bun-version-file: package.json
+            - name: Install dependencies
+              id: install
+              uses: ./.github/actions/setup
 
-            - name: Setup Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version-file: .nvmrc
-
-            - name: Cache Bun packages
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - name: Save Bun cache on main
+              if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-                  restore-keys: bun-${{ runner.os }}-
 
-            - name: Install dependencies
-              run: bun install --frozen-lockfile
+            - name: Check instruction symlinks
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: |
+                  for directory in . apps/* packages/*; do
+                    test -f "$directory/AGENTS.md" && test "$(readlink "$directory/CLAUDE.md")" = AGENTS.md || exit 1
+                  done
+                  if find . -name CLAUDE.md -not -type l -not -path '*/node_modules/*' | grep .; then exit 1; fi
 
             - name: Format
               id: format
-              continue-on-error: true
-              run: bun run fmt:check
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run format:check
 
             - name: Typecheck
               id: typecheck
-              continue-on-error: true
-              run: bun run ts
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run typecheck
 
             - name: Lint
               id: lint
-              continue-on-error: true
-              run: bun run lint:check
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run lint
 
             - name: Deadcode
               id: deadcode
-              continue-on-error: true
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: bun run deadcode
 
             - name: Copy/Paste detection
               id: cpd
-              continue-on-error: true
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: bun run cpd
 
             - name: Tests
               id: test
-              continue-on-error: true
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: bun run test
 
             - name: Migrations
               id: db-migrations
-              continue-on-error: true
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: bun run db:check
 
             - name: Generated files are committed
               id: diff
-              continue-on-error: true
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: |
                   bun run db:generate
                   if [ -n "$(git status --porcelain)" ]; then
@@ -118,25 +119,6 @@ jobs:
                     echo "| Clean worktree | $DIFF_RESULT |"
                   } >> "$GITHUB_STEP_SUMMARY"
 
-            - name: Enforce quality checks
-              if: always()
-              env:
-                  FORMAT_RESULT: ${{ steps.format.outcome }}
-                  TYPECHECK_RESULT: ${{ steps.typecheck.outcome }}
-                  LINT_RESULT: ${{ steps.lint.outcome }}
-                  DEADCODE_RESULT: ${{ steps.deadcode.outcome }}
-                  CPD_RESULT: ${{ steps.cpd.outcome }}
-                  TEST_RESULT: ${{ steps.test.outcome }}
-                  MIGRATIONS_RESULT: ${{ steps.db-migrations.outcome }}
-                  DIFF_RESULT: ${{ steps.diff.outcome }}
-              run: |
-                  for result in "$FORMAT_RESULT" "$TYPECHECK_RESULT" "$LINT_RESULT" "$DEADCODE_RESULT" "$CPD_RESULT" "$TEST_RESULT" "$MIGRATIONS_RESULT" "$DIFF_RESULT"; do
-                    if [ "$result" != "success" ]; then
-                      echo "::error::One or more quality checks failed"
-                      exit 1
-                    fi
-                  done
-
     integration:
         name: Postgres races and web build
         runs-on: ubuntu-latest
@@ -162,37 +144,31 @@ jobs:
                   persist-credentials: false
                   filter: blob:none
 
-            - name: Setup Bun
-              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-              with:
-                  bun-version-file: package.json
-
-            - name: Setup Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version-file: .nvmrc
-
-            - name: Cache Bun packages
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/.bun/install/cache
-                  key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-                  restore-keys: bun-${{ runner.os }}-
-
             - name: Install dependencies
-              run: bun install --frozen-lockfile
+              id: install
+              uses: ./.github/actions/setup
 
-            - name: Cache Next.js build
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - name: Restore Next.js cache
+              id: next-cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: apps/web/.next/cache
                   key: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('apps/web/src/**', 'apps/web/public/**', 'apps/web/next.config.ts', 'packages/*/src/**') }}
                   restore-keys: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
 
             - name: Web build
-              run: bunx --no-install turbo run build --filter=@rondo/web
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: bun run build --filter=@rondo/web
+
+            - name: Save Next.js cache on main
+              if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: apps/web/.next/cache
+                  key: ${{ steps.next-cache.outputs.cache-primary-key }}
 
             - name: Postgres race tests
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               env:
                   RONDO_TEST_DATABASE_URL: postgres://rondo:rondo@localhost:5432/rondo
               run: bun run test:race
@@ -223,8 +199,19 @@ jobs:
                     *) echo "::error::No pinned actionlint build for $(uname -m)"; exit 1 ;;
                   esac
                   dir="$(mktemp -d)"
+                  trap 'rm -rf "$dir"' EXIT
                   archive="actionlint_${ACTIONLINT_VERSION}_linux_${arch}.tar.gz"
                   curl -fsSL --retry 3 -o "$dir/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
                   echo "${checksum}  $dir/$archive" | sha256sum -c -
                   tar -xzf "$dir/$archive" -C "$dir" actionlint
                   "$dir/actionlint" -color
+
+    required:
+        name: Required CI
+        if: always()
+        needs: [quality, integration, lint-workflows]
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        steps:
+            - if: needs.quality.result != 'success' || needs.integration.result != 'success' || needs.lint-workflows.result != 'success'
+              run: exit 1

@@ -12,12 +12,7 @@ export class AiGateway extends Context.Service<AiGateway, (modelId: string) => L
         Effect.gen(function* () {
             const apiKey = yield* Config.option(Config.Redacted('AI_GATEWAY_API_KEY'));
 
-            return createGateway({
-                apiKey: apiKey.pipe(
-                    Option.map(key => Redacted.value(key)),
-                    Option.getOrUndefined
-                )
-            });
+            return createGateway(Option.isSome(apiKey) ? { apiKey: Redacted.value(apiKey.value) } : {});
         })
     );
 

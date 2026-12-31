@@ -1,43 +1,64 @@
-name: PR Title
-env:
-    PR_TITLE: ${{ github.event.pull_request.title }}
-
-concurrency:
-    group: pr-title-${{ github.event.pull_request.number || github.ref }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+name: PR title
+run-name: Verification ${{ github.event.pull_request.number || github.sha }}
 on:
     pull_request:
-        types: [opened, edited, synchronize, reopened]
-
+        types: [opened, edited, synchronize, reopened, ready_for_review]
+permissions:
+    contents: read
+concurrency:
+    group: pr-title-${{ github.event.pull_request.number }}
+    cancel-in-progress: ${{ github.run_attempt == 1 }}
 jobs:
     lint-title:
-        name: Lint the PR Title
-        runs-on: ubuntu-latest
-        timeout-minutes: 10
         permissions:
             contents: read
+            issues: read
+            pull-requests: read
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        env:
+            BASE: ${{ github.event.pull_request.base.sha }}
+            HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         steps:
-            - name: Checkout repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  fetch-depth: 0
                   persist-credentials: false
-                  filter: blob:none
-
-            - name: Setup Bun
-              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+            - name: Use base branch policy once introduced
+              run: |
+                  if git cat-file -e "$BASE:scripts/validate-pr.mjs" 2>/dev/null &&
+                    git cat-file -e "$BASE:bun.lock" 2>/dev/null; then
+                    git checkout --detach "$BASE"
+                  fi
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version-file: package.json
-
-            - name: Cache Bun packages
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                  no-cache: true
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
                   restore-keys: bun-${{ runner.os }}-
+            - id: install
+              run: bun install --filter . --frozen-lockfile --ignore-scripts
+            - name: Verify issue links, release context and commit range
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+              run: bun scripts/validate-pr.mjs > "$RUNNER_TEMP/title"
+            - name: Check PR title
+              run: |
+                  bunx --bun --no-install commitlint --quiet < "$RUNNER_TEMP/title" || { echo "Invalid PR title"; exit 1; }
+            - name: Check every commit
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: |
+                  bunx --bun --no-install commitlint --quiet --from "$BASE" --to "$HEAD_SHA" || { echo "Invalid PR commit(s)"; exit 1; }
 
-            - name: Install dependencies
-              run: bun install --frozen-lockfile --ignore-scripts
-
-            - name: Lint the PR Title
-              run: printf '%s\n' "$PR_TITLE" | bun node_modules/.bin/commitlint
+    legacy-title:
+        name: Lint the PR Title
+        needs: lint-title
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        steps:
+            - run: test "${{ needs.lint-title.result }}" = success

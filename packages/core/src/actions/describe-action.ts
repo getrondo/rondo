@@ -191,7 +191,11 @@ const sizeOf = (
         fieldsPlanned,
         capacityMin,
         capacityMax
-    }: { readonly capacityMin?: number; readonly fieldsPlanned?: number | null; readonly capacityMax?: number | null }
+    }: {
+        readonly capacityMin?: number | undefined;
+        readonly fieldsPlanned?: number | null | undefined;
+        readonly capacityMax?: number | null | undefined;
+    }
 ): string[] => [
     ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
     ...(isDefined(capacityMin) ? [`${locale === 'uk' ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),

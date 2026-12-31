@@ -9,27 +9,27 @@ export interface PlannedSession {
     readonly localTime: string;
     readonly statedTimes: readonly string[];
     readonly sport: Sport;
-    readonly venueKey?: string;
-    readonly capacityMax?: number;
-    readonly fieldsPlanned?: number;
-    readonly format?: string;
+    readonly venueKey?: string | undefined;
+    readonly capacityMax?: number | undefined;
+    readonly fieldsPlanned?: number | undefined;
+    readonly format?: string | undefined;
     readonly status: 'played' | 'cancelled' | 'open';
-    readonly cancelReason?: CancellationFact['reason'];
-    readonly reviewReason?: 'unclear_cancellation';
+    readonly cancelReason?: CancellationFact['reason'] | undefined;
+    readonly reviewReason?: 'unclear_cancellation' | undefined;
     readonly confidence: number;
-    readonly title?: string;
+    readonly title?: string | undefined;
     readonly pollMessageIds: readonly number[];
     readonly reservePollMessageIds: readonly number[];
-    readonly lineup?: LineupFact;
-    readonly cancellationMessageId?: number;
+    readonly lineup?: LineupFact | undefined;
+    readonly cancellationMessageId?: number | undefined;
 }
 
 interface PlannedPrice {
     readonly appliesTo: PriceFact['appliesTo'];
-    readonly venueKey?: string;
+    readonly venueKey?: string | undefined;
     readonly amountCents: number;
     readonly from: string;
-    readonly to?: string;
+    readonly to?: string | undefined;
 }
 
 export interface ImportPlan {
@@ -62,8 +62,8 @@ interface SessionInputs {
     readonly key: string;
     readonly polls: readonly PollFact[];
     readonly reservePolls: readonly PollFact[];
-    readonly lineup?: LineupFact;
-    readonly cancellation?: CancellationFact;
+    readonly lineup?: LineupFact | undefined;
+    readonly cancellation?: CancellationFact | undefined;
     readonly asOf: string;
 }
 

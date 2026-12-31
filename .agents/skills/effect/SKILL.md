@@ -17,11 +17,11 @@ Every effectful line is Effect. No Promise/async logic, `try`/`throw`, `new Prom
 ## Repo patterns
 
 - Imports by subpath only: `import * as Effect from 'effect/Effect'`, never the `effect` barrel.
-- Functions: logic is exported `Effect.fn('Workspace.name')(function* (...) {...})` functions that read what they need with `yield* Db`. A function whose body is one call is a plain arrow.
-- Database: Drizzle over `drizzle-orm/effect-postgres` with `@effect/sql-pg`. Schemas live in `packages/db`, one folder per bounded context. Query functions return Effects, never Drizzle builders. Atomic work runs in a single transaction effect.
-- Errors: typed channel only. `Schema.TaggedError` classes in `/error/*.error.ts`, created only when a caller branches on them; everything else is a defect. Wrap foreign Promise/SDK/native calls with `Effect.tryPromise`/`Effect.try` at that boundary only. Recover only at edges with `Effect.catchTag`/`catchTags`/`catch`. Log failures once at the edge.
-- Services: a `Context.Service` class only for a dependency swapped or configured at the edge (`Db`, `Telegram`, `AiGateway`, `Access`), with `static readonly` layers. No constructors, no `this`. Callers use only the tag (`yield* X`, never `X.use`). Pure code stays plain with no tag.
-- Validation: Effect `Schema` at boundaries (`Schema.decodeUnknownEffect`, `Schema.toStandardSchemaV1` for forms). No zod, ky or drizzle-zod.
+- Functions: use `Effect.fn('Service.method')` for reusable effects. Pure utilities stay plain.
+- Database: Drizzle over `drizzle-orm/effect-postgres` with `@effect/sql-pg`. Drizzle table definitions live in `packages/db`, one folder per bounded context. Query functions return Effects, never Drizzle builders. Atomic work runs in a single transaction effect.
+- Errors: typed channel only. `Schema.TaggedError` classes in `/error/*.error.ts`, for expected failures. Bugs are defects. Wrap foreign Promise/SDK/native calls with `Effect.tryPromise`/`Effect.try` at that boundary only. Recover only at edges with `Effect.catchTag`/`catchTags`/`catch`. Log failures once at the edge.
+- Services: services and repositories are `Context.Service` classes with `make` and `static readonly layer`. Resolve dependencies at the top of `make`. No constructors, no `this`. Callers use only the tag (`yield* X`, never `X.use`). Pure code stays plain with no tag.
+- Validation: define boundary shapes once in `packages/contracts`, using string enums and `Schema.Enum` for named sets. Use Effect `Schema` at boundaries (`Schema.decodeUnknownEffect`, `Schema.toStandardSchemaV1` for forms). No zod, ky or drizzle-zod.
 - HTTP: `HttpClient` from `effect/http` with `Schedule` retries and `Effect.timeout`; the runtime provides `FetchHttpClient.layer`.
 - Concurrency and time: `Schedule`, `Effect.retry`/`repeat`, `Effect.timeout`, `Effect.sleep`, `Semaphore`, `FiberMap`/`FiberSet`, `Effect.acquireRelease`. No `Promise.race`, generation counters or boolean cancel flags.
 - Runtime edges: only `apps/*` entry points (bot boot, workers, importers CLI) run effects, via `Effect.runPromise`/`runFork` or `NodeRuntime.runMain`. Services never run effects.
@@ -30,4 +30,4 @@ Every effectful line is Effect. No Promise/async logic, `try`/`throw`, `new Prom
 
 ## Before finishing
 
-`bun run ts && bun run lint:check`; check no `async`, `await`, `try`, `throw`, `new Promise`, `Effect.runPromise`/`runSync` in services.
+`bun run typecheck && bun run lint`; check no `async`, `await`, `try`, `throw`, `new Promise`, `Effect.runPromise`/`runSync` in services.

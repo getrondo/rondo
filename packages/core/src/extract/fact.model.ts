@@ -4,12 +4,12 @@ export interface PollFact {
     readonly messageId: number;
     readonly postedAt: Date;
     readonly localDate: string;
-    readonly localTime?: string;
-    readonly venueKey?: string;
+    readonly localTime?: string | undefined;
+    readonly venueKey?: string | undefined;
     readonly sport: Sport;
-    readonly capacityMax?: number;
-    readonly fieldsPlanned?: number;
-    readonly format?: string;
+    readonly capacityMax?: number | undefined;
+    readonly fieldsPlanned?: number | undefined;
+    readonly format?: string | undefined;
     readonly isReserve: boolean;
     readonly isChoice: boolean;
     readonly isGame: boolean;
@@ -21,21 +21,21 @@ export interface PollFact {
 }
 
 interface GuestDescription {
-    readonly host?: string;
+    readonly host?: string | undefined;
     readonly count: number;
 }
 
 export interface LineupMember {
     readonly raw: string;
-    readonly userId?: number;
-    readonly handle?: string;
+    readonly userId?: number | undefined;
+    readonly handle?: string | undefined;
     readonly alias: string;
     readonly aliasNorm: string;
     readonly isGk: boolean;
     readonly isNewcomer: boolean;
     readonly isSelf: boolean;
     readonly guests: number;
-    readonly guest?: GuestDescription;
+    readonly guest?: GuestDescription | undefined;
 }
 
 export interface LineupTeam {
@@ -46,22 +46,22 @@ export interface LineupTeam {
 
 export interface LineupFact {
     readonly messageId: number;
-    readonly authorId?: number;
+    readonly authorId?: number | undefined;
     readonly postedAt: Date;
     readonly postedDate: string;
     readonly localDate: string;
-    readonly localTime?: string;
-    readonly venueKey?: string;
+    readonly localTime?: string | undefined;
+    readonly venueKey?: string | undefined;
     readonly title: string;
     readonly teams: readonly LineupTeam[];
-    readonly priceCents?: number;
+    readonly priceCents?: number | undefined;
 }
 
 export interface PriceFact {
     readonly messageId: number;
     readonly localDate: string;
     readonly amountCents: number;
-    readonly venueKey?: string;
+    readonly venueKey?: string | undefined;
     readonly appliesTo: 'field' | 'gk';
 }
 
@@ -72,14 +72,14 @@ export interface CancellationFact {
     readonly reason: 'weather' | 'low_turnout' | 'venue' | 'holiday' | 'organizer' | 'other';
     readonly isExplicit: boolean;
     readonly title: string;
-    readonly venueKey?: string;
+    readonly venueKey?: string | undefined;
 }
 
 export interface FixtureFact {
     readonly messageId: number;
     readonly localDate: string;
     readonly squadName: string;
-    readonly competition?: string;
+    readonly competition?: string | undefined;
     readonly season: string;
     readonly opponent: string;
     readonly goalsFor: number;
@@ -104,7 +104,7 @@ export interface AccountFact {
 export interface GuestRequestFact {
     readonly messageId: number;
     readonly userId: number;
-    readonly replyTo?: number;
+    readonly replyTo?: number | undefined;
     readonly guests: number;
 }
 

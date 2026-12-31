@@ -111,7 +111,7 @@ const upsertSessionRows = Effect.fn('IngestTelegram.upsertSessionRows')(function
 
 interface SessionLineup {
     readonly sessionId: string;
-    readonly lineup?: LineupFact;
+    readonly lineup?: LineupFact | undefined;
     readonly pollMessageIds: readonly number[];
 }
 

@@ -122,7 +122,7 @@ const gamesOn = Effect.fn('Core.gamesOn')(function* (communityId: string, localD
 const ensureSession = Effect.fn('Core.ensureSession')(function* (
     communityId: string,
     config: CommunityConfig,
-    fact: Pick<PollFact, 'localDate' | 'localTime' | 'venueKey'> & { readonly capacityMax?: number; readonly title?: string },
+    fact: Pick<PollFact, 'localDate' | 'localTime' | 'venueKey' | 'capacityMax'> & { readonly title?: string },
     { games, canCreate }: { readonly games: readonly SessionView[]; readonly canCreate: boolean }
 ) {
     const venueId = yield* venueIdFor(communityId, config, fact.venueKey);
