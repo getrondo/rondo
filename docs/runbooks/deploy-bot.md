@@ -50,7 +50,7 @@ The production build first runs
 `bun run --filter @rondo/db db:migrate` against the unpooled Neon URL, then builds the app.
 The Vercel project must not set `ENABLE_EXPERIMENTAL_COREPACK`: Corepack does not know Bun and stops the build. Going back to pnpm needs it at `1` again.
 
-After the first production deploy, and whenever the domain, `allowed_updates` or the command list changes, register the webhook.
+After the first production deploy, and whenever the domain, `allowed_updates` or the command list changes, register the webhook with `webhook:set` (runs `packages/telegram/script/set-webhook.ts`).
 It also sets the commands: everyone sees `/start`; each owner from `RONDO_OWNER_TG_USER_IDS` sees
 `/newgame`, `/games`, `/menu`, `/start`, `/reset`. Other admins get the same list the first time they open `/start` or `/menu`:
 

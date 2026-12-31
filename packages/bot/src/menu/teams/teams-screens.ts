@@ -4,7 +4,7 @@ import { badges } from '@rondo/core/teams/badges';
 import { playersOf } from '@rondo/core/teams/draft-state';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { usualTeamCount } from '@rondo/core/teams/team-draft.service';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 
 import { toShortId } from '../../utils/to-short-id.util';
 

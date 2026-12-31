@@ -1,6 +1,8 @@
 # @rondo/telegram
 
-The [root rules](../../AGENTS.md) apply. The Telegram service owns grammY and retries. The webhook module verifies secrets and the test layer records synthetic calls. Distinguish an explicit refusal from an unknown send outcome. Never retry the latter.
+Follow the [root rules](../../AGENTS.md) and [module plan](../../docs/architecture/modules.md). Keep `client`, `webhook` and `mini-app` independent. Export application code through `src/index.ts` and test helpers through `src/testing.ts`. Register the webhook from `script/set-webhook.ts`.
+
+`TelegramService` owns grammY and retries. Distinguish an explicit refusal from an unknown send outcome. Never retry the latter. Keep recorded calls, failures and message counters local to each test.
 
 From the repository root run
 

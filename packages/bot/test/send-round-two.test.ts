@@ -1,22 +1,26 @@
 import { expect, layer } from '@effect/vitest';
 import { telegramChat } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 
 import { conversation, keyboardOf, labelsOf } from './support/conversation';
 import { gamesOn, seedSecondGroup, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const pollsIn = (chatId: number) => recorder.calls.filter(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
 const sendingData = /^n:\d+:ok$|^c:ok:\d+:1$|^c:pr:|^c:fr:/u;
 const sendingWord = /Надіслати|Отправить/u;
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('sending after the second design round', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const pollsIn = (chatId: number) => recorder.calls.filter(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
+
+    return { recorder, pollsIn };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('sending after the second design round', it => {
     it.effect('keeps a live preview on a second fast tap, still applies a step and sends only from the current revision', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsIn }) {
             const { communityId } = yield* seedSeason('r2-fast', { groupChatId: -17_001, adminId: 1701 });
             const admin = conversation(recorder, adminNumbered(1701));
             yield* admin.type('/newgame');
@@ -43,7 +47,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows a receipt only for the exact sent revision and leaves a newer screen on the same message alone', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsIn }) {
             yield* seedSeason('r2-exact', { groupChatId: -17_002, adminId: 1702 });
             const admin = conversation(recorder, adminNumbered(1702));
             yield* admin.type('/newgame');
@@ -67,7 +71,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends to the groups shown in the preview even when the linked groups change before ✅', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsIn }) {
             const db = yield* Db;
             const { communityId, north } = yield* seedSeason('r2-previewed', { groupChatId: -17_003, adminId: 1703 });
             const admin3 = conversation(recorder, adminNumbered(1703));
@@ -88,7 +92,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the unknown-result warning through edits and names each group after a later forward times out', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId, north } = yield* seedSeason('r2-unknown', { groupChatId: -17_005, adminId: 1705 });
             yield* seedSecondGroup(communityId, { main: -17_005, second: -17_006, venueId: north });
             const admin = conversation(recorder, adminNumbered(1705));
@@ -121,7 +125,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('starts every button that sends with ✅ and no other button', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('r2-tick', { groupChatId: null, adminId: 1707 });
             const uk = conversation(recorder, adminNumbered(1707));
             yield* uk.type('/newgame');

@@ -6,9 +6,9 @@ import * as Option from 'effect/Option';
 import { toTelegramUser } from '../context/telegram-user.mapper';
 
 import type { MembershipStatusEnum } from '@rondo/contracts';
-import type { ChatMember, ChatMemberUpdated, User } from '@rondo/telegram/webhook/telegram-update.model';
+import type { ChatMemberType, ChatMemberUpdatedType, UserType } from '@rondo/telegram';
 
-export const presenceOf = (member: ChatMember): `${MembershipStatusEnum}` => {
+export const presenceOf = (member: ChatMemberType): `${MembershipStatusEnum}` => {
     if (member.status === 'kicked') {
         return 'removed';
     }
@@ -18,7 +18,7 @@ export const presenceOf = (member: ChatMember): `${MembershipStatusEnum}` => {
 
 export const syncGroupUsers = Effect.fn('Bot.syncGroupUsers')(function* (
     communityId: string,
-    users: readonly User[],
+    users: readonly UserType[],
     presence: 'active' | 'left'
 ) {
     for (const user of users.filter(({ is_bot: isBot }) => !isBot)) {
@@ -26,7 +26,7 @@ export const syncGroupUsers = Effect.fn('Bot.syncGroupUsers')(function* (
     }
 });
 
-export const handleChatMember = Effect.fn('Bot.handleChatMember')(function* (update: ChatMemberUpdated) {
+export const handleChatMember = Effect.fn('Bot.handleChatMember')(function* (update: ChatMemberUpdatedType) {
     const chat = yield* findLinkedChat(BigInt(update.chat.id));
     const member = update.new_chat_member;
 

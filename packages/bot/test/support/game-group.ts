@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 
 import { deliver, keyboardOf } from './conversation';
 
-import type { TelegramRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import type { TelegramRecorderInterface } from '@rondo/telegram/testing';
 
 const decodeText = Schema.decodeUnknownOption(Schema.Struct({ text: Schema.String }));
 const textOf = (payload: unknown): string => Option.match(decodeText(payload), { onNone: () => '', onSome: ({ text }) => text });
@@ -14,7 +14,7 @@ const decodeRich = Schema.decodeUnknownOption(Schema.Struct({ html: Schema.Strin
 let nextQuery = 0;
 
 // What the group sees of a game, and what one player sees in a card of their own
-export const gameGroup = (recorder: TelegramRecorder, chatId: number) => {
+export const gameGroup = (recorder: TelegramRecorderInterface, chatId: number) => {
     const chat = { id: chatId, type: 'supergroup' as const, title: 'Games' };
     const calls = (methods: readonly string[]) =>
         recorder.calls.filter(call => call.payload.chat_id === chatId && methods.includes(call.method) && isDefined(call.result));

@@ -6,7 +6,7 @@ import { importedPoll, ingestRun, sourceRef } from '@rondo/db/schema/platform.sc
 import { lineupEntry } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -14,7 +14,6 @@ import { deliver, groupPoll } from './support/conversation';
 import { seedSeason } from './support/season';
 import { menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const moved = -1_000_029_002;
 
 const post = (chatId: number, messageId: number, sentAt: string, content: { readonly question?: string; readonly text?: string }) =>
@@ -52,9 +51,9 @@ const newGames = Effect.fn('test.newGames')(function* (communityId: string) {
     return games.map(({ date }) => date).toSorted();
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('a second group that also has matches', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a second group that also has matches', it => {
     it.effect('makes weekly games from organizer posts of a group with matches, never its matches and friendlies', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const communityId = yield* seedMatchChat('second-live', -29_001);
             yield* post(-29_001, 1, '2027-01-08T08:00:00Z', { question: 'Завтра, 12.00 North' });
             yield* post(-29_001, 2, '2027-01-12T08:00:00Z', { question: 'Сегодня, 19.00 North, friendly' });
@@ -69,7 +68,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('moves imported posts and the match rules of a group that became a supergroup', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const communityId = yield* seedMatchChat('second-move', -29_002);
             const [game] = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, communityId)).limit(1);

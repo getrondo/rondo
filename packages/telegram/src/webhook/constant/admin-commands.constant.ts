@@ -1,12 +1,7 @@
 import type { LocaleEnum } from '@rondo/contracts';
-type CommandLocale = `${LocaleEnum}`;
+import type { BotCommand } from 'grammy/types';
 
-interface BotCommandEntry {
-    readonly command: string;
-    readonly description: string;
-}
-
-export const adminCommands: Readonly<Record<CommandLocale, readonly BotCommandEntry[]>> = {
+export const adminCommands: Readonly<Record<`${LocaleEnum}`, readonly BotCommand[]>> = {
     uk: [
         { command: 'newgame', description: 'Нова гра' },
         { command: 'games', description: 'Ігри' },
@@ -21,9 +16,4 @@ export const adminCommands: Readonly<Record<CommandLocale, readonly BotCommandEn
         { command: 'start', description: 'Начать' },
         { command: 'reset', description: 'Начать разговор с ассистентом заново' }
     ]
-};
-
-export const memberCommands: Readonly<Record<CommandLocale, readonly BotCommandEntry[]>> = {
-    uk: [{ command: 'start', description: 'Що вміє бот' }],
-    ru: [{ command: 'start', description: 'Что умеет бот' }]
 };

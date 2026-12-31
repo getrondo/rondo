@@ -78,11 +78,3 @@ export const TelegramUpdateSchema = Schema.Union([
     Schema.Struct({ update_id: Schema.Int, my_chat_member: ChatMemberUpdatedSchema }),
     Schema.Struct({ update_id: Schema.Int, callback_query: CallbackQuerySchema })
 ]);
-
-export type TelegramUpdate = typeof TelegramUpdateSchema.Type;
-export type User = typeof TelegramUserSchema.Type;
-export type Message = typeof MessageSchema.Type;
-export type PollAnswer = typeof PollAnswerSchema.Type;
-export type ChatMember = typeof ChatMemberSchema.Type;
-export type ChatMemberUpdated = typeof ChatMemberUpdatedSchema.Type;
-export type CallbackQuery = typeof CallbackQuerySchema.Type;

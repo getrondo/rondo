@@ -8,10 +8,10 @@ import { serverRuntime } from './server.runtime';
 
 import type { Access } from '@rondo/core/access/admin-access';
 import type { Db } from '@rondo/db/service/db.service';
-import type { Telegram } from '@rondo/telegram/service/telegram.service';
+import type { TelegramService } from '@rondo/telegram';
 
 export const cronRoute =
-    <Value, Failure>(name: string, job: (now: Date) => Effect.Effect<Value, Failure, Db | Telegram | Access>) =>
+    <Value, Failure>(name: string, job: (now: Date) => Effect.Effect<Value, Failure, Db | TelegramService | Access>) =>
     async (request: Request): Promise<Response> => {
         const run = Effect.gen(function* () {
             const secret = yield* Config.option(Config.Redacted('CRON_SECRET'));

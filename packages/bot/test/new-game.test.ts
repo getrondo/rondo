@@ -4,10 +4,9 @@ import { Access } from '@rondo/core/access/admin-access';
 import { roleGrant } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { testDbLayer } from '@rondo/db/testing/test-db.layer';
-import { makeRecorder, recordingTelegramLayer, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { eq, sql } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import { conversation } from './support/conversation';
@@ -20,7 +19,6 @@ const adminNumbered = (id: number, languageCode = 'uk') => ({
     first_name: `Admin ${id}`,
     language_code: languageCode
 });
-const recorder = makeRecorder();
 let modelCalls = 0;
 const brokenModel = new MockLanguageModelV4({
     doGenerate: async () => {
@@ -29,19 +27,18 @@ const brokenModel = new MockLanguageModelV4({
         return await Promise.reject(new Error('gateway down'));
     }
 });
-const testLayer = Layer.mergeAll(
-    testDbLayer,
-    recordingTelegramLayer(recorder),
-    AiGateway.layerFor(brokenModel),
-    Access.layerFor([42n]),
-    fixedClockLayer
-);
+const testLayer = Layer.mergeAll(testDbLayer, AiGateway.layerFor(brokenModel), Access.layerFor([42n]), fixedClockLayer);
 
-const pollsTo = (chatId: number) => recorder.calls.filter(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const pollsTo = (chatId: number) => recorder.calls.filter(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
+
+    return { recorder, pollsTo };
+});
 
 layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it => {
     it.effect('posts the usual Friday game with two taps and shows its card', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsTo }) {
             const { communityId, north } = yield* seedSeason('ng-friday', { groupChatId: -1001, adminId: 101 });
             const owner = adminNumbered(101);
             const admin = conversation(recorder, owner);
@@ -73,7 +70,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('swaps to the usual Monday, adds places, changes time and place, and keeps Back on every list', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId, park } = yield* seedSeason('ng-monday', { groupChatId: -1002, adminId: 102 });
             const owner = adminNumbered(102);
             const admin = conversation(recorder, owner);
@@ -107,7 +104,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('types another time, an unusual date and a new place with its pin, and refuses the past', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsTo }) {
             const { communityId } = yield* seedSeason('ng-typed', { groupChatId: -1003, adminId: 103 });
             const owner = adminNumbered(103);
             const admin = conversation(recorder, owner);
@@ -139,7 +136,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('walks the manual steps and creates a game without a poll', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsTo }) {
             const { communityId } = yield* seedSeason('ng-manual', { groupChatId: -1004, adminId: 104 });
             const owner = adminNumbered(104);
             const admin = conversation(recorder, owner);
@@ -162,7 +159,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('discards a draft with ✖️ and sends the poll to the admin when no group is linked', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('ng-nogroup', { groupChatId: null, adminId: 105 });
             const owner = adminNumbered(105);
             const admin = conversation(recorder, owner);
@@ -185,7 +182,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('works while the AI gateway is down and hands other text to the assistant', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('ng-ai', { groupChatId: -1006, adminId: 106 });
             const owner = adminNumbered(106);
             const admin = conversation(recorder, owner);
@@ -203,7 +200,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('keeps two admins apart, consumes ✅ once and refuses an expired or revoked draft', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollsTo }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('ng-two', { groupChatId: -1007, adminId: 107 });
             const owner = adminNumbered(107);
@@ -239,7 +236,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
     );
 
     it.effect('keeps the draft when Telegram refuses the poll and says what to do', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('ng-refused', { groupChatId: -1008, adminId: 108 });
             const owner = adminNumbered(108);
             const admin = conversation(recorder, owner);

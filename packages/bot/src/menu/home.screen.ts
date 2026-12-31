@@ -5,7 +5,7 @@ import { formatSessionLabel } from '@rondo/core/i18n/messages';
 import { listSessions } from '@rondo/core/sessions/session.service';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { addDays } from '@rondo/core/utils/add-days.util';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 

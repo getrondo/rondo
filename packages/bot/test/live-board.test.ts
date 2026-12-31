@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { expect, layer } from '@effect/vitest';
 import { addGoal, creditGoal, emptyPhone, endMatch, fieldView, receive, recordOf, undoLast } from '@rondo/board';
 import { addEntries, loadGame, winnerOf } from '@rondo/core/record/game-record.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -20,9 +20,8 @@ import { menuTestLayer } from './support/test-layer';
 import type { PhoneSchema } from '@rondo/contracts';
 
 const token = '1:board';
-const recorder = makeRecorder();
 const testLayer = Layer.mergeAll(
-    menuTestLayer(recorder),
+    menuTestLayer,
     ConfigProvider.layer(
         ConfigProvider.fromUnknown({
             TELEGRAM_BOT_TOKEN: token,
@@ -101,7 +100,7 @@ const phoneOf = (tgUserId: number, sessionId: string) => {
 
 layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board', it => {
     it.effect('plays an evening without a network and delivers it once, even when answers get lost', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId, admin, group, playerNumbered, people } = yield* postedNight(recorder, 'board-offline', {
                 adminId: 701,
                 teams: 3
@@ -152,7 +151,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
     );
 
     it.effect('brings two phones and the group post to the same record', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId, group, playerNumbered } = yield* postedNight(recorder, 'board-two', { adminId: 702, teams: 2 });
             const first = phoneOf(playerNumbered(0), sessionId);
             const second = phoneOf(playerNumbered(5), sessionId);
@@ -184,7 +183,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
     );
 
     it.effect('refuses a forged, an old and a stranger’s request, and keeps the taps on the phone', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId, playerNumbered } = yield* postedNight(recorder, 'board-refused', { adminId: 703, teams: 2 });
             const ask = (initData: string) =>
                 answerBoard({ initData, gameId: toShortId(sessionId), mark: null, entries: [] }).pipe(Effect.flip);
@@ -206,7 +205,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
     );
 
     it.effect('keeps the taps on the phone when the record of a game is full', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId, playerNumbered, people } = yield* postedNight(recorder, 'board-full', { adminId: 704, teams: 2 });
             const now = new Date(kickOff);
             const entries = Array.from({ length: 999 }, () => ({

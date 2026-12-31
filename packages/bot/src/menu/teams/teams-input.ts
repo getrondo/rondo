@@ -7,7 +7,7 @@ import { playersOf, setColour, teamIndexOf, withChange, movePlayers } from '@ron
 import { applyPaste, choose, isSameName, openQuestion, parsePaste, resolvePaste } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, loadDraft, lockedVersion } from '@rondo/core/teams/team-draft.service';
 import { Db } from '@rondo/db/service/db.service';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 

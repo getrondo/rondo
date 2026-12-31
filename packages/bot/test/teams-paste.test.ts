@@ -3,7 +3,7 @@ import { syncMember } from '@rondo/core/identity/telegram-user';
 import { addGuests } from '@rondo/core/signups/roster.service';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -12,12 +12,16 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, guestSignups, labelsOf, openEditor, pasteWithStranger, playerData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const postsTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === 'sendMessage');
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const postsTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === 'sendMessage');
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('pasted line-ups', it => {
+    return { recorder, postsTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted line-ups', it => {
     it.effect('keeps a name pasted twice in its first team, says so and posts without an error', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, postsTo }) {
             const { sessionId } = yield* teamsGame('teams-paste-twice', { groupChatId: -3301, adminId: 331, players: 8 });
             const admin = conversation(recorder, adminNumbered(331));
             yield* openEditor(admin);
@@ -35,7 +39,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('answers typed guests for a cancelled game with the reason instead of an error', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-paste-cancelled', { groupChatId: -3302, adminId: 332, players: 8 });
             const admin = conversation(recorder, adminNumbered(332));
@@ -49,7 +53,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('takes each answer to a pasted question once, keeps the keeper mark on the member and not on his guest', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-paste-questions', { groupChatId: -3303, adminId: 333, players: 23 });
             const admin = conversation(recorder, adminNumbered(333));
             yield* openEditor(admin);
@@ -74,7 +78,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('leaves two players who are not in a team yet where they are when one is tapped after the other', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-paste-pending', { groupChatId: -3304, adminId: 334, players: 10 });
             const admin = conversation(recorder, adminNumbered(334));
             yield* openEditor(admin);
@@ -91,7 +95,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('gives a typed guest the host that was tapped even when the list of players changed in between', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId, people } = yield* teamsGame('teams-guest-host', { groupChatId: -3305, adminId: 335, players: 10 });
             const admin = conversation(recorder, adminNumbered(335));
@@ -113,7 +117,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('adds one waiting guest when the place button of a full game is tapped twice', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-guest-full', { groupChatId: -3306, adminId: 336, players: 22 });
             const admin = conversation(recorder, adminNumbered(336));
@@ -135,7 +139,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('never brings back a player who left, never drops one who came and never moves a locked one', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* teamsGame('teams-undo', { groupChatId: -3701, adminId: 371, players: 12 });
             const admin = conversation(recorder, adminNumbered(371));
@@ -180,7 +184,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('places a guest named twice, by his host and by his own name, only in the first team', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId, communityId, people } = yield* teamsGame('teams-paste-guest-twice', {
                 groupChatId: -3307,
                 adminId: 337,
@@ -201,7 +205,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('places a guest described twice by his host only in the first team', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-paste-friend-twice', { groupChatId: -3308, adminId: 338, players: 8 });
             const admin = conversation(recorder, adminNumbered(338));
             yield* openEditor(admin);
@@ -214,7 +218,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('adds an unknown name once when the answer is tapped again after the screen could not be shown', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-paste-retry', { groupChatId: -3309, adminId: 339, players: 10 });
             const admin = conversation(recorder, adminNumbered(339));
             const add = yield* pasteWithStranger(admin);

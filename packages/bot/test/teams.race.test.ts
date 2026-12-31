@@ -3,7 +3,7 @@ import { isEmptyString } from '@rnw-community/shared';
 import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
 import { adminState } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
@@ -14,12 +14,11 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, guestSignups, openEditor, pasteWithStranger } from './support/teams-screen';
 import { adminNumbered, raceMenuLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
-layer(raceMenuLayer(recorder), { timeout: 120_000, excludeTestServices: true })('team taps on a real Postgres', it => {
+layer(raceMenuLayer, { timeout: 120_000, excludeTestServices: true })('team taps on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('takes one answer when the same pasted question is answered twice at once', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const adminId = yield* Random.nextIntBetween(100_000, 900_000);
             yield* startUpdatesAt(adminId * 1000);
@@ -40,7 +39,7 @@ layer(raceMenuLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
     );
 
     it.effect.skipIf(withoutPostgres)('adds the unknown names as guests once when the answer is tapped three times at once', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const adminId = yield* Random.nextIntBetween(100_000, 900_000);
             yield* startUpdatesAt(adminId * 1000);
             const { sessionId } = yield* teamsGame(`teams-race-unknown-${performance.now()}`, {

@@ -3,7 +3,7 @@ import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repo
 import { approverOf, isApproverOf } from '@rondo/core/community/group-settings';
 import { publishLineup } from '@rondo/core/teams/publish-lineup';
 import { publishTeamsAction } from '@rondo/core/teams/team.service';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 

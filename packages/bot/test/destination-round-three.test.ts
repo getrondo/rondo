@@ -1,9 +1,8 @@
 import { expect, layer } from '@effect/vitest';
 import { telegramChat } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 
 import { toShortId } from '../src/utils/to-short-id.util';
 
@@ -11,11 +10,9 @@ import { conversation, pollsTo } from './support/conversation';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('destinations after the council', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('destinations after the council', it => {
     it.effect('sends nothing when the previewed group moved to another topic and shows a fresh preview', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('r3-topic', { groupChatId: -21_101, adminId: 2111 });
             const admin = conversation(recorder, adminNumbered(2111));
@@ -34,7 +31,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('says a place of another community is gone and offers no ✅ on the preview or the card', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r3-own-place', { groupChatId: -21_102, adminId: 2112 });
             const { park: foreign } = yield* seedSeason('r3-foreign-place', { groupChatId: -21_103, adminId: 2113 });
             const admin = conversation(recorder, adminNumbered(2112));

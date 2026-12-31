@@ -2,8 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
-import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
+import { interruptSend, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -16,19 +15,7 @@ import { setNow } from './support/fixed-clock';
 import { teamsGame } from './support/teams-game';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
-const proposals = (chatId: number) =>
-    recorder.calls.filter(
-        call =>
-            call.method === 'sendMessage' &&
-            call.payload.chat_id === chatId &&
-            String(call.payload.text).includes('Поки нічого не надіслано.')
-    ).length;
-const notes = (chatId: number) =>
-    recorder.calls
-        .filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId && String(call.payload.text).includes('🔄'))
-        .map(call => /🔄 Склад змінився: (?<changes>.*)/u.exec(String(call.payload.text))?.groups?.changes ?? '');
 const tick = (time: string) => setNow(at(time).getTime()).pipe(Effect.andThen(runTeamsTick(at(time))));
 const startAt = Effect.fn('test.startAt')(function* (sessionId: string, time: string) {
     const db = yield* Db;
@@ -51,9 +38,26 @@ const vote = (pollId: string, userId: number, time: string) =>
         )
     );
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the hourly check', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const proposals = (chatId: number) =>
+        recorder.calls.filter(
+            call =>
+                call.method === 'sendMessage' &&
+                call.payload.chat_id === chatId &&
+                String(call.payload.text).includes('Поки нічого не надіслано.')
+        ).length;
+    const notes = (chatId: number) =>
+        recorder.calls
+            .filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId && String(call.payload.text).includes('🔄'))
+            .map(call => /🔄 Склад змінився: (?<changes>.*)/u.exec(String(call.payload.text))?.groups?.changes ?? '');
+
+    return { recorder, proposals, notes };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the hourly check', it => {
     it.effect('never repeats a team proposal interrupted during delivery', () =>
-        Effect.gen(function* () {
+        record(function* ({ proposals }) {
             const { sessionId, communityId } = yield* teamsGame('hourly-cut-off', { groupChatId: -3598, adminId: 3598, players: 10 });
             const game = { id: sessionId, communityId, startsAt: at('18:00') };
             yield* interruptSend(proposeTeamsFor(game, at('17:00')), 'sendMessage');
@@ -64,7 +68,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('proposes at the last hourly check at least an hour before the start, for starts on the hour and at half past', () =>
-        Effect.gen(function* () {
+        record(function* ({ proposals }) {
             const onTheHour = yield* teamsGame('hourly-1800', { groupChatId: -3501, adminId: 381, players: 10 });
             const halfBefore = yield* teamsGame('hourly-1730', { groupChatId: -3502, adminId: 382, players: 10 });
             const halfAfter = yield* teamsGame('hourly-1830', { groupChatId: -3503, adminId: 383, players: 10 });
@@ -88,7 +92,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('follows a moved game, sends after a missed hour while the game has not started, and sends once on a retry', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, proposals }) {
             yield* teamsGame('hourly-moved', { groupChatId: -3511, adminId: 384, players: 10 });
             const missed = yield* teamsGame('hourly-missed', { groupChatId: -3512, adminId: 385, players: 10 });
             const lost = yield* teamsGame('hourly-lost', { groupChatId: -3513, adminId: 386, players: 10 });
@@ -115,7 +119,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'delivers a late change held by the five-minute pause with the next vote, an admin tap in that game or the next hourly check, and a vote that changes nothing keeps the pause',
         () =>
-            Effect.gen(function* () {
+            record(function* ({ notes, recorder }) {
                 const db = yield* Db;
                 const { sessionId } = yield* teamsGame('hourly-notes', { groupChatId: -3521, adminId: 387, players: 10 });
                 yield* startAt(sessionId, '18:30');

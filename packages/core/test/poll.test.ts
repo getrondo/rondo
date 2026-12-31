@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { community } from '@rondo/db/schema/org.schema';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -39,7 +40,7 @@ const seed = Effect.fn('test.seed')(function* (slug: string, defaultLocale: 'uk'
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of the organizer', it => {
     it.effect('fills the template of the community', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const communityId = yield* seed('poll-ru-fc', 'ru', template);
             const full = yield* pollFor(communityId, game, '  Без телеграма:\n двое ');
             const noVenue = yield* pollFor(communityId, { ...bare, fieldsPlanned: 2, capacityMax: 21 }, null);
@@ -57,7 +58,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
     );
 
     it.effect('has a generic default in the language of the group', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const communityId = yield* seed('poll-default-fc', 'de');
             const poll = yield* pollFor(communityId, { ...game, fieldsPlanned: 5, capacityMax: 22 }, null);
 
@@ -69,7 +70,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
     );
 
     it.effect('refuses a poll Telegram would not accept and a template it cannot read', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const communityId = yield* seed('poll-long-fc', 'ru', template);
             const badAnswers = yield* seed('poll-answers-fc', 'ru', { ...template, answers: ['👍', 'н'.repeat(101)] });
             const badPlaceholder = yield* seed('poll-placeholder-fc', 'ru', { ...template, question: '{weekday} {price}' });
@@ -94,7 +95,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
     );
 
     it.effect('puts the place, its address and a route into the poll, with nothing empty', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const communityId = yield* seed('poll-place-fc', 'ru', template);
             const located = { ...game, venueAddress: 'Main Street 1 & Co', venueLat: 48.2, venueLng: 16.4, venueMapUrl: null };
             const linked = {
@@ -141,7 +142,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
     );
 
     it.effect('shows the admin the poll of a new game, with the venue as it is displayed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const communityId = yield* seed('poll-preview-fc', 'ru', template);
             const [park] = yield* db.select().from(venue).where(eq(venue.communityId, communityId)).orderBy(venue.name).offset(1);

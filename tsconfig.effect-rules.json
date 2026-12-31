@@ -311,11 +311,7 @@
                         }
                     },
                     {
-                        "include": [
-                            "packages/bot/test/update-shape.test.ts",
-                            "packages/ingest-telegram/test/import-files.test.ts",
-                            "packages/telegram/test/telegram.test.ts"
-                        ],
+                        "include": ["packages/bot/test/update-shape.test.ts", "packages/ingest-telegram/test/import-files.test.ts"],
                         "options": {
                             "diagnosticSeverity": {
                                 "strictEffectProvide": "off"
@@ -357,8 +353,7 @@
                             "packages/ingest-telegram/test/load.test.ts",
                             "packages/ingest-telegram/test/private-file.test.ts",
                             "packages/ingest-telegram/test/snapshot.test.ts",
-                            "packages/ingest-telegram/test/two-chats.test.ts",
-                            "packages/telegram/test/telegram.test.ts"
+                            "packages/ingest-telegram/test/two-chats.test.ts"
                         ],
                         "options": {
                             "diagnosticSeverity": {

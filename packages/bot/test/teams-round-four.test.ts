@@ -3,8 +3,7 @@ import { swapPlayers } from '@rondo/core/teams/draft-state';
 import { changeDraft } from '@rondo/core/teams/team-draft.service';
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
-import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
+import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -25,11 +24,9 @@ import {
 } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('team screens after the fourth council round', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team screens after the fourth council round', it => {
     it.effect('applies nothing from a paste answer when the teams changed meanwhile and asks for the list again', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('round-four-paste', { groupChatId: -4101, adminId: 411, players: 10 });
             const admin = conversation(recorder, adminNumbered(411));
             const add = yield* pasteWithStranger(admin);
@@ -47,7 +44,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('marks and unmarks a no-show of a played game without touching the sign-up', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId, people } = yield* teamsGame('round-four-played', { groupChatId: -4102, adminId: 412, players: 8 });
             const admin = conversation(recorder, adminNumbered(412));
@@ -94,12 +91,12 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('adds typed guests once when Telegram retries after the editor was refused', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('round-four-guest-retry', { groupChatId: -4105, adminId: 415, players: 10 });
             const admin = conversation(recorder, adminNumbered(415));
             yield* openEditor(admin);
             const typed = admin.type('Bohdan +2');
-            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', 403));
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
             const failure = yield* Effect.flip(typed).pipe(Effect.ensuring(Effect.sync(() => recorder.failures.delete('sendMessage'))));
             const before = yield* draftTeams(sessionId);
             yield* typed;
@@ -112,7 +109,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('offers the queued guests too when their host is removed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* teamsGame('round-four-host', { groupChatId: -4103, adminId: 413, players: 22 });
             const admin = conversation(recorder, adminNumbered(413));
             yield* openEditor(admin);
@@ -125,7 +122,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('moves a selected player to a team on the other page', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('round-four-pages', { groupChatId: -4104, adminId: 414, players: 26 });
             const admin = conversation(recorder, adminNumbered(414));
             yield* openEditor(admin);

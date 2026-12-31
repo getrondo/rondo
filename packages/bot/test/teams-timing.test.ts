@@ -4,7 +4,7 @@ import { adminState, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { rating, team, teamMember } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -18,7 +18,6 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, labelsOf, openOverview, sentMessage } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
 const sendThenOpenCard = (admin: ReturnType<typeof conversation>) =>
@@ -28,7 +27,6 @@ const sendThenOpenCard = (admin: ReturnType<typeof conversation>) =>
         yield* admin.type('/games');
         yield* admin.tap('Пт 27.11');
     });
-const privateTo = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
 
 const vote = (pollId: string, userId: number, option: number) =>
     deliver({
@@ -40,9 +38,16 @@ const vote = (pollId: string, userId: number, option: number) =>
         }
     });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('teams before the game', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const privateTo = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
+
+    return { recorder, privateTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams before the game', it => {
     it.effect('proposes once an hour before the start, also when the trigger is late, and not for cancelled, made or small games', () =>
-        Effect.gen(function* () {
+        record(function* ({ privateTo }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-auto', { groupChatId: -3301, adminId: 331, players: 12 });
             yield* teamsGame('teams-auto-few', { groupChatId: -3302, adminId: 332, players: 6 });
@@ -89,7 +94,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('tells about late changes once per five minutes, at once near the start, and accepts the fewest moves in one tap', () =>
-        Effect.gen(function* () {
+        record(function* ({ privateTo, recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-readapt', { groupChatId: -3311, adminId: 341, players: 12 });
             yield* db
@@ -137,7 +142,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('proposes another team count when many more came, and records the winner of the evening in one tap', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-result', { groupChatId: -3321, adminId: 351, players: 12 });
             const admin = conversation(recorder, adminNumbered(351));
@@ -186,7 +191,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('speaks to each admin in the language of their last update, Ukrainian when it is unknown', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, privateTo }) {
             const { communityId } = yield* teamsGame('teams-language', { groupChatId: -3331, adminId: 361, players: 10 });
             yield* grantOrganizer(communityId, 362);
             const russian = conversation(recorder, adminNumbered(361, 'ru'));
@@ -199,7 +204,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('leaves a game being created on another message alone when the admin taps the team proposal', () =>
-        Effect.gen(function* () {
+        record(function* ({ privateTo, recorder }) {
             const db = yield* Db;
             yield* teamsGame('teams-other-flow', { groupChatId: -3341, adminId: 371, players: 10 });
             yield* runTeamsTick(at('17:05'));
@@ -215,7 +220,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('records no winner from a card whose squad changed since it was shown', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-result-stale', { groupChatId: -3381, adminId: 381, players: 8 });
             const admin = conversation(recorder, adminNumbered(381));

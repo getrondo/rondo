@@ -1,16 +1,13 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
-import * as Effect from 'effect/Effect';
+import { recordTelegram } from '@rondo/telegram/testing';
 
 import { conversation, labelsOf, unknownCardPoll } from './support/conversation';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('live drafts after the second council round', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('live drafts after the second council round', it => {
     it.effect('keeps a live draft on a newer message when a card button on an older message sends', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r4-live-draft', { groupChatId: null, adminId: 3201 });
             const admin = conversation(recorder, adminNumbered(3201));
             yield* admin.type('/newgame');
@@ -28,7 +25,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('asks before a new game from an older menu replaces a draft on a newer message', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r4-live-ask', { groupChatId: -32_002, adminId: 3202 });
             const admin = conversation(recorder, adminNumbered(3202, 'ru'));
             yield* admin.type('/menu');
@@ -55,7 +52,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('says how long the poll is when a poll line makes it too long, in Ukrainian and Russian', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r4-too-long', { groupChatId: -32_003, adminId: 3203 });
             const uk = conversation(recorder, adminNumbered(3203));
             yield* uk.type('/newgame');
@@ -75,7 +72,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('asks before a card retry replaces a draft on a newer message', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r5-retry-draft', { groupChatId: -32_005, adminId: 3205 });
             const admin = conversation(recorder, adminNumbered(3205));
             yield* admin.type('/newgame');

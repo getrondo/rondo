@@ -3,7 +3,7 @@ import { footballHistory } from '@rondo/core/menu/game-history.repository';
 import { extraction, ingestRun, messageRef, sourceRef } from '@rondo/db/schema/platform.schema';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -12,12 +12,7 @@ import { setNow } from './support/fixed-clock';
 import { gamesOn, seedSeason, seedSecondGroup } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const callsTo = (chatId: number, method: string) =>
-    recorder.calls.filter(call => call.method === method && call.payload.chat_id === chatId);
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
-
-const pollIdIn = (chatId: number) => lastPollId(recorder, chatId);
 
 const importPosts = Effect.fn('test.importPosts')(function* (communityId: string, posted: readonly (typeof messageRef.$inferSelect)[]) {
     const db = yield* Db;
@@ -35,9 +30,18 @@ const importPosts = Effect.fn('test.importPosts')(function* (communityId: string
     }
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('one poll, several groups', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const callsTo = (chatId: number, method: string) =>
+        recorder.calls.filter(call => call.method === method && call.payload.chat_id === chatId);
+    const pollIdIn = (chatId: number) => lastPollId(recorder, chatId);
+
+    return { recorder, callsTo, pollIdIn };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, several groups', it => {
     it.effect('posts the usual Wednesday to the second group in two taps', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, callsTo }) {
             const { communityId, park } = yield* seedSeason('aud-wednesday', { groupChatId: -4001, adminId: 701 });
             yield* seedSecondGroup(communityId, { main: -4001, second: -4002, venueId: park });
             yield* setNow(Date.parse('2026-12-01T09:00:00Z'));
@@ -55,7 +59,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts the Friday to both groups as one poll and one forward, and counts a vote from the copy once', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollIdIn, callsTo }) {
             const db = yield* Db;
             const { communityId, park } = yield* seedSeason('aud-both', { groupChatId: -4011, adminId: 702 });
             yield* seedSecondGroup(communityId, { main: -4011, second: -4012, venueId: park });
@@ -84,7 +88,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('opens a full game to the second group later, reports a refused forward and mentions the promoted player in both', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollIdIn, callsTo }) {
             const { communityId, park } = yield* seedSeason('aud-later', { groupChatId: -4021, adminId: 703 });
             yield* seedSecondGroup(communityId, { main: -4021, second: -4022, venueId: park });
             const admin = conversation(recorder, adminNumbered(703));
@@ -129,7 +133,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts the usual Wednesday to the second group when its games came from an import', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, callsTo }) {
             const db = yield* Db;
             const { communityId, park } = yield* seedSeason('aud-imported', { groupChatId: -4091, adminId: 709 });
             yield* seedSecondGroup(communityId, { main: -4091, second: -4092, venueId: park });
@@ -147,7 +151,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts once to a group whose games the bot and an import both know', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId, park } = yield* seedSeason('aud-known-twice', { groupChatId: -4101, adminId: 710 });
             yield* seedSecondGroup(communityId, { main: -4101, second: -4102, venueId: park });

@@ -5,7 +5,7 @@ import { text } from '@rondo/core/i18n/messages';
 import { rememberLanguage } from '@rondo/core/identity/telegram-user';
 import { clearAdminState } from '@rondo/core/menu/admin-state.repository';
 import { plainText } from '@rondo/core/utils/plain-text.util';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { TelegramService, type CallbackQueryType, type UserType } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -20,8 +20,6 @@ import { menuUserOf } from '../menu/menu-user';
 import { openNewGameFrom } from '../menu/new-game/new-game.handler';
 import { handleRecordTap } from '../menu/record/record.handler';
 import { showScreen } from '../menu/show-screen';
-
-import type { CallbackQuery, User } from '@rondo/telegram/webhook/telegram-update.model';
 
 const actionData = /^act:([\da-f-]{36}):([eny])$/u;
 
@@ -49,8 +47,8 @@ const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcome): string 
 
 const menuData = /^[cgmnt]:/u;
 
-const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query: CallbackQuery, chatId: number, messageId: number) {
-    const telegram = yield* Telegram;
+const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query: CallbackQueryType, chatId: number, messageId: number) {
+    const telegram = yield* TelegramService;
     const user = yield* menuUserOf(query.from);
     yield* rememberLanguage(BigInt(query.from.id), query.from.language_code);
     const answer = (toast: string | undefined) =>
@@ -88,7 +86,7 @@ const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query:
     yield* answer(Option.getOrUndefined(toast));
 });
 
-const openForChange = Effect.fn('Bot.openForChange')(function* (from: User, action: typeof ActionSchema.Type | null) {
+const openForChange = Effect.fn('Bot.openForChange')(function* (from: UserType, action: typeof ActionSchema.Type | null) {
     const user = yield* menuUserOf(from);
 
     if (Option.isNone(user) || !isDefined(action)) {
@@ -103,8 +101,8 @@ const openForChange = Effect.fn('Bot.openForChange')(function* (from: User, acti
     }
 });
 
-export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function* (query: CallbackQuery) {
-    const telegram = yield* Telegram;
+export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function* (query: CallbackQueryType) {
+    const telegram = yield* TelegramService;
     const match = actionData.exec(query.data ?? '');
     const answer = telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id)).pipe(Effect.ignore);
 

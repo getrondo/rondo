@@ -2,9 +2,8 @@ import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 
 import { buttonBudget } from '../src/utils/button-budget.util';
 import { labelWidth } from '../src/utils/label-width.util';
@@ -12,8 +11,6 @@ import { labelWidth } from '../src/utils/label-width.util';
 import { conversation, keyboardOf } from './support/conversation';
 import { seedSecondGroup, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
-
-const recorder = makeRecorder();
 
 type Step = readonly ['type' | 'op' | 'pin', string];
 
@@ -61,18 +58,23 @@ const steps: readonly Step[] = [
     ['op', 'ok']
 ];
 
-const overflowing = () =>
-    recorder.calls.flatMap(call => {
-        const rows = keyboardOf(call.payload.reply_markup);
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const overflowing = () =>
+        recorder.calls.flatMap(call => {
+            const rows = keyboardOf(call.payload.reply_markup);
 
-        return rows.flatMap(row =>
-            row.filter(button => labelWidth(button.text) > buttonBudget(row.length)).map(button => `${button.text} (${row.length})`)
-        );
-    });
+            return rows.flatMap(row =>
+                row.filter(button => labelWidth(button.text) > buttonBudget(row.length)).map(button => `${button.text} (${row.length})`)
+            );
+        });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('button widths on a 390 px phone', it => {
+    return { recorder, overflowing };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('button widths on a 390 px phone', it => {
     it.effect('keeps every button within its row width in Ukrainian and Russian, with long names', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, overflowing }) {
             const db = yield* Db;
 
             for (const [locale, id, chat] of [

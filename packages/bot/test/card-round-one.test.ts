@@ -1,13 +1,11 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { conversation, deliver, labelsOf, lastPollId, walkManual } from './support/conversation';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const lastPoll = (chatId: number) => lastPollId(recorder, chatId);
 const voteIn = (pollId: string, ids: readonly number[], optionIds: number[]) =>
     Effect.all(
         ids.map(id =>
@@ -22,11 +20,19 @@ const voteIn = (pollId: string, ids: readonly number[], optionIds: number[]) =>
         ),
         { concurrency: 1 }
     );
-const sentTo = (chatId: number, method: string) => recorder.calls.filter(call => call.method === method && call.payload.chat_id === chatId);
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('game card after the first design round', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const lastPoll = (chatId: number) => lastPollId(recorder, chatId);
+    const sentTo = (chatId: number, method: string) =>
+        recorder.calls.filter(call => call.method === method && call.payload.chat_id === chatId);
+
+    return { recorder, lastPoll, sentTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card after the first design round', it => {
     it.effect('shows players page by page and where the poll is, and moves a game to another day', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, lastPoll }) {
             const { communityId } = yield* seedSeason('r1-card', { groupChatId: -16_001, adminId: 1601 });
             const admin = conversation(recorder, adminNumbered(1601));
             yield* admin.type('/newgame');
@@ -56,7 +62,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps a game posted to me in my chat: poll, resend, teams and notices with a forward hint', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo, lastPoll }) {
             yield* seedSeason('r1-mine', { groupChatId: null, adminId: 1602 });
             const admin = conversation(recorder, adminNumbered(1602));
             yield* admin.type('/newgame');
@@ -100,7 +106,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends automatic messages of a game posted to me only to me, even with a linked group', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, lastPoll, sentTo }) {
             yield* seedSeason('r1-private', { groupChatId: -16_003, adminId: 1603 });
             const admin = conversation(recorder, adminNumbered(1603));
             yield* admin.type('/newgame');
@@ -120,7 +126,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('asks before a permanent delete, says the poll closes on cancel and shows the limit change', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('r1-ask', { groupChatId: -16_004, adminId: 1604 });
             const admin = conversation(recorder, adminNumbered(1604));
             yield* admin.type('/newgame');

@@ -9,6 +9,7 @@ import {
 } from '@rondo/contracts';
 import { community } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -73,7 +74,7 @@ it.effect('keeps identifiers opaque until branding and rejects non-string refere
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('community settings compatibility', suite => {
     suite.effect('each section survives a bad neighbour and only malformed templates fail', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(ingest);
             const game = {

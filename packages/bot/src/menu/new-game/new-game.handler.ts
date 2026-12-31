@@ -7,7 +7,7 @@ import {
     moveAdminMessage,
     takeAwaiting
 } from '@rondo/core/menu/admin-state.repository';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';

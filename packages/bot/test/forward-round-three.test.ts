@@ -1,32 +1,36 @@
 import { expect, layer } from '@effect/vitest';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { conversation, deliver, forwardsTo, labelsOf, lastPollId } from './support/conversation';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const unknownForward = (slug: string, chats: { readonly main: number; readonly second: number; readonly admin: number }) =>
-    Effect.gen(function* () {
-        const { communityId } = yield* seedSeason(slug, { groupChatId: chats.main, adminId: chats.admin });
-        const admin = conversation(recorder, adminNumbered(chats.admin));
-        yield* admin.type('/newgame');
-        yield* admin.tap('✅ Надіслати');
-        yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: 'other' });
-        yield* admin.type('/games');
-        yield* admin.tap('Пт 27.11 19:00');
-        yield* admin.tap('📣 Надіслати ще в «Second»');
-        recorder.failures.set('forwardMessage', new Error('socket hang up'));
-        yield* admin.tap('✅ Надіслати в «Second»');
-
-        return Object.assign(admin, { communityId });
-    });
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('forwards after the council', it => {
-    it.effect('keeps one claim per group after an unknown forward and sends again only after the admin says it is not there', () =>
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const unknownForward = (slug: string, chats: { readonly main: number; readonly second: number; readonly admin: number }) =>
         Effect.gen(function* () {
+            const { communityId } = yield* seedSeason(slug, { groupChatId: chats.main, adminId: chats.admin });
+            const admin = conversation(recorder, adminNumbered(chats.admin));
+            yield* admin.type('/newgame');
+            yield* admin.tap('✅ Надіслати');
+            yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: 'other' });
+            yield* admin.type('/games');
+            yield* admin.tap('Пт 27.11 19:00');
+            yield* admin.tap('📣 Надіслати ще в «Second»');
+            recorder.failures.set('forwardMessage', new Error('socket hang up'));
+            yield* admin.tap('✅ Надіслати в «Second»');
+
+            return Object.assign(admin, { communityId });
+        });
+
+    return { recorder, unknownForward };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('forwards after the council', it => {
+    it.effect('keeps one claim per group after an unknown forward and sends again only after the admin says it is not there', () =>
+        record(function* ({ unknownForward, recorder }) {
             const admin = yield* unknownForward('r3-forward', { main: -24_001, second: -24_002, admin: 2401 });
             recorder.failures.delete('forwardMessage');
             const unknown = admin.screen();
@@ -51,7 +55,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends again only once per resend button, even when the old button is tapped after another unknown result', () =>
-        Effect.gen(function* () {
+        record(function* ({ unknownForward, recorder }) {
             const admin = yield* unknownForward('r4-forward-once', { main: -24_011, second: -24_012, admin: 2411 });
             const card = admin.screen();
             yield* admin.tapOn(card, '✅ Немає, надіслати в «Second»');
@@ -67,7 +71,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('drops the unknown-forward warning once the copy is known to be in the group', () =>
-        Effect.gen(function* () {
+        record(function* ({ unknownForward, recorder }) {
             const admin = yield* unknownForward('r4-forward-arrived', { main: -24_021, second: -24_022, admin: 2421 });
             recorder.failures.delete('forwardMessage');
             yield* deliver({
@@ -100,7 +104,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('retries a forward only to the topic of the first attempt and shows a fresh confirmation after a move', () =>
-        Effect.gen(function* () {
+        record(function* ({ unknownForward, recorder }) {
             const admin = yield* unknownForward('r5-forward-topic', { main: -24_031, second: -24_032, admin: 2431 });
             recorder.failures.delete('forwardMessage');
             yield* linkGroup(admin.communityId, { chatId: -24_032, title: 'Second', topicId: 5, purpose: 'other' });

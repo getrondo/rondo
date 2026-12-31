@@ -3,7 +3,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { loadGame, winnerOf } from '@rondo/core/record/game-record.service';
 import { gameEntry } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -17,7 +17,6 @@ import { gamesOn, seedSeason } from './support/season';
 import { openOverview } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const vote = (pollId: string, id: number, optionIds: number[]) =>
     advanceNow(3000).pipe(
         Effect.andThen(
@@ -42,9 +41,9 @@ const dice = (seed: number) => {
     };
 };
 
-layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })('an evening from the poll to the record', it => {
+layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evening from the poll to the record', it => {
     it.effect('plays a whole evening: game, votes, teams, kick-off, record, correction and a late goal', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const groupId = -6101;
             const { communityId } = yield* seedSeason('evening-whole', { groupChatId: groupId, adminId: 611 });
             const admin = conversation(recorder, adminNumbered(611));
@@ -110,7 +109,7 @@ layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
     );
 
     it.effect('stores a tap once when Telegram delivers the same update again', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* matchNight('evening-again', { adminId: 612, groupChatId: -6120, teams: 2 });
             const admin = conversation(recorder, adminNumbered(612));
@@ -138,7 +137,7 @@ layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
         { seed: 7, adminId: 613, teams: 3 },
         { seed: 2026, adminId: 614, teams: 2 }
     ])('survives a chaotic evening of random taps and failing edits (seed $seed)', ({ seed, adminId, teams }) =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const groupId = -adminId * 10;
             const { sessionId } = yield* matchNight(`evening-chaos-${seed}`, { adminId, groupChatId: groupId, teams });
             const admin = conversation(recorder, adminNumbered(adminId));
@@ -156,7 +155,7 @@ layer(menuTestLayer(recorder), { timeout: 120_000, excludeTestServices: true })(
                 const button = buttons[roll(buttons.length)];
 
                 if (roll(5) === 0) {
-                    recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429));
+                    recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', { error_code: 429 }));
                 }
 
                 yield* group.press(player, button?.callback_data ?? '', isCard);

@@ -4,7 +4,7 @@ import { findLinkedChat } from '@rondo/core/community/community.repository';
 import { findKnownChat, isUpgrading } from '@rondo/core/community/group-settings';
 import { addMillis } from '@rondo/core/utils/add-millis.util';
 import { Db } from '@rondo/db/service/db.service';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml, type ChatMemberType, type ChatMemberUpdatedType } from '@rondo/telegram';
 import { sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -17,20 +17,19 @@ import { menuText } from '../menu/menu-text';
 import { presenceOf } from './chat-member.handler';
 
 import type { LocaleEnum } from '@rondo/contracts';
-import type { ChatMember, ChatMemberUpdated } from '@rondo/telegram/webhook/telegram-update.model';
 
 const dayMs = 24 * 60 * 60_000;
 
-const isPresent = (member: ChatMember | undefined): boolean => isDefined(member) && presenceOf(member) === 'active';
+const isPresent = (member: ChatMemberType | undefined): boolean => isDefined(member) && presenceOf(member) === 'active';
 
-const rightsMissing = (locale: `${LocaleEnum}`, member: ChatMember): string[] => [
+const rightsMissing = (locale: `${LocaleEnum}`, member: ChatMemberType): string[] => [
     ...(member.status === 'restricted' && (member.can_send_messages !== true || member.can_send_polls !== true)
         ? [menuText(locale, 'rightSend')]
         : []),
     ...(member.status !== 'administrator' || member.can_pin_messages !== true ? [menuText(locale, 'rightPin')] : [])
 ];
 
-const withRights = (locale: `${LocaleEnum}`, member: ChatMember, title: string): string[] => {
+const withRights = (locale: `${LocaleEnum}`, member: ChatMemberType, title: string): string[] => {
     const rights = rightsMissing(locale, member);
 
     return isNotEmptyArray(rights) ? [menuText(locale, 'groupRights', { title: escapeHtml(title), rights: rights.join(', ') })] : [];
@@ -66,7 +65,7 @@ const tellUnknown = Effect.fn('Bot.tellUnknownGroup')(function* (chatId: number,
 
 const tellLinked = Effect.fn('Bot.tellLinkedGroup')(function* (
     { communityId, title }: { readonly communityId: string; readonly title: string },
-    update: ChatMemberUpdated
+    update: ChatMemberUpdatedType
 ) {
     const { chat, new_chat_member: member, old_chat_member: before } = update;
     const isLost = !isPresent(member) || (before?.status === 'administrator' && member.status !== 'administrator');
@@ -105,7 +104,7 @@ export const tellMoved = Effect.fn('Bot.tellMoved')(function* (chatId: number) {
     }
 });
 
-export const handleBotMembership = Effect.fn('Bot.handleBotMembership')(function* (update: ChatMemberUpdated) {
+export const handleBotMembership = Effect.fn('Bot.handleBotMembership')(function* (update: ChatMemberUpdatedType) {
     const { chat, new_chat_member: member, old_chat_member: before } = update;
 
     if (chat.type === 'private') {

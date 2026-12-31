@@ -8,9 +8,9 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import type { MenuUser } from './screen.interface';
-import type { User } from '@rondo/telegram/webhook/telegram-update.model';
+import type { UserType } from '@rondo/telegram';
 
-export const menuUserOf = Effect.fn('Bot.menuUserOf')(function* (from: User) {
+export const menuUserOf = Effect.fn('Bot.menuUserOf')(function* (from: UserType) {
     const tgUserId = BigInt(from.id);
     const [communityId] = yield* adminCommunityIds(tgUserId);
 

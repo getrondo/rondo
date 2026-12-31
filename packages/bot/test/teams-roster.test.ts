@@ -4,7 +4,7 @@ import { person } from '@rondo/db/schema/identity.schema';
 import { rating } from '@rondo/db/schema/play.schema';
 import { attendance, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -13,8 +13,6 @@ import { setNow } from './support/fixed-clock';
 import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, openEditor, labelsOf, playerData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
-
-const recorder = makeRecorder();
 
 const seats = Effect.fn('test.seats')(function* (sessionId: string) {
     const db = yield* Db;
@@ -30,9 +28,9 @@ const statusOf = (sessionId: string, personId: string) =>
             .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, personId)))
     ).pipe(Effect.map(rows => rows[0]?.status ?? null));
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('guests and the roster in the team editor', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and the roster in the team editor', it => {
     it.effect('adds guests of a host in three taps, by «Name +2» and by a typed name, all counted in the limit', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-guests', { groupChatId: -3101, adminId: 311, players: 12 });
             const admin = conversation(recorder, adminNumbered(311));
             yield* openEditor(admin);
@@ -64,7 +62,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('asks about guests when a host leaves or moves, gives the seat to the first waiting and places a late joiner', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId, communityId } = yield* teamsGame('teams-remove', { groupChatId: -3102, adminId: 312, players: 12 });
             const admin = conversation(recorder, adminNumbered(312));
@@ -101,7 +99,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('records a no-show on the field and rebalances, and sets tiers by tapping, never shown in the post', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-field', { groupChatId: -3103, adminId: 313, players: 13 });
             const admin = conversation(recorder, adminNumbered(313, 'ru'));
@@ -139,7 +137,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'takes an edited list pasted in the usual format, asks once about an unknown name and offers buttons for an ambiguous one',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* ({ recorder }) {
                 const { sessionId, communityId } = yield* teamsGame('teams-paste', { groupChatId: -3104, adminId: 314, players: 8 });
                 yield* syncMember(communityId, { id: 31_490n, firstName: 'Lev' }, 'active');
                 const chosen = yield* syncMember(communityId, { id: 31_491n, firstName: 'Lev' }, 'active');
@@ -165,7 +163,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('asks before a late joiner goes over the limit of a full game and otherwise puts him in the queue', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* teamsGame('teams-seats-full', { groupChatId: -3601, adminId: 361, players: 22 });
             const waiting = yield* syncMember(communityId, { id: 936_101n, firstName: 'Queued' }, 'active');
@@ -194,7 +192,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('asks after the kick-off whether a player did not come or left, and lets a no-show who came after all join again', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-seats-noshow', { groupChatId: -3602, adminId: 362, players: 12 });
             const admin = conversation(recorder, adminNumbered(362));
@@ -219,7 +217,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('puts a pasted player of a full game in the queue and says so instead of seating him', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId, sessionId } = yield* teamsGame('teams-seats-paste', { groupChatId: -3603, adminId: 363, players: 22 });
             const late = yield* syncMember(communityId, { id: 936_301n, firstName: 'Pasted' }, 'active');
             const admin = conversation(recorder, adminNumbered(363));
@@ -233,7 +231,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('tells the guests of a host with a long name apart on their buttons', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { people } = yield* teamsGame('teams-guest-labels', { groupChatId: -3112, adminId: 316, players: 10 });
             yield* db
@@ -257,7 +255,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'looks a typed name up like a paste: one match joins, several ask, a player already in is not added again, none is a guest',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* ({ recorder }) {
                 const { sessionId, communityId } = yield* teamsGame('teams-typed-name', { groupChatId: -3604, adminId: 364, players: 8 });
                 const known = yield* syncMember(communityId, { id: 3_640_001n, firstName: 'Volodymyr', lastName: 'Kostenko' }, 'active');
                 yield* syncMember(communityId, { id: 3_640_002n, firstName: 'Oleh' }, 'active');

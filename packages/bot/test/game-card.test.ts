@@ -3,7 +3,7 @@ import { syncMember } from '@rondo/core/identity/telegram-user';
 import { setSeedRating } from '@rondo/core/teams/team.service';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { ownVenue } from '../src/menu/game-actions/card-changes.ts';
@@ -15,9 +15,6 @@ import { gameGroup } from './support/game-group';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const groupPosts = (chatId: number) => recorder.calls.filter(call => call.method.startsWith('send') && call.payload.chat_id === chatId);
-
 const signUp = Effect.fn('test.signUp')(function* (communityId: string, sessionId: string, count: number) {
     const db = yield* Db;
 
@@ -28,9 +25,16 @@ const signUp = Effect.fn('test.signUp')(function* (communityId: string, sessionI
     }
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('game card', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const groupPosts = (chatId: number) => recorder.calls.filter(call => call.method.startsWith('send') && call.payload.chat_id === chatId);
+
+    return { recorder, groupPosts };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card', it => {
     it.effect('distinguishes an absent venue from a failed menu lookup', () =>
-        Effect.gen(function* () {
+        record(function* () {
             yield* seedSeason('venue-offline', { groupChatId: null, adminId: 4197 });
             const user = yield* menuUserOf(adminNumbered(4197)).pipe(Effect.flatMap(found => Effect.fromOption(found)));
             const missing = yield* ownVenue(user, '00000000-0000-7000-8000-000000000000');
@@ -40,7 +44,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('changes time with a notice, place quietly and the size, each after one confirmation', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, groupPosts }) {
             const { communityId, park } = yield* seedSeason('card-change', { groupChatId: -2001, adminId: 201 });
             const admin = conversation(recorder, adminNumbered(201));
             yield* admin.type('/newgame');
@@ -86,7 +90,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts the poll of a game without one, cancels with a notice and publishes teams without levels', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, groupPosts }) {
             const { communityId } = yield* seedSeason('card-actions', { groupChatId: -2002, adminId: 202 });
             const admin = conversation(recorder, adminNumbered(202, 'ru'));
             yield* admin.type('/newgame');

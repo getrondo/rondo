@@ -3,7 +3,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { PollChoiceEnum, type ActionResultSchema } from '@rondo/contracts';
 import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { maxWaitInTransaction } from '@rondo/telegram/service/telegram.service';
+import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';

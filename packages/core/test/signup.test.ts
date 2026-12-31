@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -11,17 +12,15 @@ import { publishPoll } from '../src/signups/publish-poll';
 import { joinGame } from '../src/signups/roster.service';
 import { applyPollAnswer, queueOf, rosterOf } from '../src/signups/signup.service';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 import { seedGame } from '../src/testing/seed-game';
-
-const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const user = (id: number) => ({ id: BigInt(id), firstName: `Player${id}` });
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot poll', it => {
     it.effect('waitlists over capacity and promotes the first waiting player when a seat frees up', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('signup-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
@@ -84,7 +83,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
     );
 
     it.effect('keeps a repeated yes in place and queues a returning field player last', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const game = yield* seedGame('signup-repeat', 1);
             const { sessionId } = game;
@@ -119,7 +118,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
     );
 
     it.effect('ignores answers to polls the bot does not know', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const outcome = yield* applyPollAnswer({ pollId: 'unknown', user: user(9), optionIds: [0] });
 
             expect(Option.isNone(outcome)).toBe(true);
@@ -127,7 +126,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
     );
 
     it.effect('gives the last seat to one of two votes and refuses votes after the game', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('signup-race-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
@@ -154,7 +153,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
     );
 
     it.effect('rolls back every domain write of a failed transaction', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('rollback-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });

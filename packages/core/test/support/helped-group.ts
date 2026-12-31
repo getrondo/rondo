@@ -1,5 +1,6 @@
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -8,7 +9,6 @@ import { syncMember } from '../../src/identity/telegram-user';
 import { createSession } from '../../src/sessions/session.service';
 import { decideAs, proposeAs } from '../../src/testing/confirm-action';
 import { linkGroup } from '../../src/testing/link-group';
-import { recordedTelegramDb } from '../../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../../src/testing/seed-community';
 
 import type { ActionSchema } from '@rondo/contracts';
@@ -59,8 +59,8 @@ export const actionRow = Effect.fn('test.actionRow')(function* (actionId: string
     return row;
 });
 
-export const helpedGroup = () => {
-    const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
+export const helpedGroup = recordingTest(() => {
+    const recorder = makeRecorder();
     const sentTo = (chatId: number, method: string) =>
         recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === method).length;
 
@@ -75,5 +75,5 @@ export const helpedGroup = () => {
         }
     });
 
-    return { recordedTelegramDbLayer, recorder, sentTo, untilSent };
-};
+    return { recorder, sentTo, untilSent };
+});

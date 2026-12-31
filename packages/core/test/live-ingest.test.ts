@@ -5,6 +5,7 @@ import { extraction, ingestRun, messageRef, sourceRef } from '@rondo/db/schema/p
 import { lineupEntry, ratingEvent, team, teamDraft, teamMember } from '@rondo/db/schema/play.schema';
 import { attendance, session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -57,7 +58,7 @@ const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, s
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it => {
     it.effect('turns a poll and a line-up into session data and only suggests a cancellation', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(config);
             const organizer = { id: 7n, firstName: 'Org' };
@@ -125,7 +126,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('ignores line-ups and cancellations from members, even one named like the organizer', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const scoped = seedConfig('live-member-fc');
             const { communityId } = yield* seedCommunity(scoped);
@@ -182,7 +183,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('keeps two games on one day apart and never reopens a played one', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const scoped = seedConfig('two-games-fc');
             const { communityId } = yield* seedCommunity(scoped);
@@ -220,7 +221,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('uses the import rules: squads by structure and no cancellation from questions', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const scoped = seedConfig('same-rules-fc');
             const { communityId } = yield* seedCommunity(scoped);
@@ -249,7 +250,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('makes only weekly games of a chat that also has matches', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const chatId = -900;
             const matches = { ...seedConfig('live-matches'), otherChats: [{ chatId, exportDir: 'second', matchPatterns: ['friendly'] }] };
@@ -287,7 +288,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('stores a squad of the second chat with its chat and never replaces a main squad with it', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, post, entries } = yield* seedMatchChat('live-second-squad', matchChat);
             const second = 'Составы на сегодня, North:\n🟢Я, Иван\n🔵Олег, Семён';
@@ -316,7 +317,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('keeps teams the bot published when a squad of the second chat follows', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, post, entries } = yield* seedMatchChat('live-second-teams', matchChat);
             yield* post(matchChat, 11, '2026-05-13T08:00:00Z', { question: 'Сегодня, 19.00 North' });
@@ -334,7 +335,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('reads the match rules in squad headers of the second chat', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { post, entries } = yield* seedMatchChat('live-second-header', matchChat);
             const named = yield* post(matchChat, 1, '2026-05-13T15:00:00Z', {
                 text: 'Составы на сегодня, friendly:\n🟢Я, Иван\n🔵Олег, Семён'
@@ -346,7 +347,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('suggests a cancellation from the second chat only for its own games, never on match days', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, post } = yield* seedMatchChat('live-second-cancel', cancelChat);
             const inDay = (date: string) => and(eq(session.communityId, communityId), eq(session.localDate, date));
@@ -369,7 +370,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('keeps main posts away from a game polled only in the second chat', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, post, entries } = yield* seedMatchChat('live-scope-only', -930);
             const db = yield* Db;
             yield* post(-930, 1, '2026-05-13T08:00:00Z', { question: 'Сегодня, 19.00 North' });
@@ -393,7 +394,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('finds the own game of each chat on a day with two', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, post, squads } = yield* seedMatchChat('live-scope-two', -940);
             const db = yield* Db;
             yield* post(-940, 1, '2026-05-13T08:00:00Z', { question: 'Сегодня, 20.30 North' });
@@ -418,7 +419,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('finds main games without a poll, with an imported poll or with an imported squad', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, post } = yield* seedMatchChat('live-scope-main', -950);
             const db = yield* Db;
             const importedRef = Effect.fn('test.importedRef')(function* (entityId: string, chatId: number | null, kind: 'poll' | 'lineup') {
@@ -468,7 +469,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('reads match words and places in cancellations of the second chat', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { post } = yield* seedMatchChat('live-cancel-words', -960);
             yield* post(-960, 1, '2026-05-13T08:00:00Z', { question: 'Сегодня, 19.00 North' });
             const friendly = yield* post(-960, 2, '2026-05-13T09:00:00Z', { text: 'Friendly сегодня отменяется' });
@@ -479,7 +480,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('keeps a game without a poll with the chat that posted its squad', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, post, squads } = yield* seedMatchChat('live-scope-squad', -970);
             const db = yield* Db;
             const squad = { text: 'Составы на сегодня, North:\n🟢Я, Иван\n🔵Олег, Семён' };
@@ -502,12 +503,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
     );
 
     it.effect('never replaces the teams or the draft of a game with a result or a line-up being sent by a hand-posted squad', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, post } = yield* seedMatchChat('live-fixed-fc', -9301);
             const postSquad = (messageId: number, text: string) =>
-                post(-930, messageId, '2026-05-04T15:00:00Z', { text: `Составы на сегодня, North:\n${text}` });
-            yield* post(-930, 1, '2026-05-03T18:00:00Z', { question: 'Понедельник, 4 мая, 19.00 North' });
+                post(-980, messageId, '2026-05-04T15:00:00Z', { text: `Составы на сегодня, North:\n${text}` });
+            yield* post(-980, 1, '2026-05-03T18:00:00Z', { question: 'Понедельник, 4 мая, 19.00 North' });
             yield* postSquad(2, '🟢Я, Иван\n🔵Олег, Семён');
             const [game] = yield* db.select().from(session).where(eq(session.communityId, communityId));
             const sessionId = game?.id ?? '';

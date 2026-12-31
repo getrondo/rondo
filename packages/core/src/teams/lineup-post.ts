@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { escapeHtml, mentionHtml } from '@rondo/telegram/format/html';
+import { escapeHtml, mentionHtml } from '@rondo/telegram';
 
 import { plainText } from '../utils/plain-text.util';
 

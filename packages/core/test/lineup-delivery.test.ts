@@ -7,7 +7,7 @@ import { lineupDelivery, ratingEvent, team, teamDraft, teamMember } from '@rondo
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { testDbLayer } from '@rondo/db/testing/test-db.layer';
-import { makeRecorder, recordingTelegramLayer, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -25,21 +25,6 @@ import { recordResult } from '../src/teams/team-result';
 import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
 
 import { ownerApproval, publishPlanned, publishWhile, twoGroupGame } from './support/two-group-game';
-
-const blocked = new Map<number, Error>();
-let messageId = 50_000;
-const recorder = makeRecorder((method, payload) => {
-    const failure = blocked.get(Number(payload.chat_id));
-
-    if (isDefined(failure)) {
-        throw failure;
-    }
-
-    messageId += 1;
-
-    return method === 'sendMessage' ? { message_id: messageId, date: 0, chat: { id: payload.chat_id, type: 'supergroup' } } : true;
-});
-const sendsTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId).map(call => call.method);
 
 const swapFirsts = Effect.fn('test.swapFirsts')(function* (game: { readonly communityId: string; readonly sessionId: string }) {
     const { row } = yield* openDraft(game.communityId, game.sessionId, null);
@@ -63,11 +48,30 @@ const statusesOf = (game: { readonly sessionId: string }) =>
             .where(eq(lineupDelivery.sessionId, game.sessionId))
     ).pipe(Effect.map(rows => new Map(rows.map(row => [Number(row.chatId), row.status]))));
 
-const testLayer = Layer.mergeAll(testDbLayer, recordingTelegramLayer(recorder), Access.layerFor([42n]));
+const testLayer = Layer.mergeAll(testDbLayer, Access.layerFor([42n]));
+
+const record = recordingTest(() => {
+    const blocked = new Map<number, Error>();
+    let messageId = 50_000;
+    const recorder = makeRecorder((method, payload) => {
+        const failure = blocked.get(Number(payload.chat_id));
+
+        if (isDefined(failure)) {
+            throw failure;
+        }
+
+        messageId += 1;
+
+        return method === 'sendMessage' ? { message_id: messageId, date: 0, chat: { id: payload.chat_id, type: 'supergroup' } } : true;
+    });
+    const sendsTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId).map(call => call.method);
+
+    return { recorder, blocked, sendsTo };
+});
 
 layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => {
     it.effect('keeps the receipt of one group when another times out, never resends by itself and resends once on its ticket', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked, sendsTo }) {
             const game = yield* twoGroupGame('delivery-uncertain', [-7101, -7102], 71_000);
             blocked.set(-7102, new Error('socket hang up'));
             const first = yield* publishPlanned(game);
@@ -91,9 +95,9 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('sends again only to a group that refused the send, and edits only when the posted text changed', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked, sendsTo }) {
             const game = yield* twoGroupGame('delivery-refused', [-7201, -7202], 72_000);
-            blocked.set(-7202, refusal('sendMessage', 'Forbidden: bot was kicked from the supergroup chat', 403));
+            blocked.set(-7202, refusal('sendMessage', 'Forbidden: bot was kicked from the supergroup chat', { error_code: 403 }));
             const first = yield* publishPlanned(game);
             blocked.delete(-7202);
             const second = yield* publishPlanned(game);
@@ -127,7 +131,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('refuses a ✅ whose groups, topic or text changed after the preview and sends nothing', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-bound', [-7301, -7302], 73_000);
             const input = {
@@ -155,7 +159,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('stores exactly the posted squad and keeps the result through a republish that does not change it', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-squad', [-7401, -7402], 74_000);
             const posted = yield* publishPlanned(game);
@@ -190,7 +194,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('posts the assistant proposal only over the draft it showed and only with the players still in the game', () =>
-        Effect.gen(function* () {
+        record(function* ({ sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-assistant', [-7501, -7502], 75_000);
             const action = yield* teamsActionAsOwner(game.communityId, game.sessionId, null);
@@ -210,7 +214,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('refuses the assistant post when someone joined after the confirmation was shown', () =>
-        Effect.gen(function* () {
+        record(function* ({ sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-assistant-joiner', [-7961, -7962], 79_600);
             const action = yield* teamsActionAsOwner(game.communityId, game.sessionId, null);
@@ -224,7 +228,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('plans the line-up for the admin when the poll is in a chat the bot does not have', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-unlinked', [-7971, -7972], 79_700);
             yield* db.delete(telegramChat).where(eq(telegramChat.communityId, game.communityId));
@@ -235,7 +239,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('plans an imported poll for its own chat, and for the admin when that chat is not linked', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-imported', [-7981, -7982], 79_800);
             yield* db.delete(messageRef).where(eq(messageRef.entityId, game.sessionId));
@@ -273,7 +277,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('refuses before any send a changed squad whose result can no longer be reverted', () =>
-        Effect.gen(function* () {
+        record(function* ({ sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-not-revertible', [-7991, -7992], 79_900);
             const later = yield* twoGroupGame('delivery-not-revertible-later', [-79_931, -79_932], 799_300);
@@ -299,7 +303,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('recounts the same winner after an attendance correction', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-recount', [-8001, -8002], 80_000);
             yield* publishPlanned(game);
@@ -320,7 +324,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('keeps the old message id when a new message instead of the refused edit is refused too', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-new-refused', [-8011, -8012], 80_100);
             yield* publishPlanned(game);
@@ -346,7 +350,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('keeps the recorded result when the changed squad could not be delivered', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-result-kept', [-7601, -7602], 76_000);
             yield* publishPlanned(game);
@@ -371,7 +375,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('stops a publish that a newer one took over and never stores its squad over the newer one', () =>
-        Effect.gen(function* () {
+        record(function* ({ sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-taken-over', [-7901, -7902], 79_000);
             const newer = '00000000-0000-4000-8000-000000000002';
@@ -392,7 +396,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('sends nothing more once the game is cancelled between two sends', () =>
-        Effect.gen(function* () {
+        record(function* ({ sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-cancelled-midway', [-7911, -7912], 79_100);
             const cancel = db.update(session).set({ status: 'cancelled' }).where(eq(session.id, game.sessionId));
@@ -407,7 +411,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('keeps the recorded result and the stored squad when the changed squad may not have arrived', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-result-uncertain', [-7931, -7932], 79_300);
             yield* publishPlanned(game);
@@ -436,7 +440,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('sends a new message instead of editing when the group moved the line-up to another topic', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-topic', [-7941, -7942], 79_400);
             yield* publishPlanned(game);
@@ -452,7 +456,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('rates only who played: not a sign-up that is out and not a marked no-show', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-result-roster', [-7951, -7952], 79_500);
             yield* publishPlanned(game);
@@ -476,7 +480,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('treats a fresh claim as busy without a retry, runs one publish of a game at a time and refuses a cancelled game', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked, sendsTo }) {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-busy', [-7701, -7702], 77_000);
             yield* db
@@ -510,7 +514,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
     );
 
     it.effect('shows in the assistant confirmation every destination, the exact post and that the result will be cleared', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const game = yield* twoGroupGame('delivery-assistant-preview', [-7801, -7802], 78_000);
             yield* publishPlanned(game);
             yield* recordResult({ ...game, winner: 1, actorPersonId: null, now: new Date('2026-12-04T20:30:00Z') });

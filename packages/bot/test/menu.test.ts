@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { roleGrant } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -12,10 +12,9 @@ import { conversation } from './support/conversation';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const member = { id: 777, is_bot: false as const, first_name: 'Member', language_code: 'ru' };
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('admin menu', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu', it => {
     it.effect('round-trips ids in 22 characters', () =>
         Effect.sync(() => {
             const id = '019ab2c3-4d5e-7f60-8a9b-0c1d2e3f4a5b';
@@ -27,7 +26,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('greets an admin with the home screen and a member with one line', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('menu-home', { groupChatId: -3001, adminId: 301 });
             const admin = conversation(recorder, adminNumbered(301));
             const stranger = conversation(recorder, member);
@@ -52,7 +51,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('edits one message through games, card, Back and Home, and ignores an unchanged message', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('menu-nav', { groupChatId: -3002, adminId: 302 });
             const admin = conversation(recorder, adminNumbered(302));
             yield* admin.type('/menu');
@@ -88,7 +87,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('explains a stale button and changes nothing for a revoked admin', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('menu-revoked', { groupChatId: -3003, adminId: 303 });
             const admin = conversation(recorder, adminNumbered(303));

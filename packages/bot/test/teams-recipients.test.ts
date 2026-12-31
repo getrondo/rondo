@@ -6,9 +6,8 @@ import { person, personAlias } from '@rondo/db/schema/identity.schema';
 import { teamDraft } from '@rondo/db/schema/play.schema';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, inArray } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { runTeamsTick } from '../src/jobs/teams.job';
@@ -20,24 +19,29 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, openEditor } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const blocked = new Set<number>();
-let messageId = 70_000;
-const recorder = makeRecorder((method, payload) => {
-    if (blocked.has(Number(payload.chat_id))) {
-        throw refusal(method, 'Forbidden: bot was blocked by the user', 403);
-    }
-
-    messageId += 1;
-
-    return method === 'sendMessage' ? { message_id: messageId, date: 0, chat: { id: payload.chat_id, type: 'private' } } : true;
-});
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
-const reached = (chatId: number) =>
-    recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId && isDefined(call.result));
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('who gets the team proposals', it => {
+const record = recordingTest(() => {
+    const blocked = new Set<number>();
+    let messageId = 70_000;
+    const recorder = makeRecorder((method, payload) => {
+        if (blocked.has(Number(payload.chat_id))) {
+            throw refusal(method, 'Forbidden: bot was blocked by the user', { error_code: 403 });
+        }
+
+        messageId += 1;
+
+        return method === 'sendMessage' ? { message_id: messageId, date: 0, chat: { id: payload.chat_id, type: 'private' } } : true;
+    });
+    const reached = (chatId: number) =>
+        recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId && isDefined(call.result));
+
+    return { recorder, blocked, reached };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets the team proposals', it => {
     it.effect('proposes to every admin and the configured owner once, and one blocked admin never stops the others', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked, reached }) {
             const { communityId } = yield* teamsGame('teams-reach', { groupChatId: -3401, adminId: 341, players: 10 });
             yield* grantOrganizer(communityId, 342);
             yield* grantOrganizer(communityId, 343);
@@ -56,7 +60,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('claims nothing when no admin was reached and keeps the late changes until someone hears of them', () =>
-        Effect.gen(function* () {
+        record(function* ({ blocked, reached }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* teamsGame('teams-unreached', { groupChatId: -3402, adminId: 344, players: 10 });
             blocked.add(344);
@@ -89,7 +93,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('clears the late changes before the note and gives its buttons the version that is stored', () =>
-        Effect.gen(function* () {
+        record(function* ({ reached }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* teamsGame('teams-note-version', { groupChatId: -3403, adminId: 345, players: 10 });
             yield* runTeamsTick(at('17:05'));
@@ -107,7 +111,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('takes a squad an organizer typed in the group as the draft, stops the proposal notes and posts that squad', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, reached }) {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* teamsGame('teams-typed-squad', {
                 groupChatId: -3409,

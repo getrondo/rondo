@@ -8,9 +8,9 @@ import { serverRuntime } from './server.runtime';
 import type { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
 import type { Access } from '@rondo/core/access/admin-access';
 import type { Db } from '@rondo/db/service/db.service';
-import type { Telegram } from '@rondo/telegram/service/telegram.service';
+import type { TelegramService } from '@rondo/telegram';
 
-type Services = Db | Telegram | Access | AiGateway;
+type Services = Db | TelegramService | Access | AiGateway;
 
 type RunAfterwards = <Value, Failure>(work: Effect.Effect<Value, Failure, Services>) => Effect.Effect<void>;
 

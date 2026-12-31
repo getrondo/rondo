@@ -6,7 +6,7 @@ import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
@@ -20,37 +20,40 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, openOverview } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const blocked = new Set<unknown>();
-const recorder = makeRecorder((method, payload, fallback) => {
-    if (method === 'sendMessage' && blocked.has(payload.chat_id)) {
-        throw refusal(method, 'Forbidden: bot was kicked', 403);
-    }
-
-    return fallback();
-});
-const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
-const writesTo = (chatId: number) => sentTo(chatId).map(call => call.method);
-
-// The approver has the group, the helper is another admin
-const twoAdmins = Effect.fn('test.twoAdmins')(function* (slug: string, approverId: number, chatId: number) {
-    const seeded = yield* seedSeason(slug, { groupChatId: chatId, adminId: approverId });
-    yield* grantOrganizer(seeded.communityId, approverId + 1);
-
-    return {
-        ...seeded,
-        approver: conversation(recorder, adminNumbered(approverId)),
-        helper: conversation(recorder, adminNumbered(approverId + 1, 'ru'))
-    };
-});
-
 const proposed = Effect.fn('test.proposed')(function* (helper: ReturnType<typeof conversation>) {
     yield* helper.type('/newgame');
     yield* helper.tap('✅ Отправить в «Games»');
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('a post of another admin', it => {
+const record = recordingTest(() => {
+    const blocked = new Set<unknown>();
+    const recorder = makeRecorder((method, payload, fallback) => {
+        if (method === 'sendMessage' && blocked.has(payload.chat_id)) {
+            throw refusal(method, 'Forbidden: bot was kicked', { error_code: 403 });
+        }
+
+        return fallback();
+    });
+    const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
+    const writesTo = (chatId: number) => sentTo(chatId).map(call => call.method);
+    // The approver has the group, the helper is another admin
+    const twoAdmins = Effect.fn('test.twoAdmins')(function* (slug: string, approverId: number, chatId: number) {
+        const seeded = yield* seedSeason(slug, { groupChatId: chatId, adminId: approverId });
+        yield* grantOrganizer(seeded.communityId, approverId + 1);
+
+        return {
+            ...seeded,
+            approver: conversation(recorder, adminNumbered(approverId)),
+            helper: conversation(recorder, adminNumbered(approverId + 1, 'ru'))
+        };
+    });
+
+    return { recorder, blocked, sentTo, writesTo, twoAdmins };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of another admin', it => {
     it.effect('closes an unheard request when a poll lookup fails and lets the requester ask again', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo }) {
             const db = yield* Db;
             const { communityId, approver, helper } = yield* twoAdmins('approval-read-failure', 4297, -42_097);
             yield* approver.type('/newgame');
@@ -86,7 +89,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('reaches the group only after the approver saw exactly it and tapped ✅, and the other admin hears the outcome', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo, recorder, writesTo }) {
             const { approver, helper, communityId } = yield* twoAdmins('approve-yes', 4201, -42_001);
             yield* proposed(helper);
             const waiting = helper.screen();
@@ -112,7 +115,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('stays out of the group after ✖️, and the other admin cannot approve it', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo }) {
             const { approver, helper, communityId } = yield* twoAdmins('approve-no', 4211, -42_011);
             yield* proposed(helper);
             const request = approver.screen();
@@ -130,7 +133,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('opens for a change by the approver, who then posts it as their own', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, recorder }) {
             const { approver, helper } = yield* twoAdmins('approve-edit', 4221, -42_021);
             yield* proposed(helper);
             yield* approver.tap('✏️ Змінити');
@@ -147,7 +150,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('must be approved again after a change, and runs out at the kick-off', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, writesTo }) {
             const db = yield* Db;
             const { approver, helper, communityId } = yield* twoAdmins('approve-again', 4231, -42_031);
             yield* proposed(helper);
@@ -170,7 +173,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('covers changes, forwards and quiet cancellations too', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo, recorder, writesTo }) {
             const { approver, helper, communityId } = yield* twoAdmins('approve-all', 4241, -42_041);
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
@@ -216,7 +219,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends the squads of another admin to the approver first', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const { communityId, sessionId } = yield* teamsGame('approve-teams', { groupChatId: -42_051, adminId: 4251, players: 10 });
             yield* grantOrganizer(communityId, 4252);
             const approver = conversation(recorder, adminNumbered(4251));
@@ -239,12 +242,15 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts nothing and tells the owner when nobody can approve or the approver never opened the bot', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, recorder, sentTo }) {
             const db = yield* Db;
             const { helper, communityId } = yield* twoAdmins('approve-unheard', 4261, -42_061);
             yield* helper.type('/newgame');
             const form = helper.screen();
-            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden: bot can not initiate conversation', 403));
+            recorder.failures.set(
+                'sendMessage',
+                refusal('sendMessage', 'Forbidden: bot can not initiate conversation', { error_code: 403 })
+            );
             yield* helper.tapOn(form, '✅ Отправить в «Games»');
             recorder.failures.delete('sendMessage');
             const unheard = helper.screen().text;
@@ -261,9 +267,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('what a request and its result say', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a request and its result say', it => {
     it.effect('previews a forward with the poll itself and sends nothing when it cannot be shown', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, recorder }) {
             const { approver, communityId } = yield* twoAdmins('say-forward', 4401, -44_001);
             yield* approver.type('/newgame');
             const form = approver.screen().text;
@@ -291,7 +297,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('tells the other admin once, within the hour, that the time for an approval ran out', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo }) {
             const { helper } = yield* twoAdmins('say-expired', 4411, -44_011);
             yield* proposed(helper);
             yield* advanceNow(40 * 60 * 60_000);
@@ -307,7 +313,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names the group whose poll stays open, what was sent and what was not', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, blocked, writesTo }) {
             const { approver, communityId } = yield* twoAdmins('say-result', 4421, -44_021);
             yield* linkGroup(communityId, { chatId: -44_021, title: '<i>Games</i>' });
             yield* approver.type('/newgame');
@@ -337,7 +343,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows the approver a notice as it is now when its mentions changed, and sends only that one', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, recorder, sentTo }) {
             const { approver, helper } = yield* twoAdmins('say-fresh', 4441, -44_041);
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
@@ -370,7 +376,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('fits the request into one message', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo }) {
             const { helper, approver, communityId } = yield* twoAdmins('say-long', 4431, -44_031);
             const action = {
                 _tag: 'create_session' as const,
@@ -394,9 +400,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('switches of a group', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches of a group', it => {
     it.effect('mentions a promoted player in the group only after that switch was turned on', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, recorder, writesTo, sentTo }) {
             const db = yield* Db;
             const { approver, communityId } = yield* twoAdmins('switch-mention', 4301, -43_001);
             yield* linkGroup(communityId, { chatId: -43_001, title: 'Games', isMentioning: false });
@@ -447,7 +453,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends the notice of a switched off group to the admin to forward', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo }) {
             const db = yield* Db;
             const { approver } = yield* twoAdmins('switch-off', 4311, -43_011);
             yield* approver.type('/newgame');
@@ -468,7 +474,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('drops what was proposed before the group was opened', () =>
-        Effect.gen(function* () {
+        record(function* ({ twoAdmins, sentTo }) {
             const db = yield* Db;
             const { approver, communityId } = yield* twoAdmins('switch-drain', 4321, -43_021);
             yield* linkGroup(communityId, { chatId: -43_021, title: 'Games', isPosting: false });

@@ -9,7 +9,7 @@ import { loadGame } from '@rondo/core/record/game-record.service';
 import { setRules } from '@rondo/core/record/game-rules.repository';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { chunks } from '@rondo/core/utils/chunks.util';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 

@@ -10,7 +10,7 @@ import { unknownForwardsOf } from '@rondo/core/signups/forward-poll';
 import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
 import { squadFingerprint, storedTeams } from '@rondo/core/teams/lineup-of-draft';
 import { teamName } from '@rondo/core/teams/lineup-post';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
 import { buttonBudget } from '../utils/button-budget.util';

@@ -1,7 +1,7 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
 import { linkedChatsOf } from '@rondo/core/community/community.repository';
 import { knownChatsOf } from '@rondo/core/community/group-settings';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
 import { buttonBudget } from '../../utils/button-budget.util';

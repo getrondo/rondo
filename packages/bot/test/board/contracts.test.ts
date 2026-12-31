@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { expect, it, layer } from '@effect/vitest';
 import { GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
-import { verifyInitData } from '@rondo/telegram/mini-app/verify-init-data';
+import { verifyInitData } from '@rondo/telegram';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';

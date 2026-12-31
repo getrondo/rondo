@@ -5,9 +5,7 @@ import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-lis
 import { addMillis } from '@rondo/core/utils/add-millis.util';
 import { processedUpdate } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { TelegramApiError } from '@rondo/telegram/error/telegram-api.error';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
-import { TelegramUpdateSchema, type TelegramUpdate } from '@rondo/telegram/webhook/telegram-update.model';
+import { TelegramApiError, TelegramService, TelegramUpdateSchema, type TelegramUpdateType } from '@rondo/telegram';
 import { and, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as DateTime from 'effect/DateTime';
@@ -80,7 +78,7 @@ const settleUpdate = (updateId: number) =>
             });
 
         return yield* work.pipe(
-            Effect.updateService(Telegram, telegram => ({
+            Effect.updateService(TelegramService, telegram => ({
                 ...telegram,
                 call: (method, request, options) => {
                     const call = telegram.call(method, request, options);
@@ -97,7 +95,7 @@ const settleUpdate = (updateId: number) =>
         );
     });
 
-const route = Effect.fn('Bot.route')(function* (update: TelegramUpdate) {
+const route = Effect.fn('Bot.route')(function* (update: TelegramUpdateType) {
     if ('message' in update) {
         return yield* update.message.chat.type === 'private' ? handlePrivateMessage(update.message) : handleGroupMessage(update.message);
     }

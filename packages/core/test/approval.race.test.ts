@@ -1,11 +1,9 @@
-import { randomUUID } from 'node:crypto';
-
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
 import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, recordingTelegramLayer } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -21,16 +19,9 @@ import { linkGroup } from '../src/testing/link-group';
 import { localPostgresLayer, raceDatabaseUrl } from '../src/testing/local-postgres.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
-// The database outlives a run, so the ids of its polls must too
-const recorder = makeRecorder((method, { chat_id: chatId }) => ({
-    message_id: 1,
-    date: 0,
-    chat: { id: chatId, type: 'supergroup' },
-    ...(method === 'sendPoll' ? { poll: { id: randomUUID() } } : {})
-}));
 const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), recordingTelegramLayer(recorder), Access.layerFor([42n]));
+const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
 
 const gameOf = (communityId: string) =>
     createSession({
@@ -62,7 +53,7 @@ const atOnce = <Value, Failure, Requirements>(effect: (index: number) => Effect.
 
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('posts once for many taps of the approver, and passes a request on once', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const { communityId, sessionId, chatId } = yield* requested(`race-approve-${base}`, base);
@@ -82,7 +73,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
     );
 
     it.effect.skipIf(withoutPostgres)('is either withdrawn or posted when both happen at once', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const { communityId, sessionId, chatId } = yield* requested(`race-withdraw-${base}`, base);
             const actionId = yield* proposeAs(communityId, BigInt(base), { _tag: 'announce_session', sessionId });
@@ -96,7 +87,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
     );
 
     it.effect.skipIf(withoutPostgres)('links one main group, whatever is linked at the same time, and drops every open proposal', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const slug = `race-link-${base}`;

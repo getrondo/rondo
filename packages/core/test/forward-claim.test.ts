@@ -1,27 +1,31 @@
 import { expect, layer } from '@effect/vitest';
 import { pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { createSession } from '../src/sessions/session.service';
 import { forwardPoll } from '../src/signups/forward-poll';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
-const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
-
 const second = { chatId: -7301n, topicId: null };
-const forwardsTo = (chatId: bigint) =>
-    recorder.calls.filter(call => call.method === 'forwardMessage' && call.payload.chat_id === Number(chatId)).length;
 
 const reasonOf = (exit: unknown): string => JSON.stringify(exit);
 
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const forwardsTo = (chatId: bigint) =>
+        recorder.calls.filter(call => call.method === 'forwardMessage' && call.payload.chat_id === Number(chatId)).length;
+
+    return { recorder, forwardsTo };
+});
+
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('forward claims', it => {
     it.effect('claims a group once, keeps the claim when the result is unknown and frees it after a refusal', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, forwardsTo }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('forward-claim-fc'));
             yield* linkGroup(communityId, { chatId: Number(second.chatId) });

@@ -6,8 +6,7 @@ import { findLinkedChat, linkedChatsOf } from '@rondo/core/community/community.r
 import { findKnownChat, isApproverOf } from '@rondo/core/community/group-settings';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
-import { escapeHtml } from '@rondo/telegram/format/html';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { escapeHtml, TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -32,7 +31,7 @@ const showGroup = Effect.fn('Bot.showGroup')(function* (user: MenuUser, { chatId
 
 // The chat as Telegram knows it, none when the bot is not in the group
 const liveChat = Effect.fn('Bot.liveChat')(function* (chatId: number) {
-    const telegram = yield* Telegram;
+    const telegram = yield* TelegramService;
     return yield* telegram
         .call('getChat', api => api.getChat(chatId))
         .pipe(
@@ -121,7 +120,7 @@ const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: strin
 });
 
 const leave = Effect.fn('Bot.leaveGroup')(function* (user: MenuUser, { chatId, messageId }: GroupTap) {
-    const telegram = yield* Telegram;
+    const telegram = yield* TelegramService;
     const left = yield* telegram
         .call('leaveChat', api => api.leaveChat(chatId))
         .pipe(
