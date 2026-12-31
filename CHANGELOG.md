@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/getrondo/rondo/compare/v1.0.0...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* **bot:** keep a live player list under the game poll ([#124](https://github.com/getrondo/rondo/issues/124)) ([bc0e970](https://github.com/getrondo/rondo/commit/bc0e9700bace39d5dc7309b6106c497abc06717a))
+
+
+### Bug Fixes
+
+* **bot:** keep queue places and never hide a database failure ([#135](https://github.com/getrondo/rondo/issues/135)) ([e3c77ee](https://github.com/getrondo/rondo/commit/e3c77eee6478c744eb3d97f1f897abc6c04a99ad))
+
 ## 1.0.0 (2026-12-31)
 
 
