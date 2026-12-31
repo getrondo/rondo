@@ -1,4 +1,4 @@
-import type { BoardView } from '@rondo/core/board/board-view.model';
+import type { BoardViewSchema } from '@rondo/contracts';
 
 const ink = '#211625';
 const looks: Readonly<Record<string, { readonly background: string; readonly color: string }>> = {
@@ -11,7 +11,7 @@ const looks: Readonly<Record<string, { readonly background: string; readonly col
 };
 const plain = { background: '#57404f', color: '#fff' };
 
-export const teamOf = (board: BoardView, ordinal: number) => {
+export const teamOf = (board: typeof BoardViewSchema.Type, ordinal: number) => {
     const team = board.teams.find(entry => entry.ordinal === ordinal);
 
     return { badge: team?.badge ?? '', name: team?.name ?? '', look: looks[team?.badge ?? ''] ?? plain };

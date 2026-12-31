@@ -7,18 +7,25 @@ import { foldRecord } from '../src/record/fold-record';
 import { nextTeams } from '../src/record/next-teams';
 import { standingsOf } from '../src/record/standings';
 
-import type { Entry, EntryBody, Pair } from '../src/record/interface/entry-body.interface';
+import type { Entry, Pair } from '../src/record/interface/entry-body.interface';
 import type { RecordedMatch } from '../src/record/interface/game-record.interface';
+import type { EntryBodySchema } from '@rondo/contracts';
 
 const teams = [1, 2, 3];
 
-const said = (...rows: readonly (readonly [string, EntryBody])[]): Entry[] =>
+const said = (...rows: readonly (readonly [string, typeof EntryBodySchema.Type])[]): Entry[] =>
     rows.map(([by, body], index) => ({ id: `e${index}`, by, isAdmin: by === 'admin', body }));
 
-const winner = (team: number): EntryBody => ({ kind: 'winner', team });
-const total = (playerId: string, goals: number): EntryBody => ({ kind: 'total', playerId, goals });
-const score = (matchId: string, pair: Pair, goals: Pair): EntryBody => ({ kind: 'score', matchId, teams: pair, goals, field: 1 });
-const goal = (matchId: string, side: 0 | 1): EntryBody => ({ kind: 'goal', matchId, teams: [1, 2], side, field: 1 });
+const winner = (team: number): typeof EntryBodySchema.Type => ({ kind: 'winner', team });
+const total = (playerId: string, goals: number): typeof EntryBodySchema.Type => ({ kind: 'total', playerId, goals });
+const score = (matchId: string, pair: Pair, goals: Pair): typeof EntryBodySchema.Type => ({
+    kind: 'score',
+    matchId,
+    teams: pair,
+    goals,
+    field: 1
+});
+const goal = (matchId: string, side: 0 | 1): typeof EntryBodySchema.Type => ({ kind: 'goal', matchId, teams: [1, 2], side, field: 1 });
 
 const played = (id: string, pair: Pair, goals: Pair, field: 1 | 2 = 1): RecordedMatch => ({
     id,
@@ -107,7 +114,7 @@ it.effect('takes the winner from the points and lets two players correct it', ()
 it.effect('removes an own goal at once and the goal of another player after an agreement', () =>
     Effect.sync(() => {
         const goals = said(['a', goal('m1', 0)], ['b', goal('m1', 0)]);
-        const remove: EntryBody = { kind: 'remove', targetId: 'e1' };
+        const remove: typeof EntryBodySchema.Type = { kind: 'remove', targetId: 'e1' };
         expect(foldRecord([...goals, { id: 'x', by: 'b', isAdmin: false, body: remove }], teams).matches[0]?.score).toStrictEqual([1, 0]);
         const asked = [...goals, { id: 'x', by: 'a', isAdmin: false, body: remove }];
         expect(foldRecord(asked, teams)).toMatchObject({ matches: [{ score: [2, 0] }], waiting: [{ by: 'a' }] });
@@ -121,7 +128,7 @@ it.effect('removes an own goal at once and the goal of another player after an a
 it.effect('asks for another score when a goal arrives after the end of its match', () =>
     Effect.sync(() => {
         const late = said(['a', goal('m1', 0)], ['a', score('m1', [1, 2], [1, 0])], ['b', goal('m1', 1)]);
-        const next = (by: string, body: EntryBody): Entry => ({ id: `x-${by}`, by, isAdmin: false, body });
+        const next = (by: string, body: typeof EntryBodySchema.Type): Entry => ({ id: `x-${by}`, by, isAdmin: false, body });
         expect(foldRecord(late, teams)).toMatchObject({ matches: [{ score: [1, 0] }], waiting: [{ by: 'b', body: { goals: [1, 1] } }] });
         expect(foldRecord([...late, next('b', goal('m1', 1))], teams).waiting).toMatchObject([{ body: { goals: [1, 2] } }]);
         expect(foldRecord([...late, next('c', score('m1', [1, 2], [1, 1]))], teams)).toMatchObject({

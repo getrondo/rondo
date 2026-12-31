@@ -1,4 +1,4 @@
-import type { Locale } from '../../i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
 export interface PostMember {
     readonly personId: string;
@@ -17,7 +17,7 @@ export interface PostTeam {
 }
 
 export interface LineupPost {
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly title: string;
     readonly teams: readonly PostTeam[];
     readonly showHandles: boolean;

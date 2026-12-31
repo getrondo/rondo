@@ -23,7 +23,8 @@ import { executePublishTeams, setSeedRating } from '../teams/team.service';
 import { createVenue, requireVenue, updateVenue } from '../venues/venue.service';
 
 import type { Approval } from '../telegram/write-to-chat';
-import type { Action, ActionContext } from './action.model';
+import type { ActionContext } from './action.model';
+import type { ActionResultSchema, ActionSchema } from '@rondo/contracts';
 
 interface Decision {
     readonly approval: Extract<Approval, { _tag: 'approver' }>;
@@ -70,11 +71,11 @@ const linkedTarget = Effect.fn('Core.linkedTarget')(function* (context: ActionCo
     return { chatId: found.chatId, topicId: found.topicId };
 });
 
-type ActionResult = Readonly<Record<string, string | number>>;
+type ExecutionResult = Exclude<typeof ActionResultSchema.Type, { readonly failure: unknown } | { readonly told: true }>;
 
-const asResult = Effect.map((value: ActionResult): ActionResult => value);
+const asResult = Effect.map((value: ExecutionResult): ExecutionResult => value);
 
-const createFrom = (action: Extract<Action, { _tag: 'create_session' }>, { communityId, timezone, actorPersonId }: ActionContext) =>
+const createFrom = (action: typeof ActionSchema.cases.create_session.Type, { communityId, timezone, actorPersonId }: ActionContext) =>
     withCommunityLock(
         { id: communityId },
         Effect.gen(function* () {
@@ -89,12 +90,12 @@ const createFrom = (action: Extract<Action, { _tag: 'create_session' }>, { commu
     );
 
 const executeAction = Effect.fn('Core.executeAction')(function* (
-    action: Exclude<Action, { _tag: 'announce_session' }>,
+    action: Exclude<typeof ActionSchema.Type, { _tag: 'announce_session' }>,
     context: ActionContext,
     { approval }: Pick<Decision, 'approval'>
 ) {
     const { actorPersonId, communityId, groupLocale: locale } = context;
-    const notify = (notice: Extract<Action, { _tag: 'update_session' | 'cancel_session' }>) =>
+    const notify = (notice: Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>) =>
         notice.notify && isDefined(notice.preview)
             ? deliverNotices({ approval, locale, html: notice.preview.html, targets: previewedTargets(notice) })
             : Effect.void;
@@ -103,7 +104,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
         case 'create_session': {
             const sessionId = yield* createFrom(action, context);
 
-            return { sessionId } satisfies ActionResult;
+            return { sessionId } satisfies ExecutionResult;
         }
         case 'update_session': {
             return yield* Effect.gen(function* () {
@@ -194,19 +195,19 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
         case 'create_person': {
             const personId = yield* createPerson({ displayName: action.displayName, communityId, actorPersonId });
 
-            return { personId } satisfies ActionResult;
+            return { personId } satisfies ExecutionResult;
         }
         case 'create_venue': {
             const { _tag, ...details } = action;
             const venueId = yield* createVenue({ ...details, communityId, actorPersonId });
 
-            return { venueId } satisfies ActionResult;
+            return { venueId } satisfies ExecutionResult;
         }
         case 'update_venue': {
             const { _tag, venueId, ...patch } = action;
             yield* updateVenue({ communityId, venueId, patch, actorPersonId });
 
-            return { venueId } satisfies ActionResult;
+            return { venueId } satisfies ExecutionResult;
         }
         default: {
             return yield* Effect.die(new Error('unknown action'));
@@ -214,7 +215,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
     }
 });
 
-const peopleIn = (action: Action): readonly string[] => {
+const peopleIn = (action: typeof ActionSchema.Type): readonly string[] => {
     if (action._tag === 'merge_people') {
         return [action.fromPersonId, action.intoPersonId];
     }
@@ -222,7 +223,7 @@ const peopleIn = (action: Action): readonly string[] => {
     return 'personId' in action ? [action.personId] : [];
 };
 
-export const requireActionScope = Effect.fn('Core.requireActionScope')(function* (action: Action, communityId: string) {
+export const requireActionScope = Effect.fn('Core.requireActionScope')(function* (action: typeof ActionSchema.Type, communityId: string) {
     if (!(yield* arePeopleOf(communityId, peopleIn(action)))) {
         return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
     }
@@ -247,7 +248,10 @@ export const requireActionScope = Effect.fn('Core.requireActionScope')(function*
 });
 
 // A request to the approver ends with the kick-off that is planned now
-export const kickoffOf = Effect.fn('Core.kickoffOf')(function* (action: Action, { communityId, timezone }: ActionContext) {
+export const kickoffOf = Effect.fn('Core.kickoffOf')(function* (
+    action: typeof ActionSchema.Type,
+    { communityId, timezone }: ActionContext
+) {
     if (action._tag === 'create_session') {
         return instantOf(action.localDate, action.localTime, timezone);
     }
@@ -255,7 +259,7 @@ export const kickoffOf = Effect.fn('Core.kickoffOf')(function* (action: Action, 
     return 'sessionId' in action && isDefined(action.sessionId) ? (yield* requireSession(communityId, action.sessionId)).startsAt : null;
 });
 
-const plannedKickoff = Effect.fn('Core.plannedKickoff')(function* (action: Action, communityId: string) {
+const plannedKickoff = Effect.fn('Core.plannedKickoff')(function* (action: typeof ActionSchema.Type, communityId: string) {
     if (action._tag === 'create_session') {
         return Option.some({ localDate: action.localDate, localTime: action.localTime });
     }
@@ -275,7 +279,7 @@ const plannedKickoff = Effect.fn('Core.plannedKickoff')(function* (action: Actio
     return Option.some({ localDate: action.localDate ?? before.localDate, localTime: action.localTime ?? before.localTime });
 });
 
-const requireKickoff = Effect.fn('Core.requireKickoff')(function* (action: Action, context: ActionContext) {
+const requireKickoff = Effect.fn('Core.requireKickoff')(function* (action: typeof ActionSchema.Type, context: ActionContext) {
     const planned = yield* plannedKickoff(action, context.communityId);
 
     if (Option.isNone(planned)) {
@@ -298,9 +302,9 @@ const requireKickoff = Effect.fn('Core.requireKickoff')(function* (action: Actio
 
 export const runAdminAction = Effect.fn('Core.runAdminAction')(function* <Failure, Requirements>(
     tgUserId: bigint,
-    action: Action,
+    action: typeof ActionSchema.Type,
     context: ActionContext,
-    decision: Decision & { readonly settle: (result: ActionResult) => Effect.Effect<void, Failure, Requirements> }
+    decision: Decision & { readonly settle: (result: ExecutionResult) => Effect.Effect<void, Failure, Requirements> }
 ) {
     const { approval, summary, settle } = decision;
 

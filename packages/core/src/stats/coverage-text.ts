@@ -1,6 +1,6 @@
 import { countLabel } from '../i18n/count-label';
 
-import type { Locale } from '../i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
 interface Coverage {
     readonly playedGames: number;
@@ -8,7 +8,7 @@ interface Coverage {
     readonly gamesWithPoll: number;
 }
 
-export const coverageText = (locale: Locale, { playedGames, gamesWithSquad, gamesWithPoll }: Coverage): string => {
+export const coverageText = (locale: `${LocaleEnum}`, { playedGames, gamesWithSquad, gamesWithPoll }: Coverage): string => {
     const label = (count: number): string => countLabel(locale, 'games', count);
 
     return locale === 'uk'

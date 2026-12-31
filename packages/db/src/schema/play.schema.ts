@@ -1,3 +1,4 @@
+import { DrawRuleEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import {
     bigint,
@@ -217,14 +218,7 @@ export const gameEntry = play.table(
     t => [index('game_entry_session_idx').on(t.sessionId, t.sequence)]
 );
 
-export const drawRuleEnum = play.enum('draw_rule', [
-    'players_decide',
-    'until_loss',
-    'second_draw_leaves',
-    'longest_leaves',
-    'penalties',
-    'both_leave'
-]);
+export const drawRuleEnum = play.enum('draw_rule', DrawRuleEnum);
 
 export const gameRules = play.table(
     'game_rules',
@@ -237,7 +231,7 @@ export const gameRules = play.table(
         fieldCount: smallint('field_count').notNull(),
         minutes: smallint('minutes').notNull(),
         goalLimit: smallint('goal_limit'),
-        drawRule: drawRuleEnum('draw_rule').notNull(),
+        drawRule: drawRuleEnum('draw_rule').$type<`${DrawRuleEnum}`>().notNull(),
         updatedBy: ref('updated_by').references(() => person.id, { onDelete: 'set null' }),
         updatedAt: updatedAt()
     },

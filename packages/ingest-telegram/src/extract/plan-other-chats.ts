@@ -11,13 +11,13 @@ import { originalPolls } from './original-polls';
 import { postIdOf, sourceOf } from './post-id';
 
 import type { ChatContent } from '../interface/chat-content.interface';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 import type { ExtractedFacts, PollFact } from '@rondo/core/extract/fact.model';
 import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
 import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
 
 interface Chats {
-    readonly config: CommunityConfig;
+    readonly config: typeof CommunitySettingsSchema.fields.ingest.schema.Type;
     readonly main: ChatContent;
     readonly others: readonly ChatContent[];
     readonly asOf: string;
@@ -42,7 +42,11 @@ export const numberPosts = (place: number, { messages, snapshot }: ChatContent):
     snapshot: snapshot.pipe(Option.map(content => numberedSnapshot(place, content)))
 });
 
-const extractMain = (config: CommunityConfig, { messages, snapshot }: ChatContent, originals: ReturnType<typeof originalPolls>) =>
+const extractMain = (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
+    { messages, snapshot }: ChatContent,
+    originals: ReturnType<typeof originalPolls>
+) =>
     extractAll(messages, config, {
         originals,
         ...Option.match(snapshot, {

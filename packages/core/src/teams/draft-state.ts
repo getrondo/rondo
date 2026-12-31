@@ -1,35 +1,12 @@
 import { isDefined } from '@rnw-community/shared';
-import * as Schema from 'effect/Schema';
 
-const Teams = Schema.Array(Schema.Array(Schema.String));
+import type { DraftStateSchema } from '@rondo/contracts';
 
-const SnapshotSchema = Schema.Struct({
-    teams: Teams,
-    colours: Schema.Array(Schema.String),
-    locks: Schema.Array(Schema.String),
-    keepers: Schema.Array(Schema.String),
-    pending: Schema.Array(Schema.String)
-});
-
-export const DraftStateSchema = Schema.Struct({
-    ...SnapshotSchema.fields,
-    variants: Schema.Array(Teams),
-    reasons: Schema.Array(Schema.String),
-    variant: Schema.Int,
-    history: Schema.Array(SnapshotSchema),
-    joined: Schema.Array(Schema.String),
-    left: Schema.Array(Schema.String),
-    lastTap: Schema.NullOr(Schema.String),
-    // Players whose 🧤 the admin set by hand: their votes no longer move them
-    keeperEdits: Schema.optional(Schema.Array(Schema.String))
-});
-
-export type DraftState = typeof DraftStateSchema.Type;
-type Snapshot = typeof SnapshotSchema.Type;
+type Snapshot = (typeof DraftStateSchema.Type)['history'][number];
 
 const historyLimit = 5;
 
-const snapshotOf = (state: DraftState): Snapshot => ({
+const snapshotOf = (state: typeof DraftStateSchema.Type): Snapshot => ({
     teams: state.teams,
     colours: state.colours,
     locks: state.locks,
@@ -37,18 +14,19 @@ const snapshotOf = (state: DraftState): Snapshot => ({
     pending: state.pending
 });
 
-export const withChange = (state: DraftState, change: Partial<Snapshot>, variant = -1): DraftState => ({
+export const withChange = (state: typeof DraftStateSchema.Type, change: Partial<Snapshot>, variant = -1): typeof DraftStateSchema.Type => ({
     ...state,
     ...change,
     variant,
     history: [snapshotOf(state), ...state.history].slice(0, historyLimit)
 });
 
-export const playersOf = (state: DraftState): string[] => [...state.teams.flat(), ...state.pending];
+export const playersOf = (state: typeof DraftStateSchema.Type): string[] => [...state.teams.flat(), ...state.pending];
 
-export const teamIndexOf = (state: DraftState, personId: string): number => state.teams.findIndex(team => team.includes(personId));
+export const teamIndexOf = (state: typeof DraftStateSchema.Type, personId: string): number =>
+    state.teams.findIndex(team => team.includes(personId));
 
-const without = (teams: DraftState['teams'], personIds: readonly string[]): string[][] =>
+const without = (teams: (typeof DraftStateSchema.Type)['teams'], personIds: readonly string[]): string[][] =>
     teams.map(team => team.filter(member => !personIds.includes(member)));
 
 const swapped = (member: string, first: string, second: string): string => {
@@ -59,10 +37,14 @@ const swapped = (member: string, first: string, second: string): string => {
     return member === second ? first : member;
 };
 
-export const swapPlayers = (state: DraftState, first: string, second: string): DraftState =>
+export const swapPlayers = (state: typeof DraftStateSchema.Type, first: string, second: string): typeof DraftStateSchema.Type =>
     withChange(state, { teams: state.teams.map(team => team.map(member => swapped(member, first, second))) });
 
-export const movePlayers = (state: DraftState, personIds: readonly string[], team: number): DraftState => {
+export const movePlayers = (
+    state: typeof DraftStateSchema.Type,
+    personIds: readonly string[],
+    team: number
+): typeof DraftStateSchema.Type => {
     const teams = without(state.teams, personIds);
 
     return withChange(state, {
@@ -74,15 +56,15 @@ export const movePlayers = (state: DraftState, personIds: readonly string[], tea
 const toggle = (values: readonly string[], value: string): string[] =>
     values.includes(value) ? values.filter(entry => entry !== value) : [...values, value];
 
-export const toggleLock = (state: DraftState, personId: string): DraftState =>
+export const toggleLock = (state: typeof DraftStateSchema.Type, personId: string): typeof DraftStateSchema.Type =>
     withChange(state, { locks: toggle(state.locks, personId) }, state.variant);
 
-export const toggleKeeper = (state: DraftState, personId: string): DraftState => ({
+export const toggleKeeper = (state: typeof DraftStateSchema.Type, personId: string): typeof DraftStateSchema.Type => ({
     ...withChange(state, { keepers: toggle(state.keepers, personId) }, state.variant),
     keeperEdits: [...new Set([...(state.keeperEdits ?? []), personId])]
 });
 
-export const setColour = (state: DraftState, team: number, colour: string): DraftState => {
+export const setColour = (state: typeof DraftStateSchema.Type, team: number, colour: string): typeof DraftStateSchema.Type => {
     if (state.colours[team] === colour) {
         return state;
     }
@@ -100,13 +82,13 @@ export const setColour = (state: DraftState, team: number, colour: string): Draf
     return withChange(state, { colours: state.colours.map((entry, index) => colourAt(index, entry)) }, state.variant);
 };
 
-export const undo = (state: DraftState): DraftState => {
+export const undo = (state: typeof DraftStateSchema.Type): typeof DraftStateSchema.Type => {
     const [previous, ...rest] = state.history;
 
     return isDefined(previous) ? { ...state, ...previous, history: rest, variant: -1 } : state;
 };
 
-export const pickVariant = (state: DraftState, variant: number): DraftState => {
+export const pickVariant = (state: typeof DraftStateSchema.Type, variant: number): typeof DraftStateSchema.Type => {
     const teams = state.variants[variant];
 
     if (!isDefined(teams)) {
@@ -123,7 +105,11 @@ export const pickVariant = (state: DraftState, variant: number): DraftState => {
 };
 
 // With the votes' goalkeepers given, keepers follow them, except players the admin set by hand
-export const syncRoster = (state: DraftState, roster: readonly string[], goalkeepers: readonly string[] | null = null): DraftState => {
+export const syncRoster = (
+    state: typeof DraftStateSchema.Type,
+    roster: readonly string[],
+    goalkeepers: readonly string[] | null = null
+): typeof DraftStateSchema.Type => {
     const placed = playersOf(state);
     const left = placed.filter(personId => !roster.includes(personId));
     const joined = roster.filter(personId => !placed.includes(personId));
@@ -149,18 +135,22 @@ export const syncRoster = (state: DraftState, roster: readonly string[], goalkee
     };
 };
 
-export const syncByAdmin = (state: DraftState, roster: readonly string[], goalkeepers: readonly string[] | null = null): DraftState => {
+export const syncByAdmin = (
+    state: typeof DraftStateSchema.Type,
+    roster: readonly string[],
+    goalkeepers: readonly string[] | null = null
+): typeof DraftStateSchema.Type => {
     const synced = syncRoster(state, roster, goalkeepers);
 
     return synced === state ? state : { ...synced, joined: state.joined.filter(personId => roster.includes(personId)), left: state.left };
 };
 
 export const initialState = (input: {
-    readonly variants: DraftState['variants'];
+    readonly variants: (typeof DraftStateSchema.Type)['variants'];
     readonly reasons: readonly string[];
     readonly colours: readonly string[];
     readonly keepers: readonly string[];
-}): DraftState => ({
+}): typeof DraftStateSchema.Type => ({
     teams: input.variants[0] ?? [],
     colours: input.colours,
     locks: [],

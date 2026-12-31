@@ -7,13 +7,14 @@ import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
-import { failureOf, type ActionFailure } from '../error/action-failed.error';
+import { failureOf } from '../error/action-failed.error';
 import { isClosed } from '../sessions/session.model';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
 import { ownPublish } from './publish-claim';
 
 import type { DeliveryOutcome, PlannedDelivery } from './interface/publish.interface';
+import type { ActionFailureSchema } from '@rondo/contracts';
 
 const notModified = /message is not modified/iu;
 const notFound = /message to edit not found/iu;
@@ -63,7 +64,7 @@ export const deliverOne = Effect.fn('Core.deliverLineup')(function* <Failure, Re
         eq(lineupDelivery.chatId, delivery.chatId),
         eq(lineupDelivery.token, claim.token)
     );
-    const outcome = (status: DeliveryOutcome['status'], failure: ActionFailure | null): DeliveryOutcome => ({
+    const outcome = (status: DeliveryOutcome['status'], failure: typeof ActionFailureSchema.Type | null): DeliveryOutcome => ({
         chatId: delivery.chatId,
         title: delivery.title,
         status,
@@ -114,7 +115,7 @@ export const deliverOne = Effect.fn('Core.deliverLineup')(function* <Failure, Re
 
                 const status = error.isUncertain ? 'uncertain' : 'refused';
                 const isGone = notFound.test(error.description);
-                const failure: ActionFailure = isGone ? { code: 'message_gone' } : failureOf(error);
+                const failure: typeof ActionFailureSchema.Type = isGone ? { code: 'message_gone' } : failureOf(error);
                 const isKept = status === 'refused' && isDefined(delivery.messageId) && !isGone;
 
                 // A refused send as a new message keeps the id of the message that is still in the group

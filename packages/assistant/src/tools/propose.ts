@@ -6,18 +6,17 @@ import { withNotice } from '@rondo/core/notify/notice-preview';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import type { Action } from '@rondo/core/actions/action.model';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { ActionSchema, CommunityIdSchema, LocaleEnum } from '@rondo/contracts';
 
 export interface ToolScope {
-    readonly communityId: string;
+    readonly communityId: typeof CommunityIdSchema.Type;
     readonly tgUserId: bigint;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly proposals: { actionId: string; summary: string }[];
 }
 
 // The group of now is the one that is shown and approved, so it is stored with the proposal
-const withPlace = Effect.fn('Assistant.withPlace')(function* (action: Action, { communityId, tgUserId }: ToolScope) {
+const withPlace = Effect.fn('Assistant.withPlace')(function* (action: typeof ActionSchema.Type, { communityId, tgUserId }: ToolScope) {
     const isPoll = action._tag === 'announce_session' || (action._tag === 'create_session' && action.announce);
     if (!isPoll) {
         return action;
@@ -30,7 +29,7 @@ const withPlace = Effect.fn('Assistant.withPlace')(function* (action: Action, { 
         : { ...action, chatId: String(tgUserId) };
 });
 
-export const propose = (scope: ToolScope, requested: Action) =>
+export const propose = (scope: ToolScope, requested: typeof ActionSchema.Type) =>
     Effect.gen(function* () {
         yield* requireActionScope(requested, scope.communityId);
         const placed = yield* withPlace(requested, scope);

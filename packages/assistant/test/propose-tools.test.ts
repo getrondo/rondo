@@ -153,6 +153,19 @@ layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { time
 
                 expect({ toolName, ...proposal }).toMatchObject({ toolName, kind: expected._tag, payload: expected });
             }
+
+            const tools = model.doGenerateCalls.at(-1)?.tools;
+            const cancel = tools?.find(tool => tool.name === 'propose_cancel_session');
+            expect(cancel).toMatchObject({
+                inputSchema: {
+                    properties: {
+                        sessionId: { type: 'string' },
+                        reason: { type: 'string', enum: ['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other'] },
+                        notify: { type: 'boolean' }
+                    }
+                }
+            });
+            expect(JSON.stringify(tools)).not.toContain('"$ref"');
         })
     );
 

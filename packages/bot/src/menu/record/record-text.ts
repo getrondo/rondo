@@ -1,5 +1,4 @@
-import type { Locale } from '@rondo/core/i18n/locale';
-import type { DrawRule } from '@rondo/core/record/interface/game-rules.interface';
+import type { DrawRuleEnum, LocaleEnum } from '@rondo/contracts';
 
 const words = {
     uk: {
@@ -132,9 +131,9 @@ const words = {
         chooseGoals: 'До скольких голов играют?',
         chooseDraw: 'Что делать, если ничья?'
     }
-} as const satisfies Record<Locale, Record<string, string>>;
+} as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
 
-const drawRuleNames: Readonly<Record<Locale, Readonly<Record<DrawRule, string>>>> = {
+const drawRuleNames: Readonly<Record<`${LocaleEnum}`, Readonly<Record<`${DrawRuleEnum}`, string>>>> = {
     uk: {
         players_decide: '✊ Камінь, ножиці, папір',
         until_loss: '♾ Грають, доки хтось не програє',
@@ -155,7 +154,7 @@ const drawRuleNames: Readonly<Record<Locale, Readonly<Record<DrawRule, string>>>
 
 export type RecordKey = keyof (typeof words)['uk'];
 
-export const recordText = (locale: Locale, key: RecordKey, values: Readonly<Record<string, string | number>> = {}): string =>
+export const recordText = (locale: `${LocaleEnum}`, key: RecordKey, values: Readonly<Record<string, string | number>> = {}): string =>
     Object.entries(values).reduce<string>((text, [name, value]) => text.replaceAll(`{${name}}`, () => String(value)), words[locale][key]);
 
-export const drawRuleName = (locale: Locale, rule: DrawRule): string => drawRuleNames[locale][rule];
+export const drawRuleName = (locale: `${LocaleEnum}`, rule: `${DrawRuleEnum}`): string => drawRuleNames[locale][rule];

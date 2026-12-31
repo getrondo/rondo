@@ -24,7 +24,7 @@ import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
 import { actionRow, decide, helped, helpedGroup } from './support/helped-group';
 
-import type { Action } from '../src/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const { recordedTelegramDbLayer, recorder, sentTo, untilSent } = helpedGroup();
 
@@ -132,7 +132,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
             yield* db
                 .insert(messageRef)
                 .values({ chatId: -9031n, messageId: 310, purpose: 'poll', entityType: 'session', entityId: sessionId });
-            const cancel = (id: string): Action => ({ _tag: 'cancel_session', sessionId: id, reason: 'weather', notify: false });
+            const cancel = (id: string): typeof ActionSchema.Type => ({
+                _tag: 'cancel_session',
+                sessionId: id,
+                reason: 'weather',
+                notify: false
+            });
             const copied = yield* ask(cancel(sessionId));
             const awaiting = yield* decide(copied, 9031n);
             const alone = yield* decide(yield* other.ask(cancel(other.sessionId)), 9032n);
@@ -167,7 +172,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
             const { communityId, sessionId } = yield* helped('guard-after', -9101, 9101);
             yield* linkGroup(communityId, { chatId: -9102, title: 'Second', purpose: 'other' });
             const summaryOf = (actionId: string) => actionRow(actionId).pipe(Effect.map(row => row?.summary));
-            const announce: Action = { _tag: 'announce_session', sessionId, chatId: '-9101' };
+            const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId, chatId: '-9101' };
             const shown = yield* proposeAs(communityId, 42n, announce).pipe(Effect.flatMap(actionId => summaryOf(actionId)));
             yield* confirmAsOwner(communityId, announce);
             yield* confirmAsOwner(communityId, {
@@ -194,7 +199,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
             const created = stops();
             yield* db.update(session).set({ status: 'open' }).where(eq(session.id, sessionId));
             yield* db.delete(messageRef).where(eq(messageRef.chatId, -9102n));
-            const forward: Action = { _tag: 'forward_poll', sessionId, chatId: '-9102' };
+            const forward: typeof ActionSchema.Type = { _tag: 'forward_poll', sessionId, chatId: '-9102' };
             const forwarded = yield* confirmAsOwner(communityId, forward);
             yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
             yield* closeFinishedPolls(20_000);
@@ -285,7 +290,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request', it => {
         Effect.gen(function* () {
             const db = yield* Db;
             const { sessionId, ask } = yield* helped('guard-time', -9071, 9071);
-            const action: Action = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
+            const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
             yield* db.insert(telegramPoll).values({ pollId: 'guard-time', chatId: -9071n, messageId: 71, sessionId, options: ['in'] });
             const moved = yield* ask(action);
             yield* decide(moved, 9071n);

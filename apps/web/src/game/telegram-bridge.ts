@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { resolveLocale, type Locale } from '@rondo/core/i18n/locale';
+import { GameLinkSchema, MiniAppUserSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
@@ -12,9 +12,8 @@ declare global {
 }
 
 const launchKey = 'rondo-launch';
-const decodeUser = Schema.decodeUnknownOption(
-    Schema.fromJsonString(Schema.Struct({ id: Schema.Int, language_code: Schema.optionalKey(Schema.String) }))
-);
+const decodeUser = Schema.decodeUnknownOption(Schema.fromJsonString(MiniAppUserSchema));
+const decodeLink = Schema.decodeUnknownOption(GameLinkSchema);
 const decodeTheme = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ bg_color: Schema.String })));
 
 export interface Launch {
@@ -22,7 +21,7 @@ export interface Launch {
     readonly gameId: string;
     // Two accounts on one phone must not send each other's taps
     readonly userId: number;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly isDark: boolean;
 }
 
@@ -46,13 +45,15 @@ export const readLaunch = (): Launch => {
     const query = new URLSearchParams(window.location.search);
     const initData = launch.get('tgWebAppData') ?? '';
     const data = new URLSearchParams(initData);
+    const direct = query.get('g');
+    const link = decodeLink(isDefined(direct) ? { g: direct } : { startapp: data.get('start_param') ?? query.get('tgWebAppStartParam') });
     const user = decodeUser(data.get('user'));
     const language = user.pipe(Option.map(({ language_code: code }) => code));
     const theme = decodeTheme(launch.get('tgWebAppThemeParams')).pipe(Option.map(({ bg_color: colour }) => isDarkColour(colour)));
 
     return {
         initData,
-        gameId: query.get('g') ?? data.get('start_param') ?? query.get('tgWebAppStartParam') ?? '',
+        gameId: Option.match(link, { onNone: () => '', onSome: value => ('g' in value ? value.g : value.startapp) }),
         userId: Option.match(user, { onNone: () => 0, onSome: ({ id }) => id }),
         locale: resolveLocale(Option.getOrNull(language)),
         isDark: Option.getOrElse(theme, () => window.matchMedia('(prefers-color-scheme: dark)').matches)

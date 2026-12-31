@@ -20,19 +20,18 @@ import { busyMs } from './publish-claim';
 import { loadDraft, type DraftRow } from './team-draft.service';
 import { loadTeamInputs } from './team-inputs';
 
-import type { Locale } from '../i18n/locale';
 import type { GroupTarget } from '../interface/group-target.interface';
-import type { DraftState } from './draft-state';
 import type { LineupPlan, PlannedDelivery } from './interface/publish.interface';
 import type { TeamInputs } from './interface/team-inputs.interface';
+import type { DraftStateSchema, LocaleEnum } from '@rondo/contracts';
 
 export interface PlanInput {
     readonly communityId: string;
     readonly sessionId: string;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly privateChatId: number | null;
     readonly fallback: Option.Option<GroupTarget>;
-    readonly state?: DraftState;
+    readonly state?: typeof DraftStateSchema.Type;
     readonly loaded?: { readonly row: DraftRow; readonly inputs: TeamInputs };
     readonly retryToken?: string | null;
     readonly asNewMessage?: boolean;

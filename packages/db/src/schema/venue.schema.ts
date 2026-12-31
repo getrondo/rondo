@@ -1,3 +1,4 @@
+import { VenueKindEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import {
     boolean,
@@ -23,7 +24,7 @@ export const venueSchema = pgSchema('venue');
 export const surfaceEnum = venueSchema.enum('surface', ['artificial_turf', 'grass', 'parquet', 'sand', 'hall_turf', 'asphalt', 'other']);
 export const venueStatusEnum = venueSchema.enum('venue_status', ['active', 'inactive']);
 export const bookingStatusEnum = venueSchema.enum('booking_status', ['held', 'confirmed', 'released']);
-export const venueKindEnum = venueSchema.enum('venue_kind', ['training', 'league', 'tournament', 'social']);
+export const venueKindEnum = venueSchema.enum('venue_kind', VenueKindEnum);
 
 export const venue = venueSchema.table(
     'venue',
@@ -33,7 +34,7 @@ export const venue = venueSchema.table(
         name: text('name').notNull(),
         shortName: text('short_name'),
         station: text('station'),
-        kind: venueKindEnum('kind').notNull().default('training'),
+        kind: venueKindEnum('kind').$type<`${VenueKindEnum}`>().notNull().default('training'),
         address: text('address'),
         district: smallint('district'),
         lat: doublePrecision('lat'),

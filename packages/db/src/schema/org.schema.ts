@@ -1,3 +1,4 @@
+import { MembershipStatusEnum, SportEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, index, jsonb, pgSchema, primaryKey, smallint, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
@@ -8,19 +9,10 @@ export const org = pgSchema('org');
 
 export const chatKindEnum = org.enum('chat_kind', ['group', 'supergroup', 'channel', 'private']);
 export const chatPurposeEnum = org.enum('chat_purpose', ['main', 'activity', 'squad', 'staff', 'other']);
-export const membershipStatusEnum = org.enum('membership_status', ['active', 'left', 'removed']);
+export const membershipStatusEnum = org.enum('membership_status', MembershipStatusEnum);
 export const roleEnum = org.enum('role', ['owner', 'organizer', 'helper', 'scorekeeper', 'manager']);
 export const scopeTypeEnum = org.enum('scope_type', ['community', 'activity', 'squad', 'session']);
-export const sportEnum = org.enum('sport', [
-    'football',
-    'futsal',
-    'basketball',
-    'volleyball',
-    'beach_volleyball',
-    'table_tennis',
-    'boxing',
-    'other'
-]);
+export const sportEnum = org.enum('sport', SportEnum);
 export const positionEnum = org.enum('position', ['gk', 'def', 'mid', 'fwd', 'any']);
 export const footEnum = org.enum('foot', ['left', 'right', 'both']);
 
@@ -45,7 +37,7 @@ export const activity = org.table(
     {
         id: id(),
         communityId: requiredRef('community_id', () => community.id),
-        sport: sportEnum('sport').notNull(),
+        sport: sportEnum('sport').$type<`${SportEnum}`>().notNull(),
         name: text('name').notNull(),
         defaults: jsonb('defaults').notNull().default({}),
         createdAt: createdAt()
@@ -76,7 +68,7 @@ export const membership = org.table(
     {
         communityId: requiredRef('community_id', () => community.id),
         personId: requiredRef('person_id', () => person.id),
-        status: membershipStatusEnum('status').notNull().default('active'),
+        status: membershipStatusEnum('status').$type<`${MembershipStatusEnum}`>().notNull().default('active'),
         joinedAt: instant('joined_at'),
         leftAt: instant('left_at'),
         invitedByPersonId: ref('invited_by_person_id').references(() => person.id, { onDelete: 'set null' }),

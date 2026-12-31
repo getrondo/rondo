@@ -9,7 +9,8 @@ import { loadNewGameData } from './new-game.data';
 import { applyOp, withVenue } from './new-game.flow';
 
 import type { MenuUser } from '../screen.interface';
-import type { Draft, TypedInput } from './draft';
+import type { TypedInput } from './draft';
+import type { DraftSchema } from '@rondo/contracts';
 
 export const placeOfName = Effect.fn('Bot.placeOfName')(function* (user: MenuUser, name: string, actorPersonId: string | null) {
     const known = yield* findVenueByName(user.communityId, name);
@@ -40,7 +41,11 @@ const locate = (input: TypedInput) => {
     return /^https?:\/\//iu.test(text) || !isNotEmptyString(text) ? null : { address: text };
 };
 
-export const applyPlaceInput = Effect.fn('Bot.applyPlaceInput')(function* (user: MenuUser, draft: Draft, input: TypedInput) {
+export const applyPlaceInput = Effect.fn('Bot.applyPlaceInput')(function* (
+    user: MenuUser,
+    draft: typeof DraftSchema.cases.new.Type,
+    input: TypedInput
+) {
     const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
     const data = yield* loadNewGameData(user);
 

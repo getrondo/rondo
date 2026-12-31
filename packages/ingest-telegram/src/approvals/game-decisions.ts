@@ -1,6 +1,7 @@
 import { isDefined, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { GameDecisionRowSchema } from '@rondo/contracts';
 import { syncSessionRoster } from '@rondo/core/roster/sync-session-roster';
-import { activity, community, sportEnum } from '@rondo/db/schema/org.schema';
+import { activity, community } from '@rondo/db/schema/org.schema';
 import { session, sessionChange } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
@@ -8,13 +9,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-const DecisionSchema = Schema.Struct({
-    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
-    sport: Schema.Literals(sportEnum.enumValues),
-    status: Schema.Literals(['played', 'cancelled'])
-});
-
-type GameDecision = typeof DecisionSchema.Type;
+type GameDecision = typeof GameDecisionRowSchema.Type;
 
 interface GameDecisions {
     readonly slug: string;
@@ -22,7 +17,7 @@ interface GameDecisions {
     readonly decidedAt: Date;
 }
 
-const decodeDecision = Schema.decodeUnknownEffect(DecisionSchema);
+const decodeDecision = Schema.decodeUnknownEffect(GameDecisionRowSchema);
 
 export const parseGameDecisions = Effect.fn('Approvals.parseGameDecisions')((file: string) =>
     Effect.all(

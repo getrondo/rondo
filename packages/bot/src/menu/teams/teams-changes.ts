@@ -10,8 +10,7 @@ import {
     teamIndexOf,
     toggleKeeper,
     toggleLock,
-    undo,
-    type DraftState
+    undo
 } from '@rondo/core/teams/draft-state';
 import { changeDraft, freshState, goalkeepersOf, nextVariant, rebalanced, shuffled } from '@rondo/core/teams/team-draft.service';
 import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
@@ -21,9 +20,10 @@ import { fromShortId } from '../../utils/from-short-id.util';
 
 import type { MenuUser } from '../screen.interface';
 import type { TeamsTap } from './teams-callback';
+import type { DraftStateSchema } from '@rondo/contracts';
 import type { TeamInputs } from '@rondo/core/teams/interface/team-inputs.interface';
 
-const guestsWith = (state: DraftState, inputs: TeamInputs, hostId: string): string[] => {
+const guestsWith = (state: typeof DraftStateSchema.Type, inputs: TeamInputs, hostId: string): string[] => {
     const team = teamIndexOf(state, hostId);
 
     return inputs.members
@@ -40,7 +40,7 @@ interface ChangeContext {
     readonly actorPersonId: string | null;
 }
 
-const swapOrPlace = (state: DraftState, first: string, second: string): DraftState => {
+const swapOrPlace = (state: typeof DraftStateSchema.Type, first: string, second: string): typeof DraftStateSchema.Type => {
     if (state.pending.includes(first) && state.pending.includes(second)) {
         return state;
     }
@@ -52,7 +52,11 @@ const swapOrPlace = (state: DraftState, first: string, second: string): DraftSta
     return state.pending.includes(second) ? movePlayers(state, [second], teamIndexOf(state, first)) : swapPlayers(state, first, second);
 };
 
-const afterRoster = (context: ChangeContext, state: DraftState, place: (synced: DraftState, inputs: TeamInputs) => DraftState) =>
+const afterRoster = (
+    context: ChangeContext,
+    state: typeof DraftStateSchema.Type,
+    place: (synced: typeof DraftStateSchema.Type, inputs: TeamInputs) => typeof DraftStateSchema.Type
+) =>
     loadTeamInputs(context.user.communityId, context.tap.sessionId).pipe(
         Effect.map(inputs => ({
             ...place(
@@ -72,7 +76,7 @@ const rosterChange = (context: ChangeContext) => ({
     actorPersonId: context.actorPersonId
 });
 
-const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: ChangeContext, state: DraftState) {
+const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: ChangeContext, state: typeof DraftStateSchema.Type) {
     const { tap } = context;
     const players = playersOf(state);
     const first = players[Number(tap.args[0])] ?? '';
@@ -130,7 +134,7 @@ const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: C
     }
 });
 
-const transformOf = (context: ChangeContext, state: DraftState) => {
+const transformOf = (context: ChangeContext, state: typeof DraftStateSchema.Type) => {
     const { tap, inputs } = context;
     const players = playersOf(state);
     const at = (position: number) => players[Number(tap.args[position])];

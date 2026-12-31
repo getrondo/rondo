@@ -12,9 +12,9 @@ import { minimumOf, type SessionView } from '../sessions/session.model';
 import { addressHtml, placeOf } from '../signups/place-block';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
-import type { Locale } from '../i18n/locale';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { PromotedPlayer } from '../signups/signup.service';
+import type { LocaleEnum } from '@rondo/contracts';
 
 const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
     const db = yield* Db;
@@ -32,7 +32,7 @@ const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
 export const postHtml = (
     target: GroupTarget,
     html: string,
-    { locale, approval }: { readonly locale: Locale; readonly approval: Approval }
+    { locale, approval }: { readonly locale: `${LocaleEnum}`; readonly approval: Approval }
 ) =>
     writeToChat({
         target,
@@ -44,16 +44,16 @@ export const postHtml = (
         }
     });
 
-const dayOf = (locale: Locale, game: SessionView): string =>
+const dayOf = (locale: `${LocaleEnum}`, game: SessionView): string =>
     formatSessionLabel(locale, { localDate: game.localDate, localTime: '' }).trim();
 
-const changeLine = (locale: Locale, icon: string, word: MessageKey, [before, after]: readonly [string, string]): string[] =>
+const changeLine = (locale: `${LocaleEnum}`, icon: string, word: MessageKey, [before, after]: readonly [string, string]): string[] =>
     before === after ? [] : [`${icon} ${text(locale, word)}: ${escapeHtml(before)} → ${escapeHtml(after)}`];
 
 export const sessionChangedHtml = Effect.fn('Core.sessionChangedHtml')(function* (input: {
     readonly before: SessionView;
     readonly after: SessionView;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
 }) {
     const { before, after, locale } = input;
     const mentions = yield* mentionsOf(after.id);
@@ -79,7 +79,7 @@ export const sessionChangedHtml = Effect.fn('Core.sessionChangedHtml')(function*
 export const sessionCancelledHtml = Effect.fn('Core.sessionCancelledHtml')(function* (input: {
     readonly target: SessionView;
     readonly reason: string;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
 }) {
     const mentions = yield* mentionsOf(input.target.id);
 
@@ -94,7 +94,7 @@ export const notifyPromoted = Effect.fn('Core.notifyPromoted')(function* (input:
     readonly target: SessionView;
     readonly promoted: readonly PromotedPlayer[];
     readonly group: GroupTarget;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
 }) {
     if (!isNotEmptyArray(input.promoted)) {
         return;

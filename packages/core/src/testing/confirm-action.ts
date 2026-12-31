@@ -6,11 +6,11 @@ import { describeAction } from '../actions/describe-action';
 import { decideAction, proposeAction } from '../actions/pending-action.service';
 import { groupLocaleOf, mainGroupOf } from '../community/community.repository';
 import { withNotice } from '../notify/notice-preview';
-import { publishTeamsAction, type ProposedTeam } from '../teams/team.service';
+import { publishTeamsAction } from '../teams/team.service';
 
 import { linkGroup } from './link-group';
 
-import type { Action } from '../actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const groupFor = Effect.fn('Testing.groupFor')(function* (communityId: string, chatId?: bigint) {
     const linked = yield* mainGroupOf(communityId);
@@ -27,7 +27,7 @@ const groupFor = Effect.fn('Testing.groupFor')(function* (communityId: string, c
 export const teamsActionAsOwner = Effect.fn('Testing.teamsActionAsOwner')(function* (
     communityId: string,
     sessionId: string,
-    teams: readonly ProposedTeam[] | null,
+    teams: (typeof ActionSchema.cases.publish_teams.Type)['teams'] | null,
     chatId?: bigint
 ) {
     return yield* publishTeamsAction({
@@ -42,7 +42,11 @@ export const teamsActionAsOwner = Effect.fn('Testing.teamsActionAsOwner')(functi
     });
 });
 
-export const proposeAs = Effect.fn('Testing.proposeAs')(function* (communityId: string, tgUserId: bigint, action: Action) {
+export const proposeAs = Effect.fn('Testing.proposeAs')(function* (
+    communityId: string,
+    tgUserId: bigint,
+    action: typeof ActionSchema.Type
+) {
     const group = yield* groupFor(communityId);
     const context = { communityId, group, groupLocale: yield* groupLocaleOf(communityId) };
     const shown = yield* withNotice(action, context);
@@ -51,7 +55,11 @@ export const proposeAs = Effect.fn('Testing.proposeAs')(function* (communityId: 
     return yield* proposeAction({ communityId, tgUserId, action: shown, summary });
 });
 
-export const confirmAsOwner = Effect.fn('Testing.confirmAsOwner')(function* (communityId: string, action: Action, chatId?: bigint) {
+export const confirmAsOwner = Effect.fn('Testing.confirmAsOwner')(function* (
+    communityId: string,
+    action: typeof ActionSchema.Type,
+    chatId?: bigint
+) {
     const group = yield* groupFor(communityId, chatId);
     const actionId = yield* proposeAs(communityId, 42n, action);
 

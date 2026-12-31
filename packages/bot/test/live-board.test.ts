@@ -18,7 +18,7 @@ import { kickOff } from './support/match-night';
 import { postedNight } from './support/posted-night';
 import { menuTestLayer } from './support/test-layer';
 
-import type { Phone } from '@rondo/core/board/phone.model';
+import type { PhoneSchema } from '@rondo/contracts';
 
 const token = '1:board';
 const recorder = makeRecorder();
@@ -57,9 +57,9 @@ const tap = (now = kickOff) => ({
 });
 
 const phoneOf = (tgUserId: number, sessionId: string) => {
-    let phone: Phone = emptyPhone;
+    let phone: typeof PhoneSchema.Type = emptyPhone;
     const boardNow = () => phone.board ?? Effect.runSync(Effect.die('no board'));
-    const send = (entries: Phone['pending']) =>
+    const send = (entries: (typeof PhoneSchema.Type)['pending']) =>
         answerBoard({ initData: signed(tgUserId), gameId: toShortId(sessionId), mark: phone.mark, entries });
 
     return {

@@ -14,17 +14,16 @@ import { failureText, type FailureTarget } from './failure-text';
 import { askApprover, noteOutcome, staysOpen } from './groups/approval';
 
 import type { MenuButton, MenuUser } from './screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
-import type { ActionFailure } from '@rondo/core/error/action-failed.error';
+import type { ActionFailureSchema, ActionSchema } from '@rondo/contracts';
 
 type ConfirmedOutcome =
     | { readonly _tag: 'done'; readonly sessionId: string | null; readonly note: string }
     | { readonly _tag: 'asked'; readonly text: string; readonly rows: MenuButton[][] }
-    | { readonly _tag: 'failed'; readonly text: string; readonly uncertain: boolean; readonly failure: ActionFailure };
+    | { readonly _tag: 'failed'; readonly text: string; readonly uncertain: boolean; readonly failure: typeof ActionFailureSchema.Type };
 
 export const runConfirmed = Effect.fn('Bot.runConfirmed')(function* (
     user: MenuUser,
-    action: Action,
+    action: typeof ActionSchema.Type,
     context: { readonly summary: string | null; readonly target: FailureTarget }
 ) {
     const db = yield* Db;
@@ -56,8 +55,8 @@ export const runConfirmed = Effect.fn('Bot.runConfirmed')(function* (
         } satisfies ConfirmedOutcome;
     }
 
-    const failed: ActionFailure = outcome._tag === 'failed' ? outcome.failure : { code: 'unexpected' };
-    const failure: ActionFailure =
+    const failed: typeof ActionFailureSchema.Type = outcome._tag === 'failed' ? outcome.failure : { code: 'unexpected' };
+    const failure: typeof ActionFailureSchema.Type =
         failed.code === 'notice_missed' ? { ...failed, chats: escapeHtml(failed.chats), sent: escapeHtml(failed.sent) } : failed;
     const postsPoll = action._tag === 'announce_session' || (action._tag === 'create_session' && action.announce);
     const shown =

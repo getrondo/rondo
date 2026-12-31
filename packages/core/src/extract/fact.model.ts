@@ -1,12 +1,11 @@
-export type Sport = 'football' | 'futsal' | 'basketball' | 'volleyball' | 'beach_volleyball' | 'table_tennis' | 'boxing' | 'other';
-
+import type { CancelReasonEnum, SignupRoleEnum, SportEnum } from '@rondo/contracts';
 export interface PollFact {
     readonly messageId: number;
     readonly postedAt: Date;
     readonly localDate: string;
     readonly localTime?: string | undefined;
     readonly venueKey?: string | undefined;
-    readonly sport: Sport;
+    readonly sport: `${SportEnum}`;
     readonly capacityMax?: number | undefined;
     readonly fieldsPlanned?: number | undefined;
     readonly format?: string | undefined;
@@ -62,14 +61,14 @@ export interface PriceFact {
     readonly localDate: string;
     readonly amountCents: number;
     readonly venueKey?: string | undefined;
-    readonly appliesTo: 'field' | 'gk';
+    readonly appliesTo: `${SignupRoleEnum}`;
 }
 
 export interface CancellationFact {
     readonly messageId: number;
     readonly postedAt: Date;
     readonly localDate: string;
-    readonly reason: 'weather' | 'low_turnout' | 'venue' | 'holiday' | 'organizer' | 'other';
+    readonly reason: `${CancelReasonEnum}`;
     readonly isExplicit: boolean;
     readonly title: string;
     readonly venueKey?: string | undefined;

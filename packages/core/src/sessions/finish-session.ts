@@ -9,9 +9,9 @@ import * as Effect from 'effect/Effect';
 import { outAfterSquad } from '../teams/lineup-of-draft';
 import { isPublishing } from '../teams/publish-claim';
 
-import type { SessionStatus } from './session.model';
+import type { SessionStatusEnum } from '@rondo/contracts';
 
-const unfinishedStatuses: SessionStatus[] = ['open', 'full', 'locked'];
+const unfinishedStatuses: `${SessionStatusEnum}`[] = ['open', 'full', 'locked'];
 
 const isOver = (startedBefore: Date) => and(inArray(session.status, unfinishedStatuses), lt(session.startsAt, startedBefore));
 

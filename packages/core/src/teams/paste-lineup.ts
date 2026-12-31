@@ -5,7 +5,6 @@ import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
-import * as Schema from 'effect/Schema';
 
 import { extractLineup } from '../extract/extract-lineup';
 import { makeVenueMatcher } from '../extract/extract-poll';
@@ -14,23 +13,9 @@ import { addGuests, guestsOf, joinGame } from '../signups/roster.service';
 
 import { badgeOfEmoji } from './badges';
 
-const PasteMemberSchema = Schema.Struct({
-    name: Schema.String,
-    personId: Schema.NullOr(Schema.String),
-    candidates: Schema.Array(Schema.Struct({ personId: Schema.String, label: Schema.String })),
-    guests: Schema.Int,
-    hostName: Schema.NullOr(Schema.String),
-    isGk: Schema.Boolean,
-    isGuest: Schema.Boolean
-});
+import type { PasteSchema } from '@rondo/contracts';
 
-export const PasteSchema = Schema.Struct({
-    revision: Schema.Int,
-    teams: Schema.Array(Schema.Struct({ colour: Schema.NullOr(Schema.String), members: Schema.Array(PasteMemberSchema) }))
-});
-
-export type Paste = typeof PasteSchema.Type;
-type PasteMember = typeof PasteMemberSchema.Type;
+type PasteMember = (typeof PasteSchema.Type)['teams'][number]['members'][number];
 
 const keyword = /склад|состав/iu;
 
@@ -139,10 +124,10 @@ export const resolvePaste = Effect.fn('Core.resolvePaste')(function* (
             colour: badgeOfEmoji(team.emoji)?.colour ?? null,
             members: team.members.map(member => memberOf(member))
         }))
-    } satisfies Paste;
+    } satisfies typeof PasteSchema.Type;
 });
 
-export const openQuestion = (paste: Paste) => {
+export const openQuestion = (paste: typeof PasteSchema.Type) => {
     const members = paste.teams.flatMap(team => team.members);
     const ambiguous = members.findIndex(member => !isDefined(member.personId) && isNotEmptyArray(member.candidates));
     const unknown = members.filter(member => !isDefined(member.personId) && !isNotEmptyArray(member.candidates) && !member.isGuest);
@@ -150,7 +135,7 @@ export const openQuestion = (paste: Paste) => {
     return { ambiguous, unknown: unknown.map(member => member.name) };
 };
 
-export const choose = (paste: Paste, index: number, personId: string | null): Paste => {
+export const choose = (paste: typeof PasteSchema.Type, index: number, personId: string | null): typeof PasteSchema.Type => {
     let position = -1;
 
     return {
@@ -184,7 +169,7 @@ const placeGuests = Effect.fn('Core.placePastedGuests')(function* (
 
 export const applyPaste = Effect.fn('Core.applyPaste')(function* (
     change: { readonly communityId: string; readonly sessionId: string; readonly actorPersonId: string | null },
-    paste: Paste,
+    paste: typeof PasteSchema.Type,
     addUnknown: boolean
 ) {
     const members = paste.teams.flatMap(team => team.members);

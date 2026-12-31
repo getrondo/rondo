@@ -12,7 +12,7 @@ import { badgeOf, changeText, choiceButton, currentText, nameOf, scoreLabel, tea
 import { recordText, type RecordKey } from './record-text';
 
 import type { MenuButton, Screen } from '../screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 import type { GameView } from '@rondo/core/record/game-record.service';
 import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 import type { Waiting } from '@rondo/core/record/interface/game-record.interface';
@@ -26,11 +26,16 @@ const numbers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const mostAtFirst = 10;
 
 export interface CardUser {
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly personId: string;
 }
 
-const button = (view: GameView, locale: Locale, key: RecordKey, ...data: readonly [string, ...(string | number)[]]): MenuButton => ({
+const button = (
+    view: GameView,
+    locale: `${LocaleEnum}`,
+    key: RecordKey,
+    ...data: readonly [string, ...(string | number)[]]
+): MenuButton => ({
     text: recordText(locale, key),
     callback_data: recordData(view.game.id, ...data)
 });
@@ -41,7 +46,7 @@ const numberRows = (dataOf: (value: number) => string): MenuButton[][] =>
         5
     );
 
-const withdrawRow = (view: GameView, locale: Locale, { entryId, body }: Waiting): MenuButton[] => [
+const withdrawRow = (view: GameView, locale: `${LocaleEnum}`, { entryId, body }: Waiting): MenuButton[] => [
     {
         text: fitLabel(recordText(locale, 'withdraw', { change: wantedText(locale, view, body) }), buttonBudget(1)),
         callback_data: recordData(view.game.id, 'z', toShortId(entryId))

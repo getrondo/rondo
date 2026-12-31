@@ -1,3 +1,4 @@
+import { CancelReasonEnum, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import {
     boolean,
@@ -22,12 +23,12 @@ import { venue } from './venue.schema';
 
 export const scheduling = pgSchema('scheduling');
 
-export const sessionStatusEnum = scheduling.enum('session_status', ['draft', 'open', 'full', 'locked', 'played', 'cancelled', 'moved']);
+export const sessionStatusEnum = scheduling.enum('session_status', SessionStatusEnum);
 export const sessionKindEnum = scheduling.enum('session_kind', ['casual', 'training', 'tournament', 'event']);
-export const cancelReasonEnum = scheduling.enum('cancel_reason', ['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other']);
+export const cancelReasonEnum = scheduling.enum('cancel_reason', CancelReasonEnum);
 export const sessionReviewEnum = scheduling.enum('session_review', ['unclear_cancellation']);
-export const signupRoleEnum = scheduling.enum('signup_role', ['field', 'gk']);
-export const signupStatusEnum = scheduling.enum('signup_status', ['in', 'maybe', 'out', 'waitlisted', 'offered']);
+export const signupRoleEnum = scheduling.enum('signup_role', SignupRoleEnum);
+export const signupStatusEnum = scheduling.enum('signup_status', SignupStatusEnum);
 export const signupPriorityEnum = scheduling.enum('signup_priority', ['normal', 'held', 'reserve_bonus']);
 export const attendanceOutcomeEnum = scheduling.enum('attendance_outcome', ['attended', 'no_show', 'late', 'left_early', 'excused']);
 
@@ -61,7 +62,7 @@ export const session = scheduling.table(
         localDate: date('local_date', { mode: 'string' }).notNull(),
         startsAt: instant('starts_at').notNull(),
         endsAt: instant('ends_at'),
-        status: sessionStatusEnum('status').notNull().default('draft'),
+        status: sessionStatusEnum('status').$type<`${SessionStatusEnum}`>().notNull().default('draft'),
         capacityMin: smallint('capacity_min'),
         capacityMax: smallint('capacity_max'),
         gkSlots: smallint('gk_slots').notNull().default(0),
@@ -69,7 +70,7 @@ export const session = scheduling.table(
         format: text('format'),
         signupOpensAt: instant('signup_opens_at'),
         cancelCutoffAt: instant('cancel_cutoff_at'),
-        cancelReason: cancelReasonEnum('cancel_reason'),
+        cancelReason: cancelReasonEnum('cancel_reason').$type<`${CancelReasonEnum}`>(),
         reviewReason: sessionReviewEnum('review_reason'),
         movedToSessionId: ref('moved_to_session_id'),
         title: text('title'),
@@ -106,8 +107,8 @@ export const signup = scheduling.table(
         id: id(),
         sessionId: requiredRef('session_id', () => session.id),
         personId: requiredRef('person_id', () => person.id, 'restrict'),
-        role: signupRoleEnum('role').notNull().default('field'),
-        status: signupStatusEnum('status').notNull(),
+        role: signupRoleEnum('role').$type<`${SignupRoleEnum}`>().notNull().default('field'),
+        status: signupStatusEnum('status').$type<`${SignupStatusEnum}`>().notNull(),
         guestOfPersonId: ref('guest_of_person_id').references(() => person.id, { onDelete: 'set null' }),
         isGuest: boolean('is_guest').notNull().default(false),
         priority: signupPriorityEnum('priority').notNull().default('normal'),
@@ -123,8 +124,8 @@ export const signupEvent = scheduling.table(
         id: id(),
         signupId: requiredRef('signup_id', () => signup.id),
         at: instant('at').notNull().defaultNow(),
-        fromStatus: signupStatusEnum('from_status'),
-        toStatus: signupStatusEnum('to_status').notNull(),
+        fromStatus: signupStatusEnum('from_status').$type<`${SignupStatusEnum}`>(),
+        toStatus: signupStatusEnum('to_status').$type<`${SignupStatusEnum}`>().notNull(),
         actorPersonId: ref('actor_person_id').references(() => person.id, { onDelete: 'set null' }),
         late: boolean('late').notNull().default(false)
     },

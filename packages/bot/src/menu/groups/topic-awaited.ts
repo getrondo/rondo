@@ -1,3 +1,4 @@
+import { AwaitingEnum, DraftSchema } from '@rondo/contracts';
 import { linkChat } from '@rondo/core/community/chat-links';
 import { findLinkedChat } from '@rondo/core/community/community.repository';
 import { findKnownChat, isApproverOf } from '@rondo/core/community/group-settings';
@@ -15,9 +16,7 @@ import { tellApprover } from './tell';
 
 import type { Message } from '@rondo/telegram/webhook/telegram-update.model';
 
-export const topicAwaited = 'group_topic';
-
-const decodeDraft = Schema.decodeUnknownOption(Schema.Struct({ chatId: Schema.Int }));
+const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.topic);
 
 // The approver said they would write in the topic, and nobody else's message counts
 export const isTopicAwaited = Effect.fn('Bot.isTopicAwaited')(function* (tgUserId: number, chatId: number) {
@@ -25,7 +24,7 @@ export const isTopicAwaited = Effect.fn('Bot.isTopicAwaited')(function* (tgUserI
     const state = yield* loadAdminState(BigInt(tgUserId), now);
 
     return state.pipe(
-        Option.filter(({ awaiting }) => awaiting === topicAwaited),
+        Option.filter(({ awaiting }) => awaiting === AwaitingEnum.GROUP_TOPIC),
         Option.flatMap(({ draft }) => decodeDraft(draft)),
         Option.exists(draft => draft.chatId === chatId)
     );

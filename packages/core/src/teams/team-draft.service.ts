@@ -1,4 +1,5 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
+import { DraftStateSchema } from '@rondo/contracts';
 import { team, teamColor, teamDraft } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, eq } from 'drizzle-orm';
@@ -7,16 +8,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { badgeOfRow, paddedColours } from './badges';
-import {
-    DraftStateSchema,
-    initialState,
-    pickVariant,
-    playersOf,
-    syncRoster,
-    teamIndexOf,
-    withChange,
-    type DraftState
-} from './draft-state';
+import { initialState, pickVariant, playersOf, syncRoster, teamIndexOf, withChange } from './draft-state';
 import { arranged, coloursFor, solveColoured } from './home-colours';
 import { squadOf } from './lineup-of-draft';
 import { loadTeamInputs } from './team-inputs';
@@ -24,6 +16,7 @@ import { loadTeamInputs } from './team-inputs';
 import type { SolverInput, SolverPlayer } from './interface/solver.interface';
 import type { TeamInputs } from './interface/team-inputs.interface';
 
+const encodeState = Schema.encodeEffect(DraftStateSchema, { onExcessProperty: 'error' });
 const decodeState = Schema.decodeUnknownOption(DraftStateSchema);
 
 interface StoredRow {
@@ -39,7 +32,7 @@ export interface DraftRow {
     readonly sessionId: string;
     readonly communityId: string;
     readonly version: number;
-    readonly state: DraftState;
+    readonly state: typeof DraftStateSchema.Type;
     readonly proposedAt: Date | null;
     readonly changedAt: Date | null;
     readonly notifiedAt: Date | null;
@@ -72,7 +65,7 @@ export const loadDraft = Effect.fn('Core.loadDraft')(function* (sessionId: strin
 
 const requireDraft = (sessionId: string) => loadDraft(sessionId).pipe(Effect.flatMap(row => Effect.fromOption(row).pipe(Effect.orDie)));
 
-export const solverInputFor = (inputs: TeamInputs, state: DraftState, extra: Partial<SolverInput> = {}): SolverInput => {
+export const solverInputFor = (inputs: TeamInputs, state: typeof DraftStateSchema.Type, extra: Partial<SolverInput> = {}): SolverInput => {
     const placed = new Set(playersOf(state));
 
     return {
@@ -95,14 +88,18 @@ export const solverInputFor = (inputs: TeamInputs, state: DraftState, extra: Par
     };
 };
 
-const solve = (inputs: TeamInputs, state: DraftState, extra: Partial<SolverInput> = {}) =>
+const solve = (inputs: TeamInputs, state: typeof DraftStateSchema.Type, extra: Partial<SolverInput> = {}) =>
     solveColoured(solverInputFor(inputs, state, extra), { colours: state.colours, affinities: inputs.affinities });
 
 // The colours of the draft, the admin's among them, stay for the same number of teams
 export const coloursOf = (inputs: TeamInputs, colours: readonly string[], count: number): readonly string[] =>
     colours.length === count ? colours : coloursFor(inputs.history, count);
 
-export const freshState = (inputs: TeamInputs, teamCount: number, base: DraftState | null = null): DraftState => {
+export const freshState = (
+    inputs: TeamInputs,
+    teamCount: number,
+    base: typeof DraftStateSchema.Type | null = null
+): typeof DraftStateSchema.Type => {
     const keepers = base?.keepers ?? inputs.members.filter(member => member.isGk).map(member => member.personId);
     const colours = coloursOf(inputs, base?.colours ?? [], teamCount);
     const start = base ?? initialState({ variants: [], reasons: [], colours, keepers });
@@ -117,13 +114,13 @@ export const freshState = (inputs: TeamInputs, teamCount: number, base: DraftSta
     return { ...withChange(base, { teams: variants[0] ?? base.teams, colours, pending: [] }, 0), variants, reasons };
 };
 
-export const rebalanced = (inputs: TeamInputs, state: DraftState): DraftState => {
+export const rebalanced = (inputs: TeamInputs, state: typeof DraftStateSchema.Type): typeof DraftStateSchema.Type => {
     const [best] = solve(inputs, state, { anchor: state.teams, proposals: 1 });
 
     return isDefined(best) ? withChange(state, { teams: best.teams, pending: [] }) : state;
 };
 
-export const shuffled = (inputs: TeamInputs, state: DraftState): DraftState => {
+export const shuffled = (inputs: TeamInputs, state: typeof DraftStateSchema.Type): typeof DraftStateSchema.Type => {
     const current = new Set(state.teams.map(members => members.toSorted().join(',')));
     const proposals = solve(inputs, state);
     const differing = (teams: readonly (readonly string[])[]) => teams.filter(members => !current.has(members.toSorted().join(','))).length;
@@ -132,7 +129,7 @@ export const shuffled = (inputs: TeamInputs, state: DraftState): DraftState => {
     return isDefined(best) ? withChange(state, { teams: best.teams, pending: [] }) : state;
 };
 
-export const nextVariant = (inputs: TeamInputs, state: DraftState): DraftState => {
+export const nextVariant = (inputs: TeamInputs, state: typeof DraftStateSchema.Type): typeof DraftStateSchema.Type => {
     const picked = pickVariant(state, (Math.max(state.variant, 0) + 1) % Math.max(1, state.variants.length));
     const colours = paddedColours(state.colours, picked.teams.length);
 
@@ -168,7 +165,7 @@ const storedSquad = Effect.fn('Core.storedSquad')(function* (sessionId: string) 
     ];
 });
 
-const seededState = (inputs: TeamInputs, rows: readonly StoredRow[]): DraftState | null => {
+const seededState = (inputs: TeamInputs, rows: readonly StoredRow[]): typeof DraftStateSchema.Type | null => {
     const count = Math.max(0, ...rows.map(row => row.ordinal));
 
     if (count < 2) {
@@ -207,7 +204,7 @@ export const createDraft = Effect.fn('Core.createDraft')(function* (
     const seeded = seededState(inputs, stored);
     const state = seeded ?? freshState(inputs, marks.teamCount ?? usualTeamCount(inputs.players.length));
 
-    const encoded = yield* Schema.encodeEffect(DraftStateSchema)(state).pipe(Effect.orDie);
+    const encoded = yield* encodeState(state).pipe(Effect.orDie);
     const { id: sessionId, communityId } = inputs.game;
     const row = { sessionId, communityId, state: encoded, proposedAt: marks.proposedAt, updatedBy: marks.actorPersonId };
     const [inserted] = yield* db.insert(teamDraft).values(row).onConflictDoNothing().returning();
@@ -233,14 +230,14 @@ export const createDraft = Effect.fn('Core.createDraft')(function* (
 
 const saveState = Effect.fn('Core.saveDraftState')(function* (
     row: DraftRow,
-    state: DraftState,
+    state: typeof DraftStateSchema.Type,
     marks: { readonly actorPersonId: string | null; readonly changedAt?: Date | null }
 ) {
     const db = yield* Db;
     const [saved] = yield* db
         .update(teamDraft)
         .set({
-            state: yield* Schema.encodeEffect(DraftStateSchema)(state).pipe(Effect.orDie),
+            state: yield* encodeState(state).pipe(Effect.orDie),
             version: row.version + 1,
             updatedBy: marks.actorPersonId,
             ...(isDefined(marks.changedAt) ? { changedAt: marks.changedAt } : {})
@@ -276,7 +273,7 @@ export const lockedVersion = Effect.fn('Core.lockedVersion')(function* (sessionI
 
 const lockedChange = Effect.fn('Core.changeDraft')(function* <Failure, Requirements>(
     tap: { readonly sessionId: string; readonly version: number; readonly key: string; readonly actorPersonId: string | null },
-    transform: (state: DraftState) => Effect.Effect<DraftState, Failure, Requirements>
+    transform: (state: typeof DraftStateSchema.Type) => Effect.Effect<typeof DraftStateSchema.Type, Failure, Requirements>
 ) {
     yield* lockedVersion(tap.sessionId);
     const row = yield* requireDraft(tap.sessionId);
@@ -305,7 +302,7 @@ const lockedChange = Effect.fn('Core.changeDraft')(function* <Failure, Requireme
 
 export const changeDraft = <Failure, Requirements>(
     tap: { readonly sessionId: string; readonly version: number; readonly key: string; readonly actorPersonId: string | null },
-    transform: (state: DraftState) => Effect.Effect<DraftState, Failure, Requirements>
+    transform: (state: typeof DraftStateSchema.Type) => Effect.Effect<typeof DraftStateSchema.Type, Failure, Requirements>
 ) => Db.use(db => db.transaction(() => lockedChange(tap, transform)));
 
 export const prepareProposal = Effect.fn('Core.prepareProposal')(function* (inputs: TeamInputs, row: DraftRow) {
@@ -341,7 +338,7 @@ export const reseedDraft = Effect.fn('Core.reseedDraft')(function* (communityId:
     yield* db
         .update(teamDraft)
         .set({
-            state: yield* Schema.encodeEffect(DraftStateSchema)(seeded).pipe(Effect.orDie),
+            state: yield* encodeState(seeded).pipe(Effect.orDie),
             version: found.value.version + 1,
             proposedAt: null,
             publishedAt: null

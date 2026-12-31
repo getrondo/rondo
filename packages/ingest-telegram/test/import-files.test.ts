@@ -1,7 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { CommunityConfigSchema } from '@rondo/core/config/community-config';
 import { community } from '@rondo/db/schema/org.schema';
 import { sourceRef } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -13,9 +12,8 @@ import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
-import * as Schema from 'effect/Schema';
 
-import { ingest } from '../src/ingest.effect';
+import { ingest, readConfig } from '../src/ingest.effect';
 
 import { testConfig } from './fixture';
 
@@ -140,13 +138,12 @@ layer(Layer.mergeAll(NodeServices.layer, testDbLayer), { timeout: 60_000 })('imp
 
     it.effect('refuses a chat or a folder listed twice', () =>
         Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* fs.makeTempFileScoped();
             const decode = (...others: readonly Parameters<typeof withDefaults>[0][]) =>
-                Effect.result(
-                    Schema.decodeEffect(CommunityConfigSchema)({
-                        ...testConfig,
-                        otherChats: others.map(other => withDefaults(other))
-                    })
-                );
+                fs
+                    .writeFileString(path, JSON.stringify({ ...testConfig, otherChats: others.map(other => withDefaults(other)) }))
+                    .pipe(Effect.andThen(readConfig(path)), Effect.result);
             const results = yield* Effect.all([
                 decode({}, { chatId: 2, exportDir: 'b' }),
                 decode({}, { exportDir: 'b' }),

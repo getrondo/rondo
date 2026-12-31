@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { BoardAnswerSchema, mostEntriesAtOnce } from '@rondo/core/board/board-view.model';
-import { emptyPhone, receive } from '@rondo/core/board/phone';
-import { PhoneSchema, type Phone } from '@rondo/core/board/phone.model';
+import { BoardAnswerSchema, BoardRefusalSchema, PhoneSchema, mostEntriesAtOnce, type BoardRequestSchema } from '@rondo/contracts';
+import { emptyPhone, mergePhone, receive } from '@rondo/core/board/phone';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -13,17 +12,18 @@ import type * as HttpClient from 'effect/http/HttpClient';
 
 const waitMs = 15_000;
 const prefix = 'rondo-board:';
+const backupSlots = 16;
 
 const decodePhone = Schema.decodeUnknownOption(Schema.fromJsonString(PhoneSchema));
 const decodeAnswer = Schema.decodeUnknownEffect(Schema.fromJsonString(BoardAnswerSchema));
-const decodeRefusal = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ code: Schema.String })));
+const decodeRefusal = Schema.decodeUnknownOption(Schema.fromJsonString(BoardRefusalSchema));
 
 class RefusedError extends Schema.TaggedError<RefusedError, { readonly brand: unique symbol }>()('RefusedError', { code: Schema.String }) {}
 
 const isRefused = Schema.is(RefusedError);
 
 export interface BoardState {
-    readonly phone: Phone;
+    readonly phone: typeof PhoneSchema.Type;
     // Why the server said no. A missing network is not a problem, only a delay
     readonly problem: string | null;
     readonly isOffline: boolean;
@@ -38,15 +38,59 @@ interface StoreInput {
     readonly run: (delivery: Effect.Effect<void, never, HttpClient.HttpClient>) => Promise<void>;
 }
 
+// A missing phone can be replaced. None means storage failed or changed while we read it
+const readStored = (key: string) =>
+    quietly(() => {
+        const storage = window.localStorage;
+        const raw = storage.getItem(key);
+
+        if (!isDefined(raw)) {
+            return { raw, phone: null };
+        }
+
+        const phone = decodePhone(raw);
+
+        if (Option.isSome(phone)) {
+            return { raw, phone: phone.value };
+        }
+
+        // Older versions delete unreadable values under the board prefix. Keep every distinct version outside it
+        const backup = `rondo-unreadable:${key}`;
+        for (let index = 0; index < backupSlots; index += 1) {
+            const name = index === 0 ? backup : `${backup}:${index}`;
+            const kept = storage.getItem(name);
+
+            if (isDefined(kept) && kept !== raw) {
+                continue;
+            }
+            if (!isDefined(kept)) {
+                storage.setItem(name, raw);
+            }
+            if (storage.getItem(key) !== raw) {
+                return null;
+            }
+            storage.removeItem(key);
+
+            return { raw: null, phone: null };
+        }
+
+        return null;
+    }).pipe(Option.flatMap(Option.fromNullishOr));
+
 // Other evenings go once everything of them has been delivered
 const forgetOthers = (own: string, user: string) => {
     const storage = window.localStorage;
     const keys = Array.from({ length: storage.length }, (_key, index) => storage.key(index) ?? '');
 
     for (const key of keys.filter(name => name.startsWith(user) && name !== own)) {
-        const phone = decodePhone(storage.getItem(key));
+        const stored = readStored(key);
 
-        if (Option.isNone(phone) || !isNotEmptyArray(phone.value.pending)) {
+        if (Option.isNone(stored)) {
+            continue;
+        }
+        const { raw, phone } = stored.value;
+
+        if (isDefined(phone) && !isNotEmptyArray(phone.pending) && storage.getItem(key) === raw) {
             storage.removeItem(key);
         }
     }
@@ -56,7 +100,8 @@ export const createBoardStore = ({ gameId, userId, initData, run }: StoreInput) 
     const user = `${prefix}${userId}:`;
     const key = `${user}${gameId}`;
     const listeners = new Set<() => void>();
-    const written = () => quietly(() => window.localStorage.getItem(key)).pipe(Option.flatMap(decodePhone));
+    const written = () => readStored(key).pipe(Option.flatMap(({ phone }) => Option.fromNullishOr(phone)));
+    const acknowledged = new Set<string>();
     let state: BoardState = {
         phone: Option.getOrElse(written(), () => emptyPhone),
         problem: null,
@@ -64,6 +109,7 @@ export const createBoardStore = ({ gameId, userId, initData, run }: StoreInput) 
         isKept: true
     };
     let isSending = false;
+    let isDenied = false;
     const show = (next: Partial<BoardState>) => {
         state = { ...state, ...next };
 
@@ -72,16 +118,40 @@ export const createBoardStore = ({ gameId, userId, initData, run }: StoreInput) 
         }
     };
     // Another window of the same board may have written taps since. Without a storage only this window knows its own
-    const keep = (step: (phone: Phone) => Phone) => {
-        const phone = step(state.isKept ? Option.getOrElse(written(), () => state.phone) : state.phone);
-        // A full or blocked storage must not stop the game: the taps stay in memory and are still sent
-        const saved = quietly(() => window.localStorage.setItem(key, JSON.stringify(phone)));
-        show({ phone, isKept: Option.isSome(saved) });
+    const keep = (step: (phone: typeof PhoneSchema.Type) => typeof PhoneSchema.Type) => {
+        const stored = readStored(key);
+        const other = Option.getOrNull(stored)?.phone;
+        let current = state.phone;
+
+        if (isDefined(other)) {
+            current = state.isKept ? other : mergePhone(current, other, acknowledged);
+        }
+
+        const phone = step(isDenied ? { ...current, board: null, mark: null } : current);
+        const saved = stored.pipe(
+            Option.flatMap(({ raw }) =>
+                quietly(() => {
+                    const value = JSON.stringify(phone);
+                    const storage = window.localStorage;
+                    if (storage.getItem(key) !== raw) {
+                        return false;
+                    }
+                    storage.setItem(key, value);
+
+                    return true;
+                })
+            )
+        );
+        const isKept = Option.contains(saved, true);
+        if (isKept) {
+            acknowledged.clear();
+        }
+        show({ phone, isKept });
     };
 
     const exchange = Effect.gen(function* () {
         const sent = state.phone.pending.slice(0, mostEntriesAtOnce);
-        const body = JSON.stringify({ initData, gameId, mark: state.phone.mark, entries: sent });
+        const body = JSON.stringify({ initData, gameId, mark: state.phone.mark, entries: sent } satisfies typeof BoardRequestSchema.Type);
         const { status, text } = yield* postBoard(body);
 
         if (status !== 200) {
@@ -96,6 +166,13 @@ export const createBoardStore = ({ gameId, userId, initData, run }: StoreInput) 
         // An answer that cannot be read is not a missing network, for example from a newer version
         const answer = yield* decodeAnswer(text).pipe(Effect.mapError(() => RefusedError.make({ code: 'failed' })));
         keep(phone => receive(phone, sent, answer));
+        isDenied = false;
+        // A failed save can leave the delivered batch in storage even when the answer had no board
+        if (!state.isKept) {
+            for (const { id } of sent) {
+                acknowledged.add(id);
+            }
+        }
         show({ problem: null, isOffline: false });
 
         return null;
@@ -107,7 +184,8 @@ export const createBoardStore = ({ gameId, userId, initData, run }: StoreInput) 
 
                 // Whoever may not record any more does not see the players either, also not without a network
                 if (isRefused(error) && error.code === 'not_a_player') {
-                    keep(phone => ({ ...phone, board: null, mark: null }));
+                    isDenied = true;
+                    keep(phone => phone);
                 }
             })
         ),
@@ -146,11 +224,11 @@ export const createBoardStore = ({ gameId, userId, initData, run }: StoreInput) 
         read: () => state,
         // Another window of the same board wrote something. Taps this one could not write are only here
         reread: () => {
-            if (state.isKept) {
+            if (state.isKept && !isDenied) {
                 Option.map(written(), phone => show({ phone }));
             }
         },
-        change: (step: (phone: Phone) => Phone) => {
+        change: (step: (phone: typeof PhoneSchema.Type) => typeof PhoneSchema.Type) => {
             keep(step);
             void sync();
         },

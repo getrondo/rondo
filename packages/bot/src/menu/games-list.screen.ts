@@ -12,13 +12,13 @@ import { upcomingGames } from './home.screen';
 import { menuText } from './menu-text';
 
 import type { MenuButton, MenuUser, Screen } from './screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const pastShown = 5;
 const full = buttonBudget(1);
 
-const gameButton = (locale: Locale, game: SessionView): MenuButton[] => [
+const gameButton = (locale: `${LocaleEnum}`, game: SessionView): MenuButton[] => [
     {
         text: fitLabel(`${game.status === 'cancelled' ? '✖️ ' : ''}${formatSessionLabel(locale, game)}`, full),
         callback_data: `m:g:${toShortId(game.id)}`

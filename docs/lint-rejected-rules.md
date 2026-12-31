@@ -62,6 +62,8 @@ The old core and DB ban on importer dependencies also runs independently of the 
 
 ## Effect and compiler settings
 
+The [board contract](architecture/modules.md) uses Effect 4.2.1's unstable HTTP API. The strict preset reported 11 uses. The API list names only `HttpApiEndpoint.post`, `HttpApiSchema.status`, `HttpApiSchema.Empty` and the test reflection APIs `HttpApi.make`, `HttpApiGroup.make`, `HttpApi.reflect` and `HttpApiSchema.isNoContent`. Keep `unstableApiUsage` enabled and check the response fixtures on upgrades.
+
 All 103 rules in the installed `@effect/tsgo` 0.79.0 strict preset and 28 additional rules are errors by default. Per-file overrides affect only the diagnostics listed below. The Next plugin replaces inherited plugins, so lint uses the web Effect config. Every new tsconfig must be tracked. Test projects inherit the same diagnostics.
 
 | Rule | Hits | Reason |

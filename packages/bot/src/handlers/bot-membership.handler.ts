@@ -16,21 +16,21 @@ import { menuText } from '../menu/menu-text';
 
 import { presenceOf } from './chat-member.handler';
 
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 import type { ChatMember, ChatMemberUpdated } from '@rondo/telegram/webhook/telegram-update.model';
 
 const dayMs = 24 * 60 * 60_000;
 
 const isPresent = (member: ChatMember | undefined): boolean => isDefined(member) && presenceOf(member) === 'active';
 
-const rightsMissing = (locale: Locale, member: ChatMember): string[] => [
+const rightsMissing = (locale: `${LocaleEnum}`, member: ChatMember): string[] => [
     ...(member.status === 'restricted' && (member.can_send_messages !== true || member.can_send_polls !== true)
         ? [menuText(locale, 'rightSend')]
         : []),
     ...(member.status !== 'administrator' || member.can_pin_messages !== true ? [menuText(locale, 'rightPin')] : [])
 ];
 
-const withRights = (locale: Locale, member: ChatMember, title: string): string[] => {
+const withRights = (locale: `${LocaleEnum}`, member: ChatMember, title: string): string[] => {
     const rights = rightsMissing(locale, member);
 
     return isNotEmptyArray(rights) ? [menuText(locale, 'groupRights', { title: escapeHtml(title), rights: rights.join(', ') })] : [];

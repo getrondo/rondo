@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import { MiniAppUserSchema } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
@@ -9,9 +10,7 @@ import { InvalidInitDataError } from '../error/invalid-init-data.error';
 // A phone may deliver an evening days later, when it has a network again
 const validForMs = 7 * 24 * 60 * 60_000;
 
-const decodeUser = Schema.decodeUnknownEffect(
-    Schema.fromJsonString(Schema.Struct({ id: Schema.Int, language_code: Schema.optionalKey(Schema.String) }))
-);
+const decodeUser = Schema.decodeUnknownEffect(Schema.fromJsonString(MiniAppUserSchema));
 
 const hmac = (key: string | Buffer, data: string): Buffer => createHmac('sha256', key).update(data).digest();
 

@@ -11,8 +11,7 @@ import { localTimeOf } from '../sessions/local-time';
 import { closedStatuses } from '../sessions/session.model';
 
 import type { PastGame, PlannedGame } from './past-game.interface';
-
-type VenueKind = (typeof venue.kind.enumValues)[number];
+import type { VenueKindEnum } from '@rondo/contracts';
 
 const historyLimit = 600;
 
@@ -30,7 +29,7 @@ const importedChatIds = sql`array(
 export const footballHistory = Effect.fn('Core.footballHistory')(function* (
     communityId: string,
     since: string,
-    kinds: readonly VenueKind[]
+    kinds: readonly `${VenueKindEnum}`[]
 ) {
     const db = yield* Db;
     const rows = yield* db
@@ -98,7 +97,7 @@ export const plannedFootball = Effect.fn('Core.plannedFootball')(function* (comm
     return rows.map((row): PlannedGame => row);
 });
 
-export const venueChoices = Effect.fn('Core.venueChoices')(function* (communityId: string, kinds: readonly VenueKind[]) {
+export const venueChoices = Effect.fn('Core.venueChoices')(function* (communityId: string, kinds: readonly `${VenueKindEnum}`[]) {
     const db = yield* Db;
 
     return yield* db

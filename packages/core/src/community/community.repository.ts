@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { CommunitySettingsSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { messageRef, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { gamePost, lineupDelivery } from '@rondo/db/schema/play.schema';
@@ -7,9 +8,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-
-import { CommunityConfigSchema, type CommunityConfig } from '../config/community-config';
-import { resolveLocale, type Locale } from '../i18n/locale';
+import * as Struct from 'effect/Struct';
 
 import { moveImportedChat } from './move-imported-chat';
 
@@ -20,12 +19,11 @@ export interface CommunityProfile {
     readonly slug: string;
     readonly name: string;
     readonly timezone: string;
-    readonly locale: Locale;
-    readonly config: Option.Option<CommunityConfig>;
+    readonly locale: `${LocaleEnum}`;
+    readonly config: Option.Option<typeof CommunitySettingsSchema.fields.ingest.schema.Type>;
 }
 
-const SettingsSchema = Schema.Struct({ ingest: Schema.optional(CommunityConfigSchema) });
-const decodeSettings = Schema.decodeUnknownOption(SettingsSchema);
+const decodeSettings = Schema.decodeUnknownOption(CommunitySettingsSchema.mapFields(Struct.pick(['ingest'])));
 
 export const communityProfile = Effect.fn('Core.communityProfile')(function* (communityId: string) {
     const db = yield* Db;

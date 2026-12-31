@@ -1,5 +1,5 @@
-import type { ActionFailure } from '../../error/action-failed.error';
 import type { PostTeam } from './lineup-post.interface';
+import type { ActionFailureSchema } from '@rondo/contracts';
 
 type DeliveryStatus = 'sent' | 'edited' | 'unchanged' | 'refused' | 'uncertain' | 'busy';
 
@@ -29,7 +29,7 @@ export interface DeliveryOutcome {
     readonly chatId: bigint;
     readonly title: string | null;
     readonly status: DeliveryStatus;
-    readonly failure: ActionFailure | null;
+    readonly failure: typeof ActionFailureSchema.Type | null;
     readonly isEdit: boolean;
 }
 

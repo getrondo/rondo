@@ -5,9 +5,9 @@ import { resolveGameDate, statedDateConfidence } from './game-date';
 import { compile, matchesAny, normalizeAlias } from './normalize';
 import { addDays, instantToLocalDate, isCalendarDate } from './zoned-time';
 
-import type { CommunityConfig } from '../config/community-config';
 import type { TelegramMessage } from '../model/telegram-message.model';
 import type { CancellationFact, FixtureFact, PriceFact } from './fact.model';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 interface OrganizerPost {
     readonly text: string;
@@ -68,7 +68,7 @@ const cancelDate = (text: string, sentences: readonly string[], postedDate: stri
 
 export const extractCancellation = (
     message: TelegramMessage,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     organizers: ReadonlySet<string>,
     venueOf: (text: string) => string | undefined
 ): CancellationFact | undefined =>
@@ -100,7 +100,7 @@ const lineAt = (text: string, index: number): string =>
 
 export const extractPrice = (
     message: TelegramMessage,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     organizers: ReadonlySet<string>,
     venueOf: (text: string) => string | undefined
 ): PriceFact | undefined =>
@@ -243,7 +243,7 @@ const fixtureFromLine = (
         )
     );
 
-export const makeFixtureExtractor = (config: CommunityConfig, organizers: ReadonlySet<string>) => {
+export const makeFixtureExtractor = (config: typeof CommunitySettingsSchema.fields.ingest.schema.Type, organizers: ReadonlySet<string>) => {
     const squads = config.squads.map(squad => ({
         name: squad.name,
         regexes: compile(squad.patterns),

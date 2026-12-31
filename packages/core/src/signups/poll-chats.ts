@@ -6,7 +6,9 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import type { Closes } from '../actions/action.model';
+import type { ClosesSchema } from '@rondo/contracts';
+
+export const isSettledPoll = (description: string): boolean => /poll has already been closed|to stop not found/iu.test(description);
 
 // Groups the poll of a game is in: the original, recorded copies and forwards that may have arrived
 export const pollChatsOf = Effect.fn('Core.pollChatsOf')(function* (sessionId: string) {
@@ -42,7 +44,7 @@ export const closureOf = Effect.fn('Core.closureOf')(function* (sessionId: strin
     return {
         pollIds: Option.toArray(poll).map(({ pollId }) => pollId),
         chatIds: chatIds.map(chatId => `${chatId}`).toSorted()
-    } satisfies Closes;
+    } satisfies typeof ClosesSchema.Type;
 });
 
 export const titlesOfChats = Effect.fn('Core.titlesOfChats')(function* (chatIds: readonly string[]) {
@@ -58,7 +60,7 @@ export const titlesOfChats = Effect.fn('Core.titlesOfChats')(function* (chatIds:
 });
 
 // Whether the poll closes where it is, or a group that is switched off or gone keeps it open
-export const closureOutlook = Effect.fn('Core.closureOutlook')(function* (closes: Closes | null | undefined) {
+export const closureOutlook = Effect.fn('Core.closureOutlook')(function* (closes: typeof ClosesSchema.Type | null | undefined) {
     const db = yield* Db;
     const chatIds = closes?.chatIds ?? [];
     const where = yield* titlesOfChats(chatIds);

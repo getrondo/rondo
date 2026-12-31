@@ -9,10 +9,11 @@ import { parseTime } from '../../utils/parse-time.util';
 import { advance, isPastToday, withPlaces } from './new-game.flow';
 
 import type { MenuKey } from '../menu-text';
-import type { Draft, DraftView, NewGameData } from './draft';
+import type { DraftView, NewGameData } from './draft';
+import type { DraftSchema } from '@rondo/contracts';
 
 export type TypedOutcome =
-    | { readonly _tag: 'draft'; readonly draft: Draft }
+    | { readonly _tag: 'draft'; readonly draft: typeof DraftSchema.cases.new.Type }
     | { readonly _tag: 'invalid'; readonly notice: MenuKey }
     | { readonly _tag: 'pass' };
 
@@ -40,7 +41,7 @@ const dateOf = (text: string, data: NewGameData): { readonly value: string } | {
     }
 };
 
-const typedDate = (draft: Draft, text: string, data: NewGameData): TypedOutcome => {
+const typedDate = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameData): TypedOutcome => {
     const parsed = dateOf(text, data);
 
     if (!isDefined(parsed)) {
@@ -56,7 +57,7 @@ const typedDate = (draft: Draft, text: string, data: NewGameData): TypedOutcome 
         : { _tag: 'draft', draft: advance({ ...draft, localDate: parsed.value }) };
 };
 
-const typedTime = (draft: Draft, text: string, data: NewGameData): TypedOutcome => {
+const typedTime = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameData): TypedOutcome => {
     const parsed = parseTime(text);
 
     if (parsed._tag === 'other') {
@@ -72,7 +73,7 @@ const typedTime = (draft: Draft, text: string, data: NewGameData): TypedOutcome 
         : { _tag: 'draft', draft: advance({ ...draft, localTime: parsed.value }) };
 };
 
-const typedPlaces = (draft: Draft, text: string): TypedOutcome => {
+const typedPlaces = (draft: typeof DraftSchema.cases.new.Type, text: string): TypedOutcome => {
     const value = text.trim();
 
     if (!/^\d+$/u.test(value)) {
@@ -84,7 +85,7 @@ const typedPlaces = (draft: Draft, text: string): TypedOutcome => {
     return places >= 1 && places <= 99 ? { _tag: 'draft', draft: withPlaces(draft, places) } : invalid('badPlaces');
 };
 
-const previewDate = (input: PreviewInput, draft: Draft, data: NewGameData) => {
+const previewDate = (input: PreviewInput, draft: typeof DraftSchema.cases.new.Type, data: NewGameData) => {
     if (isDefined(input.weekday)) {
         const tomorrow = addDays(data.today, 1);
 
@@ -94,7 +95,7 @@ const previewDate = (input: PreviewInput, draft: Draft, data: NewGameData) => {
     return isDefined(input.date) ? dateOf(input.date, data) : { value: draft.localDate };
 };
 
-const typedPreview = (draft: Draft, text: string, data: NewGameData): TypedOutcome => {
+const typedPreview = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameData): TypedOutcome => {
     const input = isDefined(draft.sessionId) ? null : parsePreview(text);
     const date = isDefined(input) ? previewDate(input, draft, data) : null;
 
@@ -123,7 +124,7 @@ const typedPreview = (draft: Draft, text: string, data: NewGameData): TypedOutco
     };
 };
 
-const typedBy: Partial<Record<DraftView, (draft: Draft, text: string, data: NewGameData) => TypedOutcome>> = {
+const typedBy: Partial<Record<DraftView, (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameData) => TypedOutcome>> = {
     main: typedPreview,
     day: typedDate,
     time: typedTime,
@@ -141,5 +142,5 @@ const typedBy: Partial<Record<DraftView, (draft: Draft, text: string, data: NewG
     })
 };
 
-export const applyText = (draft: Draft, text: string, data: NewGameData): TypedOutcome =>
+export const applyText = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameData): TypedOutcome =>
     typedBy[draft.view]?.(draft, text, data) ?? { _tag: 'pass' };

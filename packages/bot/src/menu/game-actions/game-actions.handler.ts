@@ -24,15 +24,15 @@ import { confirmRetry } from './retry-confirm';
 import { showConfirm, showGameList } from './show-confirm';
 
 import type { MenuUser } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
-const isToMe = (user: MenuUser, action: Action): boolean =>
+const isToMe = (user: MenuUser, action: typeof ActionSchema.Type): boolean =>
     (action._tag === 'announce_session' || action._tag === 'forward_poll') && action.chatId === String(user.tgUserId);
 
 const afterDone = Effect.fn('Bot.afterGameDone')(function* (
     user: MenuUser,
-    action: Action,
+    action: typeof ActionSchema.Type,
     { messageId, target, note }: { readonly messageId: number; readonly target: GameTarget; readonly note: string }
 ) {
     const { where } = target;
@@ -83,7 +83,7 @@ const afterDone = Effect.fn('Bot.afterGameDone')(function* (
     yield* showScreen(user.chatId, messageId, card);
 });
 
-const withoutTopic = (action: Action): Action => {
+const withoutTopic = (action: typeof ActionSchema.Type): typeof ActionSchema.Type => {
     if (action._tag === 'forward_poll') {
         return {
             _tag: 'forward_poll',
@@ -100,12 +100,12 @@ const withoutTopic = (action: Action): Action => {
     return action;
 };
 
-const retryOf = (user: MenuUser, action: Extract<Action, { _tag: 'announce_session' }>): RetryTarget =>
+const retryOf = (user: MenuUser, action: typeof ActionSchema.cases.announce_session.Type): RetryTarget =>
     isToMe(user, action) ? 'me' : { chatId: action.chatId ?? '', topicId: action.topicId ?? null };
 
 const runGameAction = Effect.fn('Bot.runGameAction')(function* (
     user: MenuUser,
-    action: Action,
+    action: typeof ActionSchema.Type,
     tap: { readonly messageId: number; readonly revision: string; readonly expected: number | null; readonly summary?: string | null }
 ) {
     const target = yield* targetOfAction(user, action, sessionOf(action));

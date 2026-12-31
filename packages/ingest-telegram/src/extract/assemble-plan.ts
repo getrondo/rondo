@@ -1,14 +1,15 @@
 import { isDefined } from '@rnw-community/shared';
 import * as Option from 'effect/Option';
 
-import type { CancellationFact, ExtractedFacts, FixtureFact, LineupFact, PollFact, PriceFact, Sport } from '@rondo/core/extract/fact.model';
+import type { SportEnum } from '@rondo/contracts';
+import type { CancellationFact, ExtractedFacts, FixtureFact, LineupFact, PollFact, PriceFact } from '@rondo/core/extract/fact.model';
 
 export interface PlannedSession {
     readonly key: string;
     readonly localDate: string;
     readonly localTime: string;
     readonly statedTimes: readonly string[];
-    readonly sport: Sport;
+    readonly sport: `${SportEnum}`;
     readonly venueKey?: string | undefined;
     readonly capacityMax?: number | undefined;
     readonly fieldsPlanned?: number | undefined;

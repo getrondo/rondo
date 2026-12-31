@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { AwaitingEnum, DraftSchema, PasteSchema } from '@rondo/contracts';
 import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { loadAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
@@ -18,17 +19,8 @@ import { stackRows } from './teams-editor.screen';
 import type { MenuUser, Screen } from '../screen.interface';
 import type { EditorView } from './teams-view.interface';
 
-export const TeamsDraftSchema = Schema.Struct({
-    flow: Schema.Literal('teams'),
-    sessionId: Schema.String,
-    step: Schema.Literals(['editor', 'guest']),
-    host: Schema.NullOr(Schema.String),
-    paste: Schema.NullOr(Schema.Unknown)
-});
-
-export type TeamsDraft = typeof TeamsDraftSchema.Type;
-
-const decodeTeamsDraft = Schema.decodeUnknownOption(TeamsDraftSchema);
+export const decodePaste = Schema.decodeUnknownOption(PasteSchema);
+export const decodeTeamsDraft = Schema.decodeUnknownOption(DraftSchema.cases.teams);
 
 export const actorOf = (user: MenuUser) => personIdOfTelegramUser(user.tgUserId);
 
@@ -95,10 +87,17 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
 export const showTeams = Effect.fn('Bot.showTeams')(function* (
     user: MenuUser,
     messageId: number | null,
-    content: { readonly sessionId: string; readonly screen: Screen; readonly draft?: Partial<TeamsDraft> }
+    content: { readonly sessionId: string; readonly screen: Screen; readonly draft?: Partial<typeof DraftSchema.cases.teams.Type> }
 ) {
     const shownId = yield* showScreen(user.chatId, messageId, { text: content.screen.text, keyboard: stackRows(content.screen.keyboard) });
-    const draft: TeamsDraft = { flow: 'teams', sessionId: content.sessionId, step: 'editor', host: null, paste: null, ...content.draft };
+    const draft: typeof DraftSchema.cases.teams.Type = {
+        flow: 'teams',
+        sessionId: content.sessionId,
+        step: 'editor',
+        host: null,
+        paste: null,
+        ...content.draft
+    };
     const live = yield* loadAdminState(user.tgUserId, user.now);
     const isOtherFlow = Option.exists(live, row => row.messageId !== shownId && Option.isNone(decodeTeamsDraft(row.draft)));
 
@@ -110,7 +109,7 @@ export const showTeams = Effect.fn('Bot.showTeams')(function* (
         tgUserId: user.tgUserId,
         communityId: user.communityId,
         messageId: shownId,
-        awaiting: 'teams',
+        awaiting: AwaitingEnum.TEAMS,
         draft,
         now: user.now
     });

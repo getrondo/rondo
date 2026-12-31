@@ -5,16 +5,15 @@ import { plainText } from '../utils/plain-text.util';
 
 import { badgeOfEmoji } from './badges';
 
-import type { Locale } from '../i18n/locale';
-import type { BadgeColour } from './interface/badge.interface';
 import type { LineupPost, PostMember, PostTeam } from './interface/lineup-post.interface';
+import type { BadgeColourEnum, LocaleEnum } from '@rondo/contracts';
 
 const telegramLimit = 4096;
 const shortName = 24;
 
 const words: Readonly<
     Record<
-        Locale,
+        `${LocaleEnum}`,
         {
             readonly title: string;
             readonly updated: string;
@@ -36,12 +35,12 @@ const words: Readonly<
     ru: { title: 'Составы', updated: 'Обновлённые составы', fromLosers: 'от проигравших', friend: 'друг', guest: 'гость', team: 'Команда' }
 };
 
-const teamNames: Readonly<Record<Locale, Readonly<Record<BadgeColour, string>>>> = {
+const teamNames: Readonly<Record<`${LocaleEnum}`, Readonly<Record<`${BadgeColourEnum}`, string>>>> = {
     uk: { red: 'Червоні', blue: 'Сині', green: 'Зелені', yellow: 'Жовті', white: 'Білі', orange: 'Помаранчеві' },
     ru: { red: 'Красные', blue: 'Синие', green: 'Зелёные', yellow: 'Жёлтые', white: 'Белые', orange: 'Оранжевые' }
 };
 
-export const teamName = (locale: Locale, badge: string, index: number): string => {
+export const teamName = (locale: `${LocaleEnum}`, badge: string, index: number): string => {
     const colour = badgeOfEmoji(badge)?.colour;
 
     return isDefined(colour) ? teamNames[locale][colour] : `${words[locale].team} ${index + 1}`;
@@ -112,7 +111,7 @@ export interface TeamPlacement {
 }
 
 // «Name → 🔴 Червоні» per move, «+ Name → 🔴 Червоні» for a newcomer, «− Name» for who left
-export const lineupDiff = (before: readonly TeamPlacement[], after: readonly TeamPlacement[], locale: Locale): string[] => {
+export const lineupDiff = (before: readonly TeamPlacement[], after: readonly TeamPlacement[], locale: `${LocaleEnum}`): string[] => {
     const placed = new Map(before.map(entry => [entry.personId, entry]));
     const kept = new Set(after.map(entry => entry.personId));
     const moved = after.flatMap(entry => {

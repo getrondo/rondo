@@ -39,16 +39,17 @@ The last two overrides in `.oxlintrc.json` cover old layout and naming by worksp
 
 | Workspace | Responsibility | Allowed Rondo dependencies |
 | --- | --- | --- |
-| `apps/web` | Next.js routes, game board and runtime | assistant, bot, core, db, telegram |
-| `packages/assistant` | AI Gateway, prompts and tools | core, db, telegram |
-| `packages/bot` | Telegram updates, menus and jobs | assistant, core, db, telegram |
-| `packages/core` | Community rules, sessions, identity, rosters and results | db, telegram |
-| `packages/db` | Drizzle tables, migrations and Postgres layers | none |
-| `packages/ingest-telegram` | History import, rehearsal and approvals | core, db |
-| `packages/telegram` | grammY client and webhook verification | none |
-| `packages/lint` | Architecture and Rondo lint rules | none |
+| `apps/web` | Next.js routes, game board and runtime | contracts, assistant, bot, core, db, telegram |
+| `packages/assistant` | AI Gateway, prompts and tools | contracts, core, db, telegram |
+| `packages/bot` | Telegram updates, menus and jobs | contracts, assistant, core, db, telegram |
+| `packages/contracts` | Shared schemas, enums and board API | none |
+| `packages/core` | Community rules, sessions, identity, rosters and results | contracts, db, telegram |
+| `packages/db` | Drizzle tables, migrations and Postgres layers | contracts |
+| `packages/ingest-telegram` | History import, rehearsal and approvals | contracts, core, db |
+| `packages/telegram` | grammY client and webhook verification | contracts |
+| `packages/lint` | Architecture and Rondo lint rules | contracts |
 
-The [module plan](docs/architecture/modules.md) names every module, its import order and the steps of the move. `packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. It is the first planned workspace move. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
+The [module plan](docs/architecture/modules.md) names every module, its import order and the steps of the move. `packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
 
 Use package names and declared entry points across workspaces. Source imports only runtime dependencies. Replace legacy wildcard exports with explicit exports from `src/index.ts` during migration. Only package entries may re-export, and never with `export *`. New applications have matching `apps/<name>-app` and `@rondo/<name>-app` names. Root scripts live in `scripts/`, CI in `.github/` and decisions in GitHub Issues and [ADRs](docs/adr).
 
@@ -68,6 +69,7 @@ Use full words and kebab-case paths. Each file has one named export matching its
 | `schema`, `type`, `interface`, `enum`, `error`, `service`, `repository`, `layer` | Schema, derived type, internal shape, named values, typed failure, business operations, SQL or dependency wiring |
 | `constant`, `util`, `type-guard`, `mapper` | One value, pure helper, guard or conversion |
 | `handler`, `provider`, `runtime`, `task`, `prompt` | Update handler, external adapter, runtime, scheduled job or AI prompt |
+| `endpoint` | One HTTP API endpoint |
 | `hook`, `component`, `rule` | React hook, component or lint rule |
 
 ## Code

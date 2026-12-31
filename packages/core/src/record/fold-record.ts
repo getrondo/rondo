@@ -2,13 +2,14 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 
 import { leaderOf, standingsOf } from './standings';
 
-import type { Entry, EntryBody, Field, Pair } from './interface/entry-body.interface';
+import type { Entry, Field, Pair } from './interface/entry-body.interface';
 import type { GameRecord, RecordedGoal, RecordedMatch, Waiting } from './interface/game-record.interface';
+import type { EntryBodySchema } from '@rondo/contracts';
 
 interface Said {
     readonly by: string;
     readonly value: string;
-    readonly body: EntryBody;
+    readonly body: typeof EntryBodySchema.Type;
 }
 
 interface Fold {
@@ -25,7 +26,7 @@ interface Fold {
 }
 
 // What an entry says, and about what. Two people who say the same about the same thing agree
-const claimOf = (body: EntryBody): { readonly key: string; readonly value: string } | null => {
+const claimOf = (body: typeof EntryBodySchema.Type): { readonly key: string; readonly value: string } | null => {
     switch (body.kind) {
         case 'winner': {
             return { key: 'winner', value: String(body.team) };
@@ -58,7 +59,7 @@ const claimOf = (body: EntryBody): { readonly key: string; readonly value: strin
     }
 };
 
-const scoreOf = (body: EntryBody | undefined): Pair | null => (body?.kind === 'score' ? body.goals : null);
+const scoreOf = (body: typeof EntryBodySchema.Type | undefined): Pair | null => (body?.kind === 'score' ? body.goals : null);
 
 const matchesOf = (fold: Fold): RecordedMatch[] =>
     [...fold.matches.entries()].flatMap(([id, match]) => {
@@ -116,7 +117,11 @@ const totalOf = (fold: Fold, matches: readonly RecordedMatch[], playerId: string
 };
 
 // What counts now: said by a person, or worked out from the matches, which nobody owns
-const currentOf = (fold: Fold, key: string, body: EntryBody): { readonly by: string | null; readonly value: string } | null => {
+const currentOf = (
+    fold: Fold,
+    key: string,
+    body: typeof EntryBodySchema.Type
+): { readonly by: string | null; readonly value: string } | null => {
     const said = fold.owned.get(key);
 
     if (body.kind === 'total') {
@@ -152,7 +157,7 @@ const currentOf = (fold: Fold, key: string, body: EntryBody): { readonly by: str
     return null;
 };
 
-const isAboutSomething = (fold: Fold, body: EntryBody): boolean => {
+const isAboutSomething = (fold: Fold, body: typeof EntryBodySchema.Type): boolean => {
     if (body.kind === 'credit') {
         return fold.goals.has(body.goalId) && !fold.removed.has(body.goalId);
     }

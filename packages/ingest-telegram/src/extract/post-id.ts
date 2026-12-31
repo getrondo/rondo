@@ -2,20 +2,20 @@
 import { isDefined } from '@rnw-community/shared';
 import * as Option from 'effect/Option';
 
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 const chatRange = 2 ** 32;
 
 export const postIdOf = (chatPlace: number, messageId: number): number => chatPlace * chatRange + messageId;
 
-export const sourceOf = (otherChats: CommunityConfig['otherChats'], postId: number) => ({
+export const sourceOf = (otherChats: (typeof CommunitySettingsSchema.fields.ingest.schema.Type)['otherChats'], postId: number) => ({
     chatId: otherChats?.[Math.floor(postId / chatRange) - 1]?.chatId ?? null,
     messageId: postId % chatRange
 });
 
 interface KnownChats {
     readonly mainChatId: Option.Option<number>;
-    readonly otherChats: CommunityConfig['otherChats'];
+    readonly otherChats: (typeof CommunitySettingsSchema.fields.ingest.schema.Type)['otherChats'];
 }
 
 export const postIdIn = (

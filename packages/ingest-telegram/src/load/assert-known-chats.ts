@@ -9,11 +9,13 @@ import { UnknownChatError } from '../error/unknown-chat.error';
 
 import { mainChatId } from './main-chat-id';
 
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 const StoredChatsSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ chat_id: Schema.FiniteFromString })) });
 
-export const assertKnownChats = Effect.fn('IngestTelegram.assertKnownChats')(function* (config: CommunityConfig) {
+export const assertKnownChats = Effect.fn('IngestTelegram.assertKnownChats')(function* (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const db = yield* Db;
     const { slug, otherChats = [] } = config;
     const mainId = yield* mainChatId(config);

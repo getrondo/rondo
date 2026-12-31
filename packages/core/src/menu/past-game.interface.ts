@@ -1,4 +1,4 @@
-import type { SessionStatus } from '../sessions/session.model';
+import type { SessionStatusEnum } from '@rondo/contracts';
 
 export interface PastGame {
     readonly localDate: string;
@@ -7,7 +7,7 @@ export interface PastGame {
     readonly fieldsPlanned: number | null;
     readonly capacityMin?: number | null;
     readonly capacityMax: number | null;
-    readonly status: SessionStatus;
+    readonly status: `${SessionStatusEnum}`;
     readonly chatIds?: readonly string[];
 }
 

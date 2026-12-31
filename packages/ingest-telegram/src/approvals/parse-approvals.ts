@@ -1,30 +1,20 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { ApprovalRowSchema, type CommunitySettingsSchema } from '@rondo/contracts';
 import { nicknameOf } from '@rondo/core/extract/extract-lineup';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import type { CommunityConfig } from '@rondo/core/config/community-config';
-
-const RowSchema = Schema.Struct({
-    raw: Schema.NonEmptyString,
-    tgUserId: Schema.BigIntFromString.check(Schema.isGreaterThanBigInt(0n)),
-    messageId: Schema.FiniteFromString,
-    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
-    chatId: Schema.optional(Schema.NumberFromString.check(Schema.isInt()))
-});
-
-export interface ApprovalRow {
+export interface ApprovalRow extends Omit<typeof ApprovalRowSchema.Type, 'raw'> {
     readonly nickname: string;
     readonly aliasNorm: string;
-    readonly tgUserId: bigint;
-    readonly messageId: number;
-    readonly date: string;
-    readonly chatId?: number | undefined;
 }
 
-const decodeRow = Schema.decodeUnknownEffect(RowSchema);
+const decodeRow = Schema.decodeUnknownEffect(ApprovalRowSchema);
 
-export const parseApprovals = Effect.fn('Approvals.parseApprovals')(function* (file: string, config: CommunityConfig) {
+export const parseApprovals = Effect.fn('Approvals.parseApprovals')(function* (
+    file: string,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const rows = yield* Effect.all(
         file
             .split('\n')

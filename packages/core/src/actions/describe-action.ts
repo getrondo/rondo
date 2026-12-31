@@ -15,8 +15,7 @@ import { closureOutlook } from '../signups/poll-chats';
 import { pollFor, previewOf } from '../signups/poll-for';
 import { plainText } from '../utils/plain-text.util';
 
-import type { Locale } from '../i18n/locale';
-import type { Action } from './action.model';
+import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
 
 const nameOfPerson = Effect.fn('Core.nameOfPerson')(function* (personId: string) {
     const db = yield* Db;
@@ -77,7 +76,7 @@ const requireDisplay = Effect.fn('Core.requireDisplay')(function* (venueId: stri
         : display;
 });
 
-const sessionLabel = Effect.fn('Core.sessionLabel')(function* (locale: Locale, sessionId: string) {
+const sessionLabel = Effect.fn('Core.sessionLabel')(function* (locale: `${LocaleEnum}`, sessionId: string) {
     const found = yield* getSession(sessionId);
 
     return Option.match(found, { onNone: () => sessionId, onSome: value => formatSessionLabel(locale, value) });
@@ -154,7 +153,7 @@ const words = {
     }
 } as const;
 
-const chatTitle = Effect.fn('Core.chatTitle')(function* (chatId: string, locale: Locale) {
+const chatTitle = Effect.fn('Core.chatTitle')(function* (chatId: string, locale: `${LocaleEnum}`) {
     const db = yield* Db;
 
     if (/^\d+$/u.test(chatId)) {
@@ -174,7 +173,7 @@ const chatTitle = Effect.fn('Core.chatTitle')(function* (chatId: string, locale:
 // A topic has no name the bot could know, its number tells two topics apart
 const placeOfPoll = Effect.fn('Core.placeOfPoll')(function* (
     { chatId, topicId }: { readonly chatId?: string | undefined; readonly topicId?: number | null | undefined },
-    locale: Locale,
+    locale: `${LocaleEnum}`,
     original = true
 ) {
     const topic = isDefined(topicId) ? ` 🧵 ${topicId}` : '';
@@ -186,16 +185,12 @@ const placeOfPoll = Effect.fn('Core.placeOfPoll')(function* (
 });
 
 const sizeOf = (
-    locale: Locale,
+    locale: `${LocaleEnum}`,
     {
         fieldsPlanned,
         capacityMin,
         capacityMax
-    }: {
-        readonly capacityMin?: number | undefined;
-        readonly fieldsPlanned?: number | null | undefined;
-        readonly capacityMax?: number | null | undefined;
-    }
+    }: Pick<typeof ActionSchema.cases.update_session.Type, 'capacityMin' | 'capacityMax' | 'fieldsPlanned'>
 ): string[] => [
     ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
     ...(isDefined(capacityMin) ? [`${locale === 'uk' ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),
@@ -203,8 +198,8 @@ const sizeOf = (
 ];
 
 const describeCreate = Effect.fn('Core.describeCreate')(function* (
-    action: Extract<Action, { _tag: 'create_session' }>,
-    locale: Locale,
+    action: typeof ActionSchema.cases.create_session.Type,
+    locale: `${LocaleEnum}`,
     communityId: string
 ) {
     const word = words[locale];
@@ -221,9 +216,9 @@ const describeCreate = Effect.fn('Core.describeCreate')(function* (
     return `${summary} ${word.announce}${yield* placeOfPoll(action, locale)}:\n\n${previewOf(poll)}`;
 });
 
-type ClosingAction = Extract<Action, { _tag: 'cancel_session' | 'delete_session' | 'close_poll' }>;
+type ClosingAction = Extract<typeof ActionSchema.Type, { _tag: 'cancel_session' | 'delete_session' | 'close_poll' }>;
 
-const closureText = Effect.fn('Core.closureText')(function* (action: ClosingAction, locale: Locale) {
+const closureText = Effect.fn('Core.closureText')(function* (action: ClosingAction, locale: `${LocaleEnum}`) {
     const { hasPoll, isBlocked, where } = yield* closureOutlook(action.closes);
     const isForced = action._tag === 'close_poll' || (action._tag === 'delete_session' && action.isClosure === true);
 
@@ -232,13 +227,17 @@ const closureText = Effect.fn('Core.closureText')(function* (action: ClosingActi
         : '';
 });
 
-const noticeText = (action: Extract<Action, { _tag: 'update_session' | 'cancel_session' }>, word: string): string => {
+const noticeText = (action: Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>, word: string): string => {
     const shown = isDefined(action.preview) ? `:\n\n${plainText(action.preview.html)}` : '';
 
     return action.notify ? ` (${word})${shown}` : '';
 };
 
-export const describeAction = Effect.fn('Core.describeAction')(function* (action: Action, locale: Locale, communityId: string) {
+export const describeAction = Effect.fn('Core.describeAction')(function* (
+    action: typeof ActionSchema.Type,
+    locale: `${LocaleEnum}`,
+    communityId: string
+) {
     const word = words[locale];
 
     switch (action._tag) {

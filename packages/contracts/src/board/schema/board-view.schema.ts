@@ -1,0 +1,22 @@
+import * as Schema from 'effect/Schema';
+
+import { PersonIdSchema } from '../../person/schema/person.id-schema.ts';
+import { EntryBodySchema } from '../../record/schema/entry-body.schema.ts';
+import { DrawRuleEnum } from '../../session/enum/draw-rule.enum.ts';
+
+const entry = Schema.Struct({ id: Schema.String, by: PersonIdSchema, isAdmin: Schema.Boolean, body: EntryBodySchema });
+
+export const BoardViewSchema = Schema.Struct({
+    title: Schema.String,
+    me: PersonIdSchema,
+    isAdmin: Schema.Boolean,
+    teams: Schema.Array(Schema.Struct({ ordinal: Schema.Int, badge: Schema.String, name: Schema.String })),
+    players: Schema.Array(Schema.Struct({ personId: PersonIdSchema, name: Schema.String, team: Schema.NullOr(Schema.Int) })),
+    rules: Schema.Struct({
+        minutes: Schema.Int,
+        goalLimit: Schema.NullOr(Schema.Int),
+        drawRule: Schema.Enum<Record<string, `${DrawRuleEnum}`>>(DrawRuleEnum),
+        fieldCount: Schema.Int
+    }),
+    entries: Schema.Array(entry)
+});

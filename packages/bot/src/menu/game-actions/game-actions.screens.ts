@@ -21,11 +21,11 @@ import { sessionOf } from './game-draft';
 import { targetOfAction, type GameTarget } from './game-target';
 
 import type { MenuButton, MenuUser, Screen } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const full = buttonBudget(1);
 
-const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: SessionView, action: Action) {
+const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: SessionView, action: typeof ActionSchema.Type) {
     if (action._tag === 'forward_poll') {
         return menuText(user.locale, 'forwardBelow');
     }
@@ -46,7 +46,7 @@ const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: Se
     return '';
 });
 
-const okLabel = (user: MenuUser, action: Action, target: GameTarget, loud: boolean): string => {
+const okLabel = (user: MenuUser, action: typeof ActionSchema.Type, target: GameTarget, loud: boolean): string => {
     const { where } = target;
     const pick = (toKey: MenuKey, meKey: MenuKey, quietKey: MenuKey) => {
         if (!loud) {
@@ -80,9 +80,9 @@ const okLabel = (user: MenuUser, action: Action, target: GameTarget, loud: boole
     return pick('sendTo', action._tag === 'publish_teams' ? 'sendMeShort' : 'sendMe', 'notifyNo');
 };
 
-const isOptional = (action: Action) => action._tag === 'update_session' || action._tag === 'cancel_session';
+const isOptional = (action: typeof ActionSchema.Type) => action._tag === 'update_session' || action._tag === 'cancel_session';
 
-const seesText = (user: MenuUser, action: Action, target: GameTarget): string => {
+const seesText = (user: MenuUser, action: typeof ActionSchema.Type, target: GameTarget): string => {
     if (target.silent) {
         return menuText(user.locale, 'noAudience');
     }
@@ -95,7 +95,7 @@ const seesText = (user: MenuUser, action: Action, target: GameTarget): string =>
         : menuText(user.locale, isOptional(action) ? 'groupSeesIf' : 'groupSees', { where: escapeHtml(target.where) });
 };
 
-const loudChoices = (action: Action, silent: boolean): readonly boolean[] => {
+const loudChoices = (action: typeof ActionSchema.Type, silent: boolean): readonly boolean[] => {
     if (!isOptional(action)) {
         return [true];
     }
@@ -109,7 +109,7 @@ const loudChoices = (action: Action, silent: boolean): readonly boolean[] => {
 
 export const confirmScreen = Effect.fn('Bot.confirmScreen')(function* (
     user: MenuUser,
-    action: Action,
+    action: typeof ActionSchema.Type,
     revision: number,
     notice: string | null
 ) {

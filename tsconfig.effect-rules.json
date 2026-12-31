@@ -4,7 +4,20 @@
             {
                 "name": "@effect/language-service",
                 "namespaceImportPackages": ["effect"],
-                "allowedUnstableApis": ["@effect/vitest", "effect/http", "@effect/sql-pg", "effect/FileSystem", "@effect/platform-node"],
+                "allowedUnstableApis": [
+                    "@effect/vitest",
+                    "effect/http",
+                    "effect/http-api/HttpApiEndpoint#post",
+                    "effect/http-api/HttpApiSchema#Empty",
+                    "effect/http-api/HttpApiSchema#status",
+                    "effect/http-api/HttpApi#make",
+                    "effect/http-api/HttpApiGroup#make",
+                    "effect/http-api/HttpApi#reflect",
+                    "effect/http-api/HttpApiSchema#isNoContent",
+                    "@effect/sql-pg",
+                    "effect/FileSystem",
+                    "@effect/platform-node"
+                ],
                 "diagnosticSeverity": {
                     "abortControllerInEffect": "error",
                     "acquireReleaseDisposable": "error",

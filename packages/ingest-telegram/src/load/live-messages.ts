@@ -13,9 +13,11 @@ import { postIdIn } from '../extract/post-id';
 import { mainChatId } from './main-chat-id';
 
 import type { ChatContent } from '../interface/chat-content.interface';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
-export const liveMessages = Effect.fn('IngestTelegram.liveMessages')(function* (config: CommunityConfig) {
+export const liveMessages = Effect.fn('IngestTelegram.liveMessages')(function* (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const db = yield* Db;
     const { slug, otherChats } = config;
     const mainId = yield* mainChatId(config);
@@ -98,7 +100,7 @@ const botPollsIn = (chats: readonly ChatContent[]): string[] => {
 
 // Leaves out posts the bot handled live and every copy of a bot's poll
 export const withoutBotPosts = Effect.fn('IngestTelegram.withoutBotPosts')(function* (
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     chats: readonly ChatContent[]
 ) {
     const live = yield* liveMessages(config);

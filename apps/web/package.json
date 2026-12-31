@@ -8,12 +8,14 @@
         "build": "next build",
         "start": "next start",
         "typegen": "next typegen",
-        "typecheck": "next typegen && bun check --no-script . .next/types"
+        "test": "CI=false bun test --parallel=3 --timeout=60000 ./test",
+        "typecheck": "next typegen && bun check --no-script . test .next/types"
     },
     "dependencies": {
         "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
         "@rondo/bot": "workspace:*",
+        "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",
@@ -24,6 +26,8 @@
         "server-only": "0.0.1"
     },
     "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0"

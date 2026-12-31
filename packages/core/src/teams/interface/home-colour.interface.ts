@@ -1,12 +1,12 @@
-import type { BadgeColour } from './badge.interface';
 import type { LineupRow } from './solver.interface';
+import type { BadgeColourEnum } from '@rondo/contracts';
 
 export interface ColouredRow extends LineupRow {
-    readonly colour: BadgeColour | null;
+    readonly colour: `${BadgeColourEnum}` | null;
 }
 
 export interface Affinity {
     readonly shares: ReadonlyMap<string, number>;
-    readonly home: BadgeColour | null;
-    readonly fixed: BadgeColour | null;
+    readonly home: `${BadgeColourEnum}` | null;
+    readonly fixed: `${BadgeColourEnum}` | null;
 }

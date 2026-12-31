@@ -4,9 +4,11 @@ import { chatRules } from '@rondo/core/extract/chat-rules';
 import { extractAll } from './extract-all';
 
 import type { ImportPlan } from './assemble-plan';
-import type { CommunityConfig, OtherChatConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 import type { ExtractedFacts } from '@rondo/core/extract/fact.model';
 import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
+
+type OtherChatConfig = NonNullable<(typeof CommunitySettingsSchema.fields.ingest.schema.Type)['otherChats']>[number];
 
 interface OtherChat {
     readonly chat: OtherChatConfig;
@@ -25,7 +27,7 @@ export interface ForwardedPost extends ForwardedGame {
 
 export const extractOtherChat = (
     messages: readonly TelegramMessage[],
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     { chat, pollIdByMessage, gameOfPoll }: OtherChat
 ) => {
     const { kindOf } = chatRules(config, chat);

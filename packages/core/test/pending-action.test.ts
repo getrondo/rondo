@@ -19,7 +19,7 @@ import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 import { seedGame } from '../src/testing/seed-game';
 
-import type { Action } from '../src/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
@@ -40,7 +40,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const db = yield* Db;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('actions-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
-            const action: Action = {
+            const action: typeof ActionSchema.Type = {
                 _tag: 'create_session',
                 localDate: '2026-12-05',
                 localTime: '10:00',
@@ -94,7 +94,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('kickoff-failure'));
             yield* linkGroup(communityId, { chatId: -2003 });
-            const action: Action = { _tag: 'announce_session', sessionId: 'bad-id', chatId: '-2003' };
+            const action: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId: 'bad-id', chatId: '-2003' };
             const actionId = yield* proposeAction({ communityId, tgUserId: 55n, action, summary: 'kickoff' });
             const decide = (tgUserId: bigint) => decideAction({ actionId, tgUserId, confirm: true, context: contextFor(-2003n) });
             expect((yield* Effect.flip(decide(55n)))._tag).toBe('EffectDrizzleQueryError');
@@ -110,7 +110,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const db = yield* Db;
             const { communityId, sessionId } = yield* seedGame('preview-failure');
             yield* linkGroup(communityId, { chatId: -2001 });
-            const action: Action = { _tag: 'update_session', sessionId, notify: true, venueId: 'bad-id' };
+            const action: typeof ActionSchema.Type = { _tag: 'update_session', sessionId, notify: true, venueId: 'bad-id' };
             const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary: 'preview' });
             yield* db.update(pendingAction).set({ approverTgUserId: admin }).where(eq(pendingAction.id, actionId));
             const error = yield* Effect.flip(decideAction({ actionId, tgUserId: admin, confirm: true, context: contextFor(-2001n) }));
@@ -127,7 +127,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const db = yield* Db;
             const { communityId, sessionId } = yield* seedGame('action-interrupted');
             yield* linkGroup(communityId, { chatId: -2002 });
-            const action: Action = { _tag: 'announce_session', sessionId };
+            const action: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
             const summary = yield* describeAction(action, 'uk', communityId);
             const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary });
             const decide = decideAction({ actionId, tgUserId: admin, confirm: true, context: contextFor(-2002n) });
@@ -174,7 +174,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const { communityId } = yield* seedCommunity(seedConfig('actions-fail-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
             const db = yield* Db;
-            const unlinked: Action = {
+            const unlinked: typeof ActionSchema.Type = {
                 _tag: 'create_session',
                 localDate: '2026-12-05',
                 localTime: '10:00',
@@ -186,7 +186,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const create = yield* proposeAction({ communityId, tgUserId: admin, action: unlinked, summary: 'create' });
             const notCreated = yield* decideAction({ actionId: create, tgUserId: admin, confirm: true, context: contextFor(null) });
             const sessions = yield* db.select().from(session).where(eq(session.communityId, communityId));
-            const announce: Action = { _tag: 'announce_session', sessionId: '00000000-0000-7000-8000-000000000000' };
+            const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId: '00000000-0000-7000-8000-000000000000' };
             const failing = yield* proposeAction({ communityId, tgUserId: admin, action: announce, summary: 'announce' });
             const stale = yield* proposeAction({
                 communityId,
@@ -308,7 +308,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const ownId = yield* game(own.communityId);
             const foreignId = yield* game(foreign.communityId);
             const decide = Effect.fn('test.decide')(function* (sessionId: string, tgUserId: bigint) {
-                const action: Action = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
+                const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
                 const actionId = yield* proposeAction({ communityId: own.communityId, tgUserId, action, summary: 'cancel' });
 
                 return yield* decideAction({ actionId, tgUserId, confirm: true, context: contextFor(null) });

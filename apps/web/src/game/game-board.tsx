@@ -17,8 +17,7 @@ import { closeBoard, openFully, readLaunch, type Launch } from './telegram-bridg
 import { useMatchClock } from './use-clock';
 import { clockText } from './utils/clock-text.util';
 
-import type { BoardView } from '@rondo/core/board/board-view.model';
-import type { Phone } from '@rondo/core/board/phone.model';
+import type { BoardViewSchema, PhoneSchema } from '@rondo/contracts';
 
 const refreshMs = 15_000;
 const browserRuntime = ManagedRuntime.make(FetchHttpClient.layer);
@@ -77,8 +76,8 @@ const Status = ({ words, count, isOffline }: { readonly words: BoardWords; reado
 };
 
 interface PitchProps {
-    readonly phone: Phone;
-    readonly board: BoardView;
+    readonly phone: typeof PhoneSchema.Type;
+    readonly board: typeof BoardViewSchema.Type;
     readonly field: 1 | 2;
 }
 

@@ -12,14 +12,13 @@ import { formatSessionLabel } from '../i18n/messages';
 
 import { badgeOfColour, badgeOfRow, paddedColours } from './badges';
 
-import type { Locale } from '../i18n/locale';
 import type { SessionView } from '../sessions/session.model';
-import type { DraftState } from './draft-state';
 import type { LineupPost, PostTeam } from './interface/lineup-post.interface';
 import type { TeamMember } from './interface/team-inputs.interface';
 import type { TeamPlacement } from './lineup-post';
+import type { DraftStateSchema, LocaleEnum } from '@rondo/contracts';
 
-export const postTeamsOf = (state: DraftState, members: readonly TeamMember[]): PostTeam[] => {
+export const postTeamsOf = (state: typeof DraftStateSchema.Type, members: readonly TeamMember[]): PostTeam[] => {
     const colours = paddedColours(state.colours, state.teams.length);
 
     return state.teams.map((personIds, index) => ({
@@ -48,7 +47,7 @@ export const postTeamsOf = (state: DraftState, members: readonly TeamMember[]): 
 export const postOf = (
     game: SessionView,
     teams: readonly PostTeam[],
-    options: { readonly locale: Locale; readonly showHandles: boolean; readonly isUpdate: boolean }
+    options: { readonly locale: `${LocaleEnum}`; readonly showHandles: boolean; readonly isUpdate: boolean }
 ): LineupPost => ({ title: formatSessionLabel(options.locale, game), teams, ...options });
 
 export const placementOf = (teams: readonly PostTeam[]): TeamPlacement[] =>

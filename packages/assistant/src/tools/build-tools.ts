@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { ActionSchema, PersonIdSchema, SessionIdSchema, VenueIdSchema, type VenueDetailsSchema } from '@rondo/contracts';
 import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { footballHistory } from '@rondo/core/menu/game-history.repository';
@@ -19,7 +20,7 @@ import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 
 import { propose, type ToolScope } from './propose';
-import { IsoDate, LocalTime, optionalNullable, toolSchema } from './tool-schema';
+import { IsoDate, LocalTime, optionalNullable, toolSchema, venueFields, reasonInput } from './tool-schema';
 import { withCoverage } from './with-coverage';
 
 import type { Db } from '@rondo/db/service/db.service';
@@ -29,20 +30,15 @@ export type ToolRunner = <Value, Failure>(
     effect: Effect.Effect<Value, Failure, Db | Telegram>
 ) => Promise<Value | { readonly error: string }>;
 
+const create = ActionSchema.cases.create_session.fields;
+const update = ActionSchema.cases.update_session.fields;
 const Range = Schema.Struct({ from: IsoDate, to: IsoDate });
 const Limit = optionalNullable(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })));
-const SessionRef = Schema.Struct({ sessionId: Schema.String.annotate({ description: 'session id from list_sessions' }) });
-const FieldCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 }));
-const Minimum = Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })));
+const SessionRef = Schema.Struct({ sessionId: SessionIdSchema.annotate({ description: 'session id from list_sessions' }) });
 const PollNote = Schema.String.annotate({ description: 'extra last line of the poll, only in the words of the admin' });
-const CancelReason = Schema.Literals(['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other']);
 
 const knownDetails = (details: {
-    readonly shortName?: string | null | undefined;
-    readonly station?: string | null | undefined;
-    readonly address?: string | null | undefined;
-    readonly district?: number | null | undefined;
-    readonly indoor?: boolean | null | undefined;
+    readonly [Key in keyof typeof VenueDetailsSchema.Type]?: (typeof VenueDetailsSchema.Type)[Key] | null;
 }) => ({
     ...(isNotEmptyString(details.shortName) ? { shortName: details.shortName } : {}),
     ...(isNotEmptyString(details.station) ? { station: details.station } : {}),
@@ -50,14 +46,6 @@ const knownDetails = (details: {
     ...(isDefined(details.district) ? { district: details.district } : {}),
     ...(isDefined(details.indoor) ? { indoor: details.indoor } : {})
 });
-
-const venueFields = {
-    shortName: optionalNullable(Schema.String.annotate({ description: 'name shown in polls' })),
-    station: optionalNullable(Schema.String.annotate({ description: 'nearest station as shown in polls' })),
-    address: optionalNullable(Schema.String),
-    district: optionalNullable(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 23 }))),
-    indoor: optionalNullable(Schema.Boolean)
-};
 
 const readTools = (scope: ToolScope, run: ToolRunner) => ({
     list_sessions: tool({
@@ -118,7 +106,7 @@ const readTools = (scope: ToolScope, run: ToolRunner) => ({
     player_history: tool({
         description:
             'One player, total and per year, as separate data points: polls (unit polls: answered, participation yes with two or more answers, no, unreadable, reserve) and games (unit games: with a yes vote, named in a posted squad, yes and in squad, yes without any posted squad, yes but not in the posted squad, in squad without a vote or despite a no, attendance recorded). Also name and nicknames. Polls and games are different units.',
-        inputSchema: toolSchema(Schema.Struct({ personId: Schema.String })),
+        inputSchema: toolSchema(Schema.Struct({ personId: PersonIdSchema })),
         execute: async input => await run(withCoverage(scope, playerHistory(scope.communityId, input.personId)))
     }),
     unresolved_aliases: tool({
@@ -147,13 +135,13 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
             Schema.Struct({
                 localDate: IsoDate,
                 localTime: LocalTime,
-                venueId: optionalNullable(Schema.String),
-                capacityMin: Minimum,
+                venueId: optionalNullable(VenueIdSchema),
+                capacityMin: create.capacityMin,
                 capacityMax: optionalNullable(Schema.Int),
-                fieldsPlanned: optionalNullable(FieldCount),
+                fieldsPlanned: create.fieldsPlanned,
                 title: optionalNullable(Schema.String),
                 note: optionalNullable(PollNote),
-                announce: Schema.Boolean
+                announce: create.announce
             })
         ),
         execute: async input =>
@@ -183,14 +171,14 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
             'Propose rescheduling or moving a game (date, time, venue, capacity, number of fields). notify=true posts the change in the group and mentions signed-up players.',
         inputSchema: toolSchema(
             Schema.Struct({
-                sessionId: Schema.String,
+                sessionId: SessionIdSchema,
                 localDate: optionalNullable(IsoDate),
                 localTime: optionalNullable(LocalTime),
-                venueId: optionalNullable(Schema.String),
-                capacityMin: Minimum,
-                capacityMax: optionalNullable(Schema.Int),
-                fieldsPlanned: optionalNullable(FieldCount),
-                notify: Schema.Boolean
+                venueId: optionalNullable(VenueIdSchema),
+                capacityMin: update.capacityMin,
+                capacityMax: update.capacityMax,
+                fieldsPlanned: update.fieldsPlanned,
+                notify: update.notify
             })
         ),
         execute: async input =>
@@ -210,7 +198,13 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
     }),
     propose_cancel_session: tool({
         description: 'Propose cancelling a game with a reason. notify=true posts it in the group.',
-        inputSchema: toolSchema(Schema.Struct({ sessionId: Schema.String, reason: CancelReason, notify: Schema.Boolean })),
+        inputSchema: toolSchema(
+            Schema.Struct({
+                sessionId: SessionIdSchema,
+                reason: reasonInput,
+                notify: ActionSchema.cases.cancel_session.fields.notify
+            })
+        ),
         execute: async input => await run(propose(scope, { _tag: 'cancel_session', ...input }))
     }),
     propose_announce_session: tool({
@@ -222,7 +216,7 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
         description:
             'Make teams for the players signed in for a game, the same way as the team editor, and propose posting them where the poll is. Never tell anyone about levels.',
         inputSchema: toolSchema(
-            Schema.Struct({ sessionId: Schema.String, teamCount: Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 4 })) })
+            Schema.Struct({ sessionId: SessionIdSchema, teamCount: Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 4 })) })
         ),
         execute: async input =>
             await run(
@@ -244,23 +238,23 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
     }),
     propose_link_alias: tool({
         description: 'Propose linking a line-up nickname (aliasId) to a player. Can be undone with propose_unlink_alias.',
-        inputSchema: toolSchema(Schema.Struct({ aliasId: Schema.String, personId: Schema.String })),
+        inputSchema: toolSchema(Schema.Struct({ aliasId: ActionSchema.cases.link_alias.fields.aliasId, personId: PersonIdSchema })),
         execute: async input => await run(propose(scope, { _tag: 'link_alias', ...input }))
     }),
     propose_unlink_alias: tool({
         description: 'Propose undoing the link between a line-up nickname and a player.',
-        inputSchema: toolSchema(Schema.Struct({ aliasId: Schema.String })),
+        inputSchema: toolSchema(Schema.Struct({ aliasId: ActionSchema.cases.link_alias.fields.aliasId })),
         execute: async input => await run(propose(scope, { _tag: 'unlink_alias', ...input }))
     }),
     propose_rename_person: tool({
         description: 'Propose changing the display name of a player.',
-        inputSchema: toolSchema(Schema.Struct({ personId: Schema.String, displayName: Schema.String })),
+        inputSchema: toolSchema(Schema.Struct({ personId: PersonIdSchema, displayName: Schema.String })),
         execute: async input => await run(propose(scope, { _tag: 'rename_person', ...input }))
     }),
     propose_grant_admin: tool({
         description:
             'Propose making a player an admin (organizer) of the community. They must have written to the bot or the group before.',
-        inputSchema: toolSchema(Schema.Struct({ personId: Schema.String })),
+        inputSchema: toolSchema(Schema.Struct({ personId: PersonIdSchema })),
         execute: async input => await run(propose(scope, { _tag: 'grant_admin', ...input }))
     }),
     propose_create_person: tool({
@@ -278,7 +272,7 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
             'Propose changing a venue: name, short name and station shown in polls, alias used in chat, address, Vienna district, indoor, or active=false to stop using it.',
         inputSchema: toolSchema(
             Schema.Struct({
-                venueId: Schema.String,
+                venueId: VenueIdSchema,
                 name: optionalNullable(Schema.String),
                 alias: optionalNullable(Schema.String),
                 active: optionalNullable(Schema.Boolean),
@@ -300,7 +294,7 @@ const proposalTools = (scope: ToolScope, run: ToolRunner) => ({
     propose_set_level: tool({
         description: 'Propose setting a confidential player level from 1 (weak) to 10 (strong), used for team balancing.',
         inputSchema: toolSchema(
-            Schema.Struct({ personId: Schema.String, level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 })) })
+            Schema.Struct({ personId: PersonIdSchema, level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 })) })
         ),
         execute: async input => await run(propose(scope, { _tag: 'set_rating', ...input }))
     })

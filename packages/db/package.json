@@ -4,6 +4,9 @@
     "private": true,
     "type": "module",
     "exports": {
+        "./schema/org.schema": "./src/schema/org.schema.ts",
+        "./schema/platform.schema": "./src/schema/platform.schema.ts",
+        "./service/db.service": "./src/service/db.service.ts",
         "./*": "./src/*.ts"
     },
     "scripts": {
@@ -16,6 +19,7 @@
     },
     "dependencies": {
         "@effect/sql-pg": "4.2.1",
+        "@rondo/contracts": "workspace:*",
         "drizzle-orm": "catalog:",
         "effect": "catalog:",
         "uuid": "catalog:"

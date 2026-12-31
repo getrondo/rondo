@@ -2,11 +2,11 @@ import { describe, expect, it } from '@effect/vitest';
 
 import { affinitiesOf, coloursFor, solveColoured } from '../src/teams/home-colours';
 
-import type { BadgeColour } from '../src/teams/interface/badge.interface';
 import type { ColouredRow } from '../src/teams/interface/home-colour.interface';
 import type { SolverPlayer } from '../src/teams/interface/solver.interface';
+import type { BadgeColourEnum } from '@rondo/contracts';
 
-const rgb: readonly BadgeColour[] = ['red', 'green', 'blue'];
+const rgb: readonly `${BadgeColourEnum}`[] = ['red', 'green', 'blue'];
 
 const player = (id: string, strength = 25): SolverPlayer => ({
     id,
@@ -19,7 +19,7 @@ const player = (id: string, strength = 25): SolverPlayer => ({
 });
 
 // One row per colour given, the newest first
-const historyOf = (id: string, colours: readonly (BadgeColour | null)[]): ColouredRow[] =>
+const historyOf = (id: string, colours: readonly (`${BadgeColourEnum}` | null)[]): ColouredRow[] =>
     colours.map((colour, index) => ({
         game: `g${String(index).padStart(2, '0')}`,
         date: new Date(Date.UTC(2026, 9, 1) - index * 86_400_000).toISOString().slice(0, 10),
@@ -28,9 +28,12 @@ const historyOf = (id: string, colours: readonly (BadgeColour | null)[]): Colour
         colour
     }));
 
-const times = (colour: BadgeColour, count: number): BadgeColour[] => Array.from({ length: count }, () => colour);
+const times = (colour: `${BadgeColourEnum}`, count: number): `${BadgeColourEnum}`[] => Array.from({ length: count }, () => colour);
 
-const regulars = (entries: readonly (readonly [string, readonly (BadgeColour | null)[]])[], fixed = new Map<string, BadgeColour>()) =>
+const regulars = (
+    entries: readonly (readonly [string, readonly (`${BadgeColourEnum}` | null)[]])[],
+    fixed = new Map<string, `${BadgeColourEnum}`>()
+) =>
     affinitiesOf(
         entries.flatMap(([id, colours]) => historyOf(id, colours)),
         new Map(entries.map(([id]) => [id, fixed.get(id) ?? null]))
@@ -76,7 +79,7 @@ describe('home colours', () => {
     });
 
     it('takes the most frequent set of colours for the team count, then the most played colours', () => {
-        const game = (colours: readonly BadgeColour[], index: number): ColouredRow[] =>
+        const game = (colours: readonly `${BadgeColourEnum}`[], index: number): ColouredRow[] =>
             colours.map((colour, team) => ({
                 game: `${colours.join('')}${index}`,
                 date: `2026-0${index}-01`,
@@ -101,7 +104,7 @@ describe('home colours', () => {
 
     it('gives each team the colour its players usually wear, weak habits included', () => {
         const players = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map(id => player(id));
-        const half = (colour: BadgeColour): BadgeColour[] => [...times(colour, 5), 'white', 'white'];
+        const half = (colour: `${BadgeColourEnum}`): `${BadgeColourEnum}`[] => [...times(colour, 5), 'white', 'white'];
         const affinities = regulars(players.map(({ id }, index) => [id, half(rgb[index % 3] ?? 'red')]));
         // Habits tie the three of one colour together, so only the colour of each team is open
         const habits = new Map(
@@ -164,7 +167,7 @@ describe('home colours', () => {
     });
 
     it('gives colours to five and six teams within a second', () => {
-        const all: readonly BadgeColour[] = ['red', 'blue', 'green', 'yellow', 'white', 'orange'];
+        const all: readonly `${BadgeColourEnum}`[] = ['red', 'blue', 'green', 'yellow', 'white', 'orange'];
         const players = Array.from({ length: 36 }, (_, index) => player(`p${String(index).padStart(2, '0')}`));
         const affinities = regulars(players.map(({ id }, index) => [id, times(all[index % 6] ?? 'red', 6)]));
         const started = performance.now();
@@ -178,7 +181,7 @@ describe('home colours', () => {
 
     it('keeps strong players apart in their own colours and together in one, but never against the levels', () => {
         const homes = ['r1', 'r2', 'r3', 'g1', 'g2', 'g3'];
-        const colourOf = (id: string): BadgeColour => (id.startsWith('r') ? 'red' : 'green');
+        const colourOf = (id: string): `${BadgeColourEnum}` => (id.startsWith('r') ? 'red' : 'green');
         const others = Array.from({ length: 8 }, (_, index) => `x${index}`);
         const affinities = regulars([...homes.map(id => [id, times(colourOf(id), 10)] as const), ...others.map(id => [id, []] as const)]);
         const level = [...homes, ...others].map(id => player(id));
@@ -196,7 +199,7 @@ describe('home colours', () => {
         const players = Array.from({ length: 12 }, (_, index) => player(`m${String(index).padStart(2, '0')}`));
         const anchor = [players.slice(0, 6), players.slice(6)].map(team => team.map(entry => entry.id));
         const affinities = regulars([['late', times('green', 10)]]);
-        const place = (colours: readonly BadgeColour[], locks = new Map<string, number>()) =>
+        const place = (colours: readonly `${BadgeColourEnum}`[], locks = new Map<string, number>()) =>
             solveColoured({ ...inputOf([...players, player('late')], 2), anchor, locks }, { colours, affinities })[0];
 
         expect(teamOf(place(['red', 'green'])?.teams ?? [], 'late')).toBe(1);

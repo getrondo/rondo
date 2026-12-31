@@ -6,5 +6,6 @@ From the repository root run
 
 ```sh
 bun run typecheck --filter=@rondo/web
+bun run test --filter=@rondo/web
 bun run lint
 ```

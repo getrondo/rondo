@@ -1,12 +1,13 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { CommunitySettingsSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import { community } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 
 import { ActionFailedError } from '../error/action-failed.error';
-import { resolveLocale, type Locale } from '../i18n/locale';
 import { countOf, text } from '../i18n/messages';
 
 import { descriptionHtml, descriptionText, placeOf, routeOf } from './place-block';
@@ -16,21 +17,17 @@ import type { PollGame, PollText } from '../interface/poll.interface';
 const questionLimit = 300;
 const answerLimit = 100;
 
-const PollTemplateSchema = Schema.Struct({
-    question: Schema.String.check(Schema.isPattern(/^(?:[^{}]|\{(?:weekday|date|time|place|station|fields|places)\})+$/u)),
-    answers: Schema.Tuple([Schema.NonEmptyString, Schema.NonEmptyString])
-});
-const decodeSettings = Schema.decodeUnknownEffect(Schema.Struct({ poll: Schema.optional(Schema.NullOr(PollTemplateSchema)) }));
+const decodeSettings = Schema.decodeUnknownEffect(CommunitySettingsSchema.mapFields(Struct.pick(['poll'])));
 
-const defaultTemplate = (locale: Locale): typeof PollTemplateSchema.Type => ({
+const defaultTemplate = (locale: `${LocaleEnum}`): NonNullable<(typeof CommunitySettingsSchema.Type)['poll']> => ({
     question: '⚽ {weekday}, {date}, {time} {place}, {station}\n\n{fields}, {places}',
     answers: [text(locale, 'pollIn'), text(locale, 'pollOut')]
 });
 
-const inWords = (locale: Locale, localDate: string, options: Intl.DateTimeFormatOptions): string =>
+const inWords = (locale: `${LocaleEnum}`, localDate: string, options: Intl.DateTimeFormatOptions): string =>
     new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(`${localDate}T12:00:00Z`));
 
-const valuesOf = (locale: Locale, game: PollGame): Readonly<Record<string, string | null>> => {
+const valuesOf = (locale: `${LocaleEnum}`, game: PollGame): Readonly<Record<string, string | null>> => {
     const weekday = inWords(locale, game.localDate, { weekday: 'long' });
 
     return {

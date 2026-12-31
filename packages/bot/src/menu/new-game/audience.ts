@@ -1,14 +1,14 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 
-import type { Draft, NewGameData } from './draft';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { NewGameData } from './draft';
+import type { DraftSchema, LocaleEnum } from '@rondo/contracts';
 
 export interface DestinationChoice {
     readonly key: string;
     readonly audience: readonly string[];
 }
 
-export const audienceOfDraft = (draft: Draft, data: NewGameData): readonly string[] => {
+export const audienceOfDraft = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): readonly string[] => {
     if (isNotEmptyArray(draft.audience)) {
         return draft.audience;
     }
@@ -18,12 +18,13 @@ export const audienceOfDraft = (draft: Draft, data: NewGameData): readonly strin
     return isDefined(first) ? [first.id] : [data.selfChatId];
 };
 
-export const isSelfAudience = (draft: Draft, data: NewGameData): boolean => audienceOfDraft(draft, data)[0] === data.selfChatId;
+export const isSelfAudience = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): boolean =>
+    audienceOfDraft(draft, data)[0] === data.selfChatId;
 
-export const quotedTitles = (titles: readonly string[], locale: Locale): string =>
+export const quotedTitles = (titles: readonly string[], locale: `${LocaleEnum}`): string =>
     titles.map(title => `«${title}»`).join(locale === 'uk' ? ' і ' : ' и ');
 
-export const destinationTitles = (draft: Draft, data: NewGameData): string[] => {
+export const destinationTitles = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): string[] => {
     const audience = audienceOfDraft(draft, data);
 
     return data.chats.filter(chat => audience.includes(chat.id)).map(chat => chat.title);

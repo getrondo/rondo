@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { ActionSchema, type Action } from '@rondo/core/actions/action.model';
+import { ActionSchema, type DraftSchema } from '@rondo/contracts';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { postingChatsOf } from '@rondo/core/community/community.repository';
 import { ActionFailedError, failureOf } from '@rondo/core/error/action-failed.error';
@@ -17,7 +17,7 @@ import { showScreen } from '../show-screen';
 import { writeState } from '../write-state';
 
 import { confirmScreen } from './game-actions.screens';
-import { awaitingOfView, sessionOf, type GameDraft, type GameListView } from './game-draft';
+import { awaitingOfView, sessionOf, type GameListView } from './game-draft';
 import { gameListScreen } from './game-lists';
 
 import type { MenuKey } from '../menu-text';
@@ -25,14 +25,14 @@ import type { NewGameData } from '../new-game/draft';
 import type { MenuUser } from '../screen.interface';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
-const encodeAction = Schema.encodeEffect(ActionSchema);
+const encodeAction = Schema.encodeEffect(ActionSchema, { onExcessProperty: 'error' });
 
 export interface ScreenAt {
     readonly messageId: number | null;
     readonly expected: number | null;
 }
 
-const saveGameDraft = (user: MenuUser, draft: GameDraft, at: ScreenAt) =>
+const saveGameDraft = (user: MenuUser, draft: typeof DraftSchema.cases.game.Type, at: ScreenAt) =>
     writeState(user, { messageId: at.messageId, awaiting: awaitingOfView[draft.view] ?? null, draft }, at.expected);
 
 const placeScreen = Effect.fn('Bot.placeGameScreen')(function* (
@@ -47,7 +47,7 @@ const placeScreen = Effect.fn('Bot.placeGameScreen')(function* (
 
 const withDestination = Effect.fn('Bot.withDestination')(function* (
     user: MenuUser,
-    action: Extract<Action, { _tag: 'announce_session' | 'forward_poll' }>
+    action: Extract<typeof ActionSchema.Type, { _tag: 'announce_session' | 'forward_poll' }>
 ) {
     const self = String(user.tgUserId);
 
@@ -78,7 +78,7 @@ const withDestination = Effect.fn('Bot.withDestination')(function* (
     return { ...placed, ...Option.match(poll, { onNone: () => ({}), onSome: ({ pollId }) => ({ pollId }) }) };
 });
 
-const withPreview = Effect.fn('Bot.withPreview')(function* (user: MenuUser, action: Action) {
+const withPreview = Effect.fn('Bot.withPreview')(function* (user: MenuUser, action: typeof ActionSchema.Type) {
     if (action._tag === 'announce_session' || action._tag === 'forward_poll') {
         return yield* withDestination(user, action);
     }
@@ -89,7 +89,7 @@ const withPreview = Effect.fn('Bot.withPreview')(function* (user: MenuUser, acti
 });
 
 // The poll itself is the preview of a forward: the text of the game may have changed since it was sent
-export const showPoll = Effect.fn('Bot.showPoll')(function* (tgUserId: bigint, action: Action) {
+export const showPoll = Effect.fn('Bot.showPoll')(function* (tgUserId: bigint, action: typeof ActionSchema.Type) {
     const poll = action._tag === 'forward_poll' ? yield* openPollOf(action.sessionId) : Option.none();
 
     if (Option.isSome(poll)) {
@@ -103,14 +103,21 @@ export const showPoll = Effect.fn('Bot.showPoll')(function* (tgUserId: bigint, a
 
 export const showConfirm = Effect.fn('Bot.showGameConfirm')(function* (
     user: MenuUser,
-    proposed: Action,
+    proposed: typeof ActionSchema.Type,
     at: ScreenAt,
     notice: string | null = null
 ) {
     const action = yield* withPreview(user, proposed);
     const encoded = yield* encodeAction(action).pipe(Effect.orDie);
     const summary = action._tag === 'announce_session' ? yield* describeAction(action, user.locale, user.communityId) : null;
-    const draft: GameDraft = { flow: 'game', view: 'confirm', page: 0, sessionId: sessionOf(action), action: encoded, summary };
+    const draft: typeof DraftSchema.cases.game.Type = {
+        flow: 'game',
+        view: 'confirm',
+        page: 0,
+        sessionId: sessionOf(action),
+        action: encoded,
+        summary
+    };
     const saved = yield* saveGameDraft(user, draft, at);
 
     if (Option.isNone(saved)) {
@@ -129,7 +136,14 @@ export const showGameList = Effect.fn('Bot.showGameList')(function* (
     data: NewGameData,
     list: { readonly view: GameListView; readonly page: number; readonly notice: MenuKey | null; readonly at: ScreenAt }
 ) {
-    const draft: GameDraft = { flow: 'game', view: list.view, page: list.page, sessionId: game.id, action: null, summary: null };
+    const draft: typeof DraftSchema.cases.game.Type = {
+        flow: 'game',
+        view: list.view,
+        page: list.page,
+        sessionId: game.id,
+        action: null,
+        summary: null
+    };
     const saved = yield* saveGameDraft(user, draft, list.at);
 
     if (Option.isNone(saved)) {

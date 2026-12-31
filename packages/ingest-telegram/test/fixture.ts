@@ -3,10 +3,10 @@ import { Db } from '@rondo/db/service/db.service';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
 
-export const testConfig: CommunityConfig = {
+export const testConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Type = {
     slug: 'test-fc',
     name: 'Test FC',
     timeZone: 'Europe/Vienna',

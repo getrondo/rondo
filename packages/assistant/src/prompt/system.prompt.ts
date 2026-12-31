@@ -1,18 +1,18 @@
 import { gameDurationMinutes } from '@rondo/core/sessions/local-time';
 
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
 export interface PromptContext {
     readonly communityName: string;
     readonly timezone: string;
     readonly today: string;
     readonly weekday: string;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly adminName: string;
     readonly adminPersonId: string;
 }
 
-const languageName: Readonly<Record<Locale, string>> = { uk: 'Ukrainian', ru: 'Russian' };
+const languageName: Readonly<Record<`${LocaleEnum}`, string>> = { uk: 'Ukrainian', ru: 'Russian' };
 
 export const buildSystemPrompt = (context: PromptContext): string =>
     [

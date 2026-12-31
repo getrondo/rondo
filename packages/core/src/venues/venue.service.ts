@@ -10,20 +10,15 @@ import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
 import { markPostStale } from '../record/mark-post-stale';
 
-import type { CommunityConfig } from '../config/community-config';
+import type { CommunitySettingsSchema, VenueDetailsSchema } from '@rondo/contracts';
 
-export interface VenueDetails {
-    readonly shortName?: string | undefined;
-    readonly station?: string | undefined;
-    readonly address?: string | undefined;
-    readonly district?: number | undefined;
-    readonly indoor?: boolean | undefined;
+type LocatedVenue = typeof VenueDetailsSchema.Type & {
     readonly lat?: number | null | undefined;
     readonly lng?: number | null | undefined;
     readonly mapUrl?: string | null | undefined;
-}
+};
 
-export interface VenuePatch extends VenueDetails {
+export interface VenuePatch extends LocatedVenue {
     readonly name?: string | undefined;
     readonly alias?: string | undefined;
     readonly active?: boolean | undefined;
@@ -55,7 +50,10 @@ export const findVenueByName = Effect.fn('Core.findVenueByName')(function* (comm
     return row ?? null;
 });
 
-export const withKnownVenues = Effect.fn('Core.withKnownVenues')(function* (communityId: string, config: CommunityConfig) {
+export const withKnownVenues = Effect.fn('Core.withKnownVenues')(function* (
+    communityId: string,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const db = yield* Db;
     const rows = yield* db
         .select({ id: venue.id, name: venue.name, kind: venue.kind, alias: venueAlias.aliasNorm })
@@ -71,7 +69,7 @@ export const withKnownVenues = Effect.fn('Core.withKnownVenues')(function* (comm
         )
     }));
 
-    return { ...config, venues: [...config.venues, ...known] } satisfies CommunityConfig;
+    return { ...config, venues: [...config.venues, ...known] } satisfies typeof CommunitySettingsSchema.fields.ingest.schema.Type;
 });
 
 export const attachVenue = Effect.fn('Core.attachVenue')(function* (communityId: string, sessionId: string, venueId: string) {
@@ -96,7 +94,7 @@ export const createVenue = Effect.fn('Core.createVenue')(function* (
         readonly name: string;
         readonly actorPersonId: string | null;
         readonly sessionId?: string | null | undefined;
-    } & VenueDetails
+    } & LocatedVenue
 ) {
     const { communityId, actorPersonId, name, sessionId, ...details } = input;
     const db = yield* Db;

@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { DrawRuleEnum, type LocaleEnum } from '@rondo/contracts';
 import { approverOf } from '@rondo/core/community/group-settings';
 import { ActionFailedError } from '@rondo/core/error/action-failed.error';
 import { countOf, formatSessionLabel } from '@rondo/core/i18n/messages';
@@ -6,7 +7,6 @@ import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { postRowOf, postStateOf, type PostState } from '@rondo/core/record/deliver-post';
 import { loadGame } from '@rondo/core/record/game-record.service';
 import { setRules } from '@rondo/core/record/game-rules.repository';
-import { drawRules, type GameRules } from '@rondo/core/record/interface/game-rules.interface';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { chunks } from '@rondo/core/utils/chunks.util';
 import { escapeHtml } from '@rondo/telegram/format/html';
@@ -24,7 +24,7 @@ import { choiceButton } from './record-post';
 import { drawRuleName, recordText, type RecordKey } from './record-text';
 
 import type { MenuButton, MenuUser, Screen, ScreenButton } from '../screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { GameRules } from '@rondo/core/record/interface/game-rules.interface';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const minuteSteps = [5, 6, 7, 8, 10, 12, 15];
@@ -115,7 +115,7 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* (user: MenuUser,
     return postScreenIn(user, game, target, state);
 });
 
-const goalsText = (locale: Locale, goals: number | null): string =>
+const goalsText = (locale: `${LocaleEnum}`, goals: number | null): string =>
     isDefined(goals) ? recordText(locale, 'goalLimit', { count: goals }) : recordText(locale, 'noLimit');
 
 interface RuleChoice {
@@ -124,7 +124,7 @@ interface RuleChoice {
     readonly options: readonly { readonly text: string; readonly isChosen: boolean; readonly rules: GameRules }[];
 }
 
-const choiceOf = (locale: Locale, kind: string, rules: GameRules, teamCount: number): RuleChoice | null => {
+const choiceOf = (locale: `${LocaleEnum}`, kind: string, rules: GameRules, teamCount: number): RuleChoice | null => {
     switch (kind) {
         case 'm': {
             const options = minuteSteps.map(minutes => ({
@@ -145,6 +145,7 @@ const choiceOf = (locale: Locale, kind: string, rules: GameRules, teamCount: num
             return { title: 'chooseGoals', perRow: 2, options };
         }
         case 'd': {
+            const drawRules: readonly `${DrawRuleEnum}`[] = Object.values(DrawRuleEnum);
             const options = drawRules
                 .filter(rule => rule !== 'both_leave' || teamCount > 3)
                 .map(drawRule => ({

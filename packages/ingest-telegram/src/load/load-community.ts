@@ -12,9 +12,11 @@ import { DuplicateVenueNameError } from '../error/duplicate-venue-name.error';
 
 import type { LoadContext, ReferenceIds } from '../interface/load-context.interface';
 import type { Transaction } from '../interface/transaction.type';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
-export const assertUniqueVenueNames = (config: CommunityConfig): Effect.Effect<void, DuplicateVenueNameError> => {
+export const assertUniqueVenueNames = (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+): Effect.Effect<void, DuplicateVenueNameError> => {
     const keysByName = new Map<string, string[]>();
 
     for (const { name, key } of config.venues) {
@@ -38,7 +40,10 @@ export const purgePreviousImport = Effect.fn('IngestTelegram.purgePreviousImport
     yield* transaction.delete(priceRule).where(and(eq(priceRule.communityId, communityId), eq(priceRule.note, 'import')));
 });
 
-export const upsertCommunity = Effect.fn('IngestTelegram.upsertCommunity')(function* (transaction: Transaction, config: CommunityConfig) {
+export const upsertCommunity = Effect.fn('IngestTelegram.upsertCommunity')(function* (
+    transaction: Transaction,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const [row] = yield* transaction
         .insert(community)
         .values({ slug: config.slug, name: config.name, timezone: config.timeZone, settings: { ingest: config } })

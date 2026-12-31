@@ -15,7 +15,7 @@ import { startOf } from './start-of';
 import type { PlannedSession } from '../extract/assemble-plan';
 import type { LoadContext } from '../interface/load-context.interface';
 import type { liveMessages } from './live-messages';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 type LiveMessages = Effect.Success<ReturnType<typeof liveMessages>>;
 
@@ -117,7 +117,7 @@ const messageIdsOf = ({ pollMessageIds, lineup }: PlannedSession): number[] => [
     ...(isDefined(lineup) ? [lineup.messageId] : [])
 ];
 
-export const matchOf = (planned: PlannedSession, { otherChats, timeZone }: CommunityConfig) => {
+export const matchOf = (planned: PlannedSession, { otherChats, timeZone }: typeof CommunitySettingsSchema.fields.ingest.schema.Type) => {
     const isMainPost = (messageId: number | undefined): boolean =>
         isDefined(messageId) && !isDefined(sourceOf(otherChats, messageId).chatId);
     const times = planned.statedTimes.map(localTime => startOf({ localDate: planned.localDate, localTime }, timeZone).getTime());

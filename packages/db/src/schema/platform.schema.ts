@@ -6,6 +6,8 @@ import { person, telegramAccount } from './identity.schema';
 import { community } from './org.schema';
 import { session } from './scheduling.schema';
 
+import type { PollOptionsSchema } from '@rondo/contracts';
+
 export const comms = pgSchema('comms');
 export const ingest = pgSchema('ingest');
 export const audit = pgSchema('audit');
@@ -38,7 +40,7 @@ export const telegramPoll = comms.table(
         chatId: bigint('chat_id', { mode: 'bigint' }).notNull(),
         messageId: bigint('message_id', { mode: 'number' }).notNull(),
         sessionId: requiredRef('session_id', () => session.id),
-        options: jsonb('options').$type<readonly string[]>().notNull(),
+        options: jsonb('options').$type<typeof PollOptionsSchema.Encoded>().notNull(),
         closedAt: instant('closed_at'),
         createdAt: createdAt()
     },

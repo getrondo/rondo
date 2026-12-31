@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { AwaitingEnum, type DraftSchema } from '@rondo/contracts';
 import { isUsualDay } from '@rondo/core/community/group-settings';
 import { minimumAt, predictGames, sizeAt, sizeOfPlace } from '@rondo/core/menu/game-suggestions';
 import { minimumOf } from '@rondo/core/sessions/session.model';
@@ -7,26 +8,30 @@ import { weekdayOf } from '@rondo/core/utils/weekday-of.util';
 import { fromShortId } from '../../utils/from-short-id.util';
 
 import { destinationChoices } from './audience';
-import { emptyDraft, type Draft, type DraftView, type NewGameData } from './draft';
+import { emptyDraft, type DraftView, type NewGameData } from './draft';
 
 import type { GameCandidate } from '@rondo/core/menu/past-game.interface';
 
-const awaitingByView: Partial<Record<DraftView, string>> = {
-    main: 'preview',
-    day: 'date',
-    time: 'time',
-    size: 'places',
-    note: 'note',
-    venue_name: 'venue_name',
-    map: 'venue_map',
-    address: 'venue_map'
+const awaitingByView: Partial<Record<DraftView, AwaitingEnum>> = {
+    main: AwaitingEnum.PREVIEW,
+    day: AwaitingEnum.DATE,
+    time: AwaitingEnum.TIME,
+    size: AwaitingEnum.PLACES,
+    note: AwaitingEnum.NOTE,
+    venue_name: AwaitingEnum.VENUE_NAME,
+    map: AwaitingEnum.VENUE_MAP,
+    address: AwaitingEnum.VENUE_MAP
 };
 
-export const awaitingOf = (draft: Draft): string | null => awaitingByView[draft.view] ?? null;
+export const awaitingOf = (draft: typeof DraftSchema.cases.new.Type): AwaitingEnum | null => awaitingByView[draft.view] ?? null;
 
 export const candidatesOf = (data: NewGameData): GameCandidate[] => predictGames(data.history, data.planned, data.today);
 
-const fromCandidate = (candidate: GameCandidate, data: NewGameData, kept: Draft | null): Draft => {
+const fromCandidate = (
+    candidate: GameCandidate,
+    data: NewGameData,
+    kept: typeof DraftSchema.cases.new.Type | null
+): typeof DraftSchema.cases.new.Type => {
     const linked = candidate.audience.filter(chatId => data.chats.some(chat => chat.id === chatId));
     const usual = data.chats.filter(chat => isUsualDay(chat, weekdayOf(candidate.localDate))).map(chat => chat.id);
     const grouped = isNotEmptyArray(linked) ? linked : usual;
@@ -49,16 +54,16 @@ const fromCandidate = (candidate: GameCandidate, data: NewGameData, kept: Draft 
         : { ...emptyDraft, localDate: candidate.localDate, sessionId: candidate.sessionId, audience };
 };
 
-export const startDraft = (data: NewGameData): Draft => {
+export const startDraft = (data: NewGameData): typeof DraftSchema.cases.new.Type => {
     const [first] = candidatesOf(data);
 
     return isDefined(first) ? fromCandidate(first, data, null) : { ...emptyDraft, manual: true, view: 'day', notice: 'tooLittle' };
 };
 
-const isComplete = (draft: Draft): boolean =>
+const isComplete = (draft: typeof DraftSchema.cases.new.Type): boolean =>
     isDefined(draft.localDate) && isDefined(draft.venueId) && isDefined(draft.localTime) && draft.sized;
 
-const nextView = (draft: Draft): DraftView => {
+const nextView = (draft: typeof DraftSchema.cases.new.Type): DraftView => {
     if (!draft.manual) {
         return 'main';
     }
@@ -73,9 +78,14 @@ const nextView = (draft: Draft): DraftView => {
     return missing.find(([done]) => !done)?.[1] ?? 'main';
 };
 
-export const advance = (draft: Draft): Draft => ({ ...draft, view: nextView(draft), notice: null, summary: null });
+export const advance = (draft: typeof DraftSchema.cases.new.Type): typeof DraftSchema.cases.new.Type => ({
+    ...draft,
+    view: nextView(draft),
+    notice: null,
+    summary: null
+});
 
-const previousView = (draft: Draft): DraftView => {
+const previousView = (draft: typeof DraftSchema.cases.new.Type): DraftView => {
     if (draft.view === 'venues' || draft.view === 'venue_name') {
         return 'place';
     }
@@ -90,7 +100,7 @@ const previousView = (draft: Draft): DraftView => {
     return position > 0 ? (order[position - 1] ?? 'day') : 'day';
 };
 
-const back = (draft: Draft): Draft => {
+const back = (draft: typeof DraftSchema.cases.new.Type): typeof DraftSchema.cases.new.Type => {
     if (draft.view === 'map' || draft.view === 'address') {
         return advance(draft);
     }
@@ -105,7 +115,12 @@ const back = (draft: Draft): Draft => {
 export const isPastToday = (data: NewGameData, localDate: string | null, localTime: string | null) =>
     localDate === data.today && isDefined(localTime) && localTime <= data.nowTime;
 
-export const withVenue = (draft: Draft, venueId: string, data: NewGameData, view: DraftView | null): Draft => {
+export const withVenue = (
+    draft: typeof DraftSchema.cases.new.Type,
+    venueId: string,
+    data: NewGameData,
+    view: DraftView | null
+): typeof DraftSchema.cases.new.Type => {
     const size = sizeOfPlace(data.history, venueId);
     const fields = size.fields ?? draft.fields;
     const resized = draft.manual || draft.custom ? {} : { fields, places: size.places ?? draft.places, minimum: null };
@@ -114,22 +129,23 @@ export const withVenue = (draft: Draft, venueId: string, data: NewGameData, view
     return isDefined(view) ? { ...next, view, notice: null, summary: null } : advance(next);
 };
 
-export const draftMinimum = (draft: Draft, data: NewGameData) =>
+export const draftMinimum = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData) =>
     minimumOf(draft.minimum ?? minimumAt(data.history, draft.venueId), draft.places, draft.fields);
 
-const stepMinimum = (draft: Draft, data: NewGameData, step: number): Draft => {
+const stepMinimum = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, step: number): typeof DraftSchema.cases.new.Type => {
     const minimum = Math.min(99, Math.max(1, draftMinimum(draft, data) + step));
     const places = isDefined(draft.places) ? Math.max(draft.places, minimum) : null;
 
     return { ...draft, minimum, places, custom: true, notice: null, summary: null };
 };
 
-export const withPlaces = (draft: Draft, places: number | null): Draft => advance({ ...draft, places, sized: true, custom: true });
+export const withPlaces = (draft: typeof DraftSchema.cases.new.Type, places: number | null): typeof DraftSchema.cases.new.Type =>
+    advance({ ...draft, places, sized: true, custom: true });
 
-export const placesOf = (draft: Draft, data: NewGameData): number =>
+export const placesOf = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): number =>
     draft.places ?? sizeAt(data.history, draft.venueId, draft.localDate ?? data.today).places ?? 15 * (draft.fields ?? 1);
 
-const stepPlaces = (draft: Draft, data: NewGameData, step: number): Draft => {
+const stepPlaces = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, step: number): typeof DraftSchema.cases.new.Type => {
     const places = Math.min(99, Math.max(1, placesOf(draft, data) + step));
 
     return { ...draft, places, sized: true, custom: true, summary: null, notice: null };
@@ -137,7 +153,7 @@ const stepPlaces = (draft: Draft, data: NewGameData, step: number): Draft => {
 
 const compact = (value: string): string => `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
 
-const restoreOf = (draft: Draft): Draft['restore'] => ({
+const restoreOf = (draft: typeof DraftSchema.cases.new.Type): (typeof DraftSchema.cases.new.Type)['restore'] => ({
     localDate: draft.localDate,
     localTime: draft.localTime,
     venueId: draft.venueId,
@@ -150,7 +166,9 @@ const restoreOf = (draft: Draft): Draft['restore'] => ({
     sessionId: draft.sessionId
 });
 
-const ops: Readonly<Record<string, (draft: Draft, arg: string, data: NewGameData) => Draft>> = {
+const ops: Readonly<
+    Record<string, (draft: typeof DraftSchema.cases.new.Type, arg: string, data: NewGameData) => typeof DraftSchema.cases.new.Type>
+> = {
     a: (draft, arg, data) => {
         const picked = candidatesOf(data).find(candidate => candidate.localDate === compact(arg));
 
@@ -202,7 +220,12 @@ const ops: Readonly<Record<string, (draft: Draft, arg: string, data: NewGameData
     b: draft => back(draft)
 };
 
-export const applyOp = (draft: Draft, op: string, arg: string, data: NewGameData): Draft => {
+export const applyOp = (
+    draft: typeof DraftSchema.cases.new.Type,
+    op: string,
+    arg: string,
+    data: NewGameData
+): typeof DraftSchema.cases.new.Type => {
     const apply = ops[op];
 
     return isDefined(apply) ? apply(draft, arg, data) : draft;

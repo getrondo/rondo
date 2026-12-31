@@ -1,24 +1,15 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { AwaitingEnum, type DraftStateSchema, type PasteSchema } from '@rondo/contracts';
 import { consumeAdminState, loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
 import { addGuests } from '@rondo/core/signups/roster.service';
 import { badgeOfColour } from '@rondo/core/teams/badges';
-import { playersOf, setColour, teamIndexOf, withChange, movePlayers, type DraftState } from '@rondo/core/teams/draft-state';
-import {
-    applyPaste,
-    choose,
-    isSameName,
-    openQuestion,
-    parsePaste,
-    PasteSchema,
-    resolvePaste,
-    type Paste
-} from '@rondo/core/teams/paste-lineup';
+import { playersOf, setColour, teamIndexOf, withChange, movePlayers } from '@rondo/core/teams/draft-state';
+import { applyPaste, choose, isSameName, openQuestion, parsePaste, resolvePaste } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, loadDraft, lockedVersion } from '@rondo/core/teams/team-draft.service';
 import { Db } from '@rondo/db/service/db.service';
 import { escapeHtml } from '@rondo/telegram/format/html';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
 
 import { failureText } from '../failure-text';
 
@@ -26,19 +17,17 @@ import { teamsData, type TeamsTap } from './teams-callback';
 import { editorScreen } from './teams-editor.screen';
 import { joinTyped } from './teams-join';
 import { teamsText } from './teams-text';
-import { actorOf, loadView, showTeams, TeamsDraftSchema } from './teams-view';
+import { actorOf, decodePaste, decodeTeamsDraft, loadView, showTeams } from './teams-view';
 
 import type { MenuUser, Screen } from '../screen.interface';
 import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
 
-const decodeDraft = Schema.decodeUnknownOption(TeamsDraftSchema);
-const decodePaste = Schema.decodeUnknownOption(PasteSchema);
 const hostWithGuests = /^(?<name>[^\n+]*[^\s+])\s*\+\s*(?<count>[1-9])$/u;
 
 const changeLatest = Effect.fn('Bot.changeLatestDraft')(function* (
     user: MenuUser,
     sessionId: string,
-    transform: (state: DraftState) => DraftState
+    transform: (state: typeof DraftStateSchema.Type) => typeof DraftStateSchema.Type
 ) {
     const row = yield* loadDraft(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
 
@@ -85,7 +74,7 @@ const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
 
 const questionScreen = (
     user: MenuUser,
-    paste: Paste,
+    paste: typeof PasteSchema.Type,
     base: { readonly sessionId: string; readonly version: number; readonly page: number }
 ): Screen | null => {
     const { ambiguous, unknown } = openQuestion(paste);
@@ -116,7 +105,12 @@ const questionScreen = (
         : null;
 };
 
-const placePaste = Effect.fn('Bot.placePaste')(function* (user: MenuUser, sessionId: string, paste: Paste, addUnknown: boolean | null) {
+const placePaste = Effect.fn('Bot.placePaste')(function* (
+    user: MenuUser,
+    sessionId: string,
+    paste: typeof PasteSchema.Type,
+    addUnknown: boolean | null
+) {
     const { ambiguous, unknown } = openQuestion(paste);
 
     if (ambiguous >= 0 || (isNotEmptyArray(unknown) && !isDefined(addUnknown))) {
@@ -132,7 +126,7 @@ const placePaste = Effect.fn('Bot.placePaste')(function* (user: MenuUser, sessio
         const playing = new Set([...state.teams.flat(), ...state.pending, ...placed.teams.flat()]);
         const teams = placed.teams.map(members => members.filter(personId => playing.has(personId)));
         const mentioned = new Set(teams.flat());
-        const next: DraftState = {
+        const next: typeof DraftStateSchema.Type = {
             ...withChange(state, {
                 teams,
                 pending: [...playing].filter(personId => !mentioned.has(personId)),
@@ -181,7 +175,7 @@ const showPasted = Effect.fn('Bot.showPasted')(function* (
 });
 
 const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, row: AdminStateRow, text: string) {
-    const draft = decodeDraft(row.draft);
+    const draft = decodeTeamsDraft(row.draft);
 
     if (Option.isNone(draft)) {
         return false;
@@ -233,14 +227,14 @@ const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, r
 export const handleTeamsInput = (user: MenuUser, row: AdminStateRow, text: string) =>
     typedInput(user, row, text).pipe(
         Effect.catchTag('ActionFailedError', error => {
-            const sessionId = Option.getOrNull(decodeDraft(row.draft))?.sessionId ?? '';
+            const sessionId = Option.getOrNull(decodeTeamsDraft(row.draft))?.sessionId ?? '';
             return showEditor(user, sessionId, null, [failureText(user.locale, error.failure).text]).pipe(Effect.as(true));
         })
     );
 
 export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {
     const state = yield* loadAdminState(user.tgUserId, user.now);
-    const draft = state.pipe(Option.flatMap(row => decodeDraft(row.draft)));
+    const draft = state.pipe(Option.flatMap(row => decodeTeamsDraft(row.draft)));
     const paste = draft.pipe(Option.flatMap(value => decodePaste(value.paste)));
 
     if (
@@ -265,7 +259,13 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: M
 
     const answered = tap.op === 'U' ? paste.value : choose(paste.value, index, member?.candidates[Number(second)]?.personId ?? null);
     // The answer is taken, and the paste cleared or its next question stored, in one transaction: a retried tap finds nothing to answer
-    const withPaste = (next: Paste | null) => ({ ...state.value, draft: { ...draft.value, paste: next }, now: user.now });
+    const awaiting = Object.values(AwaitingEnum).find(value => value === state.value.awaiting) ?? null;
+    const withPaste = (next: typeof PasteSchema.Type | null) => ({
+        ...state.value,
+        awaiting,
+        draft: { ...draft.value, paste: next },
+        now: user.now
+    });
     const outcome = yield* Db.use(db =>
         db.transaction(() =>
             Effect.gen(function* () {
