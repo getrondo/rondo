@@ -12,6 +12,7 @@ import {
 } from '@rondo/core/board/phone';
 import { useRef, useState } from 'react';
 
+import styles from './board.module.css';
 import { FieldPanel, freePairs, type Panel } from './field-panel';
 import { LiveActions } from './live-actions';
 import { Pitch } from './pitch';
@@ -28,6 +29,8 @@ import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 
 // Two goals of one team in less than a second are one goal and a shaking finger
 const doubleTapMs = 900;
+// A second undo is wanted sooner than a second goal
+const doubleActionMs = 500;
 
 const tapNow = () => ({ now: Date.now(), newId: () => crypto.randomUUID() });
 
@@ -47,7 +50,7 @@ interface LiveFieldProps {
 export const LiveField = ({ store, phone, board, field, isOffline, words }: LiveFieldProps) => {
     const [panel, setPanel] = useState<Panel>({ kind: 'idle', recorded: null });
     const [incoming, setIncoming] = useState<number | null>(null);
-    const lastTap = useRef({ at: 0, side: 0 });
+    const lastTap = useRef({ at: 0, on: '' });
     const view = fieldView(phone, board, field);
     const { teams, score } = view;
     const clock = useMatchClock(view, board.rules.minutes);
@@ -62,14 +65,30 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
     // Another window may have moved on, and its taps belong to the board it had
     const change = (step: (before: Phone, current: BoardView) => Phone) => store.change(before => step(before, before.board ?? board));
 
-    const goal = (side: 0 | 1) => {
+    const isShaky = (on: string, pauseMs: number): boolean => {
         const at = Date.now();
+        const { current } = lastTap;
+        // The sheet has just closed, and the pitch lies under it
+        const pause = current.on === 'sheet' ? doubleActionMs : pauseMs;
 
-        if (lastTap.current.side === side && at - lastTap.current.at < doubleTapMs) {
+        if ((current.on === on || current.on === 'sheet') && at - current.at < pause) {
+            return true;
+        }
+
+        lastTap.current = { at, on };
+
+        return false;
+    };
+
+    const fromSheet = (action: () => void) => {
+        lastTap.current = { at: Date.now(), on: 'sheet' };
+        action();
+    };
+    const goal = (side: 0 | 1) => {
+        if (isShaky(`goal ${side}`, doubleTapMs)) {
             return;
         }
 
-        lastTap.current = { at, side };
         const goalId = crypto.randomUUID();
         change((before, current) => addGoal(before, current, tapNow(), { goalId, field, side }));
         feel('goal');
@@ -85,6 +104,12 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
         feel('light');
         setIncoming(null);
         setPanel({ kind: 'idle', recorded: { teams, score } });
+    };
+    // The buttons change their meaning after a tap, so a shaking finger would do the next thing too
+    const act = (action: () => void) => {
+        if (!isShaky('action', doubleActionMs)) {
+            action();
+        }
     };
     const goOn = () => {
         if (!view.isBegun) {
@@ -135,17 +160,22 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
                     isRematch={isRematch(view, last)}
                     canChange={isDefined(last) && isRescue}
                     words={words}
-                    onPanel={setPanel}
+                    onPanel={next => fromSheet(() => setPanel(next))}
                     onCredit={credit => store.change(before => creditGoal(before, tapNow(), credit))}
-                    onLeaves={team => finish({ leaves: team })}
-                    onPair={pair => {
-                        store.change(before => choosePair(before, field, pair));
-                        setPanel({ kind: 'idle', recorded: null });
-                    }}
+                    onLeaves={team => fromSheet(() => finish({ leaves: team }))}
+                    onPair={pair =>
+                        fromSheet(() => {
+                            store.change(before => choosePair(before, field, pair));
+                            setPanel({ kind: 'idle', recorded: null });
+                        })
+                    }
                 />
             </Pitch>
             {/* It keeps its room while another question is open */}
             <Resting board={board} view={view} nextPair={isChoosing ? null : nextPair} words={words} onIncoming={setIncoming} />
+            <p role="status" className={styles.unseen}>
+                {view.isGoalLimit ? words('limit') : ''}
+            </p>
             <LiveActions
                 board={board}
                 view={view}
@@ -156,9 +186,9 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
                 canChange={canChange}
                 isRescue={isRescue}
                 words={words}
-                onUndo={undo}
-                onChange={() => setPanel({ kind: 'pairs' })}
-                onGoOn={goOn}
+                onUndo={() => act(undo)}
+                onChange={() => act(() => setPanel({ kind: 'pairs' }))}
+                onGoOn={() => act(goOn)}
             />
         </>
     );

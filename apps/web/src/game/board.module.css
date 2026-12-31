@@ -242,6 +242,7 @@
 }
 
 .choices[data-wide='true'] {
+    grid-auto-rows: max-content;
     grid-template-columns: 1fr 1fr;
 }
 
@@ -263,6 +264,15 @@
     transition: transform 140ms var(--ease-out);
 }
 
+/* Two long names may differ only at the end */
+.board .choices[data-wide='true'] button {
+    padding: 4px;
+    overflow: visible;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .board .choices button:has(> span > span) {
     height: 60px;
     padding: 0;
@@ -282,6 +292,16 @@
 .board .choices button:disabled {
     background: transparent;
     color: var(--soft);
+}
+
+/* Only for a screen reader */
+.unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
 }
 
 .notes {
@@ -540,6 +560,10 @@
     .board .choices button {
         padding: 0 4px;
         font-size: 14.5px;
+    }
+
+    .board .choices[data-wide='true'] button {
+        font-size: 13.5px;
     }
 
     .board .quiet {
