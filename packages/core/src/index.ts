@@ -16,6 +16,7 @@ export { failureOf } from './@generic/util/failure-of.util.ts';
 export { formatSessionLabel } from './@generic/util/format-session-label.util.ts';
 export { insertMany } from './@generic/util/insert-many.util.ts';
 export { instantToLocalDate } from './@generic/util/instant-to-local-date.util.ts';
+export { isCalendarDate } from './@generic/util/is-calendar-date.util.ts';
 export { normalizeAlias } from './@generic/util/normalize-alias.util.ts';
 export { plainText } from './@generic/util/plain-text.util.ts';
 export { refusedAsNone } from './@generic/util/refused-as-none.util.ts';

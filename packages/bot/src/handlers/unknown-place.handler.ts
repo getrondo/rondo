@@ -1,7 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
-import { extractPlace } from '@rondo/assistant/extract-place';
+import { PlaceService } from '@rondo/assistant';
 import { causeCodes, type TelegramUserInterface, VenueService } from '@rondo/core';
+import { TelegramApiError } from '@rondo/telegram';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 
 import { proposeToAdmin } from '../context/propose-to-admin';
 
@@ -10,9 +13,10 @@ const propose = Effect.fn('Bot.proposeVenue')(function* (
     admin: TelegramUserInterface,
     place: { readonly sessionId: string; readonly text: string }
 ) {
+    const places = yield* PlaceService;
     const venueService = yield* VenueService;
 
-    const name = yield* extractPlace(place.text);
+    const name = yield* places.extract(place.text);
 
     if (!isDefined(name)) {
         return;
@@ -33,6 +37,12 @@ export const proposeUnknownPlace = (
     place: { readonly sessionId: string; readonly text: string }
 ) =>
     propose(communityId, admin, place).pipe(
-        Effect.tapCause(cause => Effect.logError('[group] venue not proposed', causeCodes(cause))),
+        Effect.tapCause(cause => {
+            const error = Cause.squash(cause);
+            return Effect.logError('assistant_place_failed', causeCodes(cause), {
+                sessionId: place.sessionId,
+                ...(Schema.is(TelegramApiError)(error) ? { isUncertain: error.isUncertain } : {})
+            });
+        }),
         Effect.ignore
     );

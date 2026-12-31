@@ -61,7 +61,6 @@
         "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
-        "@rondo/telegram": "workspace:*",
         "ai": "catalog:",
         "drizzle-orm": "catalog:",
         "effect": "catalog:",
@@ -69,6 +68,7 @@
       "devDependencies": {
         "@effect/vitest": "catalog:",
         "@electric-sql/pglite": "catalog:",
+        "@rondo/telegram": "workspace:*",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
       },

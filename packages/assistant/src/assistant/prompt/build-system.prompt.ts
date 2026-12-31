@@ -2,7 +2,7 @@ import { gameDurationMinutes } from '@rondo/core';
 
 import type { LocaleEnum } from '@rondo/contracts';
 
-export interface PromptContext {
+interface PromptContext {
     readonly communityName: string;
     readonly timezone: string;
     readonly today: string;

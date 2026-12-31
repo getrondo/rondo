@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
+import { AssistantTestLayer } from '@rondo/assistant/testing';
 import { SessionService } from '@rondo/core';
 import { proposeAs, teamsActionAsOwner, seedCommunity, seedConfig, CoreTestLayer } from '@rondo/core/testing';
 import { DbService, community, membership, processedUpdate, session, signup, telegramAccount, telegramPoll, venue } from '@rondo/db';
@@ -129,7 +129,7 @@ const promoteIn = Effect.fn('test.promoteIn')(function* (chatId: number, communi
     return sessionId;
 });
 
-const testLayer = Layer.mergeAll(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), AiGateway.layerFor(model));
+const testLayer = Layer.merge(DialogService.layer, AssistantTestLayer(model)).pipe(Layer.provideMerge(CoreTestLayer));
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();

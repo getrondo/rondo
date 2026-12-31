@@ -4,7 +4,8 @@
     "private": true,
     "type": "module",
     "exports": {
-        "./*": "./src/*.ts"
+        ".": "./src/index.ts",
+        "./testing": "./src/testing.ts"
     },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
@@ -15,7 +16,6 @@
         "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
-        "@rondo/telegram": "workspace:*",
         "ai": "catalog:",
         "drizzle-orm": "catalog:",
         "effect": "catalog:"
@@ -23,6 +23,7 @@
     "devDependencies": {
         "@effect/vitest": "catalog:",
         "@electric-sql/pglite": "catalog:",
+        "@rondo/telegram": "workspace:*",
         "@types/node": "catalog:",
         "@types/bun": "catalog:"
     }

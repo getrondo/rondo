@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 
-import { buildSystemPrompt } from '../src/prompt/system.prompt';
+import { buildSystemPrompt } from '../../src/assistant/prompt/build-system.prompt.ts';
 
 describe('system prompt', () => {
     const context = {

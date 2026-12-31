@@ -1,4 +1,4 @@
-import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
+import { AiGatewayService, AssistantLayer } from '@rondo/assistant';
 import 'server-only';
 import { DialogService } from '@rondo/bot/dialog/service/dialog.service';
 import { CoreLayer } from '@rondo/core';
@@ -8,9 +8,10 @@ import * as Layer from 'effect/Layer';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
 
 export const serverRuntime = ManagedRuntime.make(
-    Layer.mergeAll(
-        Layer.merge(CoreLayer, DialogService.layer).pipe(Layer.provideMerge(DbService.layer)),
-        TelegramService.layer,
-        AiGateway.layer
+    AssistantLayer.pipe(
+        Layer.provide(AiGatewayService.layer),
+        Layer.provideMerge(Layer.merge(CoreLayer, DialogService.layer)),
+        Layer.provideMerge(DbService.layer),
+        Layer.merge(TelegramService.layer)
     )
 );

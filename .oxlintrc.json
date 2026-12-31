@@ -39,6 +39,7 @@
         "architecture": {
             "rootModules": {
                 "apps/web": "server",
+                "packages/assistant": "assistant",
                 "packages/core": "core",
                 "packages/lint": "plugin"
             },
@@ -67,6 +68,7 @@
                 "packages/db/src/migration.ts",
                 "packages/db/src/testing.ts",
                 "packages/telegram/src/testing.ts",
+                "packages/assistant/src/testing.ts",
                 "packages/core/src/testing.ts"
             ],
             "entryDirs": ["packages/db/script", "packages/telegram/script", "packages/core/script"],
@@ -974,12 +976,7 @@
             }
         },
         {
-            "files": [
-                "apps/web/src/game/board-store.ts",
-                "apps/web/src/game/field-panel.tsx",
-                "apps/web/src/game/live-field.tsx",
-                "packages/assistant/src/tools/build-tools.ts"
-            ],
+            "files": ["apps/web/src/game/board-store.ts", "apps/web/src/game/field-panel.tsx", "apps/web/src/game/live-field.tsx"],
             "rules": {
                 "max-lines-per-function": "off"
             }
@@ -1175,7 +1172,7 @@
             }
         },
         {
-            "files": ["apps/web/**", "packages/assistant/**", "packages/bot/**", "packages/ingest-telegram/**"],
+            "files": ["apps/web/**", "packages/bot/**", "packages/ingest-telegram/**"],
             "rules": {
                 "architecture/file-layout": "off",
                 "architecture/one-export-per-file": "off",
@@ -1191,13 +1188,7 @@
                 "apps/web/src/app/api/telegram/route.ts",
                 "apps/web/src/server/cron-route.ts",
                 "apps/web/src/server/post-route.ts",
-                "apps/web/src/server/server.runtime.ts",
-                "packages/bot/src/context/follow-up.ts",
-                "packages/bot/src/handlers/private-message.handler.ts",
-                "packages/bot/src/handlers/unknown-place.handler.ts",
-                "packages/bot/test/handle-update.test.ts",
-                "packages/bot/test/new-game.test.ts",
-                "packages/bot/test/support/test-layer.ts"
+                "apps/web/src/server/server.runtime.ts"
             ],
             "rules": {
                 "architecture/module-boundaries": "off"
