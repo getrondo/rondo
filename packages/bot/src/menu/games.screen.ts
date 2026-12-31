@@ -12,10 +12,10 @@ import {
     PollPostService,
     SessionService,
     CommunityService,
-    SquadService
+    SquadService,
+    SessionDeletionService,
+    teamName
 } from '@rondo/core';
-import { hasOnlyAdminVotes, isDeletableSession } from '@rondo/core/sessions/delete-session';
-import { teamName } from '@rondo/core/teams/lineup-post';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
@@ -233,8 +233,9 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     user: MenuUser,
     sessionId: string,
     header: CardHeader | null,
-    card: { readonly page: number; readonly isChoosing?: boolean }
+    { page, isChoosing }: { readonly page: number; readonly isChoosing?: boolean }
 ) {
+    const sessionDeletionService = yield* SessionDeletionService;
     const pollAudienceService = yield* PollAudienceService;
     const seatService = yield* SeatService;
     const squadService = yield* SquadService;
@@ -242,7 +243,6 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     const sessionService = yield* SessionService;
     const pollPostService = yield* PollPostService;
 
-    const { page } = card;
     const game = yield* sessionService.require(user.communityId, sessionId);
     const roster = yield* seatService.roster(sessionId);
     const signed = roster.filter(entry => entry.status === 'in' && entry.role === 'field');
@@ -250,11 +250,11 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     const chats = yield* communityService.postingChatsOf(user.communityId);
     const audience = (yield* pollAudienceService.audience(sessionId)).map(target => target.chatId);
     const isOpen = yield* pollPostService.hasOpenPoll(sessionId);
-    const onlyAdmins = yield* hasOnlyAdminVotes(user.communityId, sessionId);
-    const canDelete = yield* isDeletableSession(user.communityId, sessionId, user.today);
+    const onlyAdmins = yield* sessionDeletionService.hasOnlyAdminVotes(user.communityId, sessionId);
+    const canDelete = yield* sessionDeletionService.isDeletable(user.communityId, sessionId, user.today);
     const unknown = yield* pollAudienceService.unknownForwardsOf(sessionId);
     const stored = yield* squadService.storedTeams(sessionId);
-    const result = resultOf(user, game, { teams: stored, squad: yield* squadService.fingerprint(sessionId) }, card.isChoosing === true);
+    const result = resultOf(user, game, { teams: stored, squad: yield* squadService.fingerprint(sessionId) }, isChoosing === true);
     const state: CardState = {
         hasPoll: isNotEmptyArray(audience) || isOpen,
         canDelete,

@@ -6,8 +6,8 @@ import * as Effect from 'effect/Effect';
 
 import { PersonService } from '../../src/person/service/person.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
+import { ScheduleService } from '../../src/schedule/service/schedule.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
-import { finishPastSessions } from '../../src/sessions/finish-session.ts';
 import { SeatService } from '../../src/signup/service/seat.service.ts';
 import { SignupService } from '../../src/signup/service/signup.service.ts';
 import { CoreTestLayer, seedGame } from '../../src/testing.ts';
@@ -17,8 +17,9 @@ const squadAt = new Date('2026-12-04T17:00:00Z');
 const beforeSquad = new Date('2026-12-04T16:00:00Z');
 const afterSquad = new Date('2026-12-04T18:00:00Z');
 const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function* (sessionId: string) {
+    const scheduleService = yield* ScheduleService;
     const db = yield* DbService;
-    yield* finishPastSessions(afterGame);
+    yield* scheduleService.finishPast(afterGame);
 
     return yield* db.select({ personId: attendance.personId }).from(attendance).where(eq(attendance.sessionId, sessionId));
 });
@@ -100,6 +101,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
 
     it.effect('reconciles the automatic attendance with the final roster and keeps what an admin marked', () =>
         recordTelegram(function* () {
+            const scheduleService = yield* ScheduleService;
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-reconciled');
@@ -118,7 +120,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
                 { sessionId, personId: gone, outcome: 'attended', source: 'bot' },
                 { sessionId, personId: marked, outcome: 'no_show', source: 'manual' }
             ]);
-            yield* finishPastSessions(afterGame);
+            yield* scheduleService.finishPast(afterGame);
             const rows = yield* db
                 .select({ personId: attendance.personId, outcome: attendance.outcome })
                 .from(attendance)

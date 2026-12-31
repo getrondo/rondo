@@ -7,11 +7,11 @@ import * as Effect from 'effect/Effect';
 import { PersonMergeService } from '../../src/person/service/person-merge.service.ts';
 import { PersonService } from '../../src/person/service/person.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
+import { ScheduleService } from '../../src/schedule/service/schedule.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
-import { updateSession } from '../../src/sessions/update-session.ts';
 import { SeatService } from '../../src/signup/service/seat.service.ts';
 import { VoteService } from '../../src/signup/service/vote.service.ts';
-import { setHomeColour } from '../../src/teams/team.service.ts';
+import { TeamPreferenceService } from '../../src/team/service/team-preference.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
 
@@ -20,6 +20,7 @@ const nextJoined = new Date('2026-11-02T00:00:00Z');
 layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
     it.effect('merges two accounts of one player and refuses when both are in one game', () =>
         recordTelegram(function* () {
+            const teamPreferenceService = yield* TeamPreferenceService;
             const telegramAccountService = yield* TelegramAccountService;
             const personMergeService = yield* PersonMergeService;
             const personService = yield* PersonService;
@@ -33,11 +34,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             const merge = (fromPersonId: string, intoPersonId: string) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId, actorPersonId: null });
 
-            yield* setHomeColour({ communityId, personId: second, colour: 'red', actorPersonId: null });
-            yield* setHomeColour({ communityId, personId: account, colour: 'green', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId: second, colour: 'red', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId: account, colour: 'green', actorPersonId: null });
             yield* merge(second, account);
             const third = yield* telegramAccountService.syncMember(communityId, { id: 138n, firstName: 'Third' }, 'active');
-            yield* setHomeColour({ communityId, personId: third, colour: 'blue', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId: third, colour: 'blue', actorPersonId: null });
             const fourth = yield* telegramAccountService.syncMember(communityId, { id: 137n, firstName: 'Fourth' }, 'active');
             yield* merge(third, fourth);
             const colours = yield* db
@@ -61,6 +62,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
 
     it.effect('promotes a player with two accounts once and does not waste a seat', () =>
         recordTelegram(function* () {
+            const scheduleService = yield* ScheduleService;
             const seatService = yield* SeatService;
             const voteService = yield* VoteService;
             const telegramAccountService = yield* TelegramAccountService;
@@ -93,7 +95,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 `insert into comms.telegram_poll (poll_id, chat_id, message_id, session_id, options) values ('promote', -1, 1, '${sessionId}', '["in","gk","out"]')`
             );
             const target = yield* sessionService.require(communityId, sessionId);
-            yield* updateSession(target, { capacityMax: 2 }, 'Europe/Vienna', null);
+            yield* scheduleService.update({ before: target, patch: { capacityMax: 2 }, timezone: 'Europe/Vienna', actorPersonId: null });
             const afterIncrease = yield* seatService.roster(sessionId);
             expect(afterIncrease.filter(player => player.personId === account).map(player => player.status)).toEqual(['in']);
             expect(afterIncrease.filter(player => player.status === 'waitlisted').map(player => player.personId)).toEqual([others[1]]);

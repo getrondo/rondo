@@ -104,7 +104,7 @@ The package root exports the service and the tables used outside the package. Th
 
 ## packages/core
 
-The package root exports the cross-workspace API. Layers 1–6 use the module layout. Later layers keep their folder exports until they move. Each domain module imports only from lower layers.
+The package root exports the cross-workspace API. Layers 1–8 use the module layout. Later layers keep their folder exports until they move. Each domain module imports only from lower layers.
 
 The `core` root module composes `CoreLayer`, its inferred service union and the two database test layers. The web runtime, scripts and tests supply the database at the edge. The `testing` module backs the public `./testing` entry so consumers never import from a test directory. Test helpers specific to core stay under `test`. The erase command lives in `script/erase.ts`.
 
@@ -125,16 +125,18 @@ The `core` root module composes `CoreLayer`, its inferred service union and the 
 | 5 | `alias` | nickname directory, link evidence, approved links and vote matching |
 | 5 | `chat` | group write approval, Telegram delivery and game post edits |
 | 6 | `signup` | poll templates, publication, forwarding and closure, votes, seats, guests and player lists |
+| 7 | `record` | game entries and rules, results, ratings and player tiers |
+| 7 | `schedule` | reschedule, delete or finish a game and notify its groups |
+| 8 | `team` | assemble team inputs, propose and edit drafts, plan and publish line-ups |
 
 `post` owns the open-poll query used for suggestions. `person` owns names, and `lineup` owns the unsigned squad query and entry rows. The participation and erasure services each hide their internal SQL behind a private repository. Publishing and delivery claims share the same clock reading.
 
 `AliasLayer` composes the directory and link services. `ChatService.write` checks permission again before each group write. It resolves the client per write because `handleUpdate` replaces it for each update to track sends and prevent a failed update from posting twice on replay. `PostDeliveryService` accepts a renderer for either kind of game post. `SignupLayer` composes the poll, seat, vote, signup and player list services. `PlayerListService.collect` collects list changes for a single request.
 
+`RecordLayer` supplies `ResultService` to `GameRecordService` and the team editor. `ScheduleLayer` composes game changes, deletion, attendance and notices. `TeamLayer` uses a private `LineupRepository` for publication claims and squad writes. `LineupPasteService.parse` takes its message time from the Effect clock. Unreadable game entries, drafts and team settings produce a warning with a fixed code. Readers still skip the entry, rebuild the draft when opened or use the default settings.
+
 | Layer | Module | Responsibility | Takes |
 | --- | --- | --- | --- |
-| 7 | `record` | what players record, results, ratings, rules | `record` (rest), `teams/{team-result,rate-result}`, `ratingsOf`, `Tier` and its levels of `teams/team-inputs`, `interface/rated` |
-| 7 | `schedule` | change, delete or finish a planned game and tell its groups | `sessions/{update,delete,finish}-session`, `notify` (rest) |
-| 8 | `team` | propose, edit and publish teams | `teams` (rest) |
 | 9 | `action` | propose, approve and run admin actions | `actions`, `notify/notice-preview` |
 | 9 | `ingest` | live group messages and hand-posted squads | `live`, `roster/{store-lineup,entries-of,mark-undecided-teams}` |
 | 10 | `group` | link, unlink and move a group | `community/chat-links` |

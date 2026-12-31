@@ -4,16 +4,15 @@ import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
 import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
-import { displayOfVenue } from '../actions/describe-action';
+import { displayOfVenue } from '../actions/describe-action.ts';
 import { PollPostService } from '../post/service/poll-post.service.ts';
+import { NoticeService } from '../schedule/service/notice.service.ts';
 import { SessionService } from '../session/service/session.service.ts';
 import { changedCapacity } from '../session/util/changed-capacity.util.ts';
 import { PollAudienceService } from '../signup/service/poll-audience.service.ts';
 
-import { sessionCancelledHtml, sessionChangedHtml } from './notifier';
-
 import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
-import type { ActionContext } from '../actions/action.model';
+import type { ActionContext } from '../actions/action.model.ts';
 import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 import type { ActionSchema } from '@rondo/contracts';
 
@@ -52,14 +51,16 @@ const noticeTargetsOf = Effect.fn('Core.noticeTargetsOf')(function* (context: No
 });
 
 const noticeHtml = Effect.fn('Core.noticeHtml')(function* (action: NoticeAction, game: SessionViewInterface, context: NoticeContext) {
+    const noticeService = yield* NoticeService;
+
     const locale = context.groupLocale;
 
     switch (action._tag) {
         case 'update_session': {
-            return yield* sessionChangedHtml({ before: game, after: yield* afterChange(game, action), locale });
+            return yield* noticeService.sessionHtml({ before: game, after: yield* afterChange(game, action), locale });
         }
         case 'cancel_session': {
-            return yield* sessionCancelledHtml({ target: game, reason: action.reason, locale });
+            return yield* noticeService.sessionHtml({ target: game, reason: action.reason, locale });
         }
         default: {
             return yield* Effect.die(new Error('not a notice'));

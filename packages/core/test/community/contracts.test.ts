@@ -18,7 +18,7 @@ import * as Struct from 'effect/Struct';
 import { CommunityService } from '../../src/community/service/community.service.ts';
 import { GroupSettingsService } from '../../src/community/service/group-settings.service.ts';
 import { PollTemplateService } from '../../src/signup/service/poll-template.service.ts';
-import { teamSettingsOf } from '../../src/teams/team-inputs.ts';
+import { TeamPreferenceService } from '../../src/team/service/team-preference.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
@@ -74,6 +74,7 @@ it.effect('keeps identifiers opaque until branding and rejects non-string refere
 layer(CoreTestLayer, { timeout: 60_000 })('community settings compatibility', suite => {
     suite.effect('each section survives a bad neighbour and only malformed templates fail', () =>
         recordTelegram(function* () {
+            const teamPreferenceService = yield* TeamPreferenceService;
             const pollTemplateService = yield* PollTemplateService;
             const groupSettingsService = yield* GroupSettingsService;
             const communityService = yield* CommunityService;
@@ -113,7 +114,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('community settings compatibility', su
             const decoded = yield* Schema.decodeUnknownEffect(picked)(broken);
             const chats = yield* groupSettingsService.knownChatsOf(communityId);
             expect(decoded.groups?.chats).toStrictEqual(chats);
-            const preferences = yield* teamSettingsOf(communityId);
+            const preferences = yield* teamPreferenceService.settings(communityId);
             expect(decoded.teams).toStrictEqual(preferences);
             expect(decoded.ingest).toStrictEqual(
                 (yield* communityService.profile(communityId)).pipe(

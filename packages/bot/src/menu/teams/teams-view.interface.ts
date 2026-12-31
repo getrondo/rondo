@@ -1,11 +1,9 @@
-import type { LineupPlan } from '@rondo/core/teams/interface/publish.interface';
-import type { TeamInputs } from '@rondo/core/teams/interface/team-inputs.interface';
-import type { DraftRow } from '@rondo/core/teams/team-draft.service';
+import type { LineupPlanInterface, TeamInputsInterface, DraftRowInterface } from '@rondo/core';
 
 export interface EditorView {
-    readonly row: DraftRow;
-    readonly inputs: TeamInputs;
-    readonly plan: LineupPlan;
+    readonly row: DraftRowInterface;
+    readonly inputs: TeamInputsInterface;
+    readonly plan: LineupPlanInterface;
     readonly waiting: readonly string[];
     readonly joinedNames: readonly string[];
     readonly leftNames: readonly string[];

@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { setTier } from '@rondo/core/teams/team.service';
+import { TeamPreferenceService } from '@rondo/core';
 import { DbService, session, team } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -213,6 +213,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
         'offers once, quietly, to mark the strong after three games without levels and keeps quiet for 30 days after «Не зараз»',
         () =>
             recordTelegram(function* ({ recorder }) {
+                const teamPreferenceService = yield* TeamPreferenceService;
                 const db = yield* DbService;
                 const withTeams = Effect.fn('test.withTeams')(function* (communityId: string, games: number) {
                     const played = yield* db
@@ -231,7 +232,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                 yield* withTeams(due.communityId, 3);
                 yield* withTeams(early.communityId, 2);
                 yield* withTeams(levelled.communityId, 3);
-                yield* setTier({
+                yield* teamPreferenceService.setSeedRating({
                     communityId: levelled.communityId,
                     personId: levelled.people[0] ?? '',
                     tier: 'strong',

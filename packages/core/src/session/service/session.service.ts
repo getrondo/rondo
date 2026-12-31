@@ -7,11 +7,10 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
-import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { closedStatuses } from '../constant/closed-statuses.constant.ts';
-import { gameDurationMinutes } from '../constant/game-duration-minutes.constant.ts';
+import { gameEnd } from '../util/game-end.util.ts';
 import { instantOf } from '../util/instant-of.util.ts';
 import { localTimeOf } from '../util/local-time-of.util.ts';
 
@@ -135,7 +134,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                     venueId: input.venueId,
                     localDate: input.localDate,
                     startsAt,
-                    endsAt: addMillis(startsAt, gameDurationMinutes * 60_000),
+                    endsAt: gameEnd(startsAt),
                     status: 'open',
                     capacityMin: input.capacityMin,
                     capacityMax: input.capacityMax,

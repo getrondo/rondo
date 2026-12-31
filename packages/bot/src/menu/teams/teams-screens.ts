@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { formatSessionLabel, badges } from '@rondo/core';
-import { playersOf } from '@rondo/core/teams/draft-state';
-import { teamName } from '@rondo/core/teams/lineup-post';
-import { usualTeamCount } from '@rondo/core/teams/team-draft.service';
+import { formatSessionLabel, badges, type TierType, playersOf, teamName, usualTeamCount } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { toShortId } from '../../utils/to-short-id.util';
@@ -13,7 +10,6 @@ import { teamsCount, teamsText } from './teams-text';
 
 import type { MenuButton, MenuUser, Screen } from '../screen.interface';
 import type { EditorView } from './teams-view.interface';
-import type { Tier } from '@rondo/core/teams/interface/team-inputs.interface';
 
 const chunk = (buttons: readonly MenuButton[], size: number): MenuButton[][] =>
     Array.from({ length: Math.ceil(buttons.length / size) }, (_row, index) => buttons.slice(index * size, index * size + size));
@@ -164,7 +160,7 @@ export const playerColourScreen = (user: MenuUser, view: EditorView, personId: s
     };
 };
 
-const tierMark: Readonly<Record<Tier, string>> = { strong: '💪', normal: '🙂', new: '🌱' };
+const tierMark: Readonly<Record<TierType, string>> = { strong: '💪', normal: '🙂', new: '🌱' };
 
 export const settingsScreen = (user: MenuUser, view: EditorView): Screen => {
     const players = playersOf(view.row.state);

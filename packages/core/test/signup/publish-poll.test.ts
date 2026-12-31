@@ -16,7 +16,7 @@ import { noticeOf } from '../../src/notify/notice-preview.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
 import { PollService } from '../../src/signup/service/poll.service.ts';
-import { publishTeamsAction } from '../../src/teams/team.service.ts';
+import { TeamService } from '../../src/team/service/team.service.ts';
 import { CoreTestLayer, ownerApproval, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
 
 import type { ActionSchema } from '@rondo/contracts';
@@ -349,6 +349,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('edits the posted teams and keeps them when Telegram refuses the edit, never posting a second line-up', () =>
         record(function* ({ countOfCalls, failing }) {
+            const teamService = yield* TeamService;
             const telegramAccountService = yield* TelegramAccountService;
             const sessionService = yield* SessionService;
             const db = yield* DbService;
@@ -362,7 +363,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             );
             yield* db.insert(signup).values(players.map(personId => ({ sessionId, personId, status: 'in' as const })));
             const teamsOf = (order: readonly string[]) =>
-                publishTeamsAction({
+                teamService.propose({
                     communityId,
                     sessionId,
                     teams: [order.slice(0, 2), order.slice(2)].map((members, index) => ({

@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { formatSessionLabel, chunks, type ChatButtonType } from '@rondo/core';
-import { winnerOf, type GameView } from '@rondo/core/record/game-record.service';
-import { teamName } from '@rondo/core/teams/lineup-post';
+import { formatSessionLabel, chunks, type ChatButtonType, winnerOf, type GameViewInterface, teamName } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { recordData } from './record-callback';
@@ -13,9 +11,9 @@ import type { EntryBodySchema, LocaleEnum } from '@rondo/contracts';
 
 const scorersShown = 30;
 
-export const badgeOf = (view: GameView, ordinal: number): string => view.teams.find(team => team.ordinal === ordinal)?.badge ?? '';
+export const badgeOf = (view: GameViewInterface, ordinal: number): string => view.teams.find(team => team.ordinal === ordinal)?.badge ?? '';
 
-export const teamLabel = (locale: `${LocaleEnum}`, view: GameView, ordinal: number): string => {
+export const teamLabel = (locale: `${LocaleEnum}`, view: GameViewInterface, ordinal: number): string => {
     const badge = badgeOf(view, ordinal);
 
     return ordinal === 0
@@ -27,13 +25,14 @@ export const teamLabel = (locale: `${LocaleEnum}`, view: GameView, ordinal: numb
           )}`;
 };
 
-export const scoreLabel = (view: GameView, { teams, score }: Pick<RecordedMatchInterface, 'teams' | 'score'>): string =>
+export const scoreLabel = (view: GameViewInterface, { teams, score }: Pick<RecordedMatchInterface, 'teams' | 'score'>): string =>
     `${badgeOf(view, teams[0])} ${score[0]}:${score[1]} ${badgeOf(view, teams[1])}`;
 
-export const nameOf = (view: GameView, personId: string): string => view.players.find(player => player.personId === personId)?.name ?? '…';
+export const nameOf = (view: GameViewInterface, personId: string): string =>
+    view.players.find(player => player.personId === personId)?.name ?? '…';
 
 // What the record would say if this change counted
-export const wantedText = (locale: `${LocaleEnum}`, view: GameView, body: typeof EntryBodySchema.Type): string => {
+export const wantedText = (locale: `${LocaleEnum}`, view: GameViewInterface, body: typeof EntryBodySchema.Type): string => {
     switch (body.kind) {
         case 'winner': {
             return teamLabel(locale, view, body.team);
@@ -71,7 +70,7 @@ export const wantedText = (locale: `${LocaleEnum}`, view: GameView, body: typeof
     }
 };
 
-export const currentText = (locale: `${LocaleEnum}`, view: GameView, body: typeof EntryBodySchema.Type): string | null => {
+export const currentText = (locale: `${LocaleEnum}`, view: GameViewInterface, body: typeof EntryBodySchema.Type): string | null => {
     if (body.kind === 'winner') {
         const winner = winnerOf(view);
 
@@ -87,7 +86,7 @@ export const currentText = (locale: `${LocaleEnum}`, view: GameView, body: typeo
     return isDefined(match) ? scoreLabel(view, match) : null;
 };
 
-export const whatChanges = (locale: `${LocaleEnum}`, view: GameView, body: typeof EntryBodySchema.Type): string => {
+export const whatChanges = (locale: `${LocaleEnum}`, view: GameViewInterface, body: typeof EntryBodySchema.Type): string => {
     if (body.kind === 'total') {
         return `${nameOf(view, body.playerId)} ⚽ ${view.record.totals.get(body.playerId) ?? 0} → ${body.goals}`;
     }
@@ -97,25 +96,25 @@ export const whatChanges = (locale: `${LocaleEnum}`, view: GameView, body: typeo
     return body.kind === 'winner' ? `🏆 ${change}` : change;
 };
 
-export const changeText = (locale: `${LocaleEnum}`, view: GameView, { by, body }: WaitingInterface): string =>
+export const changeText = (locale: `${LocaleEnum}`, view: GameViewInterface, { by, body }: WaitingInterface): string =>
     `${nameOf(view, by)}: ${whatChanges(locale, view, body)}`;
 
 const cells = (values: readonly (string | number)[], tag: 'td' | 'th' = 'td'): string =>
     `<tr>${values.map(value => `<${tag}>${value}</${tag}>`).join('')}</tr>`;
 
-const tableHtml = (locale: `${LocaleEnum}`, view: GameView): string =>
+const tableHtml = (locale: `${LocaleEnum}`, view: GameViewInterface): string =>
     `<table>${cells(['', recordText(locale, 'played'), recordText(locale, 'balance'), recordText(locale, 'points')], 'th')}${view.standings
         .map(row => cells([teamLabel(locale, view, row.team), row.played, `${row.scored}:${row.missed}`, `<b>${row.points}</b>`]))
         .join('')}</table>`;
 
-const matchesHtml = (locale: `${LocaleEnum}`, view: GameView): string =>
+const matchesHtml = (locale: `${LocaleEnum}`, view: GameViewInterface): string =>
     `<details><summary>${recordText(locale, 'matches', { count: view.record.matches.length })}</summary><table>${view.record.matches
         .map(({ teams, score }, index) =>
             cells([`${index + 1}`, teamLabel(locale, view, teams[0]), `<b>${score[0]}:${score[1]}</b>`, teamLabel(locale, view, teams[1])])
         )
         .join('')}</table></details>`;
 
-const scorersLine = (view: GameView): string => {
+const scorersLine = (view: GameViewInterface): string => {
     const scorers = [...view.record.totals.entries()]
         .filter(([, goals]) => goals > 0)
         .map(([personId, goals]) => ({ name: nameOf(view, personId), goals }))
@@ -127,7 +126,7 @@ const scorersLine = (view: GameView): string => {
         .join(', ');
 };
 
-const postHtml = (locale: `${LocaleEnum}`, view: GameView): string => {
+const postHtml = (locale: `${LocaleEnum}`, view: GameViewInterface): string => {
     const winner = winnerOf(view);
     const hasTeams = view.teams.length > 1;
     const winnerLine = isDefined(winner) ? `🏆 <b>${teamLabel(locale, view, winner)}</b>` : recordText(locale, 'whoWon');
@@ -151,7 +150,7 @@ const postHtml = (locale: `${LocaleEnum}`, view: GameView): string => {
 export const choiceButton = (look: { readonly text: string; readonly callback_data: string }, isChosen: boolean): MenuButton =>
     isChosen ? { ...look, text: `✓ ${look.text}` } : look;
 
-const postKeyboard = (locale: `${LocaleEnum}`, view: GameView, boardLink: string | null): ChatButtonType[][] => {
+const postKeyboard = (locale: `${LocaleEnum}`, view: GameViewInterface, boardLink: string | null): ChatButtonType[][] => {
     const { id } = view.game;
     const winner = winnerOf(view);
     const choices = view.teams.length > 1 && !isDefined(view.official) ? view.teams.map(({ ordinal }) => ordinal) : [];
@@ -173,7 +172,7 @@ const postKeyboard = (locale: `${LocaleEnum}`, view: GameView, boardLink: string
     ];
 };
 
-export const recordPost = (locale: `${LocaleEnum}`, view: GameView, boardLink: string | null) => ({
+export const recordPost = (locale: `${LocaleEnum}`, view: GameViewInterface, boardLink: string | null) => ({
     html: postHtml(locale, view),
     keyboard: postKeyboard(locale, view, boardLink)
 });

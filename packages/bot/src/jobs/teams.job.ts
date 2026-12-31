@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { gamesNearStart, pendingNotices } from '@rondo/core/teams/team-schedule';
+import { TeamScheduleService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { tellExpired } from '../menu/groups/approval';
@@ -9,7 +9,9 @@ import { notifyOwnersOfFailure } from './notify-owners';
 import { offerPosts, repairPosts } from './record-posts';
 
 const teamsTick = Effect.fn('Bot.teamsTick')(function* (now: Date) {
-    const games = yield* gamesNearStart(now);
+    const teamScheduleService = yield* TeamScheduleService;
+
+    const games = yield* teamScheduleService.gamesNearStart(now);
 
     if (!isNotEmptyArray(games)) {
         return { games: 0, proposed: 0, noticed: 0, failed: 0 };
@@ -27,7 +29,7 @@ const teamsTick = Effect.fn('Bot.teamsTick')(function* (now: Date) {
         failed += outcome === 'failed' ? 1 : 0;
     }
 
-    for (const { sessionId } of yield* pendingNotices(games.map(game => game.id))) {
+    for (const { sessionId } of yield* teamScheduleService.pendingNotices(games.map(game => game.id))) {
         const isSent = yield* notifyRosterChange(sessionId, now).pipe(
             Effect.catchCause(cause => Effect.logError('[teams] notice failed', cause).pipe(Effect.as(null)))
         );

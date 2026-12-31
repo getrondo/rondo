@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { swapPlayers } from '@rondo/core/teams/draft-state';
-import { changeDraft } from '@rondo/core/teams/team-draft.service';
+import { swapPlayers, TeamDraftService } from '@rondo/core';
 import { DbService, attendance, session, signup } from '@rondo/db';
 import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -26,12 +25,14 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team screens after the fourth council round', it => {
     it.effect('applies nothing from a paste answer when the teams changed meanwhile and asks for the list again', () =>
         recordTelegram(function* ({ recorder }) {
+            const teamDraftService = yield* TeamDraftService;
+
             const { sessionId } = yield* teamsGame('round-four-paste', { groupChatId: -4101, adminId: 411, players: 10 });
             const admin = conversation(recorder, adminNumbered(411));
             const add = yield* pasteWithStranger(admin);
             const { row, teams } = yield* draftTeams(sessionId);
             const [first = '', second = ''] = row.state.teams.map(members => members[0] ?? '');
-            yield* changeDraft({ sessionId, version: row.version, key: 'other', actorPersonId: null }, state =>
+            yield* teamDraftService.change({ sessionId, version: row.version, key: 'other', actorPersonId: null }, state =>
                 Effect.succeed(swapPlayers(state, first, second))
             );
             yield* admin.press(add);

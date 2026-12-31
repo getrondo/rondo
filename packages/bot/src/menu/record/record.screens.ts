@@ -11,10 +11,9 @@ import {
     type SessionViewInterface,
     SessionService,
     TelegramAccountService,
-    GroupSettingsService
+    GroupSettingsService,
+    GameRecordService
 } from '@rondo/core';
-import { loadGame } from '@rondo/core/record/game-record.service';
-import { setRules } from '@rondo/core/record/game-rules.repository';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -180,11 +179,12 @@ const choiceOf = (locale: `${LocaleEnum}`, kind: string, rules: GameRulesType, t
 };
 
 export const rulesScreen = Effect.fn('Bot.rulesScreen')(function* (user: MenuUser, sessionId: string, [kind, index]: readonly string[]) {
+    const gameRecordService = yield* GameRecordService;
     const telegramAccountService = yield* TelegramAccountService;
     const sessionService = yield* SessionService;
 
     yield* sessionService.require(user.communityId, sessionId);
-    const { game, teams, rules: before } = yield* loadGame(sessionId);
+    const { game, teams, rules: before } = yield* gameRecordService.load(sessionId);
     const { locale } = user;
     const data = (...parts: readonly (string | number)[]) => ['m', 'rr', toShortId(sessionId), ...parts].join(':');
     const choice = choiceOf(locale, kind ?? '', before, teams.length);
@@ -205,7 +205,7 @@ export const rulesScreen = Effect.fn('Bot.rulesScreen')(function* (user: MenuUse
 
     if (isDefined(next)) {
         const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
-        yield* setRules({ game, teamCount: teams.length, rules: next, actorPersonId });
+        yield* gameRecordService.setRules({ game, teamCount: teams.length, rules: next, actorPersonId });
     }
 
     const rules = next ?? before;

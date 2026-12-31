@@ -1,6 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { PollAudienceService, VoteService, SessionService, CommunityService } from '@rondo/core';
-import { notifyPromoted } from '@rondo/core/notify/notifier';
+import { PollAudienceService, VoteService, SessionService, CommunityService, NoticeService } from '@rondo/core';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -13,6 +12,7 @@ import type { TelegramUpdateType } from '@rondo/telegram';
 type PollAnswer = Extract<TelegramUpdateType, { readonly poll_answer: unknown }>['poll_answer'];
 
 export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (answer: PollAnswer) {
+    const noticeService = yield* NoticeService;
     const pollAudienceService = yield* PollAudienceService;
     const voteService = yield* VoteService;
     const communityService = yield* CommunityService;
@@ -50,9 +50,8 @@ export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (ans
     const locale = yield* communityService.groupLocaleOf(target.value.communityId);
 
     for (const group of groups) {
-        yield* notifyPromoted({ target: target.value, promoted: outcome.value.promoted, group, locale }).pipe(
-            Effect.tapCause(Effect.logWarning),
-            Effect.ignore
-        );
+        yield* noticeService
+            .notifyPromoted({ target: target.value, promoted: outcome.value.promoted, group, locale })
+            .pipe(Effect.tapCause(Effect.logWarning), Effect.ignore);
     }
 });

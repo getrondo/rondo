@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { newestFirst, type PairType, type WaitingInterface } from '@rondo/board';
-import { chunks } from '@rondo/core';
+import { chunks, type GameViewInterface } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../utils/button-budget.util';
@@ -13,7 +13,6 @@ import { recordText, type RecordKey } from './record-text';
 
 import type { MenuButton, Screen } from '../screen.interface';
 import type { LocaleEnum } from '@rondo/contracts';
-import type { GameView } from '@rondo/core/record/game-record.service';
 
 const namesPerPage = 12;
 const matchesListed = 8;
@@ -29,7 +28,7 @@ export interface CardUser {
 }
 
 const button = (
-    view: GameView,
+    view: GameViewInterface,
     locale: `${LocaleEnum}`,
     key: RecordKey,
     ...data: readonly [string, ...(string | number)[]]
@@ -44,14 +43,14 @@ const numberRows = (dataOf: (value: number) => string): MenuButton[][] =>
         5
     );
 
-const withdrawRow = (view: GameView, locale: `${LocaleEnum}`, { entryId, body }: WaitingInterface): MenuButton[] => [
+const withdrawRow = (view: GameViewInterface, locale: `${LocaleEnum}`, { entryId, body }: WaitingInterface): MenuButton[] => [
     {
         text: fitLabel(recordText(locale, 'withdraw', { change: wantedText(locale, view, body) }), buttonBudget(1)),
         callback_data: recordData(view.game.id, 'z', toShortId(entryId))
     }
 ];
 
-export const goalsCard = (view: GameView, { locale, personId }: CardUser, playerId: string, isMany?: boolean): Screen => {
+export const goalsCard = (view: GameViewInterface, { locale, personId }: CardUser, playerId: string, isMany?: boolean): Screen => {
     const isOwn = playerId === personId;
     const goals = view.record.totals.get(playerId) ?? null;
     const question = isOwn ? recordText(locale, 'howMany') : recordText(locale, 'howManyOf', { name: escapeHtml(nameOf(view, playerId)) });
@@ -82,7 +81,7 @@ export const goalsCard = (view: GameView, { locale, personId }: CardUser, player
     };
 };
 
-export const playersCard = (view: GameView, { locale, personId }: CardUser, page: number): Screen => {
+export const playersCard = (view: GameViewInterface, { locale, personId }: CardUser, page: number): Screen => {
     const others = view.players.filter(player => player.personId !== personId);
     const shown = others.slice(page * namesPerPage, (page + 1) * namesPerPage);
     const turns = [
@@ -112,7 +111,7 @@ export const playersCard = (view: GameView, { locale, personId }: CardUser, page
 };
 
 export const pairsCard = (
-    view: GameView,
+    view: GameViewInterface,
     { locale }: CardUser,
     { matchId, addedId = null, note = '' }: { readonly matchId: string; readonly addedId?: string | null; readonly note?: string }
 ): Screen => {
@@ -159,7 +158,7 @@ export const pairsCard = (
 };
 
 export const scoreCard = (
-    view: GameView,
+    view: GameViewInterface,
     { locale }: CardUser,
     { teams, first, matchId }: { readonly teams: PairType; readonly first: number | null; readonly matchId: string }
 ): Screen => {
@@ -183,7 +182,7 @@ export const scoreCard = (
 
 // With a goal limit only a few results can happen, so one tap names the whole score
 export const resultCard = (
-    view: GameView,
+    view: GameViewInterface,
     { locale }: CardUser,
     { teams, matchId, limit }: { readonly teams: PairType; readonly matchId: string; readonly limit: number }
 ): Screen => {
@@ -209,7 +208,7 @@ export const resultCard = (
     };
 };
 
-export const removeCard = (view: GameView, { locale }: CardUser): Screen => ({
+export const removeCard = (view: GameViewInterface, { locale }: CardUser): Screen => ({
     text: recordText(locale, 'whichRemove'),
     keyboard: [
         ...chunks(
@@ -225,7 +224,7 @@ export const removeCard = (view: GameView, { locale }: CardUser): Screen => ({
     ]
 });
 
-export const agreeCard = (view: GameView, { locale, personId }: CardUser): Screen => {
+export const agreeCard = (view: GameViewInterface, { locale, personId }: CardUser): Screen => {
     const own = view.record.waiting.filter(({ by }) => by === personId).slice(0, 10);
     const open = view.record.waiting.filter(({ by }) => by !== personId).slice(0, 10);
     const listed = (title: 'agreeTitle' | 'ownWaits', changes: readonly string[]): string[] =>

@@ -6,11 +6,11 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { describeAction } from '../src/actions/describe-action';
-import { decideAction, proposeAction } from '../src/actions/pending-action.service';
+import { describeAction } from '../src/actions/describe-action.ts';
+import { decideAction, proposeAction } from '../src/actions/pending-action.service.ts';
 import { PersonMergeService } from '../src/person/service/person-merge.service.ts';
 import { SessionService } from '../src/session/service/session.service.ts';
-import { planLineup } from '../src/teams/lineup-plan';
+import { LineupPlanService } from '../src/team/service/lineup-plan.service.ts';
 import { CoreTestLayer } from '../src/testing.ts';
 import { linkGroup } from '../src/testing/util/link-group.util.ts';
 import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
@@ -72,12 +72,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
 
     it.effect('distinguishes missing games and teams from failed queries', () =>
         recordTelegram(function* () {
+            const lineupPlanService = yield* LineupPlanService;
             const sessionService = yield* SessionService;
 
             const { communityId } = yield* seedCommunity(seedConfig('query-failure'));
             const missing = '00000000-0000-7000-8000-000000000000';
             const plan = (sessionId: string) =>
-                planLineup({ sessionId, communityId, locale: 'uk', privateChatId: null, fallback: Option.none() });
+                lineupPlanService.plan({ sessionId, communityId, locale: 'uk', privateChatId: null, fallback: Option.none() });
             const noSession = yield* Effect.flip(sessionService.require(communityId, missing));
             expect(noSession).toMatchObject({ failure: { code: 'session_not_found' } });
             const noTeams = yield* Effect.flip(plan(missing));
@@ -246,9 +247,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
     it.effect('refuses to merge two records that played one game, and merges them once they share none', () =>
         recordTelegram(function* () {
             const personMergeService = yield* PersonMergeService;
-
             const sessionService = yield* SessionService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('merge-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
@@ -301,7 +300,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
     it.effect('refuses former admins, other communities and games that are over', () =>
         recordTelegram(function* () {
             const sessionService = yield* SessionService;
-
             const db = yield* DbService;
             const own = yield* seedCommunity(seedConfig('scope-own-fc'));
             const foreign = yield* seedCommunity(seedConfig('scope-foreign-fc'));
@@ -340,9 +338,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
     it.effect('refuses to merge two people who signed up for the same game', () =>
         recordTelegram(function* () {
             const personMergeService = yield* PersonMergeService;
-
             const sessionService = yield* SessionService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('merge-signup-fc'));
             yield* linkGroup(communityId, { chatId: -100 });

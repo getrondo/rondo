@@ -6,10 +6,10 @@ import {
     TelegramAccountService,
     ErasureService,
     PersonService,
-    PersonMergeService
+    PersonMergeService,
+    TeamPreferenceService
 } from '@rondo/core';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
-import { setHomeColour } from '@rondo/core/teams/team.service';
 import { CoreTestLayer, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import {
     DbService,
@@ -313,6 +313,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('refuses to rename or merge an erased person and leaves other people alone', () =>
         Effect.gen(function* () {
+            const teamPreferenceService = yield* TeamPreferenceService;
             const telegramAccountService = yield* TelegramAccountService;
             const erasureService = yield* ErasureService;
             const personService = yield* PersonService;
@@ -321,10 +322,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
             const { communityId } = yield* seedCommunity(seedConfig('erase-rename-fc'));
             const personId = yield* telegramAccountService.syncMember(communityId, { id: 981n, firstName: 'Erased' }, 'active');
             const neighbourId = yield* telegramAccountService.syncMember(communityId, { id: 982n, firstName: 'Kept' }, 'active');
-            yield* setHomeColour({ communityId, personId, colour: 'red', actorPersonId: null });
-            yield* setHomeColour({ communityId, personId: neighbourId, colour: 'green', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId, colour: 'red', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId: neighbourId, colour: 'green', actorPersonId: null });
             yield* erasureService.erase({ communityId, personId });
-            yield* setHomeColour({ communityId, personId, colour: 'blue', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId, colour: 'blue', actorPersonId: null });
             const colours = yield* db
                 .select({ personId: homeColour.personId })
                 .from(homeColour)

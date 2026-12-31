@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { loadDraft } from '@rondo/core/teams/team-draft.service';
+import { TeamDraftService } from '@rondo/core';
 import { DbService, person, signup } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -40,8 +40,9 @@ export const titleData = (shown: Shown, index: number): string => {
 export const labelsOf = (shown: Shown): string[][] => shown.buttons.map(row => row.map(button => button.text));
 
 export const draftTeams = Effect.fn('test.draftTeams')(function* (sessionId: string) {
+    const teamDraftService = yield* TeamDraftService;
     const db = yield* DbService;
-    const row = yield* loadDraft(sessionId).pipe(
+    const row = yield* teamDraftService.load(sessionId).pipe(
         Effect.flatMap(found => Effect.fromOption(found)),
         Effect.orDie
     );

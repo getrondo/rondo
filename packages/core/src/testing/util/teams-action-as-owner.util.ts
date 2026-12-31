@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 
-import { publishTeamsAction } from '../../teams/team.service.ts';
+import { TeamService } from '../../team/service/team.service.ts';
 
 import { groupFor } from './group-for.util.ts';
 
@@ -11,8 +11,10 @@ export const teamsActionAsOwner = Effect.fn('Testing.teamsActionAsOwner')(functi
     teams: (typeof ActionSchema.cases.publish_teams.Type)['teams'] | null,
     chatId?: bigint
 ) {
+    const teamService = yield* TeamService;
+
     const fallback = yield* groupFor(communityId, chatId);
-    return yield* publishTeamsAction({
+    return yield* teamService.propose({
         communityId,
         sessionId,
         teams,

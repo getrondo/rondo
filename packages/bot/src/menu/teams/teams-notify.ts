@@ -6,31 +6,15 @@ import {
     badgeOfColour,
     SessionService,
     PersonService,
-    CommunityService
-} from '@rondo/core';
-import {
-    changeDraft,
-    createDraft,
-    loadDraft,
-    markRosterChanged,
+    CommunityService,
     minimumPlayers,
-    openDraft,
-    prepareProposal,
-    rebalanced
-} from '@rondo/core/teams/team-draft.service';
-import { loadTeamInputs, teamSettingsOf } from '@rondo/core/teams/team-inputs';
-import {
+    rebalanced,
+    TeamDraftService,
+    TeamInputService,
+    TeamPreferenceService,
     afterStartMs,
-    canPropose,
-    claimFewNotice,
-    claimNotice,
-    claimProposal,
-    communityAdmins,
-    hasStoredTeams,
-    recordProposalReached,
-    releaseNotice,
-    releaseProposal
-} from '@rondo/core/teams/team-schedule';
+    TeamScheduleService
+} from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -56,11 +40,12 @@ interface Game {
 }
 
 const adminUsers = Effect.fn('Bot.teamsAdminUsers')(function* (communityId: string, now: Date) {
+    const teamScheduleService = yield* TeamScheduleService;
     const communityService = yield* CommunityService;
 
     const profile = yield* communityService.profile(communityId);
     const timezone = Option.match(profile, { onNone: () => 'Europe/Vienna', onSome: value => value.timezone });
-    const admins = yield* communityAdmins(communityId);
+    const admins = yield* teamScheduleService.communityAdmins(communityId);
 
     return admins.map((admin): MenuUser => ({
         tgUserId: admin.tgUserId,
@@ -92,16 +77,25 @@ const labelOf = (locale: MenuUser['locale'], game: Parameters<typeof formatSessi
     escapeHtml(formatSessionLabel(locale, game));
 
 export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game: Game, now: Date) {
-    const settings = yield* teamSettingsOf(game.communityId);
+    const teamPreferenceService = yield* TeamPreferenceService;
+    const teamDraftService = yield* TeamDraftService;
+    const teamScheduleService = yield* TeamScheduleService;
+    const teamInputService = yield* TeamInputService;
+
+    const settings = yield* teamPreferenceService.settings(game.communityId);
     const hour = Math.floor(now.getTime() / hourMs) * hourMs;
     const isDue = game.startsAt.getTime() - hour < (settings.leadMinutes + hourMinutes) * 60_000 && now < game.startsAt;
-    const existing = yield* loadDraft(game.id);
+    const existing = yield* teamDraftService.load(game.id);
 
-    if (!isDue || (yield* hasStoredTeams(game.id)) || (Option.isSome(existing) && !(yield* canPropose(game.id, now)))) {
+    if (
+        !isDue ||
+        (yield* teamScheduleService.hasStoredTeams(game.id)) ||
+        (Option.isSome(existing) && !(yield* teamScheduleService.canPropose(game.id, now)))
+    ) {
         return 'skipped';
     }
 
-    const inputs = yield* loadTeamInputs(game.communityId, game.id);
+    const inputs = yield* teamInputService.load(game.communityId, game.id);
     const admins = yield* adminUsers(game.communityId, now);
 
     if (!isNotEmptyArray(admins)) {
@@ -109,7 +103,7 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
     }
 
     if (inputs.players.length < minimumPlayers) {
-        if (yield* claimFewNotice(game.communityId, game.id)) {
+        if (yield* teamScheduleService.claimFewNotice(game.communityId, game.id)) {
             for (const admin of admins) {
                 yield* sendScreen(admin, {
                     text: teamsText(admin.locale, 'few', { label: labelOf(admin.locale, inputs.game), count: inputs.players.length }),
@@ -121,11 +115,9 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
         return 'few';
     }
 
-    yield* Option.isNone(existing)
-        ? createDraft(inputs, { actorPersonId: null, proposedAt: null })
-        : prepareProposal(inputs, existing.value);
+    yield* Option.isNone(existing) ? teamDraftService.create(inputs, null) : teamDraftService.prepareProposal(inputs, existing.value);
 
-    if (!(yield* claimProposal(game.id, now))) {
+    if (!(yield* teamScheduleService.claimProposal(game.id, now))) {
         return 'skipped';
     }
 
@@ -137,9 +129,9 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
         }
 
         isReached = true;
-        return recordProposalReached(game.communityId, game.id, now).pipe(
-            Effect.catchCause(cause => Effect.logError('[teams] reached proposal not noted', cause))
-        );
+        return teamScheduleService
+            .recordProposalReached(game.communityId, game.id, now)
+            .pipe(Effect.catchCause(cause => Effect.logError('[teams] reached proposal not noted', cause)));
     });
     const send = Effect.gen(function* () {
         for (const admin of admins) {
@@ -153,7 +145,9 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
         return isReached ? 'proposed' : 'skipped';
     });
 
-    return yield* send.pipe(Effect.onExit(() => (isReached ? Effect.void : releaseProposal(game.id).pipe(Effect.orDie))));
+    return yield* send.pipe(
+        Effect.onExit(() => (isReached ? Effect.void : teamScheduleService.releaseProposal(game.id).pipe(Effect.orDie)))
+    );
 });
 
 const changesText = (names: (personId: string) => string, joined: readonly string[], left: readonly string[]): string =>
@@ -163,38 +157,39 @@ const changesText = (names: (personId: string) => string, joined: readonly strin
     ].join('. ');
 
 export const notifyRosterChange = Effect.fn('Bot.notifyRosterChange')(function* (sessionId: string, now: Date) {
+    const teamDraftService = yield* TeamDraftService;
+    const teamScheduleService = yield* TeamScheduleService;
     const personService = yield* PersonService;
-
     const sessionService = yield* SessionService;
 
     const game = yield* sessionService.get(sessionId);
-    const before = yield* loadDraft(sessionId);
+    const before = yield* teamDraftService.load(sessionId);
     const previous = Option.match(before, { onNone: () => null, onSome: row => row.notifiedAt });
 
     if (
         Option.isNone(game) ||
         now.getTime() > game.value.startsAt.getTime() + afterStartMs ||
-        !(yield* claimNotice(sessionId, now, game.value.startsAt))
+        !(yield* teamScheduleService.claimNotice(sessionId, now, game.value.startsAt))
     ) {
         return false;
     }
 
-    const opened = yield* openDraft(game.value.communityId, sessionId, null);
+    const opened = yield* teamDraftService.open(game.value.communityId, sessionId, null);
     const { joined, left } = opened.row.state;
 
     if (!isNotEmptyArray(joined) && !isNotEmptyArray(left)) {
-        yield* releaseNotice(sessionId, now, previous);
+        yield* teamScheduleService.releaseNotice(sessionId, now, previous);
 
         return false;
     }
 
-    const cleared = yield* changeDraft(
+    const cleared = yield* teamDraftService.change(
         { sessionId, version: opened.row.version, key: `notice:${now.getTime()}`, actorPersonId: null },
         state => Effect.succeed({ ...state, joined: [], left: [] })
     );
 
     if (cleared._tag !== 'changed') {
-        yield* releaseNotice(sessionId, now, previous);
+        yield* teamScheduleService.releaseNotice(sessionId, now, previous);
 
         return false;
     }
@@ -235,10 +230,11 @@ export const notifyRosterChange = Effect.fn('Bot.notifyRosterChange')(function* 
     }
 
     if (!reached.includes(true)) {
-        yield* changeDraft({ sessionId, version: cleared.row.version, key: `unheard:${now.getTime()}`, actorPersonId: null }, state =>
-            Effect.succeed({ ...state, joined: [...joined, ...state.joined], left: [...left, ...state.left] })
+        yield* teamDraftService.change(
+            { sessionId, version: cleared.row.version, key: `unheard:${now.getTime()}`, actorPersonId: null },
+            state => Effect.succeed({ ...state, joined: [...joined, ...state.joined], left: [...left, ...state.left] })
         );
-        yield* releaseNotice(sessionId, now, previous);
+        yield* teamScheduleService.releaseNotice(sessionId, now, previous);
 
         return false;
     }
@@ -247,12 +243,14 @@ export const notifyRosterChange = Effect.fn('Bot.notifyRosterChange')(function* 
 });
 
 export const rosterChanged = Effect.fn('Bot.teamsRosterChanged')(function* (sessionId: string, now: Date) {
-    const draft = yield* loadDraft(sessionId);
+    const teamDraftService = yield* TeamDraftService;
+
+    const draft = yield* teamDraftService.load(sessionId);
 
     if (Option.isNone(draft)) {
         return;
     }
 
-    yield* markRosterChanged(sessionId, now);
+    yield* teamDraftService.markRosterChanged(sessionId, now);
     yield* notifyRosterChange(sessionId, now);
 });

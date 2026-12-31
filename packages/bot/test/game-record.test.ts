@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { PersonService, PersonMergeService, ErasureService, TelegramAccountService } from '@rondo/core';
-import { loadGame } from '@rondo/core/record/game-record.service';
-import { recordResult } from '@rondo/core/teams/team-result';
+import { PersonService, PersonMergeService, ErasureService, TelegramAccountService, GameRecordService, ResultService } from '@rondo/core';
 import { DbService, attendance, gamePost } from '@rondo/db';
 import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -62,6 +60,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('keeps the goals of a player whose two profiles are merged', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
             const personService = yield* PersonService;
             const personMergeService = yield* PersonMergeService;
 
@@ -79,7 +78,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
                 actorPersonId: null,
                 decidedBy: 513n
             });
-            const { record, players } = yield* loadGame(sessionId);
+            const { record, players } = yield* gameRecordService.load(sessionId);
 
             expect(record.totals).toStrictEqual(new Map([[intoPersonId, 3]]));
             expect(players.some(({ personId }) => personId === intoPersonId)).toBe(true);
@@ -117,12 +116,14 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('shows the result an admin recorded, and repairs the post when that edit never left', () =>
         recordTelegram(function* ({ recorder }) {
+            const resultService = yield* ResultService;
+
             const { group, playerNumbered, communityId, sessionId } = yield* postedNight(recorder, 'record-official', {
                 adminId: 515,
                 teams: 3
             });
             yield* group.tap(playerNumbered(0), 'Червоні');
-            yield* recordResult({ communityId, sessionId, winner: 2, actorPersonId: null, now: new Date(kickOff + 60 * 60_000) });
+            yield* resultService.record({ communityId, sessionId, winner: 2, actorPersonId: null, now: new Date(kickOff + 60 * 60_000) });
             yield* runTeamsTick(new Date(kickOff + 60 * 60_000));
 
             expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
@@ -173,6 +174,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('refuses somebody who did not play', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
             const telegramAccountService = yield* TelegramAccountService;
 
             const { group, communityId, sessionId } = yield* postedNight(recorder, 'record-stranger', { adminId: 505, teams: 3 });
@@ -180,18 +182,20 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             yield* group.tap(99_505, 'Сині');
             yield* group.tap(99_506, 'Сині');
             expect(group.toast()).toContain('ті, хто грав');
-            expect((yield* loadGame(sessionId)).entries).toHaveLength(0);
+            expect((yield* gameRecordService.load(sessionId)).entries).toHaveLength(0);
         })
     );
 
     it.effect('keeps the record when Telegram refuses the edit and repairs the post within the hour', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const { group, playerNumbered, sessionId } = yield* postedNight(recorder, 'record-repair', { adminId: 506, teams: 3 });
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Gateway', { error_code: 502 }));
             yield* group.tap(playerNumbered(0), 'Зелені');
             recorder.failures.delete('editMessageText');
             expect(group.post().text).toContain('Хто сьогодні переміг?');
-            expect((yield* loadGame(sessionId)).record.winner).toBe(3);
+            expect((yield* gameRecordService.load(sessionId)).record.winner).toBe(3);
             yield* repairStalePost(sessionId);
             expect(group.post().text).toContain('🏆 <b>🟢 Зелені</b>');
         })
@@ -213,6 +217,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('never sends a second post by itself when Telegram does not answer', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const game = yield* matchNight('record-uncertain', { adminId: 507, groupChatId: -5070, teams: 2 });
             const admin = conversation(recorder, adminNumbered(507));
             yield* runTeamsTick(new Date(kickOff));
@@ -224,7 +230,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             expect(gameGroup(recorder, -5070).posts()).toBe(0);
             yield* admin.tap('Нема, надіслати ще раз');
             expect(gameGroup(recorder, -5070).posts()).toBe(1);
-            expect((yield* loadGame(game.sessionId)).teams).toHaveLength(2);
+            expect((yield* gameRecordService.load(game.sessionId)).teams).toHaveLength(2);
         })
     );
 
@@ -261,8 +267,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('remembers the rules an admin chose for as many teams', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const { admin, sessionId } = yield* postedNight(recorder, 'record-rules', { adminId: 508, teams: 3 });
-            expect((yield* loadGame(sessionId)).rules).toStrictEqual({
+            expect((yield* gameRecordService.load(sessionId)).rules).toStrictEqual({
                 minutes: 7,
                 goalLimit: 2,
                 drawRule: 'players_decide',
@@ -275,7 +283,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             yield* admin.tap('Друга нічия');
             yield* admin.tap('⏱');
             yield* admin.tap('8 хв');
-            expect((yield* loadGame(sessionId)).rules).toMatchObject({ minutes: 8, drawRule: 'second_draw_leaves' });
+            expect((yield* gameRecordService.load(sessionId)).rules).toMatchObject({ minutes: 8, drawRule: 'second_draw_leaves' });
         })
     );
 });

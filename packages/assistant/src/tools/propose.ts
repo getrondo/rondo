@@ -1,9 +1,8 @@
-import { CommunityService, SessionService, TelegramAccountService } from '@rondo/core';
+import { CommunityService, SessionService, TelegramAccountService, TeamService } from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { requireActionScope } from '@rondo/core/actions/execute-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
 import { withNotice } from '@rondo/core/notify/notice-preview';
-import { publishTeamsAction } from '@rondo/core/teams/team.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -55,12 +54,13 @@ export const proposeTeams = Effect.fn('Assistant.proposeTeams')(function* (
     scope: ToolScope,
     input: { readonly sessionId: string; readonly teamCount: number }
 ) {
+    const teamService = yield* TeamService;
     const communityService = yield* CommunityService;
     const telegramAccountService = yield* TelegramAccountService;
     const sessionService = yield* SessionService;
 
     yield* sessionService.require(scope.communityId, input.sessionId);
-    const action = yield* publishTeamsAction({
+    const action = yield* teamService.propose({
         ...input,
         communityId: scope.communityId,
         teams: null,

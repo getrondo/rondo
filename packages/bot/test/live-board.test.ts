@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { expect, layer } from '@effect/vitest';
 import { addGoal, creditGoal, emptyPhone, endMatch, fieldView, receive, recordOf, undoLast } from '@rondo/board';
-import { addEntries, loadGame, winnerOf } from '@rondo/core/record/game-record.service';
+import { winnerOf, GameRecordService } from '@rondo/core';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
@@ -101,6 +101,8 @@ const phoneOf = (tgUserId: number, sessionId: string) => {
 layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board', it => {
     it.effect('plays an evening without a network and delivers it once, even when answers get lost', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const { sessionId, admin, group, playerNumbered, people } = yield* postedNight(recorder, 'board-offline', {
                 adminId: 701,
                 teams: 3
@@ -130,7 +132,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             yield* phone.sync(true);
             yield* phone.sync(true);
             yield* phone.sync();
-            const { record, standings } = yield* loadGame(sessionId);
+            const { record, standings } = yield* gameRecordService.load(sessionId);
 
             expect(phone.now().pending).toStrictEqual([]);
             expect(record).toStrictEqual(alone);
@@ -152,6 +154,8 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
 
     it.effect('brings two phones and the group post to the same record', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const { sessionId, group, playerNumbered } = yield* postedNight(recorder, 'board-two', { adminId: 702, teams: 2 });
             const first = phoneOf(playerNumbered(0), sessionId);
             const second = phoneOf(playerNumbered(5), sessionId);
@@ -172,7 +176,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             yield* group.tapCard(playerNumbered(2), '2');
             yield* first.sync();
 
-            const view = yield* loadGame(sessionId);
+            const view = yield* gameRecordService.load(sessionId);
             expect(view.record.matches).toHaveLength(1);
             expect(view.record.matches[0]).toMatchObject({ score: [2, 1], isFinal: true });
             expect(winnerOf(view)).toBe(1);
@@ -206,6 +210,8 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
 
     it.effect('keeps the taps on the phone when the record of a game is full', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const { sessionId, playerNumbered, people } = yield* postedNight(recorder, 'board-full', { adminId: 704, teams: 2 });
             const now = new Date(kickOff);
             const entries = Array.from({ length: 999 }, () => ({
@@ -213,7 +219,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
                 happenedAt: now,
                 body: { kind: 'total' as const, playerId: people[0] ?? '', goals: 1 }
             }));
-            yield* addEntries({ sessionId, personId: people[0] ?? '', now, entries });
+            yield* gameRecordService.addEntries({ sessionId, personId: people[0] ?? '', now, entries });
             const phone = phoneOf(playerNumbered(0), sessionId);
             yield* phone.sync();
             phone.credit(phone.goal(0), people[1] ?? '');

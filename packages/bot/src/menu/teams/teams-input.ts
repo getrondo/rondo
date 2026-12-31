@@ -1,10 +1,20 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, type DraftStateSchema, type PasteSchema } from '@rondo/contracts';
-import { SignupService, badgeOfColour } from '@rondo/core';
+import {
+    SignupService,
+    badgeOfColour,
+    choose,
+    isSameName,
+    openQuestion,
+    playersOf,
+    setColour,
+    teamIndexOf,
+    withChange,
+    movePlayers,
+    LineupPasteService,
+    TeamDraftService
+} from '@rondo/core';
 import { consumeAdminState, loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
-import { playersOf, setColour, teamIndexOf, withChange, movePlayers } from '@rondo/core/teams/draft-state';
-import { applyPaste, choose, isSameName, openQuestion, parsePaste, resolvePaste } from '@rondo/core/teams/paste-lineup';
-import { changeDraft, loadDraft, lockedVersion } from '@rondo/core/teams/team-draft.service';
 import { DbService } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -28,9 +38,11 @@ const changeLatest = Effect.fn('Bot.changeLatestDraft')(function* (
     sessionId: string,
     transform: (state: typeof DraftStateSchema.Type) => typeof DraftStateSchema.Type
 ) {
-    const row = yield* loadDraft(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
+    const teamDraftService = yield* TeamDraftService;
 
-    return yield* changeDraft(
+    const row = yield* teamDraftService.load(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
+
+    return yield* teamDraftService.change(
         { sessionId, version: row.version, key: `${user.tgUserId}:typed:${row.version}`, actorPersonId: yield* actorOf(user) },
         state => Effect.succeed(transform(state))
     );
@@ -48,6 +60,7 @@ const showEditor = Effect.fn('Bot.teamsEditorAfterInput')(function* (
 
 const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
     function* (user: MenuUser, sessionId: string, revision: number, guest: Parameters<SignupService['Service']['addGuests']>[1]) {
+        const teamDraftService = yield* TeamDraftService;
         const signupService = yield* SignupService;
 
         const claimed = yield* consumeAdminState(user.tgUserId, revision, user.now);
@@ -56,7 +69,7 @@ const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
         }
 
         // Lock the draft before the roster, in the same order as a guest button
-        yield* lockedVersion(sessionId);
+        yield* teamDraftService.lockedVersion(sessionId);
         const change = { communityId: user.communityId, sessionId, actorPersonId: yield* actorOf(user) };
         const added = yield* signupService.addGuests(change, guest);
         const seated = added.filter(entry => entry.status === 'in').map(entry => entry.personId);
@@ -116,13 +129,15 @@ const placePaste = Effect.fn('Bot.placePaste')(function* (
     paste: typeof PasteSchema.Type,
     addUnknown: boolean | null
 ) {
+    const lineupPasteService = yield* LineupPasteService;
+
     const { ambiguous, unknown } = openQuestion(paste);
 
     if (ambiguous >= 0 || (isNotEmptyArray(unknown) && !isDefined(addUnknown))) {
         return { _tag: 'question' as const, paste };
     }
 
-    const placed = yield* applyPaste(
+    const placed = yield* lineupPasteService.apply(
         { communityId: user.communityId, sessionId, actorPersonId: yield* actorOf(user) },
         paste,
         addUnknown ?? false
@@ -180,6 +195,8 @@ const showPasted = Effect.fn('Bot.showPasted')(function* (
 });
 
 const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, row: AdminStateRow, text: string) {
+    const lineupPasteService = yield* LineupPasteService;
+
     const draft = decodeTeamsDraft(row.draft);
 
     if (Option.isNone(draft)) {
@@ -216,13 +233,13 @@ const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, r
         return true;
     }
 
-    const teams = text.includes('\n') ? parsePaste(text, user.timezone) : null;
+    const teams = text.includes('\n') ? yield* lineupPasteService.parse(text, user.timezone) : null;
 
     if (!isDefined(teams)) {
         return false;
     }
 
-    const paste = yield* resolvePaste(user.communityId, sessionId, teams);
+    const paste = yield* lineupPasteService.resolve(user.communityId, sessionId, teams);
     const outcome = yield* placePaste(user, sessionId, paste, null);
     yield* showPasted(user, sessionId, null, outcome);
 
@@ -238,6 +255,8 @@ export const handleTeamsInput = (user: MenuUser, row: AdminStateRow, text: strin
     );
 
 export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {
+    const teamDraftService = yield* TeamDraftService;
+
     const state = yield* loadAdminState(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeTeamsDraft(row.draft)));
     const paste = draft.pipe(Option.flatMap(value => decodePaste(value.paste)));
@@ -281,7 +300,7 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: M
             }
 
             // A paste answered over teams changed meanwhile applies nothing: the list is pasted again
-            if ((yield* lockedVersion(tap.sessionId)) !== tap.version) {
+            if ((yield* teamDraftService.lockedVersion(tap.sessionId)) !== tap.version) {
                 return { _tag: 'stale' as const };
             }
 

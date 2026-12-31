@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { SignupService, SeatService, SessionService, PersonService } from '@rondo/core';
-import { playersOf } from '@rondo/core/teams/draft-state';
+import { SignupService, SeatService, SessionService, PersonService, playersOf } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 

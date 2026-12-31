@@ -7,8 +7,8 @@ import * as Exit from 'effect/Exit';
 
 import { PersonService } from '../../src/person/service/person.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
+import { ScheduleService } from '../../src/schedule/service/schedule.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
-import { updateSession } from '../../src/sessions/update-session.ts';
 import { SignupService } from '../../src/signup/service/signup.service.ts';
 import { CoreTestLayer, seedGame } from '../../src/testing.ts';
 
@@ -81,6 +81,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
 
     it.effect('queues admin signups with guests and promotes everyone when the limit is removed', () =>
         recordTelegram(function* () {
+            const scheduleService = yield* ScheduleService;
             const signupService = yield* SignupService;
             const telegramAccountService = yield* TelegramAccountService;
             const sessionService = yield* SessionService;
@@ -91,7 +92,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
             expect(joined).toEqual({ joined: [], waiting: [player] });
             yield* signupService.addGuests(change, { hostPersonId: people[0] ?? '', count: 1, name: null });
             const game = yield* sessionService.require(communityId, sessionId);
-            yield* updateSession(game, { capacityMax: null }, 'Europe/Vienna', null);
+            yield* scheduleService.update({ before: game, patch: { capacityMax: null }, timezone: 'Europe/Vienna', actorPersonId: null });
             const remaining = yield* statusOf(sessionId);
             expect(remaining.map(row => row.status)).toEqual(['in', 'in', 'in']);
         })

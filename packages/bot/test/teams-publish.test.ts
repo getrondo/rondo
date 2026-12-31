@@ -1,8 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { SignupService, TelegramAccountService } from '@rondo/core';
-import { recordResult } from '@rondo/core/teams/team-result';
-import { setTier } from '@rondo/core/teams/team.service';
+import { SignupService, TelegramAccountService, ResultService, TeamPreferenceService } from '@rondo/core';
 import { DbService, community, lineupEntry, messageRef, person, team, teamMember, telegramAccount } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
@@ -37,13 +35,14 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting the teams', it => {
     it.effect('posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice', () =>
         record(function* ({ recorder, sentTo }) {
+            const teamPreferenceService = yield* TeamPreferenceService;
             const db = yield* DbService;
             const { sessionId, communityId, people } = yield* teamsGame('teams-post-group', {
                 groupChatId: -3201,
                 adminId: 321,
                 players: 10
             });
-            yield* setTier({ communityId, personId: people[0] ?? '', tier: 'strong', actorPersonId: null });
+            yield* teamPreferenceService.setSeedRating({ communityId, personId: people[0] ?? '', tier: 'strong', actorPersonId: null });
             const admin = conversation(recorder, adminNumbered(321));
             yield* openOverview(admin);
             const overview = admin.screen();
@@ -354,11 +353,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
 
     it.effect('warns in the preview that a squad changed after the result clears it', () =>
         record(function* ({ recorder }) {
+            const resultService = yield* ResultService;
+
             const { sessionId, communityId } = yield* teamsGame('teams-post-result', { groupChatId: -3209, adminId: 329, players: 8 });
             const admin = conversation(recorder, adminNumbered(329));
             yield* openOverview(admin);
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
-            yield* recordResult({ communityId, sessionId, winner: 1, actorPersonId: null, now: new Date('2026-11-27T20:00:00Z') });
+            yield* resultService.record({ communityId, sessionId, winner: 1, actorPersonId: null, now: new Date('2026-11-27T20:00:00Z') });
             yield* editAndSwap(admin, sessionId);
 
             expect(admin.screen().text).toContain('⚠️ Склади змінилися після результату: надішлеш — результат вечора скинеться.');

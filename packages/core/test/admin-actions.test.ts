@@ -6,8 +6,8 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { AccessService } from '../src/community/service/access.service.ts';
-import { notifyPromoted } from '../src/notify/notifier';
 import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { NoticeService } from '../src/schedule/service/notice.service.ts';
 import { SessionService } from '../src/session/service/session.service.ts';
 import { CoreTestLayer } from '../src/testing.ts';
 import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
@@ -31,9 +31,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
     it.effect('grants admin rights and sets a confidential level', () =>
         record(function* () {
             const accessService = yield* AccessService;
-
             const telegramAccountService = yield* TelegramAccountService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gaps-admin'));
             const personId = yield* telegramAccountService.syncMember(communityId, { id: 6001n, firstName: 'Helper' }, 'active');
@@ -53,7 +51,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
     it.effect('posts a change or a cancellation in the group only when asked', () =>
         record(function* ({ recorder, postsSince }) {
             const venueService = yield* VenueService;
-
             const sessionService = yield* SessionService;
 
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-notice'));
@@ -98,10 +95,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
 
     it.effect('publishes line-ups with names, colours and the place, never levels, and mentions a promoted player', () =>
         record(function* ({ recorder, postsSince }) {
+            const noticeService = yield* NoticeService;
             const telegramAccountService = yield* TelegramAccountService;
-
             const sessionService = yield* SessionService;
-
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-teams'));
             const sessionId = yield* sessionService.create({
@@ -136,7 +132,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             yield* confirmAsOwner(communityId, yield* teamsActionAsOwner({ communityId, sessionId }, teams, -555n), -555n);
             const lineup = String(postsSince(start).at(-1)?.payload.text);
             const target = Option.getOrThrow(yield* sessionService.get(sessionId));
-            yield* notifyPromoted({
+            yield* noticeService.notifyPromoted({
                 target,
                 promoted: [{ personId: players[0] ?? '', displayName: 'Name1', tgUserId: 7001n }],
                 group,
