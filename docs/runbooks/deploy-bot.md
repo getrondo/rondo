@@ -38,7 +38,7 @@ The workflow checks the [GitHub deployments API](https://docs.github.com/en/rest
 2. Keep deletion and force pushes blocked on both branches in a ruleset with no bypass. Keep PR and up-to-date check requirements on `main` only. Protect workflow changes because any workflow with write access to contents can act as GitHub Actions.
 3. Do not add an update restriction for `production`. An organization ruleset cannot exempt the built-in GitHub Actions app, so the release could not move the branch. Nobody moves `production` by hand, except in [Recovery](#recovery).
 
-Enable Actions to create pull requests and allow the release workflow to create version tags. Require GitHub Actions checks `lint-title` and `Required CI` after the transition. Then delete the job `legacy-title` in `pr-title.yml`. Use squash merges with the PR title and body.
+Enable Actions to create pull requests and allow the release workflow to create version tags. Require GitHub Actions checks `lint-title` and `Required CI`. Use squash merges with the PR title and body.
 
 ### Recovery
 

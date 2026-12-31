@@ -1,0 +1,179 @@
+# Modules and contracts
+
+The target of the move in epic #125. Layout rules, kinds and names are in the root [AGENTS.md](../../AGENTS.md). This page says which modules exist, what each takes from today's folders, and in which order they may import each other. A module moves with its tests. When a workspace has moved, its section here describes the code and its "takes" column goes.
+
+## Decisions
+
+1. **Functions become services by capability, not by file.** An effectful function becomes a method of the `Context.Service` class that owns its module's topic. Pure functions stay functions in `util` or `mapper`.
+2. **A service per topic, a repository per aggregate.** A module gets a repository only when its SQL is not part of what other modules ask for. A thin service that only forwards to a repository is not written.
+3. **`Db` stays one service.** A transaction lives in the fiber, so nested calls of other services join it. No method keeps a connection in `make`, and nothing forks inside a transaction.
+4. **Generic callbacks stay on methods.** `publish(kind, render, input)` and similar keep `Requirements` on the method, never on the layer.
+5. **`ChangedLists` stays a `Context.Reference`** in `post`. It belongs to one request, so it is not service state. List edits are sent only after the outer commit.
+6. **Shared subqueries are utils of the module that owns the table**: `latestVotes` in `post`, `primaryAccount` in `person`. They take `db`, return a builder and run nothing.
+7. **Kinds added to the list:** `table` (one Drizzle table; Postgres schemas and enums are `constant`), `screen` (one bot screen or page body), `store` (browser state), `endpoint`, `group` and `api` (contracts), `script` stays an entry folder. The PR that first needs a kind adds it to `AGENTS.md` and the lint setting.
+8. **Every file with one export, except** contracts of one tagged union: `ActionSchema` and `EntryBodySchema` keep their unexported members beside them.
+9. **The order of enum values is stored in Postgres.** Each enum stays on its `pgSchema` object, `scheduling.enum('session_status', SessionStatusEnum)`, which accepts a TypeScript enum. The standalone `pgEnum` would lose the schema. The proof after each move is that `bun run db:generate` writes nothing, which CI already checks.
+10. **An app enum may be smaller than the stored one.** `LocaleEnum` is `uk` and `ru`, the languages with texts. `packages/db` keeps its own stored set (`uk, ru, en, de`). The same holds for chat purpose and the other subsets.
+
+## Order of the work
+
+One pull request each. Each one also updates the callers and the runtime that composes the layers.
+
+| Step | Content | What else it brings |
+| --- | --- | --- |
+| 1 | `packages/contracts`: shapes, enums, the board API | Fixtures of every stored and sent shape, written against the old code first. A phone state that cannot be read is kept |
+| 2 | `packages/board`: the pure game engine | The browser can no longer reach SQL or Telegram code |
+| 3 | `packages/telegram` | A recorder per test, no type assertions |
+| 4 | `packages/db` | A ready test database instead of a migration per test. The glob in `drizzle.config.ts` moves too |
+| 5–8 | `packages/core`: layers 1–4, 5–6, 7–8, 9–10 | Stored JSON that cannot be read is logged, unions are exhaustive, times come from the Effect clock |
+| 9 | `packages/ingest-telegram` | |
+| 10 | `packages/assistant` | Checked tool inputs, typed errors, cancelled tool calls |
+| 11 | `packages/bot` | One load per tap in the teams editor |
+| 12 | `apps/web` becomes `apps/web-app` | Typed client, first tests for routes and the offline store |
+| 13 | Branded ids and enum members | Swapped ids no longer compile |
+
+- **First move, then change.** The first commits only move files and change imports. Behaviour changes follow in their own commits, each with a test. SQL, stored values, callback data and links stay byte-identical.
+- **Ids and enums come last** because a new column type breaks every caller at once. Until then an enum column carries `` .$type<`${NameEnum}`>() ``, which accepts the old literals and the new members, and lists of values come from the contract enum.
+- **Step 12 changes the Vercel root folder**, which previews and production share. No other pull request is open during the step. The setting changes just before its preview runs, and the release follows right after the merge, before step 13. Rolling back means the old folder setting and the previous deployment. The runbook gets both.
+
+## packages/contracts
+
+Depends on `effect` only, uses no Node or browser feature and sets `"sideEffects": false`. Every other workspace may import it. `src/index.ts` is the only entry.
+
+| Module | Shapes | Boundary |
+| --- | --- | --- |
+| `@generic` | `LocaleEnum` with `resolveLocale`, `CalendarDateSchema`, `ClockTimeSchema` | all |
+| `person` | `PersonIdSchema`, `MiniAppUserSchema`, membership and alias enums | database, tools, launch data |
+| `community` | `CommunityIdSchema`, `CommunitySettingsSchema` with the parts `ingest`, `groups`, `teams`, `poll`, `GroupsFileSchema` | `org.community.settings`, operator files |
+| `session` | `SessionIdSchema`, `SessionStatusEnum`, `CancelReasonEnum`, `SportEnum`, `SignupStatusEnum`, `SignupRoleEnum`, `DrawRuleEnum`, `PollChoiceEnum`, `PollOptionsSchema` | database, tools, `comms.telegram_poll.options` |
+| `venue` | `VenueIdSchema`, `VenueKindEnum`, `VenueDetailsSchema` | database, tools |
+| `action` | `ActionSchema`, `ClosesSchema`, `ActionResultSchema`, `ActionFailureSchema` | `comms.pending_action`, HTTP refusals |
+| `team` | `DraftStateSchema`, `PasteSchema`, `BadgeColourEnum` | `play.team_draft.state` |
+| `dialog` | `DraftSchema`, one union of all open screens, `AwaitingEnum` | `comms.admin_state` |
+| `record` | `EntryBodySchema` | `play.game_entry.body` |
+| `board` | `BoardRequestSchema`, `BoardViewSchema`, `BoardAnswerSchema`, `BoardRefusalSchema`, `PhoneSchema`, `BoardEndpoint` | `POST /api/game`, `localStorage` |
+| `link` | `GameLinkSchema`, with the short id as an opaque string | `?startapp=` and `/game?g=` |
+| `snapshot` | one schema each for a user file, a message line and a vote line | our own history export files |
+| `approval` | `ApprovalRowSchema`, `GameDecisionRowSchema` | operator files |
+
+### Stored data that is not what the code writes today
+
+- **Decided actions are stripped after 30 days** to `_tag`, `chatId`, `topicId`, `sessionId` and `closes`, and an erased person leaves `{}`. Only `ClosesSchema` and SQL read them afterwards. `ActionSchema` stays strict, so a stripped action can never run.
+- **A cleared admin state is `{}`** and already expired, so no reader sees it. The topic draft has no `flow`. `action` and `paste` inside a draft stay `Unknown` and are decoded on their own, so one bad part does not close the whole screen.
+- **Old polls have the options `in, gk, out`**, new ones `in, out`. The order gives a vote its meaning, so options are always read from the row. An unknown option keeps today's fallback, and a withdrawn vote stays different from «no».
+- **`poll` settings may be missing or null** and then mean the default template. Only a malformed template fails with `poll_template_invalid`.
+
+### Rules
+
+- **Each part of the settings is decoded alone** (`Struct.pick`), so one bad part does not take away the others.
+- **Rows are decoded leniently and written strictly.** A new field is optional. A value never changes its meaning.
+- **Fixtures go both ways.** Synthetic rows, saved phones, links and files made by the released version are read by the new code, and the other way round. They include taps not yet sent, null fields and every refusal (400, 401 and 409 with `{code}`, 500 empty). The poll settings have three: missing, null and malformed.
+- **A saved phone that cannot be read is never lost.** The reader tells an absent key from an unreadable one and moves the unreadable value to a second key before anything writes or cleans up. That key does not start with `rondo-board:`, because the released clean-up deletes what it cannot read there. This comes with step 1, before any reader changes, and is tested for the open game and for other games with taps not yet sent.
+- **The proof on real data** decodes every row of a restored copy of production, and counts stripped and cleared rows separately. Only counts leave that copy.
+- **The check that two export folders differ** needs `node:path` and moves to `packages/ingest-telegram`, where the operator file is read. The check for unique chat ids stays in the schema.
+- **Not here:** callback data and the short id codec (only the bot uses them), Telegram's update and export formats (foreign, with one reader each), rows of raw SQL (local to their query), free-form audit diffs and enums used by one table only (`packages/db`), facts read from messages (`message` in core).
+- **AI tool inputs** stay in `packages/assistant` and derive from `ActionSchema` members and the ids above.
+- `POST /api/telegram` and the cron routes have no client of ours, so they are not part of the API declaration.
+
+## packages/board
+
+The rules of a recorded game as pure functions. The phone and the server must agree on them, so both import this package. It depends on `@rondo/contracts`, `effect` and `@rnw-community/shared`, and `packageDirections` keeps SQL and grammY out.
+
+| Module | Takes |
+| --- | --- |
+| `game` | `foldRecord`, `nextTeams`, `standingsOf`, `newestFirst` and the interfaces of a recorded game, from core `record` and `utils` |
+| `phone` | what a tap does to the saved phone state, from core `board` |
+
+## packages/db
+
+No root module. A table lives in the module of its topic, in one file per table (`table` kind). Imports go down this list only.
+
+| Module | Takes |
+| --- | --- |
+| `@generic` | `Db`, `withCommunityLock` as a method of it, migrations, column helpers |
+| `person`, `community`, `venue`, `session` | `identity`, `org`, `venue`, `scheduling` schema files |
+| `game` | `play` schema file: squads, entries, drafts, posts |
+| `chat` | `comms` tables: polls, votes, pending actions, admin state |
+| `ingest`, `audit` | the tables of that name |
+| `ledger`, `competition` | `finance` and `league` schema files, without a reader today |
+
+`./testing` exports the test database.
+
+## packages/core
+
+No root module: `src/index.ts` exports what other workspaces use, and `./testing` the shared test kit. A module imports only from lower layers. This was checked by script against today's imports: no cycle between modules or services.
+
+| Layer | Module | Responsibility | Takes |
+| --- | --- | --- | --- |
+| 1 | `@generic` | dates, text, locale, badges, errors, shared targets | `utils`, `i18n`, `error`, dates and `normalizeAlias` of `extract`, badges, `interface/{chat-button,group-target}` |
+| 1 | `audit` | write the audit log | `audit` |
+| 1 | `post` | what the bot has posted: polls, lists, stale marks | `record/mark-post-stale`, `signups/{poll-chats,latest-votes}` |
+| 2 | `message` | turn a group message into facts, pure | `extract` with its fact types, `model`, `roster/host-of`, the default guest patterns of `config` |
+| 2 | `session` | one game: create, read, cancel, times, places | `sessions` (rest) |
+| 2 | `venue` | places and their other names | `venues` |
+| 2 | `balance` | split players into fair teams, pure | `teams/{solve-teams,solver-*,habits,home-colours}` and their interfaces |
+| 2 | `statistic` | participation and coverage | `stats` |
+| 3 | `person` | people, accounts, names, merge, erasure | `people` (rest), `identity/{telegram-user,refresh-names,primary-account,release-usernames,mask-erased}`, `Alias` of `interface/directory` |
+| 3 | `suggestion` | the likely next game | `menu/{game-history,game-suggestions,past-game}` |
+| 4 | `community` | settings, linked groups, who may decide | `community` (rest), `access`, `config` |
+| 4 | `lineup` | stored squads and attendance | `roster/{sync-session-roster,align-guests}`, squad queries, `publish-claim` and `TeamPlacement` of `teams` |
+| 5 | `alias` | nickname to person | `identity` (rest), `people/alias-links`, `interface/directory` (rest) |
+| 5 | `chat` | the only writer to groups | `telegram`, `record/deliver-post`, `interface/poll` |
+| 6 | `signup` | poll, votes, seats, queue, guests, player list | `signups` (rest) |
+| 7 | `record` | what players record, results, ratings, rules | `record` (rest), `teams/{team-result,rate-result}`, `ratingsOf`, `Tier` and its levels of `teams/team-inputs`, `interface/rated` |
+| 7 | `schedule` | change, delete or finish a planned game and tell its groups | `sessions/{update,delete,finish}-session`, `notify` (rest) |
+| 8 | `team` | propose, edit and publish teams | `teams` (rest) |
+| 9 | `action` | propose, approve and run admin actions | `actions`, `notify/notice-preview` |
+| 9 | `ingest` | live group messages and hand-posted squads | `live`, `roster/{store-lineup,entries-of,mark-undecided-teams}` |
+| 10 | `group` | link, unlink and move a group | `community/chat-links` |
+
+`signup` keeps several services: seats, poll, votes and the player list. `group` stays apart from `community`, because `action` reads the community and `group` needs `action`. The state of an admin's open screen moves to `packages/bot`, its only user.
+
+## packages/telegram, assistant and ingest-telegram
+
+| Workspace | Module | Takes |
+| --- | --- | --- |
+| telegram | `client` | client, formatting, API error; `./testing` has the recorder |
+| telegram | `webhook` | update schema, secret check, command lists |
+| telegram | `mini-app` | launch data check |
+| assistant | `@generic` | `AiGateway`, model, tool primitives |
+| assistant | `conversation`, `place`, `proposal` | `history`, `extract-place`, `tools/propose` |
+| assistant | `assistant` (root) | the run, prompt and tool set |
+| ingest-telegram | `@generic` | private file reading, config |
+| ingest-telegram | `export` → `plan` → `import` | `parse`, `extract`, `load` |
+| ingest-telegram | `approval`, `rehearsal` | `approvals`, `rehearsal` |
+| ingest-telegram | `ingestion` (root) | one import run |
+
+Command line programs move to `script/`.
+
+## packages/bot
+
+| Module | Responsibility | May import |
+| --- | --- | --- |
+| `@generic` | private chat, screens, texts, labels, callback and short id codecs | — |
+| `dialog` | the open screen of an admin, from core `menu/admin-state*` | — |
+| `notice` | tell owners and the approver | `@generic` |
+| `board` | answer the phone board | `@generic` |
+| `approval` | confirm, approve, outcome, poll preview | `notice` |
+| `record` | record menu and group post | `board`, `notice` |
+| `game` | list, card, create and edit a game | `approval`, `dialog`, `record` |
+| `team` | teams editor and publishing | `approval`, `dialog`, `game`, `record` |
+| `group` | linked groups, members, group messages, unknown places | `approval`, `dialog`, `notice` |
+| `update` (root) | route an update, run scheduled jobs | all |
+
+Two moves are not only moves: `handleGameInput` hands typed teams to `update` instead of calling `team`, and `showPoll` belongs to `approval`. Every callback family (`m`, `n`, `c`, `g`, `r`, `t`, `act`) gets one codec with a round-trip test, and old messages keep working.
+
+## apps/web-app
+
+| Module | Takes | May import |
+| --- | --- | --- |
+| `@generic` | words, launch bridge, clock text, styles | — |
+| `team` | team colours and marks | `@generic` |
+| `match` | pitch, live field, clock, signal | `team` |
+| `record` | the table of the evening | `team` |
+| `board` | board page and offline store | `match`, `record`, `team` |
+| `server` (root) | runtime, routes, secret check | `@rondo/{assistant,bot,core,db,telegram}` |
+
+`src/app` keeps the thin Next.js routes. A page imports `board`, a route imports `server`. `LiveField` gets `store.change` as a prop, so `match` does not import `board`. Client modules import only `@rondo/board` and `@rondo/contracts`.
+
+The import budget of the page is proven once in step 12: the client build contains no Postgres, grammY or Node code.

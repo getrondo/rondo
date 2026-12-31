@@ -48,7 +48,7 @@ The last two overrides in `.oxlintrc.json` cover old layout and naming by worksp
 | `packages/telegram` | grammY client and webhook verification | none |
 | `packages/lint` | Architecture and Rondo lint rules | none |
 
-`packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. It is the first planned workspace move. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
+The [module plan](docs/architecture/modules.md) names every module, its import order and the steps of the move. `packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. It is the first planned workspace move. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
 
 Use package names and declared entry points across workspaces. Source imports only runtime dependencies. Replace legacy wildcard exports with explicit exports from `src/index.ts` during migration. Only package entries may re-export, and never with `export *`. New applications have matching `apps/<name>-app` and `@rondo/<name>-app` names. Root scripts live in `scripts/`, CI in `.github/` and decisions in GitHub Issues and [ADRs](docs/adr).
 
