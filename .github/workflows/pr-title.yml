@@ -53,12 +53,3 @@ jobs:
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: |
                   bunx --bun --no-install commitlint --quiet --from "$BASE" --to "$HEAD_SHA" || { echo "Invalid PR commit(s)"; exit 1; }
-
-    legacy-title:
-        name: Lint the PR Title
-        needs: lint-title
-        if: always()
-        runs-on: ubuntu-latest
-        timeout-minutes: 2
-        steps:
-            - run: test "${{ needs.lint-title.result }}" = success
