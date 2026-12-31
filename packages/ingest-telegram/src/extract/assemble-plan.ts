@@ -2,7 +2,14 @@ import { isDefined } from '@rnw-community/shared';
 import * as Option from 'effect/Option';
 
 import type { SportEnum } from '@rondo/contracts';
-import type { CancellationFact, ExtractedFacts, FixtureFact, LineupFact, PollFact, PriceFact } from '@rondo/core/extract/fact.model';
+import type {
+    CancellationFactInterface,
+    ExtractedFactsInterface,
+    FixtureFactInterface,
+    LineupFactInterface,
+    PollFactInterface,
+    PriceFactInterface
+} from '@rondo/core';
 
 export interface PlannedSession {
     readonly key: string;
@@ -15,18 +22,18 @@ export interface PlannedSession {
     readonly fieldsPlanned?: number | undefined;
     readonly format?: string | undefined;
     readonly status: 'played' | 'cancelled' | 'open';
-    readonly cancelReason?: CancellationFact['reason'] | undefined;
+    readonly cancelReason?: CancellationFactInterface['reason'] | undefined;
     readonly reviewReason?: 'unclear_cancellation' | undefined;
     readonly confidence: number;
     readonly title?: string | undefined;
     readonly pollMessageIds: readonly number[];
     readonly reservePollMessageIds: readonly number[];
-    readonly lineup?: LineupFact | undefined;
+    readonly lineup?: LineupFactInterface | undefined;
     readonly cancellationMessageId?: number | undefined;
 }
 
 interface PlannedPrice {
-    readonly appliesTo: PriceFact['appliesTo'];
+    readonly appliesTo: PriceFactInterface['appliesTo'];
     readonly venueKey?: string | undefined;
     readonly amountCents: number;
     readonly from: string;
@@ -36,8 +43,8 @@ interface PlannedPrice {
 export interface ImportPlan {
     readonly sessions: readonly PlannedSession[];
     readonly prices: readonly PlannedPrice[];
-    readonly fixtures: readonly FixtureFact[];
-    readonly facts: ExtractedFacts;
+    readonly fixtures: readonly FixtureFactInterface[];
+    readonly facts: ExtractedFactsInterface;
 }
 
 const defaultTime = '19:00';
@@ -61,10 +68,10 @@ const groupBy = <T>(items: readonly T[], keyOf: (item: T) => string): Map<string
 
 interface SessionInputs {
     readonly key: string;
-    readonly polls: readonly PollFact[];
-    readonly reservePolls: readonly PollFact[];
-    readonly lineup?: LineupFact | undefined;
-    readonly cancellation?: CancellationFact | undefined;
+    readonly polls: readonly PollFactInterface[];
+    readonly reservePolls: readonly PollFactInterface[];
+    readonly lineup?: LineupFactInterface | undefined;
+    readonly cancellation?: CancellationFactInterface | undefined;
     readonly asOf: string;
 }
 
@@ -80,7 +87,7 @@ const statusOf = ({ lineup, cancellation }: SessionInputs, localDate: string, as
     return localDate > asOf ? 'open' : 'played';
 };
 
-const confidenceOf = ({ lineup, cancellation }: SessionInputs, poll: PollFact | undefined): number => {
+const confidenceOf = ({ lineup, cancellation }: SessionInputs, poll: PollFactInterface | undefined): number => {
     if (isDefined(lineup)) {
         return 0.95;
     }
@@ -119,7 +126,7 @@ const buildSession = (inputs: SessionInputs): PlannedSession => {
     };
 };
 
-const monthlyMode = (prices: readonly PriceFact[]): { month: string; amountCents: number }[] =>
+const monthlyMode = (prices: readonly PriceFactInterface[]): { month: string; amountCents: number }[] =>
     [...groupBy(prices, price => price.localDate.slice(0, 7))]
         .map(([month, group]) => {
             const counts = [...groupBy(group, price => String(price.amountCents))].toSorted((a, b) => b[1].length - a[1].length);
@@ -128,7 +135,7 @@ const monthlyMode = (prices: readonly PriceFact[]): { month: string; amountCents
         })
         .toSorted((a, b) => a.month.localeCompare(b.month));
 
-const planPrices = (prices: readonly PriceFact[]): PlannedPrice[] =>
+const planPrices = (prices: readonly PriceFactInterface[]): PlannedPrice[] =>
     [...groupBy(prices, price => `${price.appliesTo}|${price.venueKey ?? ''}`)].flatMap(([, group]) => {
         const [first] = group;
         const months = monthlyMode(group);
@@ -146,18 +153,18 @@ const planPrices = (prices: readonly PriceFact[]): PlannedPrice[] =>
         }));
     });
 
-const lineupSport = (date: string, pollsByKey: ReadonlyMap<string, readonly PollFact[]>): PollFact['sport'] => {
+const lineupSport = (date: string, pollsByKey: ReadonlyMap<string, readonly PollFactInterface[]>): PollFactInterface['sport'] => {
     const sameDay = [...pollsByKey].filter(([key]) => key.startsWith(`${date}|`)).flatMap(([, polls]) => polls);
 
     return sameDay.some(poll => poll.sport === 'football') ? 'football' : (latest(sameDay)?.sport ?? 'football');
 };
 
-const isCalledOff = (lineup: LineupFact, cancellation: CancellationFact | undefined): boolean =>
+const isCalledOff = (lineup: LineupFactInterface, cancellation: CancellationFactInterface | undefined): boolean =>
     lineup.postedDate < lineup.localDate && cancellation?.isExplicit === true && cancellation.messageId > lineup.messageId;
 
-export const assemblePlan = (facts: ExtractedFacts, asOf: string): ImportPlan => {
+export const assemblePlan = (facts: ExtractedFactsInterface, asOf: string): ImportPlan => {
     const gamePolls = facts.polls.filter(poll => !poll.isReserve);
-    const keyOf = (poll: PollFact): string => `${poll.localDate}|${poll.sport}`;
+    const keyOf = (poll: PollFactInterface): string => `${poll.localDate}|${poll.sport}`;
     const ownPollsByKey = groupBy(
         gamePolls.filter(poll => poll.isGame && !poll.isDateChoice),
         keyOf
@@ -167,7 +174,7 @@ export const assemblePlan = (facts: ExtractedFacts, asOf: string): ImportPlan =>
             .toSorted((left, right) => Number(left.isExplicit) - Number(right.isExplicit))
             .map(cancellation => [cancellation.localDate, cancellation])
     );
-    const lineupsByKey = new Map<string, LineupFact>(
+    const lineupsByKey = new Map<string, LineupFactInterface>(
         facts.lineups
             .filter(lineup => !isCalledOff(lineup, cancellationsByDate.get(lineup.localDate)))
             .map(lineup => [`${lineup.localDate}|${lineupSport(lineup.localDate, ownPollsByKey)}`, lineup])

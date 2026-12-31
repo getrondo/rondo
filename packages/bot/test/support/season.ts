@@ -1,10 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
-import { grantAdmin } from '@rondo/core/access/admin-access';
-import { upsertTelegramUser } from '@rondo/core/identity/telegram-user';
-import { createSession } from '@rondo/core/sessions/session.service';
-import { linkGroup } from '@rondo/core/testing/link-group';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { addDays } from '@rondo/core/utils/add-days.util';
+import { addDays, SessionService, TelegramAccountService, AccessService } from '@rondo/core';
+import { linkGroup, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, messageRef, session } from '@rondo/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -14,8 +10,12 @@ import { setNow } from './fixed-clock';
 export const thursdayMorning = Date.parse('2026-11-26T09:00:00Z');
 
 export const grantOrganizer = Effect.fn('test.grantOrganizer')(function* (communityId: string, tgUserId: number) {
-    const personId = yield* upsertTelegramUser({ id: BigInt(tgUserId), firstName: `Admin ${tgUserId}` });
-    yield* grantAdmin({ communityId, personId, grantedBy: null });
+    const accessService = yield* AccessService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const personId = yield* telegramAccountService.upsert({ id: BigInt(tgUserId), firstName: `Admin ${tgUserId}` });
+    yield* accessService.grant({ communityId, personId, grantedBy: null });
 
     return personId;
 });
@@ -26,6 +26,8 @@ export const seedSeason = Effect.fn('test.seedSeason')(function* (
     slug: string,
     options: { readonly groupChatId: number | null; readonly adminId: number }
 ) {
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
     const { communityId, venueIdByName } = yield* seedCommunity(seedConfig(slug));
     const north = venueIdByName.get('North Arena') ?? null;
@@ -39,7 +41,7 @@ export const seedSeason = Effect.fn('test.seedSeason')(function* (
     ];
 
     for (const game of played) {
-        const sessionId = yield* createSession({ ...base, ...game, fieldsPlanned: 1 });
+        const sessionId = yield* sessionService.create({ ...base, ...game, fieldsPlanned: 1 });
         yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
     }
 
@@ -58,6 +60,8 @@ export const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
     communityId: string,
     chats: { readonly main: number; readonly second: number; readonly venueId: string }
 ) {
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
     yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: 'other' });
     const base = { communityId, timezone: 'Europe/Vienna', title: null, actorPersonId: null, fieldsPlanned: 1 };
@@ -65,7 +69,7 @@ export const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
     let messageId = 70_000;
 
     for (const localDate of wednesdays) {
-        const sessionId = yield* createSession({ ...base, localDate, localTime: '20:00', venueId: chats.venueId, capacityMax: 16 });
+        const sessionId = yield* sessionService.create({ ...base, localDate, localTime: '20:00', venueId: chats.venueId, capacityMax: 16 });
         yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
         messageId += 1;
         yield* db

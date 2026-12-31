@@ -18,19 +18,21 @@ import { and, count, eq, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
-import { adminPersonIds } from '../access/admin-access';
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
+import { AccessService } from '../community/service/access.service.ts';
+import { GamePostService } from '../post/service/game-post.service.ts';
+import { isSettledPoll } from '../post/util/is-settled-poll.util.ts';
 import { postStateOf } from '../record/deliver-post';
-import { markPostStale } from '../record/mark-post-stale';
 import { renderList } from '../signups/player-list';
-import { isSettledPoll } from '../signups/poll-chats';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
-import { addMillis } from '../utils/add-millis.util';
 
 export const hasOnlyAdminVotes = Effect.fn('Core.hasOnlyAdminVotes')(function* (communityId: string, sessionId: string) {
+    const accessService = yield* AccessService;
+
     const db = yield* DbService;
-    const admins = yield* adminPersonIds(communityId);
+    const admins = yield* accessService.adminPersonIds(communityId);
     const signed = yield* db
         .select({ personId: signup.personId, guestOf: signup.guestOfPersonId })
         .from(signup)
@@ -165,11 +167,15 @@ export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
     readonly actorPersonId: string | null;
     readonly approval: Approval;
 }) {
+    const gamePostService = yield* GamePostService;
+
     const db = yield* DbService;
     // Outside the transaction: the list may already say cancelled when the game has to stay
-    yield* markPostStale(input.sessionId, 'list');
+    yield* gamePostService.markStale(input.sessionId, 'list');
     const outcome = yield* db.transaction(() =>
         Effect.gen(function* () {
+            const auditService = yield* AuditService;
+
             const [game] = yield* db
                 .select({ localDate: session.localDate })
                 .from(session)
@@ -199,7 +205,7 @@ export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
             yield* db.delete(pollVote).where(eq(pollVote.sessionId, input.sessionId));
             yield* db.delete(messageRef).where(and(eq(messageRef.entityType, 'session'), eq(messageRef.entityId, input.sessionId)));
             yield* db.delete(session).where(eq(session.id, input.sessionId));
-            yield* recordAudit({
+            yield* auditService.record({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
                 action: 'session.delete',

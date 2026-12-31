@@ -4,11 +4,10 @@ import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
-import { failureOf } from '../error/action-failed.error';
-import { isClosed } from '../sessions/session.model';
+import { failureOf } from '../@generic/util/failure-of.util.ts';
+import { ownPublish } from '../lineup/util/own-publish.util.ts';
+import { isClosed } from '../session/util/is-closed.util.ts';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
-
-import { ownPublish } from './publish-claim';
 
 import type { DeliveryOutcome, PlannedDelivery } from './interface/publish.interface';
 import type { ActionFailureSchema } from '@rondo/contracts';

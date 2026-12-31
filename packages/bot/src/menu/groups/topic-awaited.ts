@@ -1,8 +1,6 @@
 import { AwaitingEnum, DraftSchema } from '@rondo/contracts';
+import { TelegramAccountService, GroupSettingsService, CommunityService } from '@rondo/core';
 import { linkChat } from '@rondo/core/community/chat-links';
-import { findLinkedChat } from '@rondo/core/community/community.repository';
-import { findKnownChat, isApproverOf } from '@rondo/core/community/group-settings';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { escapeHtml, type MessageType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
@@ -33,14 +31,19 @@ export const bindTopic = Effect.fn('Bot.bindTopic')(function* (
     { id: chatId, title: liveTitle, type }: MessageType['chat'],
     topicId: number | null
 ) {
-    const known = yield* findKnownChat(chatId);
+    const groupSettingsService = yield* GroupSettingsService;
+    const communityService = yield* CommunityService;
 
-    if (Option.isNone(known) || !(yield* isApproverOf(BigInt(tgUserId), known.value.communityId))) {
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const known = yield* groupSettingsService.findKnownChat(chatId);
+
+    if (Option.isNone(known) || !(yield* groupSettingsService.isApproverOf(BigInt(tgUserId), known.value.communityId))) {
         return;
     }
 
     const { communityId, chat } = known.value;
-    const linked = yield* findLinkedChat(BigInt(chatId));
+    const linked = yield* communityService.findLinkedChat(BigInt(chatId));
     const title = liveTitle ?? chat.title;
     yield* linkChat({
         communityId,
@@ -48,7 +51,7 @@ export const bindTopic = Effect.fn('Bot.bindTopic')(function* (
         topicId,
         title,
         type,
-        actorPersonId: yield* personIdOfTelegramUser(BigInt(tgUserId))
+        actorPersonId: yield* telegramAccountService.personIdOf(BigInt(tgUserId))
     });
     yield* clearAdminState(BigInt(tgUserId));
     yield* tellApprover(communityId, locale => ({

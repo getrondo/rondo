@@ -7,12 +7,12 @@ import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { groupsTouched } from '../actions/groups-touched';
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
+import { AuditService } from '../audit/service/audit.service.ts';
 
-import { mainGroupOf } from './community.repository';
-import { findKnownChat } from './group-settings';
+import { CommunityService } from './service/community.service.ts';
+import { GroupSettingsService } from './service/group-settings.service.ts';
 
 interface ChatOf {
     readonly communityId: string;
@@ -27,14 +27,26 @@ interface Link extends ChatOf {
 }
 
 const audited = ({ communityId, chatId, actorPersonId }: ChatOf, action: string, diff: unknown = null) =>
-    recordAudit({ communityId, actorPersonId, action, entityType: 'telegram_chat', entityId: String(chatId), diff });
+    Effect.gen(function* () {
+        const auditService = yield* AuditService;
+        return yield* auditService.record({
+            communityId,
+            actorPersonId,
+            action,
+            entityType: 'telegram_chat',
+            entityId: String(chatId),
+            diff
+        });
+    });
 
 const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 // What was proposed for this group while the bot wrote only privately must be shown and approved again
 const dropProposals = Effect.fn('Core.dropProposals')(function* (communityId: string, chatId: bigint) {
+    const communityService = yield* CommunityService;
+
     const db = yield* DbService;
-    const group = yield* mainGroupOf(communityId);
+    const group = yield* communityService.mainGroupOf(communityId);
     const proposed = yield* db
         .select({ id: pendingAction.id, payload: pendingAction.payload })
         .from(pendingAction)
@@ -58,8 +70,10 @@ export const linkChat = Effect.fn('Core.linkChat')(function* (input: Link) {
     return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
+            const groupSettingsService = yield* GroupSettingsService;
+
             const { communityId, chatId } = input;
-            const known = yield* findKnownChat(Number(chatId)).pipe(
+            const known = yield* groupSettingsService.findKnownChat(Number(chatId)).pipe(
                 Effect.flatMap(found => Effect.fromOption(found.pipe(Option.filter(entry => entry.communityId === communityId)))),
                 Effect.catchTag('NoSuchElementError', () => ActionFailedError.make({ failure: { code: 'chat_not_linked' } }))
             );

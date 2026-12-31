@@ -13,13 +13,14 @@ import {
     saveAdminState,
     takeAwaiting
 } from '../src/menu/admin-state.repository';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 const now = new Date('2026-11-25T08:00:00Z');
 const later = new Date('2026-11-25T08:31:00Z');
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('admin state', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('admin state', it => {
     it.effect('keeps one row per admin and hands typed input to exactly one reader', () =>
         recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('state-fc'));

@@ -6,14 +6,16 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { badgeOfColour } from '../@generic/util/badge-of-colour.util.ts';
+import { badgeOfRow } from '../@generic/util/badge-of-row.util.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
+import { PublishClaimService } from '../lineup/service/publish-claim.service.ts';
+import { ownPublish } from '../lineup/util/own-publish.util.ts';
 
-import { badgeOfColour, badgeOfRow } from './badges';
 import { deliverOne, isGameOpen, type Claim } from './deliver-lineup';
 import { syncRoster } from './draft-state';
 import { planLineup, type PlanInput } from './lineup-plan';
-import { claimPublish, ownPublish } from './publish-claim';
 import { loadDraft } from './team-draft.service';
 import { loadTeamInputs } from './team-inputs';
 import { clearResult, isRevertible, resultMark } from './team-result';
@@ -120,6 +122,8 @@ const isRosterMoved = Effect.fn('Core.isRosterMoved')(function* (communityId: st
 const startPublish = Effect.fn('Core.startPublish')(function* (
     input: PlanInput & { readonly version: number; readonly fingerprint: string }
 ) {
+    const publishClaimService = yield* PublishClaimService;
+
     const plan = yield* planLineup(input);
     const now = yield* DateTime.nowAsDate;
 
@@ -139,7 +143,7 @@ const startPublish = Effect.fn('Core.startPublish')(function* (
         return yield* ActionFailedError.make({ failure: { code: 'result_recorded' } });
     }
 
-    const token = yield* claimPublish(input.sessionId, now);
+    const token = yield* publishClaimService.claim(input.sessionId, now);
     const claims: Claim[] = [];
 
     for (const delivery of isDefined(token) ? plan.deliveries.filter(entry => entry.isDue) : []) {
@@ -178,6 +182,8 @@ const storeApproved = Effect.fn('Core.storeApprovedSquad')(function* (
     input: { readonly communityId: string; readonly sessionId: string; readonly actorPersonId: string | null },
     { plan, token, before }: Squad
 ) {
+    const auditService = yield* AuditService;
+
     const db = yield* DbService;
     const now = yield* DateTime.nowAsDate;
     const [own] = yield* db.select({ sessionId: teamDraft.sessionId }).from(teamDraft).where(ownPublish(input.sessionId, token));
@@ -200,7 +206,7 @@ const storeApproved = Effect.fn('Core.storeApprovedSquad')(function* (
 
     yield* storeSquad(input.communityId, input.sessionId, plan.teams);
     yield* db.update(teamDraft).set({ publishedAt: now }).where(eq(teamDraft.sessionId, input.sessionId));
-    yield* recordAudit({
+    yield* auditService.record({
         communityId: input.communityId,
         actorPersonId: input.actorPersonId,
         action: 'teams.publish',

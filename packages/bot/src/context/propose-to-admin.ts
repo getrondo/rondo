@@ -7,11 +7,11 @@ import * as Effect from 'effect/Effect';
 import { actionContextFor } from './action-context';
 import { sendProposal } from './private-chat';
 
-import type { TelegramUser } from '@rondo/core/identity/telegram-user';
+import type { TelegramUserInterface } from '@rondo/core';
 
 export const proposeToAdmin = Effect.fn('Bot.proposeToAdmin')(function* (
     communityId: string,
-    admin: TelegramUser,
+    admin: TelegramUserInterface,
     requested: typeof ActionSchema.Type
 ) {
     const action = yield* actionContextFor(communityId, admin.id).pipe(Effect.flatMap(context => withNotice(requested, context)));

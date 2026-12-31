@@ -7,30 +7,36 @@ import { and, eq } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
-import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
-import { Access } from '../src/access/admin-access';
-import { syncMember } from '../src/identity/telegram-user';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
 import { removeFromGame } from '../src/signups/roster.service';
 import { swapPlayers } from '../src/teams/draft-state';
 import { planLineup } from '../src/teams/lineup-plan';
 import { publishLineup } from '../src/teams/publish-lineup';
 import { changeDraft, openDraft } from '../src/teams/team-draft.service';
 import { claimNotice, claimProposal } from '../src/teams/team-schedule';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { localPostgresLayer, raceDatabaseUrl } from '../src/testing/local-postgres.layer';
-import { seedGame } from '../src/testing/seed-game';
+import { LocalPostgresLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { raceDatabaseUrl } from '../src/testing/constant/race-database-url.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedGame } from '../src/testing/util/seed-game.util.ts';
 
 const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
 const gameWithPlayers = Effect.fn('test.gameWithPlayers')(function* (slug: string, base: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(`${slug}-${performance.now()}`);
 
     for (let index = 0; index < 12; index += 1) {
-        const personId = yield* syncMember(communityId, { id: BigInt(base + index), firstName: `Race${index}` }, 'active');
+        const personId = yield* telegramAccountService.syncMember(
+            communityId,
+            { id: BigInt(base + index), firstName: `Race${index}` },
+            'active'
+        );
         yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
     }
 
@@ -55,7 +61,7 @@ const plannedGame = Effect.fn('test.plannedGame')(function* (slug: string, offse
     return { ...game, raceChat, input, publish: publishLineup({ ...input, version: row.version, fingerprint: plan.fingerprint }) };
 });
 
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
+const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team drafts on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('lets one of two admins win a change of the same version and tells the other', () =>

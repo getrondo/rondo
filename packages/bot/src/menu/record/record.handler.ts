@@ -2,11 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { resolveLocale, type EntryBodySchema } from '@rondo/contracts';
-import { findLinkedChat } from '@rondo/core/community/community.repository';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { plainText, TelegramAccountService, CommunityService } from '@rondo/core';
 import { adoptPost } from '@rondo/core/record/deliver-post';
 import { addEntries, loadGame, requireRecorder, winnerOf, type GameView } from '@rondo/core/record/game-record.service';
-import { plainText } from '@rondo/core/utils/plain-text.util';
 import { TelegramService, type CallbackQueryType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -250,6 +248,10 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQue
 });
 
 const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType) {
+    const communityService = yield* CommunityService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
     const locale = resolveLocale(query.from.language_code);
     const parsed = parseRecordData(query.data ?? '');
     const chatId = query.message?.chat.id;
@@ -261,13 +263,13 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
     const { sessionId, op, args } = parsed;
     const now = yield* DateTime.nowAsDate;
     const view = yield* loadGame(sessionId);
-    const chat = yield* findLinkedChat(BigInt(chatId));
+    const chat = yield* communityService.findLinkedChat(BigInt(chatId));
 
     if (!Option.exists(chat, ({ communityId }) => communityId === view.game.communityId)) {
         return menuText(locale, 'stale');
     }
 
-    const tapped = yield* personIdOfTelegramUser(BigInt(query.from.id));
+    const tapped = yield* telegramAccountService.personIdOf(BigInt(query.from.id));
     const personId = yield* requireRecorder(view, tapped);
 
     if (isDefined(query.message) && !isDefined(query.message.ephemeral_message_id)) {

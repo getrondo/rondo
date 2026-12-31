@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
+import { type SessionViewInterface, SessionService } from '@rondo/core';
 import { consumeAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
-import { findSession } from '@rondo/core/sessions/session.service';
 import { claimOfToken } from '@rondo/core/signups/forward-poll';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -25,7 +25,6 @@ import { showConfirm, showGameList } from './show-confirm';
 
 import type { MenuUser } from '../screen.interface';
 import type { ActionSchema } from '@rondo/contracts';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const isToMe = (user: MenuUser, action: typeof ActionSchema.Type): boolean =>
     (action._tag === 'announce_session' || action._tag === 'forward_poll') && action.chatId === String(user.tgUserId);
@@ -194,7 +193,7 @@ const confirmTap = Effect.fn('Bot.confirmGameTap')(function* (user: MenuUser, re
 
 const listTap = Effect.fn('Bot.gameListTap')(function* (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     tap: { readonly op: string; readonly arg: string; readonly messageId: number }
 ) {
     const view = listViews[tap.op];
@@ -216,7 +215,7 @@ const listTap = Effect.fn('Bot.gameListTap')(function* (
 
 const resendForward = Effect.fn('Bot.resendForward')(function* (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     { arg, messageId }: { readonly arg: string; readonly messageId: number }
 ) {
     const token = fromShortId(arg);
@@ -240,6 +239,8 @@ const resendForward = Effect.fn('Bot.resendForward')(function* (
 });
 
 export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
+    const sessionService = yield* SessionService;
+
     const [, op = '', id = '', arg = ''] = parts;
 
     if (op === 'ok') {
@@ -247,7 +248,7 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (user: Men
     }
 
     const sessionId = fromShortId(id);
-    const game = isDefined(sessionId) ? yield* findSession(user.communityId, sessionId) : Option.none();
+    const game = isDefined(sessionId) ? yield* sessionService.findInCommunity(user.communityId, sessionId) : Option.none();
 
     if (Option.isNone(game)) {
         return Option.some(menuText(user.locale, 'unknownGame'));

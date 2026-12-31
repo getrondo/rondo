@@ -15,12 +15,12 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 
-import { communityProfile } from '../../src/community/community.repository.ts';
-import { knownChatsOf } from '../../src/community/group-settings.ts';
+import { CommunityService } from '../../src/community/service/community.service.ts';
+import { GroupSettingsService } from '../../src/community/service/group-settings.service.ts';
 import { pollFor } from '../../src/signups/poll-for.ts';
 import { teamSettingsOf } from '../../src/teams/team-inputs.ts';
-import { recordedTelegramDbLayer } from '../../src/testing/recorded-telegram.layer.ts';
-import { seedCommunity } from '../../src/testing/seed-community.ts';
+import { CoreTestLayer } from '../../src/testing.ts';
+import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 
 const chat = { chatId: -7, title: 'Synthetic', purpose: 'main', weekdays: ['sun'], topicId: 5 };
@@ -71,9 +71,12 @@ it.effect('keeps identifiers opaque until branding and rejects non-string refere
     })
 );
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('community settings compatibility', suite => {
+layer(CoreTestLayer, { timeout: 60_000 })('community settings compatibility', suite => {
     suite.effect('each section survives a bad neighbour and only malformed templates fail', () =>
         recordTelegram(function* () {
+            const groupSettingsService = yield* GroupSettingsService;
+            const communityService = yield* CommunityService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(ingest);
             const game = {
@@ -108,12 +111,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('community settings compatib
             expect(rejected).toBe(true);
             const picked = CommunitySettingsSchema.mapFields(Struct.pick(['ingest', 'groups', 'teams']));
             const decoded = yield* Schema.decodeUnknownEffect(picked)(broken);
-            const chats = yield* knownChatsOf(communityId);
+            const chats = yield* groupSettingsService.knownChatsOf(communityId);
             expect(decoded.groups?.chats).toStrictEqual(chats);
             const preferences = yield* teamSettingsOf(communityId);
             expect(decoded.teams).toStrictEqual(preferences);
             expect(decoded.ingest).toStrictEqual(
-                (yield* communityProfile(communityId)).pipe(
+                (yield* communityService.profile(communityId)).pipe(
                     Option.flatMap(profile => profile.config),
                     Option.getOrNull
                 )

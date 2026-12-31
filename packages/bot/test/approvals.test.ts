@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
-import { linkGroup } from '@rondo/core/testing/link-group';
+import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, pendingAction, session, signup, telegramChat } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';

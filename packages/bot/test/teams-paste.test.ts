@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { addGuests } from '@rondo/core/signups/roster.service';
 import { DbService, session, signup } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -139,6 +139,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
 
     it.effect('never brings back a player who left, never drops one who came and never moves a locked one', () =>
         record(function* ({ recorder }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-undo', { groupChatId: -3701, adminId: 371, players: 12 });
             const admin = conversation(recorder, adminNumbered(371));
@@ -152,7 +154,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
                 .update(signup)
                 .set({ status: 'out' })
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, start.row.state.teams[0]?.[1] ?? '')));
-            const comer = yield* syncMember(communityId, { id: 937_101n, firstName: 'Comer' }, 'active');
+            const comer = yield* telegramAccountService.syncMember(communityId, { id: 937_101n, firstName: 'Comer' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: comer, status: 'in' });
             yield* openEditor(admin);
             yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати останнє'));

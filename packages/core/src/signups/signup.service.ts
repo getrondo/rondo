@@ -7,16 +7,20 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { ActionFailedError } from '../error/action-failed.error';
-import { primaryAccount } from '../identity/primary-account';
-import { syncMember, type TelegramUser } from '../identity/telegram-user';
-import { markPostStale } from '../record/mark-post-stale';
-import { closedStatuses, isClosed } from '../sessions/session.model';
-import { unsignedSquad } from '../teams/team-inputs';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+import { TelegramAccountService } from '../person/service/telegram-account.service.ts';
+import { primaryAccount } from '../person/util/primary-account.util.ts';
+import { GamePostService } from '../post/service/game-post.service.ts';
+import { PollPostService } from '../post/service/poll-post.service.ts';
+import { isSettledPoll } from '../post/util/is-settled-poll.util.ts';
+import { closedStatuses } from '../session/constant/closed-statuses.constant.ts';
+import { isClosed } from '../session/util/is-closed.util.ts';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
 import { closureApproval } from './closure-approval';
-import { isSettledPoll, openPollOf, pollChatsOf, titlesOfChats } from './poll-chats';
+
+import type { TelegramUserInterface } from '../person/interface/telegram-user.interface.ts';
 
 const pollChoices = Object.values(PollChoiceEnum);
 
@@ -50,7 +54,9 @@ const fieldPlayersIn = Effect.fn('Core.fieldPlayersIn')(function* (sessionId: st
 
 // Seats: field players who said yes, and squad members who play without a «yes»
 export const seatsTaken = Effect.fn('Core.seatsTaken')(function* (sessionId: string, exceptPersonId: string | null = null) {
-    const unsigned = yield* unsignedSquad(sessionId);
+    const squadService = yield* SquadService;
+
+    const unsigned = yield* squadService.unsigned(sessionId);
     const seated = unsigned.filter(member => member.role === 'field' && member.personId !== exceptPersonId);
 
     return (yield* fieldPlayersIn(sessionId, exceptPersonId)) + seated.length;
@@ -130,9 +136,11 @@ const refreshFullness = Effect.fn('Core.refreshFullness')(function* (sessionId: 
 });
 
 export const fillFreeSeats = Effect.fn('Core.fillFreeSeats')(function* (sessionId: string, capacityMax: number | null) {
+    const gamePostService = yield* GamePostService;
+
     const free = isDefined(capacityMax) ? capacityMax - (yield* seatsTaken(sessionId)) : null;
     const promoted = yield* promoteWaitlisted(sessionId, free);
-    yield* markPostStale(sessionId, 'list');
+    yield* gamePostService.markStale(sessionId, 'list');
     yield* refreshFullness(sessionId, capacityMax);
 
     return promoted;
@@ -204,9 +212,11 @@ const storeBallot = Effect.fn('Core.storeBallot')(function* ({ choice, ...ballot
 
 export const applyPollAnswer = Effect.fn('Core.applyPollAnswer')(function* (input: {
     readonly pollId: string;
-    readonly user: TelegramUser;
+    readonly user: TelegramUserInterface;
     readonly optionIds: readonly number[];
 }) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     const [poll] = yield* db
         .select({ sessionId: telegramPoll.sessionId, communityId: session.communityId, options: telegramPoll.options })
@@ -218,7 +228,7 @@ export const applyPollAnswer = Effect.fn('Core.applyPollAnswer')(function* (inpu
         return Option.none<PollAnswerOutcome>();
     }
 
-    const personId = yield* syncMember(poll.communityId, input.user, 'active');
+    const personId = yield* telegramAccountService.syncMember(poll.communityId, input.user, 'active');
     const chosen = poll.options[input.optionIds[0] ?? -1];
     const choice = pollChoices.find(candidate => candidate === chosen) ?? 'out';
 
@@ -270,6 +280,8 @@ export const queueOf = <Entry extends { readonly status: string; readonly update
 
 // The groups whose poll could not be closed because nothing may be written there
 export const closePollsOf = Effect.fn('Core.closePollsOf')(function* (sessionId: string, approval: Approval | null) {
+    const pollPostService = yield* PollPostService;
+
     const db = yield* DbService;
     const open = yield* db
         .select()
@@ -298,13 +310,15 @@ export const closePollsOf = Effect.fn('Core.closePollsOf')(function* (sessionId:
         }
     }
 
-    const chatIds = kept.includes(true) ? yield* pollChatsOf(sessionId) : [];
-    return yield* titlesOfChats(chatIds.map(chatId => `${chatId}`));
+    const chatIds = kept.includes(true) ? yield* pollPostService.chatsOf(sessionId) : [];
+    return yield* pollPostService.titlesOfChats(chatIds.map(chatId => `${chatId}`));
 });
 
 export const requirePollClosed = Effect.fn('Core.requirePollClosed')(function* (sessionId: string, approval: Approval) {
+    const pollPostService = yield* PollPostService;
+
     yield* closePollsOf(sessionId, approval);
-    const open = yield* openPollOf(sessionId);
+    const open = yield* pollPostService.openOf(sessionId);
 
     if (Option.isSome(open)) {
         return yield* ActionFailedError.make({ failure: { code: 'poll_not_closed' } });

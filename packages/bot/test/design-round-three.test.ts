@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
+import { seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';

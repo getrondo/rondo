@@ -5,21 +5,22 @@ import { DbService, pendingAction, pollForward, session, signup, telegramPoll } 
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { Access } from '../src/access/admin-access';
 import { describeAction } from '../src/actions/describe-action';
 import { decideAction, proposeAction } from '../src/actions/pending-action.service';
 import { clearAdminState, consumeAdminState, replaceAdminState, saveAdminState, takeAwaiting } from '../src/menu/admin-state.repository';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { deleteSession } from '../src/sessions/delete-session';
-import { createSession } from '../src/sessions/session.service';
 import { forwardPoll } from '../src/signups/forward-poll';
 import { applyPollAnswer } from '../src/signups/signup.service';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { localPostgresLayer, raceDatabaseUrl } from '../src/testing/local-postgres.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { LocalPostgresLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { raceDatabaseUrl } from '../src/testing/constant/race-database-url.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 const now = new Date('2026-11-25T08:00:00Z');
 const racers = 8;
@@ -52,7 +53,7 @@ const menuGame = Effect.fn('test.menuGame')(function* (communityId: string, loca
 });
 const unique = () => `${Math.floor(performance.now() * 1000)}-${Math.random().toString(36).slice(2, 8)}`;
 
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
+const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();
@@ -198,9 +199,11 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('forwards a poll to a group once when it is sent many times at once', () =>
         record(function* ({ forwardRace }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-forward-${unique()}`));
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 title: null,

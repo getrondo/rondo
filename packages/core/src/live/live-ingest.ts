@@ -4,22 +4,26 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { chatRules } from '../extract/chat-rules';
-import { extractLineup } from '../extract/extract-lineup';
-import { extractPoll, makeVenueMatcher } from '../extract/extract-poll';
-import { extractCancellation } from '../extract/extract-signals';
-import { separateGamesMinutes, todayIn } from '../sessions/local-time';
-import { createSession, getSession, listSessions } from '../sessions/session.service';
-import { badgeOfEmoji, badgeOfRow } from '../teams/badges';
-import { attachVenue, findVenueByName, withKnownVenues } from '../venues/venue.service';
+import { badgeOfEmoji } from '../@generic/util/badge-of-emoji.util.ts';
+import { badgeOfRow } from '../@generic/util/badge-of-row.util.ts';
+import { instantToLocalDate } from '../@generic/util/instant-to-local-date.util.ts';
+import { chatRules } from '../message/util/chat-rules.util.ts';
+import { extractCancellation } from '../message/util/extract-cancellation.util.ts';
+import { extractLineup } from '../message/util/extract-lineup.util.ts';
+import { extractPoll } from '../message/util/extract-poll.util.ts';
+import { makeVenueMatcher } from '../message/util/make-venue-matcher.util.ts';
+import { separateGamesMinutes } from '../session/constant/separate-games-minutes.constant.ts';
+import { SessionService } from '../session/service/session.service.ts';
+import { VenueService } from '../venue/service/venue.service.ts';
 
 import { gamesOfChat } from './games-of-chat';
 import { hasMainRoster } from './has-main-roster';
 import { isSquadFixed, storeHandSquad } from './store-hand-squad';
 
-import type { LineupFact, PollFact } from '../extract/fact.model';
-import type { TelegramMessage } from '../model/telegram-message.model';
-import type { SessionView } from '../sessions/session.model';
+import type { LineupFactInterface } from '../message/interface/lineup-fact.interface.ts';
+import type { PollFactInterface } from '../message/interface/poll-fact.interface.ts';
+import type { TelegramMessageType } from '../message/type/telegram-message.type.ts';
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 import type { CancelReasonEnum, CommunitySettingsSchema } from '@rondo/contracts';
 
 export interface GroupMessage {
@@ -87,13 +91,15 @@ const venueIdFor = Effect.fn('Core.venueIdFor')(function* (
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     venueKey: string | undefined
 ) {
+    const venueService = yield* VenueService;
+
     const name = config.venues.find(entry => entry.key === venueKey)?.name;
 
     if (!isDefined(name)) {
         return null;
     }
 
-    const found = yield* findVenueByName(communityId, name);
+    const found = yield* venueService.findByName(communityId, name);
 
     return found?.status === 'active' ? found.id : null;
 });
@@ -107,7 +113,9 @@ const minutesOf = (time: string): number => {
 const minutesApart = (left: string, right: string): number => Math.abs(minutesOf(left) - minutesOf(right));
 
 const footballOn = Effect.fn('Core.footballOn')(function* (communityId: string, localDate: string) {
-    const sessions = yield* listSessions(communityId, { from: localDate, to: localDate });
+    const sessionService = yield* SessionService;
+
+    const sessions = yield* sessionService.list(communityId, { from: localDate, to: localDate });
 
     return sessions.filter(({ sport }) => sport === 'football');
 });
@@ -121,14 +129,18 @@ const gamesOn = Effect.fn('Core.gamesOn')(function* (communityId: string, localD
 const ensureSession = Effect.fn('Core.ensureSession')(function* (
     communityId: string,
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
-    fact: Pick<PollFact, 'localDate' | 'localTime' | 'venueKey' | 'capacityMax'> & { readonly title?: string },
-    { games, canCreate }: { readonly games: readonly SessionView[]; readonly canCreate: boolean }
+    fact: Pick<PollFactInterface, 'localDate' | 'localTime' | 'venueKey' | 'capacityMax'> & { readonly title?: string },
+    { games, canCreate }: { readonly games: readonly SessionViewInterface[]; readonly canCreate: boolean }
 ) {
+    const venueService = yield* VenueService;
+
+    const sessionService = yield* SessionService;
+
     const venueId = yield* venueIdFor(communityId, config, fact.venueKey);
-    const countConflicts = (game: SessionView): number =>
+    const countConflicts = (game: SessionViewInterface): number =>
         Number(isDefined(venueId) && isDefined(game.venueId) && venueId !== game.venueId) +
         Number(isDefined(fact.localTime) && fact.localTime !== game.localTime);
-    const isOtherGame = (game: SessionView): boolean =>
+    const isOtherGame = (game: SessionViewInterface): boolean =>
         countConflicts(game) > 1 || (isDefined(fact.localTime) && minutesApart(fact.localTime, game.localTime) >= separateGamesMinutes);
     const possible = games.filter(game => !isOtherGame(game));
     const exact = possible.filter(game => countConflicts(game) === 0);
@@ -142,7 +154,7 @@ const ensureSession = Effect.fn('Core.ensureSession')(function* (
 
     if (isDefined(match)) {
         if (isDefined(venueId) && !isDefined(match.venueId)) {
-            yield* attachVenue(communityId, match.id, venueId);
+            yield* venueService.attach(communityId, match.id, venueId);
         }
 
         return Option.fromNullishOr(match.id);
@@ -152,7 +164,7 @@ const ensureSession = Effect.fn('Core.ensureSession')(function* (
         return Option.none<string>();
     }
 
-    const created = yield* createSession({
+    const created = yield* sessionService.create({
         communityId,
         timezone: config.timeZone,
         localDate: fact.localDate,
@@ -179,7 +191,7 @@ const rememberMessage = Effect.fn('Core.rememberMessage')(function* (message: Gr
 const applyLineup = Effect.fn('Core.applyLineup')(function* (
     communityId: string,
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
-    fact: LineupFact,
+    fact: LineupFactInterface,
     message: GroupMessage
 ) {
     const db = yield* DbService;
@@ -223,7 +235,7 @@ const applyLineup = Effect.fn('Core.applyLineup')(function* (
         ...(isDefined(otherChatId) ? { chatId: otherChatId } : {})
     });
 
-    const status = fact.localDate < todayIn(config.timeZone, message.sentAt) ? 'played' : 'locked';
+    const status = fact.localDate < instantToLocalDate(message.sentAt, config.timeZone) ? 'played' : 'locked';
     yield* db
         .update(session)
         .set({ status })
@@ -238,9 +250,13 @@ export const ingestGroupMessage = Effect.fn('Core.ingestGroupMessage')(function*
     importedConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     message: GroupMessage
 ) {
+    const venueService = yield* VenueService;
+
+    const sessionService = yield* SessionService;
+
     yield* recordAuthor(communityId, message);
 
-    const telegramMessage: TelegramMessage = {
+    const telegramMessage: TelegramMessageType = {
         id: message.messageId,
         kind: 'message',
         sentAt: message.sentAt,
@@ -254,7 +270,7 @@ export const ingestGroupMessage = Effect.fn('Core.ingestGroupMessage')(function*
         return { poll: false, lineup: false } satisfies LiveIngestResult;
     }
 
-    const config = yield* withKnownVenues(communityId, importedConfig);
+    const config = yield* venueService.withKnown(communityId, importedConfig);
     const venueOf = makeVenueMatcher(config);
     const rules = Option.fromNullishOr(config.otherChats?.find(({ chatId }) => BigInt(chatId) === message.chatId)).pipe(
         Option.map(chat => chatRules(config, chat))
@@ -267,7 +283,9 @@ export const ingestGroupMessage = Effect.fn('Core.ingestGroupMessage')(function*
     const lineup = Option.fromNullishOr(extractLineup(telegramMessage, config, venueOf)).pipe(
         Option.filter(fact => Option.isNone(rules) || rules.value.kindOf(fact) === 'regular')
     );
-    const cancellation = Option.fromNullishOr(extractCancellation(telegramMessage, config, new Set([message.senderName]), venueOf)).pipe(
+    const cancellation = Option.fromNullishOr(
+        extractCancellation(telegramMessage, config, { organizers: new Set([message.senderName]), venueOf })
+    ).pipe(
         Option.filter(({ isExplicit }) => isExplicit),
         Option.filter(fact => Option.isNone(rules) || rules.value.kindOf(fact) === 'regular')
     );
@@ -278,7 +296,7 @@ export const ingestGroupMessage = Effect.fn('Core.ingestGroupMessage')(function*
 
         if (Option.isSome(sessionId)) {
             yield* rememberMessage(message, 'poll', sessionId.value);
-            const game = yield* getSession(sessionId.value);
+            const game = yield* sessionService.get(sessionId.value);
 
             if (!isDefined(poll.value.venueKey) && Option.exists(game, ({ venueId }) => !isDefined(venueId))) {
                 unknownPlace = { sessionId: sessionId.value, text: poll.value.title };

@@ -1,17 +1,18 @@
 import { isDefined } from '@rnw-community/shared';
-import { erasedKey, isErasedKey, maskLineups } from '@rondo/core/identity/mask-erased';
+import { erasedKey, isErasedKey, type TelegramSnapshotInterface, NicknameMaskService } from '@rondo/core';
 import { DbService, person, telegramAccount, telegramAuthor } from '@rondo/db';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import type { ImportPlan } from '../extract/assemble-plan';
-import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
 
 export const maskErased = Effect.fn('IngestTelegram.maskErased')(function* (
     communityId: string,
     plan: ImportPlan,
-    snapshot: TelegramSnapshot | undefined
+    snapshot: TelegramSnapshotInterface | undefined
 ) {
+    const nicknameMaskService = yield* NicknameMaskService;
+
     const db = yield* DbService;
     const accounts = yield* db
         .select({ tgUserId: telegramAccount.tgUserId })
@@ -22,7 +23,7 @@ export const maskErased = Effect.fn('IngestTelegram.maskErased')(function* (
         .select({ key: telegramAuthor.displayName })
         .from(telegramAuthor)
         .where(and(eq(telegramAuthor.communityId, communityId), isErasedKey(telegramAuthor.displayName)));
-    const lineups = yield* maskLineups(
+    const lineups = yield* nicknameMaskService.maskLineups(
         communityId,
         plan.sessions.flatMap(({ lineup }) => (isDefined(lineup) ? [lineup] : []))
     );

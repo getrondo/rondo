@@ -1,12 +1,11 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, DraftSchema, PasteSchema } from '@rondo/contracts';
-import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService, PersonService, CommunityService } from '@rondo/core';
 import { loadAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
 import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
 import { planLineup } from '@rondo/core/teams/lineup-plan';
 import { changeDraft, openDraft, rebalanced, type DraftRow } from '@rondo/core/teams/team-draft.service';
-import { loadTeamInputs, personNames } from '@rondo/core/teams/team-inputs';
+import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
 import { claimLevelsOffer } from '@rondo/core/teams/team-schedule';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -22,19 +21,25 @@ import type { EditorView } from './teams-view.interface';
 export const decodePaste = Schema.decodeUnknownOption(PasteSchema);
 export const decodeTeamsDraft = Schema.decodeUnknownOption(DraftSchema.cases.teams);
 
-export const actorOf = (user: MenuUser) => personIdOfTelegramUser(user.tgUserId);
+export const actorOf = (user: MenuUser) =>
+    Effect.gen(function* () {
+        const telegramAccountService = yield* TelegramAccountService;
+        return yield* telegramAccountService.personIdOf(user.tgUserId);
+    });
 
 export const planOf = Effect.fn('Bot.teamsPlan')(function* (
     user: MenuUser,
     loaded: { readonly row: DraftRow; readonly inputs: EditorView['inputs'] },
     retryToken: string | null = null
 ) {
+    const communityService = yield* CommunityService;
+
     return yield* planLineup({
         communityId: user.communityId,
         sessionId: loaded.row.sessionId,
-        locale: yield* groupLocaleOf(user.communityId),
+        locale: yield* communityService.groupLocaleOf(user.communityId),
         privateChatId: user.chatId,
-        fallback: yield* mainGroupOf(user.communityId),
+        fallback: yield* communityService.mainGroupOf(user.communityId),
         loaded,
         retryToken
     });
@@ -52,6 +57,8 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
         readonly place?: boolean;
     } = {}
 ) {
+    const personService = yield* PersonService;
+
     const actor = yield* actorOf(user);
     const loaded = isDefined(options.row)
         ? { row: options.row, inputs: yield* loadTeamInputs(user.communityId, sessionId) }
@@ -67,7 +74,7 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
     const plan = yield* planOf(user, opened);
     const pages = Math.max(1, Math.ceil(opened.row.state.teams.length / 2));
     const roster = yield* rosterOf(sessionId);
-    const names = yield* personNames([...opened.row.state.joined, ...opened.row.state.left]);
+    const names = yield* personService.namesOf([...opened.row.state.joined, ...opened.row.state.left]);
 
     return {
         row: opened.row,

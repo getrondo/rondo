@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { applyApproved } from '@rondo/core/identity/apply-approved';
 import { loadEvidence } from '@rondo/core/identity/load-evidence';
+import { CoreTestLayer } from '@rondo/core/testing';
 import {
     DbService,
     activity,
@@ -23,7 +24,6 @@ import {
     telegramChat,
     telegramPoll
 } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -172,7 +172,7 @@ const namedOn = Effect.fn('test.namedOn')(function* (communityId: string, date: 
 const resolutions = (entries: readonly { readonly entry: typeof lineupEntry.$inferSelect }[]): (string | null)[] =>
     entries.map(({ entry }) => `${entry.raw}|${entry.resolvedBy}|${entry.teamOrdinal}|${entry.position}|${entry.personId}`);
 
-layer(testDbLayer, { timeout: 60_000 })('loading a snapshot', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
     it.effect('loads accounts, votes, entries and one certain vote link', () =>
         Effect.gen(function* () {
             const db = yield* DbService;

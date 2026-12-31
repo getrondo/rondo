@@ -1,120 +1,27 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, community, messageRef, session, telegramAccount, telegramChat, telegramPoll } from '@rondo/db';
+import { DbService, messageRef, session, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { grantAdmin } from '../src/access/admin-access';
-import { takeExpiredRequests } from '../src/actions/pending-action.service';
-import { linkChat, setChatSwitch } from '../src/community/chat-links';
-import { moveChat } from '../src/community/community.repository';
-import { isApproverOf, knownChatsOf, loadGroups } from '../src/community/group-settings';
-import { syncMember } from '../src/identity/telegram-user';
-import { mergePeople } from '../src/people/people.service';
+import { setChatSwitch } from '../src/community/chat-links';
+import { CommunityService } from '../src/community/service/community.service.ts';
 import { closeFinishedPolls } from '../src/signups/signup.service';
 import { writeToChat } from '../src/telegram/write-to-chat';
-import { confirmAsOwner, proposeAs } from '../src/testing/confirm-action';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { proposeAs } from '../src/testing/util/propose-as.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
+import { confirmAsOwner } from './@generic/util/confirm-as-owner.util.ts';
 import { actionRow, decide, helped, helpedGroup } from './support/helped-group';
 
 import type { ActionSchema } from '@rondo/contracts';
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('the approver', it => {
-    it.effect('does not describe a failed chat query as an unlinked chat', () =>
-        helpedGroup(function* () {
-            const { communityId } = yield* seedCommunity(seedConfig('chat-read-error'));
-            const link = (chatId: bigint) => linkChat({ communityId, chatId, actorPersonId: null, title: 'Group', type: 'group' });
-
-            expect(yield* Effect.flip(link(-1201n))).toMatchObject({ failure: { code: 'chat_not_linked' } });
-            expect((yield* Effect.flip(link(2n ** 70n)))._tag).toBe('EffectDrizzleQueryError');
-        })
-    );
-
-    it.effect('is one account, not its person, and nobody else may merge that person', () =>
-        helpedGroup(function* () {
-            const db = yield* DbService;
-            const { communityId } = yield* seedCommunity(seedConfig('guard-merge'));
-            const approver = yield* syncMember(communityId, { id: 9001n, firstName: 'Approver' }, 'active');
-            const twin = yield* syncMember(communityId, { id: 9002n, firstName: 'Twin' }, 'active');
-            yield* grantAdmin({ communityId, personId: approver, grantedBy: null });
-            yield* loadGroups({ slug: 'guard-merge', approverTgUserId: 9001, chats: [] });
-            const merge = { communityId, fromPersonId: twin, intoPersonId: approver, actorPersonId: null };
-            const refused = yield* mergePeople({ ...merge, decidedBy: 9002n }).pipe(Effect.flip);
-            yield* mergePeople({ ...merge, decidedBy: 9001n });
-            const [account] = yield* db.select().from(telegramAccount).where(eq(telegramAccount.tgUserId, 9002n));
-
-            expect(refused).toMatchObject({ failure: { code: 'approver_merge' } });
-            expect(account?.personId).toBe(approver);
-            expect(yield* isApproverOf(9001n, communityId)).toBe(true);
-            expect(yield* isApproverOf(9002n, communityId)).toBe(false);
-        })
-    );
-
-    it.effect('who was replaced can no longer decide what was passed on before', () =>
-        helpedGroup(function* ({ sentTo }) {
-            const { communityId, sessionId, ask } = yield* helped('guard-replaced', -9011, 9011);
-            yield* syncMember(communityId, { id: 42n, firstName: 'Owner' }, 'active');
-            const first = yield* ask({ _tag: 'announce_session', sessionId });
-            const second = yield* ask({ _tag: 'announce_session', sessionId });
-            yield* decide(first, 9011n);
-            yield* decide(second, 9011n);
-            yield* loadGroups({ slug: 'guard-replaced', approverTgUserId: 9011, chats: [] });
-            const row = yield* actionRow(first);
-            yield* loadGroups({ slug: 'guard-replaced', approverTgUserId: 42, chats: [] });
-            const back = yield* decide(second, 42n);
-            const told = yield* takeExpiredRequests();
-
-            expect(row?.status).toBe('expired');
-            expect(back._tag).toBe('expired');
-            expect(told.map(({ requestedBy }) => requestedBy)).toEqual([9011n, 9011n]);
-            expect(yield* takeExpiredRequests()).toEqual([]);
-            expect(sentTo(-9011, 'sendPoll')).toBe(0);
-        })
-    );
-
-    it.effect('is validated before anything is stored, and a chat of another community is refused', () =>
-        helpedGroup(function* () {
-            const db = yield* DbService;
-            const { communityId } = yield* seedCommunity(seedConfig('guard-load'));
-            const { communityId: foreignId } = yield* seedCommunity(seedConfig('guard-load-other'));
-            const own = yield* syncMember(communityId, { id: 9021n, firstName: 'Approver' }, 'active');
-            const other = yield* syncMember(foreignId, { id: 9022n, firstName: 'Other' }, 'active');
-            yield* grantAdmin({ communityId, personId: own, grantedBy: null });
-            yield* grantAdmin({ communityId: foreignId, personId: other, grantedBy: null });
-            const chat = (chatId: number) => ({ chatId, title: 'G', purpose: 'main' as const, weekdays: [] });
-            const unknown = yield* loadGroups({ slug: 'guard-load', approverTgUserId: 777_777, chats: [chat(-9021)] }).pipe(Effect.flip);
-            const outsider = yield* loadGroups({ slug: 'guard-load', approverTgUserId: 9022, chats: [chat(-9021)] }).pipe(Effect.flip);
-            yield* loadGroups({ slug: 'guard-load-other', approverTgUserId: 9022, chats: [chat(-9022)] });
-            yield* linkGroup(foreignId, { chatId: -9023 }, 9022);
-            const known = yield* loadGroups({ slug: 'guard-load', approverTgUserId: 9021, chats: [chat(-9022)] }).pipe(Effect.flip);
-            const linked = yield* loadGroups({ slug: 'guard-load', approverTgUserId: 9021, chats: [chat(-9023)] }).pipe(Effect.flip);
-            const [row] = yield* db.select().from(community).where(eq(community.id, communityId));
-            yield* loadGroups({ slug: 'guard-load', approverTgUserId: 9021, chats: [chat(-9024)] });
-            yield* linkGroup(foreignId, { chatId: -9024 }, 9022);
-            const stolen = yield* linkChat({ communityId, chatId: -9024n, title: 'G', type: 'supergroup', actorPersonId: null }).pipe(
-                Effect.flip
-            );
-            const [after] = yield* db.select().from(community).where(eq(community.id, communityId));
-
-            expect([unknown, outsider].map(error => 'failure' in error && error.failure.code)).toEqual([
-                'person_not_found',
-                'person_not_found'
-            ]);
-            expect([known, linked].map(error => 'failure' in error && error.failure.code)).toEqual(['chat_not_linked', 'chat_not_linked']);
-            expect(row).toMatchObject({ approverTgUserId: null });
-            expect(row?.settings).not.toHaveProperty('groups');
-            expect(stolen).toMatchObject({ failure: { code: 'chat_not_linked' } });
-            expect(after?.liveSince).toBeNull();
-            expect(yield* knownChatsOf(communityId)).toHaveLength(1);
-        })
-    );
-});
-
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
     it.effect('needs the approver when a copy is in a linked group, and the nightly job needs that stored', () =>
         helpedGroup(function* ({ sentTo, recorder }) {
             const db = yield* DbService;
@@ -214,11 +121,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
 
     it.effect('follows a group that became a supergroup, and not a ✅ of who is no longer the approver', () =>
         helpedGroup(function* ({ sentTo }) {
+            const communityService = yield* CommunityService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-after-move', -9111, 9111);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9111' });
             yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
-            yield* moveChat(-9111n, -91_110n);
+            yield* communityService.moveChat(-9111n, -91_110n);
             yield* linkGroup(communityId, { chatId: -91_110 }, 9111);
             yield* closeFinishedPolls(20_000);
             const replaced = sentTo(-91_110, 'stopPoll');
@@ -243,7 +152,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('closing a poll', it => {
     );
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('a group write in progress', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('a group write in progress', it => {
     it.effect('stops when the group is switched off while a rate limit is waited out', () =>
         helpedGroup(function* ({ recorder, untilSent, sentTo }) {
             const { communityId } = yield* seedCommunity(seedConfig('guard-wait'));
@@ -283,7 +192,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a group write in progress',
     );
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('a request', it => {
     it.effect('ends 30 minutes later after the kick-off, and at a kick-off that was moved forward', () =>
         helpedGroup(function* () {
             const db = yield* DbService;

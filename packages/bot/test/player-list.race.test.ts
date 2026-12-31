@@ -2,7 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
 import { postRowOf } from '@rondo/core/record/deliver-post';
 import { rosterOf } from '@rondo/core/signups/signup.service';
-import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
+import { raceDatabaseUrl } from '@rondo/core/testing';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';

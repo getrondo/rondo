@@ -3,15 +3,18 @@ import { DbService, aliasLink, lineupEntry, personAlias, session } from '@rondo/
 import { and, asc, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { syncSessionRoster } from '../roster/sync-session-roster';
-import { insertMany } from '../utils/insert-many.util';
-
-import { refreshNames } from './refresh-names';
+import { insertMany } from '../@generic/util/insert-many.util.ts';
+import { RosterService } from '../lineup/service/roster.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
 
 const fixed = ['manual', 'account', 'handle'] as const;
 
 // One player is named once per game: fixed entries first, then approvals from the narrowest, then everything else
 export const applyApproved = Effect.fn('Core.applyApproved')(function* (communityId: string) {
+    const rosterService = yield* RosterService;
+
+    const personService = yield* PersonService;
+
     const db = yield* DbService;
     const inScope = and(eq(session.communityId, communityId), eq(lineupEntry.isGuest, false));
     const columns = {
@@ -94,8 +97,8 @@ export const applyApproved = Effect.fn('Core.applyApproved')(function* (communit
             from (values ${sql.join(batch, sql`, `)}) change (id, person_id, resolved_by) where entry.id = change.id
         `)
     );
-    yield* syncSessionRoster([...new Set([...changed, ...displaced].map(row => row.sessionId))]);
-    yield* refreshNames(
+    yield* rosterService.sync([...new Set([...changed, ...displaced].map(row => row.sessionId))]);
+    yield* personService.refreshNames(
         [...changed.map(row => row.approved), ...[...changed, ...displaced].map(row => row.personId)].filter(id => isDefined(id))
     );
 

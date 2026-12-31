@@ -6,8 +6,9 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 
-import { ActionFailedError } from '../error/action-failed.error';
-import { countOf, text } from '../i18n/messages';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { countOf } from '../@generic/util/count-of.util.ts';
+import { text } from '../@generic/util/text.util.ts';
 
 import { descriptionHtml, descriptionText, placeOf, routeOf } from './place-block';
 

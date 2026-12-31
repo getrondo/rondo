@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { postingChatsOf } from '@rondo/core/community/community.repository';
-import { accountNamesOf } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService, CommunityService } from '@rondo/core';
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
 import { audienceOf } from '@rondo/core/signups/audience';
 import * as Effect from 'effect/Effect';
@@ -23,7 +22,11 @@ export const targetOfAction = Effect.fn('Bot.targetOfAction')(function* (
     action: typeof ActionSchema.Type,
     sessionId: string
 ) {
-    const chats = yield* postingChatsOf(user.communityId);
+    const communityService = yield* CommunityService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const chats = yield* communityService.postingChatsOf(user.communityId);
 
     if (isNoticeAction(action) && isDefined(action.preview)) {
         const { targets } = action.preview;
@@ -31,7 +34,7 @@ export const targetOfAction = Effect.fn('Bot.targetOfAction')(function* (
         const groups = chats.filter(chat => targets.some(target => target.chatId === String(chat.chatId))).map(chat => chat.title);
         const privates = targets.filter(target => !target.chatId.startsWith('-')).map(target => target.chatId);
         const others = privates.filter(chatId => chatId !== self);
-        const names = yield* accountNamesOf(others.map(BigInt));
+        const names = yield* telegramAccountService.namesOf(others.map(BigInt));
         const hasSelf = privates.includes(self);
         const phrase = (form: 'sees' | 'told') =>
             [

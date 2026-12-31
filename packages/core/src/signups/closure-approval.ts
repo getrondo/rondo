@@ -6,18 +6,21 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { approverOf } from '../community/group-settings';
-
-import { openPollOf } from './poll-chats';
+import { GroupSettingsService } from '../community/service/group-settings.service.ts';
+import { PollPostService } from '../post/service/poll-post.service.ts';
 
 const decodeCloses = Schema.decodeUnknownOption(Schema.Struct({ closes: ClosesSchema }));
 
 // A cancelled game needs the ✅ of its cancellation. After a played one the ✅ of the poll and its forwards counts
 export const closureApproval = Effect.fn('Core.closureApproval')(function* (sessionId: string) {
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const pollPostService = yield* PollPostService;
+
     const db = yield* DbService;
     const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
-    const approver = isDefined(game) ? yield* approverOf(game.communityId) : Option.none();
-    const poll = yield* openPollOf(sessionId);
+    const approver = isDefined(game) ? yield* groupSettingsService.approverOf(game.communityId) : Option.none();
+    const poll = yield* pollPostService.openOf(sessionId);
 
     if (!isDefined(game) || Option.isNone(approver) || Option.isNone(poll)) {
         return null;

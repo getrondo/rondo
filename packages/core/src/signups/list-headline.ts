@@ -1,8 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
 
-import { countOf } from '../i18n/messages';
-import { minimumOf, type SessionView } from '../sessions/session.model';
+import { countOf } from '../@generic/util/count-of.util.ts';
+import { minimumOf } from '../session/util/minimum-of.util.ts';
 
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
 const ordinals = {
@@ -12,7 +13,7 @@ const ordinals = {
 
 export const listHeadline = (
     locale: `${LocaleEnum}`,
-    game: Pick<SessionView, 'capacityMin' | 'capacityMax' | 'fieldsPlanned' | 'startsAt' | 'status'>,
+    game: Pick<SessionViewInterface, 'capacityMin' | 'capacityMax' | 'fieldsPlanned' | 'startsAt' | 'status'>,
     taken: number,
     now: Date
 ): string | null => {

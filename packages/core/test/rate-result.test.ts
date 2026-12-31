@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@effect/vitest';
 
-import { badgeOfEmoji, badgeOfRow, defaultColours } from '../src/teams/badges';
+import { badgeOfEmoji } from '../src/@generic/util/badge-of-emoji.util.ts';
+import { badgeOfRow } from '../src/@generic/util/badge-of-row.util.ts';
+import { defaultColours } from '../src/@generic/util/default-colours.util.ts';
 import { rateResult, unknownRating } from '../src/teams/rate-result';
 
 const team = (size: number) => Array.from({ length: size }, () => unknownRating);

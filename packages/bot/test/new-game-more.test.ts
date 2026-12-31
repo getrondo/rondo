@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
-import { grantAdmin } from '@rondo/core/access/admin-access';
-import { upsertTelegramUser } from '@rondo/core/identity/telegram-user';
-import { createSession } from '@rondo/core/sessions/session.service';
-import { linkGroup } from '@rondo/core/testing/link-group';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
+import { SessionService, TelegramAccountService, AccessService } from '@rondo/core';
+import { linkGroup, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, venue } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -99,8 +96,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
 
     it.effect('warns about a game on the same day and offers the poll of a game without one', () =>
         record(function* ({ recorder, pollTo }) {
+            const sessionService = yield* SessionService;
+
             const { communityId, north } = yield* seedSeason('more-existing', { groupChatId: -5004, adminId: 804 });
-            yield* createSession({
+            yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-11-27',
@@ -136,10 +135,14 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
 
     it.effect('starts with the manual steps when there is too little history', () =>
         record(function* ({ recorder }) {
+            const accessService = yield* AccessService;
+
+            const telegramAccountService = yield* TelegramAccountService;
+
             const { communityId } = yield* seedCommunity(seedConfig('more-empty'));
             yield* linkGroup(communityId, { chatId: -5005, title: 'Games' });
-            const personId = yield* upsertTelegramUser({ id: 805n, firstName: 'Admin 805' });
-            yield* grantAdmin({ communityId, personId, grantedBy: null });
+            const personId = yield* telegramAccountService.upsert({ id: 805n, firstName: 'Admin 805' });
+            yield* accessService.grant({ communityId, personId, grantedBy: null });
             const admin = conversation(recorder, adminNumbered(805));
             yield* admin.type('/newgame');
 

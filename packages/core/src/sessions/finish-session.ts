@@ -3,8 +3,8 @@ import { DbService, attendance, lineupEntry, session, signup, team, teamMember }
 import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { outAfterSquad } from '../teams/lineup-of-draft';
-import { isPublishing } from '../teams/publish-claim';
+import { PublishClaimService } from '../lineup/service/publish-claim.service.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
 
 import type { SessionStatusEnum } from '@rondo/contracts';
 
@@ -13,6 +13,8 @@ const unfinishedStatuses: `${SessionStatusEnum}`[] = ['open', 'full', 'locked'];
 const isOver = (startedBefore: Date) => and(inArray(session.status, unfinishedStatuses), lt(session.startsAt, startedBefore));
 
 const playersOf = Effect.fn('Core.playersOf')(function* (sessionId: string) {
+    const squadService = yield* SquadService;
+
     const db = yield* DbService;
     const lineup = yield* db
         .select({ personId: lineupEntry.personId })
@@ -27,7 +29,10 @@ const playersOf = Effect.fn('Core.playersOf')(function* (sessionId: string) {
         .select({ personId: signup.personId, isGuest: signup.isGuest, status: signup.status })
         .from(signup)
         .where(eq(signup.sessionId, sessionId));
-    const excluded = new Set([...signups.filter(row => row.isGuest).map(row => row.personId), ...(yield* outAfterSquad(sessionId))]);
+    const excluded = new Set([
+        ...signups.filter(row => row.isGuest).map(row => row.personId),
+        ...(yield* squadService.outAfter(sessionId))
+    ]);
     const signed = signups.filter(row => row.status === 'in');
     const deciding = [teams, lineup].find(rows => isNotEmptyArray(rows)) ?? signed;
     const players = [...new Set(deciding.flatMap(({ personId }) => (isDefined(personId) && !excluded.has(personId) ? [personId] : [])))];
@@ -36,6 +41,8 @@ const playersOf = Effect.fn('Core.playersOf')(function* (sessionId: string) {
 });
 
 const finishSession = Effect.fn('Core.finishSession')(function* (sessionId: string, startedBefore: Date) {
+    const publishClaimService = yield* PublishClaimService;
+
     const db = yield* DbService;
     const locked = yield* db
         .select({ id: session.id })
@@ -43,7 +50,7 @@ const finishSession = Effect.fn('Core.finishSession')(function* (sessionId: stri
         .where(and(eq(session.id, sessionId), isOver(startedBefore)))
         .for('update');
 
-    if (!isNotEmptyArray(locked) || (yield* isPublishing(sessionId))) {
+    if (!isNotEmptyArray(locked) || (yield* publishClaimService.isPublishing(sessionId))) {
         return false;
     }
 

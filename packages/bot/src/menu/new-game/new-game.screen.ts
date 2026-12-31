@@ -1,8 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { refusedAsNone, minimumOf, SessionService } from '@rondo/core';
 import { describeAction, displayOfVenue } from '@rondo/core/actions/describe-action';
-import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
-import { minimumOf } from '@rondo/core/sessions/session.model';
-import { requireSession } from '@rondo/core/sessions/session.service';
 import { pollFor } from '@rondo/core/signups/poll-for';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -55,8 +53,10 @@ export const actionOf = (draft: typeof DraftSchema.cases.new.Type, announce: boo
 };
 
 const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type) {
+    const sessionService = yield* SessionService;
+
     if (isDefined(draft.sessionId)) {
-        const target = yield* requireSession(user.communityId, draft.sessionId);
+        const target = yield* sessionService.require(user.communityId, draft.sessionId);
 
         return yield* pollFor(user.communityId, target, null);
     }
@@ -128,11 +128,13 @@ const lastLines = (user: MenuUser, draft: typeof DraftSchema.cases.new.Type): st
 };
 
 const mainText = Effect.fn('Bot.newGameMainText')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type, data: NewGameData) {
+    const sessionService = yield* SessionService;
+
     const poll = yield* pollOf(user, draft).pipe(refusedAsNone);
     const minimum = isDefined(draft.sessionId)
-        ? yield* requireSession(user.communityId, draft.sessionId).pipe(
-              Effect.map(game => minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned))
-          )
+        ? yield* sessionService
+              .require(user.communityId, draft.sessionId)
+              .pipe(Effect.map(game => minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)))
         : draftMinimum(draft, data);
     const duplicate = data.planned.some(game => game.localDate === draft.localDate && game.sessionId !== draft.sessionId);
 

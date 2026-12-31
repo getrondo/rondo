@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { findLinkedChat } from '@rondo/core/community/community.repository';
-import { findKnownChat } from '@rondo/core/community/group-settings';
+import { GroupSettingsService, CommunityService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -17,8 +16,10 @@ const chatOf = (update: TelegramUpdateType) => {
 };
 
 const isExpected = Effect.fn('Bot.isExpected')(function* ({ chat, from, migrate_to_chat_id: migratedTo }: MessageType) {
+    const groupSettingsService = yield* GroupSettingsService;
+
     if (isDefined(migratedTo)) {
-        const known = yield* findKnownChat(chat.id);
+        const known = yield* groupSettingsService.findKnownChat(chat.id);
 
         return Option.isSome(known);
     }
@@ -28,13 +29,15 @@ const isExpected = Effect.fn('Bot.isExpected')(function* ({ chat, from, migrate_
 
 // What is said in a chat the bot was not linked to is none of its business: nothing is stored, not even the update
 export const isForeign = Effect.fn('Bot.isForeign')(function* (update: TelegramUpdateType) {
+    const communityService = yield* CommunityService;
+
     const chat = chatOf(update);
 
     if (!isDefined(chat) || chat.type === 'private') {
         return false;
     }
 
-    const linked = yield* findLinkedChat(BigInt(chat.id));
+    const linked = yield* communityService.findLinkedChat(BigInt(chat.id));
 
     return Option.isNone(linked) && !('message' in update && (yield* isExpected(update.message)));
 });

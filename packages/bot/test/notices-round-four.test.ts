@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { linkGroup } from '@rondo/core/testing/link-group';
+import { linkGroup } from '@rondo/core/testing';
 import { DbService, telegramChat } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';

@@ -5,14 +5,17 @@ import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { isAdminOf } from '../src/access/admin-access';
-import { syncMember } from '../src/identity/telegram-user';
+import { AccessService } from '../src/community/service/access.service.ts';
 import { notifyPromoted } from '../src/notify/notifier';
-import { createSession, getSession } from '../src/sessions/session.service';
-import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
-import { updateVenue } from '../src/venues/venue.service';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
+import { teamsActionAsOwner } from '../src/testing/util/teams-action-as-owner.util.ts';
+import { VenueService } from '../src/venue/service/venue.service.ts';
+
+import { confirmAsOwner } from './@generic/util/confirm-as-owner.util.ts';
 
 const group = { chatId: -555n, topicId: null };
 
@@ -24,12 +27,16 @@ const record = recordingTest(() => {
     return { recorder, postsSince };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, one by one', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one', it => {
     it.effect('grants admin rights and sets a confidential level', () =>
         record(function* () {
+            const accessService = yield* AccessService;
+
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gaps-admin'));
-            const personId = yield* syncMember(communityId, { id: 6001n, firstName: 'Helper' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 6001n, firstName: 'Helper' }, 'active');
             const granted = yield* confirmAsOwner(communityId, { _tag: 'grant_admin', personId }, -555n);
             const levelled = yield* confirmAsOwner(communityId, { _tag: 'set_rating', personId, level: 8 }, -555n);
             const [level] = yield* db
@@ -38,16 +45,20 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
                 .where(and(eq(rating.personId, personId), eq(rating.model, 'organizer_seed')));
 
             expect([granted._tag, levelled._tag]).toEqual(['done', 'done']);
-            expect(yield* isAdminOf(6001n, communityId)).toBe(true);
+            expect(yield* accessService.isAdminOf(6001n, communityId)).toBe(true);
             expect(level?.mu).toBe(8);
         })
     );
 
     it.effect('posts a change or a cancellation in the group only when asked', () =>
         record(function* ({ recorder, postsSince }) {
+            const venueService = yield* VenueService;
+
+            const sessionService = yield* SessionService;
+
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-notice'));
             const venueId = venueIdByName.get('Park Field') ?? null;
-            yield* updateVenue({
+            yield* venueService.update({
                 communityId,
                 venueId: venueId ?? '',
                 patch: { address: 'Main Street 1', lat: 48.2, lng: 16.4 },
@@ -62,8 +73,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
                 title: null,
                 actorPersonId: null
             };
-            const first = yield* createSession({ ...game, localDate: '2026-12-04' });
-            const second = yield* createSession({ ...game, localDate: '2026-12-05' });
+            const first = yield* sessionService.create({ ...game, localDate: '2026-12-04' });
+            const second = yield* sessionService.create({ ...game, localDate: '2026-12-05' });
             const start = recorder.calls.length;
             yield* confirmAsOwner(communityId, { _tag: 'update_session', sessionId: first, localTime: '20:00', notify: false }, -555n);
             const quiet = postsSince(start).length;
@@ -87,9 +98,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
 
     it.effect('publishes line-ups with names, colours and the place, never levels, and mentions a promoted player', () =>
         record(function* ({ recorder, postsSince }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-teams'));
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-06',
@@ -100,7 +115,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
                 actorPersonId: null
             });
             const players = yield* Effect.all(
-                [1, 2, 3, 4].map(index => syncMember(communityId, { id: BigInt(7000 + index), firstName: `Name${index}` }, 'active'))
+                [1, 2, 3, 4].map(index =>
+                    telegramAccountService.syncMember(communityId, { id: BigInt(7000 + index), firstName: `Name${index}` }, 'active')
+                )
             );
             yield* db
                 .insert(signup)
@@ -116,9 +133,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
                     isGk: false
                 }))
             }));
-            yield* confirmAsOwner(communityId, yield* teamsActionAsOwner(communityId, sessionId, teams, -555n), -555n);
+            yield* confirmAsOwner(communityId, yield* teamsActionAsOwner({ communityId, sessionId }, teams, -555n), -555n);
             const lineup = String(postsSince(start).at(-1)?.payload.text);
-            const target = Option.getOrThrow(yield* getSession(sessionId));
+            const target = Option.getOrThrow(yield* sessionService.get(sessionId));
             yield* notifyPromoted({
                 target,
                 promoted: [{ personId: players[0] ?? '', displayName: 'Name1', tgUserId: 7001n }],

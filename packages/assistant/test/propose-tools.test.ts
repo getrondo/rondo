@@ -1,11 +1,8 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { SessionService, TelegramAccountService } from '@rondo/core';
 import { decideAction } from '@rondo/core/actions/pending-action.service';
-import { syncMember } from '@rondo/core/identity/telegram-user';
-import { createSession } from '@rondo/core/sessions/session.service';
-import { linkGroup } from '@rondo/core/testing/link-group';
-import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
+import { linkGroup, CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, pendingAction, personAlias } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -79,13 +76,17 @@ const ask = (communityId: string, toolName: string, input: Readonly<Record<strin
         return { kind: row?.kind, payload: row?.payload };
     });
 
-layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { timeout: 60_000 })('assistant proposals', it => {
+layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_000 })('assistant proposals', it => {
     it.effect('builds the right action for every propose tool', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('tools-fc'));
             const venueId = venueIdByName.get('Park Field') ?? '';
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-04',
@@ -95,8 +96,8 @@ layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { time
                 title: null,
                 actorPersonId: null
             });
-            const personId = yield* syncMember(communityId, { id: 5001n, firstName: 'Player' }, 'active');
-            const otherId = yield* syncMember(communityId, { id: 5002n, firstName: 'Other' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 5001n, firstName: 'Player' }, 'active');
+            const otherId = yield* telegramAccountService.syncMember(communityId, { id: 5002n, firstName: 'Other' }, 'active');
             const [alias] = yield* db.insert(personAlias).values({ communityId, alias: 'Nick', aliasNorm: 'nick' }).returning();
             const aliasId = alias?.id ?? '';
             const cases: readonly [string, Readonly<Record<string, unknown>>, Readonly<Record<string, unknown>>][] = [

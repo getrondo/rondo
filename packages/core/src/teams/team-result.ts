@@ -3,14 +3,14 @@ import { DbService, rating, ratingEvent, session, team } from '@rondo/db';
 import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
-import { markPostStale } from '../record/mark-post-stale';
-import { requireSession } from '../sessions/session.service';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
+import { PublishClaimService } from '../lineup/service/publish-claim.service.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+import { GamePostService } from '../post/service/game-post.service.ts';
+import { SessionService } from '../session/service/session.service.ts';
 import { markedNoShows } from '../signups/roster.service';
 
-import { outAfterSquad, squadFingerprint, squadOf } from './lineup-of-draft';
-import { isPublishing } from './publish-claim';
 import { rateResult } from './rate-result';
 import { ratingsOf } from './team-inputs';
 
@@ -18,11 +18,15 @@ const correctionMs = 12 * 60 * 60_000;
 
 // Sign-ups that are out after the teams were made, and no-shows an admin marked
 export const absentFrom = Effect.fn('Core.absentFrom')(function* (sessionId: string) {
-    return new Set([...(yield* outAfterSquad(sessionId)), ...(yield* markedNoShows(sessionId))]);
+    const squadService = yield* SquadService;
+
+    return new Set([...(yield* squadService.outAfter(sessionId)), ...(yield* markedNoShows(sessionId))]);
 });
 
 const playedSquad = Effect.fn('Core.playedSquad')(function* (sessionId: string) {
-    const members = yield* squadOf(sessionId);
+    const squadService = yield* SquadService;
+
+    const members = yield* squadService.forSession(sessionId);
     const gone = yield* absentFrom(sessionId);
 
     return members.filter(member => !gone.has(member.personId));
@@ -101,10 +105,12 @@ const revertResult = Effect.fn('Core.revertResult')(function* (sessionId: string
 });
 
 export const clearResult = Effect.fn('Core.clearResult')(function* (sessionId: string) {
+    const gamePostService = yield* GamePostService;
+
     const db = yield* DbService;
     yield* revertResult(sessionId, true);
     yield* db.update(team).set({ rank: null }).where(eq(team.sessionId, sessionId));
-    yield* markPostStale(sessionId);
+    yield* gamePostService.markStale(sessionId);
 });
 
 export const recordResult = Effect.fn('Core.recordResult')(function* (input: {
@@ -119,7 +125,16 @@ export const recordResult = Effect.fn('Core.recordResult')(function* (input: {
     return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
-            const target = yield* requireSession(input.communityId, input.sessionId);
+            const publishClaimService = yield* PublishClaimService;
+            const squadService = yield* SquadService;
+
+            const sessionService = yield* SessionService;
+
+            const gamePostService = yield* GamePostService;
+
+            const auditService = yield* AuditService;
+
+            const target = yield* sessionService.require(input.communityId, input.sessionId);
             const members = yield* playedSquad(input.sessionId);
             const teams = (yield* db.select().from(team).where(eq(team.sessionId, input.sessionId)).orderBy(asc(team.ordinal))).filter(
                 entry => members.some(member => member.ordinal === entry.ordinal)
@@ -129,11 +144,11 @@ export const recordResult = Effect.fn('Core.recordResult')(function* (input: {
                 return yield* ActionFailedError.make({ failure: { code: 'game_over' } });
             }
 
-            if (yield* isPublishing(input.sessionId)) {
+            if (yield* publishClaimService.isPublishing(input.sessionId)) {
                 return yield* ActionFailedError.make({ failure: { code: 'publish_busy' } });
             }
 
-            if (isDefined(input.squad) && input.squad !== (yield* squadFingerprint(input.sessionId))) {
+            if (isDefined(input.squad) && input.squad !== (yield* squadService.fingerprint(input.sessionId))) {
                 return yield* ActionFailedError.make({ failure: { code: 'squad_changed' } });
             }
 
@@ -172,7 +187,7 @@ export const recordResult = Effect.fn('Core.recordResult')(function* (input: {
                 yield* db.update(team).set({ rank: ranks[index] }).where(eq(team.id, entry.id));
             }
 
-            yield* markPostStale(input.sessionId);
+            yield* gamePostService.markStale(input.sessionId);
 
             const [game] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, input.sessionId));
             const activityId = game?.activityId ?? '';
@@ -220,7 +235,7 @@ export const recordResult = Effect.fn('Core.recordResult')(function* (input: {
                 }
             }
 
-            yield* recordAudit({
+            yield* auditService.record({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
                 action: 'teams.result',

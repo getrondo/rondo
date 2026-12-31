@@ -1,8 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
-import { Access } from '@rondo/core/access/admin-access';
+import { CoreTestLayer } from '@rondo/core/testing';
 import { DbService, roleGrant } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { eq, sql } from 'drizzle-orm';
@@ -26,7 +25,7 @@ const brokenModel = new MockLanguageModelV4({
         return await Promise.reject(new Error('gateway down'));
     }
 });
-const testLayer = Layer.mergeAll(testDbLayer, AiGateway.layerFor(brokenModel), Access.layerFor([42n]), fixedClockLayer);
+const testLayer = Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(brokenModel), fixedClockLayer);
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();

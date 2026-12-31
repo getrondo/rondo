@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { linkGroup } from '@rondo/core/testing/link-group';
+import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, importedPoll, ingestRun, lineupEntry, session, sourceRef } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, gte, sql } from 'drizzle-orm';

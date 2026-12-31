@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { chunks } from '@rondo/core/utils/chunks.util';
-import { insertMany } from '@rondo/core/utils/insert-many.util';
+import { chunks, insertMany } from '@rondo/core';
 import { extraction, ingestRun, sourceRef } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';

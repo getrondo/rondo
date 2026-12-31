@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { joinGame } from '@rondo/core/signups/roster.service';
 import { recordResult } from '@rondo/core/teams/team-result';
 import { setTier } from '@rondo/core/teams/team.service';
@@ -313,11 +313,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
         'posts nothing when someone joined while the line-up was on screen, places them and names them, also from an old screen',
         () =>
             record(function* ({ recorder, sentTo }) {
+                const telegramAccountService = yield* TelegramAccountService;
+
                 const { sessionId, communityId } = yield* teamsGame('teams-post-joiner', { groupChatId: -3212, adminId: 312, players: 8 });
                 const admin = conversation(recorder, adminNumbered(312));
                 yield* openOverview(admin);
                 const old = admin.screen();
-                const newcomer = yield* syncMember(communityId, { id: 3_120_001n, firstName: 'Newcomer' }, 'active');
+                const newcomer = yield* telegramAccountService.syncMember(communityId, { id: 3_120_001n, firstName: 'Newcomer' }, 'active');
                 yield* joinGame({ communityId, sessionId, actorPersonId: null }, [newcomer]);
                 yield* admin.press(buttonData(old, '✅ Надіслати в «Games»'));
                 const refreshed = admin.screen();

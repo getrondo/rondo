@@ -7,14 +7,14 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { isApproverOf } from '../community/group-settings';
-import { ActionFailedError } from '../error/action-failed.error';
-import { getSession } from '../sessions/session.service';
-import { pollChatsOf } from '../signups/poll-chats';
-import { topicOptions } from '../utils/topic-options.util';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { topicOptions } from '../@generic/util/topic-options.util.ts';
+import { GroupSettingsService } from '../community/service/group-settings.service.ts';
+import { PollPostService } from '../post/service/poll-post.service.ts';
+import { SessionService } from '../session/service/session.service.ts';
 
-import type { ChatButton } from '../interface/chat-button.interface';
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
+import type { ChatButtonType } from '../@generic/type/chat-button.type.ts';
 import type { PollText } from '../interface/poll.interface';
 import type { ClosesSchema } from '@rondo/contracts';
 
@@ -39,14 +39,14 @@ type ChatContent =
     | {
           readonly _tag: 'game_post';
           readonly html: string;
-          readonly keyboard: readonly (readonly ChatButton[])[];
+          readonly keyboard: readonly (readonly ChatButtonType[])[];
           readonly messageId: number | null;
       }
     | { readonly _tag: 'pin'; readonly messageId: number }
     | { readonly _tag: 'stop_poll'; readonly messageId: number };
 
 interface ChatWrite {
-    readonly target: GroupTarget;
+    readonly target: GroupTargetInterface;
     readonly approval: Approval | null;
     readonly content: ChatContent;
     readonly options?: Pick<CallOptionsInterface, 'maxWaitSeconds'>;
@@ -67,7 +67,10 @@ const isOwnPost = Effect.fn('Core.isOwnPost')(function* (chatId: bigint, session
 const isAllowed = (chat: typeof telegramChat.$inferSelect, approval: Approval, content: ChatContent) => {
     switch (approval._tag) {
         case 'approver': {
-            return isApproverOf(approval.tgUserId, chat.communityId);
+            return Effect.gen(function* () {
+                const groupSettingsService = yield* GroupSettingsService;
+                return yield* groupSettingsService.isApproverOf(approval.tgUserId, chat.communityId);
+            });
         }
         case 'mention': {
             return Effect.succeed(chat.isMentioning && content._tag === 'text');
@@ -85,13 +88,15 @@ const isAllowed = (chat: typeof telegramChat.$inferSelect, approval: Approval, c
 
 // Closing a poll closes its forwarded copies too, so it writes to every group that has one
 const closureOfMessage = Effect.fn('Core.closureOfMessage')(function* (chatId: bigint, messageId: number) {
+    const pollPostService = yield* PollPostService;
+
     const db = yield* DbService;
     const [poll] = yield* db
         .select({ pollId: telegramPoll.pollId, sessionId: telegramPoll.sessionId })
         .from(telegramPoll)
         .where(and(eq(telegramPoll.chatId, chatId), eq(telegramPoll.messageId, messageId)));
 
-    return isDefined(poll) ? { pollId: poll.pollId, chatIds: yield* pollChatsOf(poll.sessionId) } : null;
+    return isDefined(poll) ? { pollId: poll.pollId, chatIds: yield* pollPostService.chatsOf(poll.sessionId) } : null;
 });
 
 const requireChat = Effect.fn('Core.requireGroupPass')(function* (
@@ -116,6 +121,8 @@ const requireChat = Effect.fn('Core.requireGroupPass')(function* (
 });
 
 const requirePass = Effect.fn('Core.requirePass')(function* (write: ChatWrite) {
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
     const { target, approval, content } = write;
     const now = yield* DateTime.nowAsDate;
@@ -142,7 +149,7 @@ const requirePass = Effect.fn('Core.requirePass')(function* (write: ChatWrite) {
         return yield* refused('not_approved');
     }
 
-    const game = 'sessionId' in content ? yield* getSession(content.sessionId) : Option.none();
+    const game = 'sessionId' in content ? yield* sessionService.get(content.sessionId) : Option.none();
 
     return Option.exists(game, ({ startsAt }) => startsAt <= now) ? yield* refused('time_passed') : now;
 });

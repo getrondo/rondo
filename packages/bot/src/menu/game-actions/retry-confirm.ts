@@ -1,4 +1,4 @@
-import { postingChatsOf } from '@rondo/core/community/community.repository';
+import { type SessionViewInterface, CommunityService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -11,14 +11,15 @@ import { showConfirm } from './show-confirm';
 
 import type { MenuUser } from '../screen.interface';
 import type { ActionSchema } from '@rondo/contracts';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 export const confirmRetry = Effect.fn('Bot.confirmRetry')(function* (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     parts: readonly string[],
     messageId: number
 ) {
+    const communityService = yield* CommunityService;
+
     const [, op = '', , arg = '', topic = ''] = parts;
     const chosen: typeof ActionSchema.Type =
         op === 'pam'
@@ -34,7 +35,7 @@ export const confirmRetry = Effect.fn('Bot.confirmRetry')(function* (
         return yield* showConfirm(user, chosen, { messageId, expected: null });
     }
 
-    const chats = yield* postingChatsOf(user.communityId);
+    const chats = yield* communityService.postingChatsOf(user.communityId);
     const title = op === 'pam' ? null : (chats.find(chat => String(chat.chatId) === arg)?.title ?? '');
     return yield* showScreen(user.chatId, messageId, {
         text: menuText(user.locale, 'ngLive'),

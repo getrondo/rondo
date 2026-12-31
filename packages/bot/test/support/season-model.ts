@@ -1,9 +1,6 @@
-import { addDays } from '@rondo/core/utils/add-days.util';
-import { weekdayOf } from '@rondo/core/utils/weekday-of.util';
+import { addDays, weekdayOf, type PastGameInterface } from '@rondo/core';
 
-import type { PastGame } from '@rondo/core/menu/past-game.interface';
-
-export interface SeasonGame extends PastGame {
+export interface SeasonGame extends PastGameInterface {
     readonly kind: 'usual' | 'one-off' | 'new-place';
 }
 

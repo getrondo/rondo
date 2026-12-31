@@ -1,9 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { findSession } from '@rondo/core/sessions/session.service';
+import { SessionService, PersonService } from '@rondo/core';
 import { guestsOf, joinCandidates, markedNoShows } from '@rondo/core/signups/roster.service';
 import { seatsTaken } from '@rondo/core/signups/signup.service';
 import { playersOf } from '@rondo/core/teams/draft-state';
-import { personNames } from '@rondo/core/teams/team-inputs';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -102,6 +101,8 @@ const isDirectRemoval = (user: MenuUser, view: EditorView, tap: TeamsTap): boole
 };
 
 const fullScreen = Effect.fn('Bot.teamsFull')(function* (user: MenuUser, tap: TeamsTap) {
+    const personService = yield* PersonService;
+
     const view = yield* loadView(user, tap.sessionId, { page: tap.page });
     const taken = yield* seatsTaken(tap.sessionId);
     const limit = view.inputs.game.capacityMax;
@@ -113,7 +114,7 @@ const fullScreen = Effect.fn('Bot.teamsFull')(function* (user: MenuUser, tap: Te
     }
 
     const personId = isGuests ? (playersOf(view.row.state)[Number(tap.args[0])] ?? '') : (fromShortId(tap.args[0] ?? '') ?? '');
-    const names = yield* personNames([personId]);
+    const names = yield* personService.namesOf([personId]);
     const name = names.get(personId) ?? '?';
 
     return fullAsk(user, view, {
@@ -185,8 +186,10 @@ const routedTap = Effect.fn('Bot.teamsRoutedTap')(function* (user: MenuUser, tap
 });
 
 const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUser, data: string, messageId: number) {
+    const sessionService = yield* SessionService;
+
     const tap = parseTeamsData(data);
-    const game = isDefined(tap) ? yield* findSession(user.communityId, tap.sessionId) : Option.none();
+    const game = isDefined(tap) ? yield* sessionService.findInCommunity(user.communityId, tap.sessionId) : Option.none();
 
     if (!isDefined(tap) || Option.isNone(game)) {
         return Option.some(menuText(user.locale, isDefined(tap) ? 'unknownGame' : 'stale'));

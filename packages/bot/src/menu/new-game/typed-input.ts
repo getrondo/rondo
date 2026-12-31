@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { addDays } from '@rondo/core/utils/add-days.util';
-import { weekdayOf } from '@rondo/core/utils/weekday-of.util';
+import { addDays, weekdayOf } from '@rondo/core';
 
 import { parseDate } from '../../utils/parse-date.util';
 import { parsePreview, type PreviewInput } from '../../utils/parse-preview.util';

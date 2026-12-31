@@ -1,6 +1,4 @@
-import { Access } from '@rondo/core/access/admin-access';
-import { recipientsOf } from '@rondo/core/access/recipients-of';
-import { approverOf } from '@rondo/core/community/group-settings';
+import { AccessService, GroupSettingsService } from '@rondo/core';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -22,9 +20,9 @@ export const sendTo = (tgUserId: bigint, locale: `${LocaleEnum}`, screenIn: Scre
     );
 
 export const tellOwners = Effect.fn('Bot.tellOwners')(function* (screenIn: ScreenIn) {
-    const access = yield* Access;
+    const accessService = yield* AccessService;
 
-    for (const owner of yield* recipientsOf([...access.ownerTgUserIds])) {
+    for (const owner of yield* accessService.recipientsOf([...accessService.ownerTgUserIds])) {
         yield* sendTo(owner.tgUserId, owner.locale, screenIn);
     }
 });
@@ -33,7 +31,9 @@ export const tellNoApprover = DateTime.nowAsDate.pipe(Effect.flatMap(now => noti
 
 // Nobody else can answer for a group, so the owners learn when the approver does not hear it
 export const tellApprover = Effect.fn('Bot.tellApprover')(function* (communityId: string, screenIn: ScreenIn) {
-    const approver = yield* approverOf(communityId);
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const approver = yield* groupSettingsService.approverOf(communityId);
     const isHeard = Option.isSome(approver) && (yield* sendTo(approver.value.tgUserId, approver.value.locale, screenIn));
 
     if (!isHeard) {

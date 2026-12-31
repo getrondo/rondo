@@ -7,19 +7,24 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { grantAdmin } from '../src/access/admin-access';
 import { decideAction, proposeAction } from '../src/actions/pending-action.service';
 import { linkChat, setChatSwitch, unlinkChat } from '../src/community/chat-links';
-import { linkedChatsOf, mainGroupOf, moveChat } from '../src/community/community.repository';
-import { approverOf, knownChatsOf, loadGroups } from '../src/community/group-settings';
-import { syncMember, upsertTelegramUser } from '../src/identity/telegram-user';
+import { AccessService } from '../src/community/service/access.service.ts';
+import { CommunityService } from '../src/community/service/community.service.ts';
+import { GroupSettingsService } from '../src/community/service/group-settings.service.ts';
 import { deliverNotices } from '../src/notify/deliver-notices';
-import { createSession } from '../src/sessions/session.service';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { writeToChat, type Approval } from '../src/telegram/write-to-chat';
-import { confirmAsOwner, decideAs, proposeAs } from '../src/testing/confirm-action';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { proposeAs } from '../src/testing/util/propose-as.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
+
+import { confirmAsOwner } from './@generic/util/confirm-as-owner.util.ts';
+import { decideAs } from './@generic/util/decide-as.util.ts';
 
 const text = { _tag: 'text', html: 'hello', hasLinkPreview: false } as const;
 const contents = [
@@ -42,15 +47,18 @@ const write = (chatId: number, approval: Approval | null, content: (typeof conte
     );
 
 const gameOf = (communityId: string, localDate: string) =>
-    createSession({
-        communityId,
-        timezone: 'Europe/Vienna',
-        localDate,
-        localTime: '19:00',
-        venueId: null,
-        capacityMax: 10,
-        title: null,
-        actorPersonId: null
+    Effect.gen(function* () {
+        const sessionService = yield* SessionService;
+        return yield* sessionService.create({
+            communityId,
+            timezone: 'Europe/Vienna',
+            localDate,
+            localTime: '19:00',
+            venueId: null,
+            capacityMax: 10,
+            title: null,
+            actorPersonId: null
+        });
     });
 
 const record = recordingTest(() => {
@@ -60,7 +68,7 @@ const record = recordingTest(() => {
     return { recorder, sentTo };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
     it.effect('is refused unless the group is linked, switched on and the approver allowed it', () =>
         record(function* ({ sentTo }) {
             const { communityId } = yield* seedCommunity(seedConfig('gate-fc'));
@@ -91,19 +99,24 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
 
     it.effect('needs an approver who is still an admin and was not erased', () =>
         record(function* () {
+            const accessService = yield* AccessService;
+            const groupSettingsService = yield* GroupSettingsService;
+
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gate-approver-fc'));
             yield* linkGroup(communityId, { chatId: -8811 }, 8811);
             const approval = { _tag: 'approver', tgUserId: 8811n } as const;
             const notAdmin = yield* write(-8811, approval);
-            const personId = yield* upsertTelegramUser({ id: 8811n, firstName: 'Approver' });
-            yield* grantAdmin({ communityId, personId, grantedBy: null });
+            const personId = yield* telegramAccountService.upsert({ id: 8811n, firstName: 'Approver' });
+            yield* accessService.grant({ communityId, personId, grantedBy: null });
             const admin = yield* write(-8811, approval);
             yield* db.update(person).set({ anonymizedAt: new Date() }).where(eq(person.id, personId));
             const erased = yield* write(-8811, approval);
 
             expect([notAdmin, admin, erased]).toEqual(['not_approved', 'sent', 'not_approved']);
-            expect(Option.isNone(yield* approverOf(communityId))).toBe(true);
+            expect(Option.isNone(yield* groupSettingsService.approverOf(communityId))).toBe(true);
         })
     );
 
@@ -164,14 +177,18 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
     );
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request to the approver', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('a request to the approver', it => {
     it.effect('passes a group action to the approver, who alone decides it, and two for one game post one poll', () =>
         record(function* ({ sentTo }) {
+            const accessService = yield* AccessService;
+
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('request-fc'));
             yield* linkGroup(communityId, { chatId: -8831 });
-            const personId = yield* upsertTelegramUser({ id: 8831n, firstName: 'Helper' });
-            yield* grantAdmin({ communityId, personId, grantedBy: null });
+            const personId = yield* telegramAccountService.upsert({ id: 8831n, firstName: 'Helper' });
+            yield* accessService.grant({ communityId, personId, grantedBy: null });
             const sessionId = yield* gameOf(communityId, '2026-12-04');
             const first = yield* proposeAs(communityId, 8831n, { _tag: 'announce_session', sessionId });
             const second = yield* proposeAs(communityId, 8831n, { _tag: 'announce_session', sessionId });
@@ -207,34 +224,40 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request to the approver',
     );
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('settings of the groups', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('settings of the groups', it => {
     it.effect('are loaded by the owner, link one group without touching the other and name one main group', () =>
         record(function* () {
+            const accessService = yield* AccessService;
+            const groupSettingsService = yield* GroupSettingsService;
+            const communityService = yield* CommunityService;
+
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const slug = 'settings-fc';
             const { communityId } = yield* seedCommunity(seedConfig(slug));
-            const personId = yield* syncMember(communityId, { id: 8841n, firstName: 'Approver' }, 'active');
-            yield* grantAdmin({ communityId, personId, grantedBy: null });
-            yield* upsertTelegramUser({ id: 8842n, firstName: 'Stranger' });
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 8841n, firstName: 'Approver' }, 'active');
+            yield* accessService.grant({ communityId, personId, grantedBy: null });
+            yield* telegramAccountService.upsert({ id: 8842n, firstName: 'Stranger' });
             const chats = [
                 { chatId: -8841, title: 'Main', purpose: 'main' as const, weekdays: ['mon' as const] },
                 { chatId: -8842, title: 'Second', purpose: 'other' as const, weekdays: ['wed' as const], topicId: 3 }
             ];
-            const foreign = yield* loadGroups({ slug, approverTgUserId: 8842, chats }).pipe(Effect.flip);
-            yield* loadGroups({ slug, approverTgUserId: 8841, chats });
+            const foreign = yield* groupSettingsService.load({ slug, approverTgUserId: 8842, chats }).pipe(Effect.flip);
+            yield* groupSettingsService.load({ slug, approverTgUserId: 8841, chats });
             const link = (chatId: bigint) =>
                 linkChat({ communityId, chatId, title: `Real ${chatId}`, type: 'supergroup', actorPersonId: null });
             const unknown = yield* link(-8849n).pipe(Effect.flip);
             yield* link(-8842n);
             const [notLive] = yield* db.select({ since: community.liveSince }).from(community).where(eq(community.id, communityId));
-            const withoutMain = yield* mainGroupOf(communityId);
+            const withoutMain = yield* communityService.mainGroupOf(communityId);
             yield* link(-8841n);
             yield* setChatSwitch({ communityId, chatId: -8841n, actorPersonId: null }, { isPosting: true });
-            const both = yield* linkedChatsOf(communityId);
+            const both = yield* communityService.linkedChatsOf(communityId);
             yield* unlinkChat({ communityId, chatId: -8841n, actorPersonId: null });
-            const left = yield* linkedChatsOf(communityId);
-            yield* moveChat(-8842n, -88_420n);
-            const known = yield* knownChatsOf(communityId);
+            const left = yield* communityService.linkedChatsOf(communityId);
+            yield* communityService.moveChat(-8842n, -88_420n);
+            const known = yield* groupSettingsService.knownChatsOf(communityId);
             const [live] = yield* db.select({ since: community.liveSince }).from(community).where(eq(community.id, communityId));
 
             expect(foreign).toMatchObject({ failure: { code: 'person_not_found' } });

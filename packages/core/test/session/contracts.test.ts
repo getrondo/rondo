@@ -11,15 +11,15 @@ import * as Schema from 'effect/Schema';
 import { decideAction, proposeAction } from '../../src/actions/pending-action.service.ts';
 import { removeActionTexts } from '../../src/actions/remove-action-texts.ts';
 import { applyPollAnswer } from '../../src/signups/signup.service.ts';
-import { recordedTelegramDbLayer } from '../../src/testing/recorded-telegram.layer.ts';
-import { seedGame } from '../../src/testing/seed-game.ts';
+import { CoreTestLayer } from '../../src/testing.ts';
+import { seedGame } from '../../src/testing/util/seed-game.util.ts';
 
 const cutoff = new Date('2100-01-01');
 
 const answer = (pollId: string, optionIds: readonly number[]) =>
     applyPollAnswer({ pollId, optionIds, user: { id: 8n, firstName: 'Player' } });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('stored actions and ballots', it => {
     it.effect('keeps the original vote positions, unknown fallback and withdrawn vote distinct', () =>
         recordTelegram(function* () {
             const db = yield* DbService;

@@ -1,6 +1,4 @@
-import { grantAdmin } from '@rondo/core/access/admin-access';
-import { loadGroups } from '@rondo/core/community/group-settings';
-import { ensureMembership, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService, AccessService, GroupSettingsService } from '@rondo/core';
 import { DbService, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -29,10 +27,15 @@ export const seedGroups = Effect.fn('test.seedGroups')(function* (
     approverId: number,
     chats: readonly KnownChat[]
 ) {
-    const personId = yield* upsertTelegramUser({ id: BigInt(approverId), firstName: `Admin ${approverId}`, languageCode: 'uk' });
-    yield* grantAdmin({ communityId: community.communityId, personId, grantedBy: null });
-    yield* ensureMembership(community.communityId, personId);
-    yield* loadGroups({ slug: community.slug, approverTgUserId: approverId, chats });
+    const accessService = yield* AccessService;
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const personId = yield* telegramAccountService.upsert({ id: BigInt(approverId), firstName: `Admin ${approverId}`, languageCode: 'uk' });
+    yield* accessService.grant({ communityId: community.communityId, personId, grantedBy: null });
+    yield* telegramAccountService.ensureMembership(community.communityId, personId);
+    yield* groupSettingsService.load({ slug: community.slug, approverTgUserId: approverId, chats });
 });
 
 let updateId = 700_000;
@@ -54,7 +57,7 @@ export const botIs = (chatId: number, from: Status, to: Status, rights: Readonly
     });
 };
 
-export { linkGroup } from '@rondo/core/testing/link-group';
+export { linkGroup } from '@rondo/core/testing';
 
 export const chatRow = Effect.fn('test.chatRow')(function* (chatId: number) {
     const db = yield* DbService;

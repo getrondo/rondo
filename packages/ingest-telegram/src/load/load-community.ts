@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { teamBadges } from '@rondo/core/config/team-badges';
+import { teamBadges } from '@rondo/core';
 import { activity, community, fixture, priceRule, teamColor, venue } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';

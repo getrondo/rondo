@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
-import { seedCommunity } from '@rondo/core/testing/seed-community';
+import { seedCommunity, CoreTestLayer } from '@rondo/core/testing';
 import { DbService, community, session } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -30,7 +29,7 @@ const liveFrom = Effect.fn('test.liveFrom')(function* (slug: string, liveSince: 
     yield* db.update(community).set({ liveSince }).where(eq(community.slug, slug));
 });
 
-layer(testDbLayer, { timeout: 60_000 })('an import of a live community', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('an import of a live community', it => {
     it.effect('is refused without the acknowledgement and for games after the day the main group was linked', () =>
         Effect.gen(function* () {
             const db = yield* DbService;

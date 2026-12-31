@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { CoreTestLayer } from '@rondo/core/testing';
 import {
     DbService,
     activity,
@@ -17,7 +18,6 @@ import {
     telegramAuthor,
     venue
 } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { and, count, countDistinct, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -87,7 +87,7 @@ const countsOf = Effect.fn('test.countsOf')(function* (communityId: string) {
     };
 });
 
-layer(testDbLayer, { timeout: 60_000 })('loading an import plan', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('loading an import plan', it => {
     it.effect('writes sessions, teams, attendance, aliases, prices and fixtures', () =>
         Effect.gen(function* () {
             const config = { ...testConfig, slug: 'writes-fc' };

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { CommunitySettingsSchema } from '@rondo/contracts';
-import { instantToLocalDate } from '@rondo/core/extract/zoned-time';
+import { instantToLocalDate, type TelegramMessageType, type TelegramSnapshotInterface } from '@rondo/core';
 import { DbService } from '@rondo/db';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -24,8 +24,6 @@ import { parseSnapshot } from './parse/parse-snapshot';
 import { parseTelethonExport } from './parse/parse-telethon-export';
 
 import type { ChatContent } from './interface/chat-content.interface';
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
 
 const supergroupOffset = 1_000_000_000_000;
 
@@ -45,7 +43,7 @@ const readExport = Effect.fn('IngestTelegram.readExport')(function* (
     }
 
     const hash = createHash('sha256');
-    const messages: TelegramMessage[] = [];
+    const messages: TelegramMessageType[] = [];
     let author: string | undefined;
 
     for (const page of pages) {
@@ -113,7 +111,7 @@ const readSnapshot = Effect.fn('IngestTelegram.readSnapshot')(function* (exportD
     const [messages] = yield* readAll(/^messages\.jsonl$/u);
 
     if (!isDefined(messages)) {
-        return Option.none<TelegramSnapshot>();
+        return Option.none<TelegramSnapshotInterface>();
     }
 
     const users = yield* readAll(/^users\d*\.json$/u);

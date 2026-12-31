@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { ActionSchema } from '@rondo/contracts';
-import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
-import { requireVenue } from '@rondo/core/venues/venue.service';
+import { refusedAsNone, VenueService } from '@rondo/core';
+import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
@@ -35,4 +35,8 @@ export const changeOf = (
     return changes[tap.op]?.() ?? null;
 };
 
-export const ownVenue = (user: MenuUser, venueId: string) => requireVenue(user.communityId, venueId).pipe(refusedAsNone);
+export const ownVenue = (user: MenuUser, venueId: string) =>
+    Effect.gen(function* () {
+        const venueService = yield* VenueService;
+        return yield* venueService.require(user.communityId, venueId);
+    }).pipe(refusedAsNone);

@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { countOf, text as message } from '@rondo/core/i18n/messages';
-import { dayChoices, placeSizes, rankTimes, rankVenues, timeChoices } from '@rondo/core/menu/game-suggestions';
+import { countOf, text as message, dayChoices, placeSizes, rankTimes, rankVenues, timeChoices } from '@rondo/core';
 
 import { buttonBudget } from '../../utils/button-budget.util';
 import { dayLabel } from '../../utils/day-label.util';
@@ -201,7 +200,7 @@ const placeRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, 
 const timesAhead = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): string[] => {
     const localDate = draft.localDate ?? data.today;
     const times = isDefined(draft.localTime)
-        ? timeChoices(data.history, draft.venueId, localDate, draft.localTime)
+        ? timeChoices(data.history, draft.venueId, { localDate, current: draft.localTime })
         : rankTimes(data.history, draft.venueId, localDate).slice(0, 6).toSorted();
 
     return times.filter(time => localDate !== data.today || time > data.nowTime);

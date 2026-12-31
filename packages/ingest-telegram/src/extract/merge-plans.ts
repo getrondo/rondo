@@ -1,9 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { separateGamesMinutes } from '@rondo/core/sessions/local-time';
+import { separateGamesMinutes, type AccountFactInterface } from '@rondo/core';
 
 import type { ImportPlan, PlannedSession } from './assemble-plan';
 import type { ForwardedPost } from './extract-other-chat';
-import type { AccountFact } from '@rondo/core/extract/fact.model';
 
 const withOtherChat = (main: PlannedSession, other: PlannedSession): PlannedSession => ({
     ...main,
@@ -15,8 +14,8 @@ const withOtherChat = (main: PlannedSession, other: PlannedSession): PlannedSess
     reservePollMessageIds: [...main.reservePollMessageIds, ...other.reservePollMessageIds]
 });
 
-const mergeAccounts = (accounts: readonly AccountFact[]): AccountFact[] => {
-    const merged = new Map<number, AccountFact>();
+const mergeAccounts = (accounts: readonly AccountFactInterface[]): AccountFactInterface[] => {
+    const merged = new Map<number, AccountFactInterface>();
 
     for (const account of accounts) {
         const known = merged.get(account.userId) ?? account;

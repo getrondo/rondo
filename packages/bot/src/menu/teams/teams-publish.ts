@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
-import { approverOf, isApproverOf } from '@rondo/core/community/group-settings';
+import { GroupSettingsService, CommunityService } from '@rondo/core';
 import { publishLineup } from '@rondo/core/teams/publish-lineup';
 import { publishTeamsAction } from '@rondo/core/teams/team.service';
 import { escapeHtml } from '@rondo/telegram';
@@ -124,7 +123,10 @@ const outcomeNote = (user: MenuUser, outcome: DeliveryOutcome): string | null =>
 
 // Another admin's line-up for a group goes to the approver as a proposal of exactly this post
 const askForTeams = Effect.fn('Bot.askForTeams')(function* (user: MenuUser, view: EditorView, isRepeat: boolean) {
-    const approver = yield* approverOf(user.communityId);
+    const groupSettingsService = yield* GroupSettingsService;
+    const communityService = yield* CommunityService;
+
+    const approver = yield* groupSettingsService.approverOf(user.communityId);
     const name = Option.match(approver, { onNone: () => '', onSome: found => found.name });
 
     if (isRepeat) {
@@ -145,9 +147,9 @@ const askForTeams = Effect.fn('Bot.askForTeams')(function* (user: MenuUser, view
             }))
         })),
         teamCount: null,
-        locale: yield* groupLocaleOf(user.communityId),
+        locale: yield* communityService.groupLocaleOf(user.communityId),
         privateChatId: user.chatId,
-        fallback: yield* mainGroupOf(user.communityId),
+        fallback: yield* communityService.mainGroupOf(user.communityId),
         actorPersonId: yield* actorOf(user)
     });
     const outcome = yield* runConfirmed(user, action, { summary: null, target: { where: '', isPrivate: false } });
@@ -156,12 +158,19 @@ const askForTeams = Effect.fn('Bot.askForTeams')(function* (user: MenuUser, view
 });
 
 export const publishAndShow = Effect.fn('Bot.publishAndShow')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {
+    const groupSettingsService = yield* GroupSettingsService;
+    const communityService = yield* CommunityService;
+
     const [fingerprint, ticket] = tap.args;
     const isNew = ticket === asNewMessage;
     const view = yield* loadView(user, tap.sessionId);
     const isToGroup = view.plan.deliveries.some(delivery => delivery.chatId < 0n && (delivery.isDue || isDefined(ticket)));
 
-    if (isToGroup && view.plan.fingerprint === fingerprint && !(yield* isApproverOf(user.tgUserId, user.communityId))) {
+    if (
+        isToGroup &&
+        view.plan.fingerprint === fingerprint &&
+        !(yield* groupSettingsService.isApproverOf(user.tgUserId, user.communityId))
+    ) {
         const { text, rows } = yield* askForTeams(user, view, isDefined(ticket));
         const asked = yield* loadView(user, tap.sessionId, { notes: [text] });
         const screen = yield* overviewScreen(user, asked);
@@ -179,11 +188,11 @@ export const publishAndShow = Effect.fn('Bot.publishAndShow')(function* (user: M
         fingerprint: fingerprint ?? '',
         retryToken: isNew ? null : (ticket ?? null),
         asNewMessage: isNew,
-        locale: yield* groupLocaleOf(user.communityId),
+        locale: yield* communityService.groupLocaleOf(user.communityId),
         actorPersonId: yield* actorOf(user),
         approval: { _tag: 'approver', tgUserId: user.tgUserId },
         privateChatId: user.chatId,
-        fallback: yield* mainGroupOf(user.communityId)
+        fallback: yield* communityService.mainGroupOf(user.communityId)
     }).pipe(
         Effect.catchTag('ActionFailedError', failure =>
             failure.failure.code === 'lineup_changed' ? Effect.succeed(null) : Effect.fail(failure)

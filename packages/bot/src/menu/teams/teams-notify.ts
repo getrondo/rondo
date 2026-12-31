@@ -1,9 +1,13 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { communityProfile } from '@rondo/core/community/community.repository';
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
-import { localTimeOf, todayIn } from '@rondo/core/sessions/local-time';
-import { getSession } from '@rondo/core/sessions/session.service';
-import { badgeOfColour } from '@rondo/core/teams/badges';
+import {
+    formatSessionLabel,
+    localTimeOf,
+    instantToLocalDate,
+    badgeOfColour,
+    SessionService,
+    PersonService,
+    CommunityService
+} from '@rondo/core';
 import {
     changeDraft,
     createDraft,
@@ -14,7 +18,7 @@ import {
     prepareProposal,
     rebalanced
 } from '@rondo/core/teams/team-draft.service';
-import { loadTeamInputs, personNames, teamSettingsOf } from '@rondo/core/teams/team-inputs';
+import { loadTeamInputs, teamSettingsOf } from '@rondo/core/teams/team-inputs';
 import {
     afterStartMs,
     canPropose,
@@ -52,7 +56,9 @@ interface Game {
 }
 
 const adminUsers = Effect.fn('Bot.teamsAdminUsers')(function* (communityId: string, now: Date) {
-    const profile = yield* communityProfile(communityId);
+    const communityService = yield* CommunityService;
+
+    const profile = yield* communityService.profile(communityId);
     const timezone = Option.match(profile, { onNone: () => 'Europe/Vienna', onSome: value => value.timezone });
     const admins = yield* communityAdmins(communityId);
 
@@ -62,7 +68,7 @@ const adminUsers = Effect.fn('Bot.teamsAdminUsers')(function* (communityId: stri
         communityId,
         locale: admin.locale,
         now,
-        today: todayIn(timezone, now),
+        today: instantToLocalDate(now, timezone),
         nowTime: localTimeOf(now, timezone),
         timezone
     }));
@@ -157,7 +163,11 @@ const changesText = (names: (personId: string) => string, joined: readonly strin
     ].join('. ');
 
 export const notifyRosterChange = Effect.fn('Bot.notifyRosterChange')(function* (sessionId: string, now: Date) {
-    const game = yield* getSession(sessionId);
+    const personService = yield* PersonService;
+
+    const sessionService = yield* SessionService;
+
+    const game = yield* sessionService.get(sessionId);
     const before = yield* loadDraft(sessionId);
     const previous = Option.match(before, { onNone: () => null, onSome: row => row.notifiedAt });
 
@@ -190,7 +200,7 @@ export const notifyRosterChange = Effect.fn('Bot.notifyRosterChange')(function* 
     }
 
     const proposal = rebalanced(opened.inputs, cleared.row.state);
-    const known = yield* personNames([...joined, ...left, ...opened.inputs.members.map(member => member.personId)]);
+    const known = yield* personService.namesOf([...joined, ...left, ...opened.inputs.members.map(member => member.personId)]);
     const names = (personId: string) => escapeHtml(known.get(personId) ?? '?');
     const base = { sessionId, version: cleared.row.version, page: 0 };
     const reached: boolean[] = [];

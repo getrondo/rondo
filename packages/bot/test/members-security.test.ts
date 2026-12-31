@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { SessionService } from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
-import { createSession } from '@rondo/core/sessions/session.service';
 import { DbService, membership, person, session, signup, telegramAccount, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -115,9 +115,11 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
 
     it.effect('answers members without the menu and refuses a game of another community in callback data', () =>
         record(function* ({ recorder, lastAnswer }) {
+            const sessionService = yield* SessionService;
+
             const { communityId: other } = yield* seedSeason('security-other', { groupChatId: -8004, adminId: 1004 });
             yield* seedSeason('security-own', { groupChatId: -8003, adminId: 1003 });
-            const foreignGame = yield* createSession({
+            const foreignGame = yield* sessionService.create({
                 communityId: other,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-01',

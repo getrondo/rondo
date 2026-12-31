@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { linkGroup } from '@rondo/core/testing/link-group';
+import { linkGroup } from '@rondo/core/testing';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 

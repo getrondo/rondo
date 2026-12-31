@@ -8,13 +8,14 @@ import * as TestClock from 'effect/testing/TestClock';
 
 import { describeAction } from '../src/actions/describe-action';
 import { decideAction, proposeAction } from '../src/actions/pending-action.service';
-import { mergePeople } from '../src/people/people.service';
-import { createSession, requireSession } from '../src/sessions/session.service';
+import { PersonMergeService } from '../src/person/service/person-merge.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { planLineup } from '../src/teams/lineup-plan';
-import { linkGroup } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
-import { seedGame } from '../src/testing/seed-game';
+import { CoreTestLayer } from '../src/testing.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
+import { seedGame } from '../src/testing/util/seed-game.util.ts';
 
 import type { ActionSchema } from '@rondo/contracts';
 
@@ -29,7 +30,7 @@ const contextFor = (chatId: bigint | null) => (communityId: string) =>
         actorPersonId: null
     });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
     it.effect('runs a proposal only after its requester confirms it', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
@@ -71,15 +72,17 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
 
     it.effect('distinguishes missing games and teams from failed queries', () =>
         recordTelegram(function* () {
+            const sessionService = yield* SessionService;
+
             const { communityId } = yield* seedCommunity(seedConfig('query-failure'));
             const missing = '00000000-0000-7000-8000-000000000000';
             const plan = (sessionId: string) =>
                 planLineup({ sessionId, communityId, locale: 'uk', privateChatId: null, fallback: Option.none() });
-            const noSession = yield* Effect.flip(requireSession(communityId, missing));
+            const noSession = yield* Effect.flip(sessionService.require(communityId, missing));
             expect(noSession).toMatchObject({ failure: { code: 'session_not_found' } });
             const noTeams = yield* Effect.flip(plan(missing));
             expect(noTeams).toMatchObject({ failure: { code: 'no_teams' } });
-            expect((yield* Effect.flip(requireSession(communityId, 'bad-id')))._tag).toBe('EffectDrizzleQueryError');
+            expect((yield* Effect.flip(sessionService.require(communityId, 'bad-id')))._tag).toBe('EffectDrizzleQueryError');
             expect((yield* Effect.flip(plan('bad-id')))._tag).toBe('EffectDrizzleQueryError');
         })
     );
@@ -150,8 +153,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const failure = yield* db
                 .transaction(() =>
                     Effect.gen(function* () {
+                        const personMergeService = yield* PersonMergeService;
+
                         yield* db.execute(sql`alter function identity.merge_person(uuid, uuid) rename to unavailable`);
-                        return yield* mergePeople({
+                        return yield* personMergeService.merge({
                             communityId,
                             fromPersonId: first?.id ?? '',
                             intoPersonId: second?.id ?? '',
@@ -240,6 +245,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
 
     it.effect('refuses to merge two records that played one game, and merges them once they share none', () =>
         recordTelegram(function* () {
+            const personMergeService = yield* PersonMergeService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('merge-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
@@ -251,7 +260,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             const fullNameId = fullName?.id ?? '';
             const sessionIds = yield* Effect.all(
                 ['2026-11-01', '2026-11-02'].map(localDate =>
-                    createSession({
+                    sessionService.create({
                         communityId,
                         timezone: 'Europe/Vienna',
                         localDate,
@@ -269,7 +278,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
                 { sessionId: sessionIds[1] ?? '', personId: fullNameId, outcome: 'attended' }
             ]);
 
-            const merge = mergePeople({ communityId, fromPersonId: nicknameId, intoPersonId: fullNameId, actorPersonId: null });
+            const merge = personMergeService.merge({
+                communityId,
+                fromPersonId: nicknameId,
+                intoPersonId: fullNameId,
+                actorPersonId: null
+            });
             const refused = yield* Effect.flip(merge);
             const untouched = yield* db.select().from(attendance).where(eq(attendance.personId, nicknameId));
             yield* db.delete(attendance).where(and(eq(attendance.personId, fullNameId), eq(attendance.sessionId, sessionIds[1] ?? '')));
@@ -286,11 +300,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
 
     it.effect('refuses former admins, other communities and games that are over', () =>
         recordTelegram(function* () {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const own = yield* seedCommunity(seedConfig('scope-own-fc'));
             const foreign = yield* seedCommunity(seedConfig('scope-foreign-fc'));
             const game = (communityId: string) =>
-                createSession({
+                sessionService.create({
                     communityId,
                     timezone: 'Europe/Vienna',
                     localDate: '2026-11-03',
@@ -323,6 +339,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
 
     it.effect('refuses to merge two people who signed up for the same game', () =>
         recordTelegram(function* () {
+            const personMergeService = yield* PersonMergeService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('merge-signup-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
@@ -330,7 +350,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
                 .insert(person)
                 .values([{ displayName: 'One' }, { displayName: 'Two' }])
                 .returning({ id: person.id });
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-11-04',
@@ -343,7 +363,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             yield* db.insert(signup).values(people.map(({ id }) => ({ sessionId, personId: id, status: 'in' as const })));
             const [from, into] = people;
             const error = yield* Effect.flip(
-                mergePeople({ communityId, fromPersonId: from?.id ?? '', intoPersonId: into?.id ?? '', actorPersonId: null })
+                personMergeService.merge({ communityId, fromPersonId: from?.id ?? '', intoPersonId: into?.id ?? '', actorPersonId: null })
             );
 
             expect(error._tag).toBe('ActionFailedError');

@@ -3,7 +3,7 @@ import { BadgeColourEnum, DraftStateSchema, PasteSchema } from '@rondo/contracts
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { teamBadges } from '../../src/config/team-badges.ts';
+import { teamBadges } from '../../src/@generic/constant/team-badges.constant.ts';
 import { toggleKeeper, undo, withChange } from '../../src/teams/draft-state.ts';
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 

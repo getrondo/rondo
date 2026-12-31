@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { instantToLocalDate } from '@rondo/core/extract/zoned-time';
+import { instantToLocalDate } from '@rondo/core';
 import { DbService, community } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';

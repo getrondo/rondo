@@ -1,0 +1,176 @@
+import { isNotEmptyArray, isNotEmptyString, isDefined, isEmptyArray } from '@rnw-community/shared';
+import { resolveLocale, type MembershipStatusEnum } from '@rondo/contracts';
+import { DbService, telegramAccount, person, membership } from '@rondo/db';
+import { inArray, sql, eq, ne, and, isNotNull } from 'drizzle-orm';
+import * as Context from 'effect/Context';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+
+import { GamePostService } from '../../post/service/game-post.service.ts';
+import { displayNameOf } from '../util/display-name-of.util.ts';
+
+import type { TelegramUserInterface } from '../interface/telegram-user.interface.ts';
+
+export class TelegramAccountService extends Context.Service<TelegramAccountService>()('@rondo/core/TelegramAccountService', {
+    make: Effect.gen(function* () {
+        const db = yield* DbService;
+        const gamePostService = yield* GamePostService;
+
+        const releaseUsernames = Effect.fn('TelegramAccountService.releaseUsernames')(function* (usernames: readonly string[]) {
+            if (isNotEmptyArray(usernames)) {
+                yield* db
+                    .update(telegramAccount)
+                    .set({ username: null })
+                    .where(
+                        inArray(
+                            sql`lower(${telegramAccount.username})`,
+                            usernames.map(name => name.toLowerCase())
+                        )
+                    );
+            }
+        });
+
+        const upsert = Effect.fn('TelegramAccountService.upsert')(function* (user: TelegramUserInterface) {
+            return yield* db.transaction(transaction =>
+                Effect.gen(function* () {
+                    const [before] = yield* transaction
+                        .select({ firstName: telegramAccount.firstName, lastName: telegramAccount.lastName })
+                        .from(telegramAccount)
+                        .where(eq(telegramAccount.tgUserId, user.id))
+                        .for('update');
+                    const [erased] = yield* transaction
+                        .select({ id: person.id })
+                        .from(person)
+                        .innerJoin(telegramAccount, eq(telegramAccount.personId, person.id))
+                        .where(and(eq(telegramAccount.tgUserId, user.id), isNotNull(person.anonymizedAt)));
+
+                    if (isDefined(erased)) {
+                        return erased.id;
+                    }
+
+                    yield* releaseUsernames(isNotEmptyString(user.username) ? [user.username] : []);
+                    const [account] = yield* transaction
+                        .insert(telegramAccount)
+                        .values({
+                            tgUserId: user.id,
+                            username: user.username,
+                            firstName: user.firstName,
+                            lastName: user.lastName,
+                            languageCode: user.languageCode
+                        })
+                        .onConflictDoUpdate({
+                            target: telegramAccount.tgUserId,
+                            set: {
+                                username: user.username ?? null,
+                                firstName: user.firstName,
+                                lastName: user.lastName ?? null,
+                                languageCode: sql`coalesce(excluded.language_code, ${telegramAccount.languageCode})`,
+                                lastSeenAt: sql`now()`
+                            }
+                        })
+                        .returning({ personId: telegramAccount.personId });
+
+                    if (isDefined(account?.personId)) {
+                        if (isDefined(before)) {
+                            const previousName = [before.firstName, before.lastName].filter(part => isNotEmptyString(part)).join(' ');
+                            const renamed = yield* transaction
+                                .update(person)
+                                .set({ displayName: displayNameOf(user) })
+                                .where(
+                                    and(
+                                        eq(person.id, account.personId),
+                                        eq(person.displayName, previousName),
+                                        ne(person.displayName, displayNameOf(user))
+                                    )
+                                )
+                                .returning({ id: person.id });
+                            if (isNotEmptyArray(renamed)) {
+                                yield* gamePostService.invalidateNames([account.personId]);
+                            }
+                        }
+
+                        return account.personId;
+                    }
+
+                    const [created] = yield* transaction
+                        .insert(person)
+                        .values({ displayName: displayNameOf(user), locale: resolveLocale(user.languageCode), source: 'bot' })
+                        .returning({ id: person.id });
+                    const personId = created?.id ?? '';
+                    yield* transaction.update(telegramAccount).set({ personId }).where(eq(telegramAccount.tgUserId, user.id));
+
+                    return personId;
+                })
+            );
+        });
+
+        const ensureMembership = Effect.fn('TelegramAccountService.ensureMembership')(function* (communityId: string, personId: string) {
+            const joinedAt = yield* DateTime.nowAsDate;
+
+            yield* db.insert(membership).values({ communityId, personId, joinedAt }).onConflictDoNothing();
+        });
+
+        const syncMember = Effect.fn('TelegramAccountService.syncMember')(function* (
+            communityId: string,
+            user: TelegramUserInterface,
+            presence: `${MembershipStatusEnum}`
+        ) {
+            const personId = yield* upsert(user);
+            const now = yield* DateTime.nowAsDate;
+            const leftAt = presence === 'active' ? null : now;
+
+            yield* db
+                .insert(membership)
+                .values({ communityId, personId, joinedAt: now, status: presence, leftAt })
+                .onConflictDoUpdate({
+                    target: [membership.communityId, membership.personId],
+                    set: { status: presence, leftAt },
+                    setWhere: ne(membership.status, presence)
+                });
+
+            return personId;
+        });
+
+        const personIdOf = Effect.fn('TelegramAccountService.personIdOf')(function* (tgUserId: bigint) {
+            const [row] = yield* db
+                .select({ personId: telegramAccount.personId })
+                .from(telegramAccount)
+                .where(eq(telegramAccount.tgUserId, tgUserId));
+
+            return row?.personId ?? null;
+        });
+
+        const namesOf = Effect.fn('TelegramAccountService.namesOf')(function* (tgUserIds: readonly bigint[]) {
+            if (isEmptyArray(tgUserIds)) {
+                return new Map<string, string>();
+            }
+
+            const rows = yield* db
+                .select({ tgUserId: telegramAccount.tgUserId, name: person.displayName })
+                .from(telegramAccount)
+                .innerJoin(person, eq(person.id, telegramAccount.personId))
+                .where(inArray(telegramAccount.tgUserId, [...tgUserIds]));
+
+            return new Map(rows.map(row => [String(row.tgUserId), row.name]));
+        });
+
+        const rememberLanguage = Effect.fn('TelegramAccountService.rememberLanguage')(function* (
+            tgUserId: bigint,
+            languageCode: string | undefined
+        ) {
+            if (!isNotEmptyString(languageCode)) {
+                return;
+            }
+
+            yield* db
+                .update(telegramAccount)
+                .set({ languageCode })
+                .where(and(eq(telegramAccount.tgUserId, tgUserId), sql`${telegramAccount.languageCode} is distinct from ${languageCode}`));
+        });
+
+        return { upsert, ensureMembership, syncMember, personIdOf, namesOf, rememberLanguage };
+    })
+}) {
+    static readonly layer = Layer.effect(TelegramAccountService, TelegramAccountService.make);
+}

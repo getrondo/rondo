@@ -1,6 +1,6 @@
 import { isDefined, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { GameDecisionRowSchema } from '@rondo/contracts';
-import { syncSessionRoster } from '@rondo/core/roster/sync-session-roster';
+import { RosterService } from '@rondo/core';
 import { DbService, activity, community, session, sessionChange } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -55,6 +55,8 @@ export const loadGameDecisions = Effect.fn('Approvals.loadGameDecisions')(functi
     return yield* db.withCommunityLock(
         { slug },
         Effect.gen(function* () {
+            const rosterService = yield* RosterService;
+
             const missing: string[] = [];
             const ambiguous: string[] = [];
             let changed = 0;
@@ -75,7 +77,7 @@ export const loadGameDecisions = Effect.fn('Approvals.loadGameDecisions')(functi
                         })
                         .where(eq(session.id, game.id));
                     yield* db.insert(sessionChange).values({ sessionId: game.id, at: decidedAt, diff: { decision: status } });
-                    yield* syncSessionRoster(status === 'cancelled' || game.hasSquad ? [game.id] : []);
+                    yield* rosterService.sync(status === 'cancelled' || game.hasSquad ? [game.id] : []);
                     changed += 1;
                 }
             }

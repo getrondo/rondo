@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { footballHistory } from '@rondo/core/menu/game-history.repository';
+import { GameHistoryService } from '@rondo/core';
 import { DbService, extraction, ingestRun, messageRef, signup, sourceRef } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -150,11 +150,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
 
     it.effect('posts once to a group whose games the bot and an import both know', () =>
         record(function* () {
+            const gameHistoryService = yield* GameHistoryService;
+
             const db = yield* DbService;
             const { communityId, park } = yield* seedSeason('aud-known-twice', { groupChatId: -4101, adminId: 710 });
             yield* seedSecondGroup(communityId, { main: -4101, second: -4102, venueId: park });
             yield* importPosts(communityId, yield* db.select().from(messageRef).where(eq(messageRef.chatId, -4102n)));
-            const history = yield* footballHistory(communityId, '2026-01-01', ['training']);
+            const history = yield* gameHistoryService.football(communityId, '2026-01-01', ['training']);
 
             const inSecond = history.map(({ chatIds }) => chatIds ?? []).filter(ids => ids.includes('-4102'));
 

@@ -1,10 +1,8 @@
 import { isDefined } from '@rnw-community/shared';
 import { resolveLocale, type ActionSchema, type LocaleEnum } from '@rondo/contracts';
+import { text, plainText, TelegramAccountService } from '@rondo/core';
 import { decideAction, type DecisionOutcome } from '@rondo/core/actions/pending-action.service';
-import { text } from '@rondo/core/i18n/messages';
-import { rememberLanguage } from '@rondo/core/identity/telegram-user';
 import { clearAdminState } from '@rondo/core/menu/admin-state.repository';
-import { plainText } from '@rondo/core/utils/plain-text.util';
 import { TelegramService, type CallbackQueryType, type UserType } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -48,9 +46,11 @@ const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcome): string 
 const menuData = /^[cgmnt]:/u;
 
 const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query: CallbackQueryType, chatId: number, messageId: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const telegram = yield* TelegramService;
     const user = yield* menuUserOf(query.from);
-    yield* rememberLanguage(BigInt(query.from.id), query.from.language_code);
+    yield* telegramAccountService.rememberLanguage(BigInt(query.from.id), query.from.language_code);
     const answer = (toast: string | undefined) =>
         telegram
             .call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, isDefined(toast) ? { text: toast } : {}))

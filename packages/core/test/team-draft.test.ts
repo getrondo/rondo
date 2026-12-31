@@ -21,28 +21,37 @@ import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
 
-import { syncMember } from '../src/identity/telegram-user';
+import { SquadService } from '../src/lineup/service/squad.service.ts';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
 import { addGuests } from '../src/signups/roster.service';
 import { playersOf, setColour, swapPlayers, toggleKeeper, toggleLock, undo } from '../src/teams/draft-state';
-import { storedTeams } from '../src/teams/lineup-of-draft';
 import { planLineup } from '../src/teams/lineup-plan';
 import { publishLineup } from '../src/teams/publish-lineup';
 import { changeDraft, loadDraft, nextVariant, openDraft, rebalanced } from '../src/teams/team-draft.service';
 import { loadTeamInputs, membersOf } from '../src/teams/team-inputs';
 import { recordResult } from '../src/teams/team-result';
 import { setHomeColour, setTier } from '../src/teams/team.service';
-import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedGame } from '../src/testing/seed-game';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedGame } from '../src/testing/util/seed-game.util.ts';
+import { teamsActionAsOwner } from '../src/testing/util/teams-action-as-owner.util.ts';
+
+import { confirmAsOwner } from './@generic/util/confirm-as-owner.util.ts';
 
 const playedGame = Effect.fn('test.playedGame')(function* (slug: string, count: number, base: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(slug);
     const people: string[] = [];
 
     for (let index = 0; index < count; index += 1) {
-        const personId = yield* syncMember(communityId, { id: BigInt(base + index), firstName: `Draft${index}` }, 'active');
+        const personId = yield* telegramAccountService.syncMember(
+            communityId,
+            { id: BigInt(base + index), firstName: `Draft${index}` },
+            'active'
+        );
         yield* db.insert(signup).values({ sessionId, personId, status: 'in', role: index < 2 ? 'gk' : 'field' });
         people.push(personId);
     }
@@ -83,7 +92,7 @@ const importSquad = Effect.fn('test.importSquad')(function* (sessionId: string, 
     );
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('the shared team draft', it => {
     it.effect('opens one draft per game, applies a tap once, tells a double tap from another admin and undoes', () =>
         recordTelegram(function* () {
             const { communityId, sessionId } = yield* playedGame('draft-taps', 14, 81_000);
@@ -109,6 +118,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('drops a player who left, keeps a joiner aside and places him with the fewest moves', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-roster', 12, 82_000);
             const { row } = yield* openDraft(communityId, sessionId, null);
@@ -116,7 +127,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
                 .update(signup)
                 .set({ status: 'out' })
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, people[5] ?? '')));
-            const late = yield* syncMember(communityId, { id: 82_100n, firstName: 'Late' }, 'active');
+            const late = yield* telegramAccountService.syncMember(communityId, { id: 82_100n, firstName: 'Late' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: late, status: 'in' });
             const reopened = yield* openDraft(communityId, sessionId, null);
             const placed = rebalanced(reopened.inputs, reopened.row.state);
@@ -225,6 +236,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
         'learns home colours from earlier squads, wears the usual colours and lets the colour an admin fixed win, also for a newcomer',
         () =>
             recordTelegram(function* () {
+                const telegramAccountService = yield* TelegramAccountService;
+
                 const db = yield* DbService;
                 const { communityId, sessionId, people } = yield* playedGame('draft-home-colours', 12, 90_500);
                 const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
@@ -261,7 +274,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
                 yield* setHomeColour({ communityId, personId: fixed, colour: 'green', actorPersonId: null });
                 const { row, inputs } = yield* openDraft(communityId, sessionId, null);
                 const teamOf = (personId: string | undefined) => row.state.teams.findIndex(members => members.includes(personId ?? ''));
-                const late = yield* syncMember(communityId, { id: 90_599n, firstName: 'Late' }, 'active');
+                const late = yield* telegramAccountService.syncMember(communityId, { id: 90_599n, firstName: 'Late' }, 'active');
                 yield* db.insert(signup).values({ sessionId, personId: late, status: 'in' });
                 yield* setHomeColour({ communityId, personId: late, colour: 'green', actorPersonId: null });
                 const reopened = yield* openDraft(communityId, sessionId, null);
@@ -328,7 +341,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
             const fixed = people[9] ?? '';
             yield* setHomeColour({ communityId, personId: fixed, colour: 'yellow', actorPersonId: null });
             const { row } = yield* openDraft(communityId, sessionId, null);
-            const action = yield* teamsActionAsOwner(communityId, sessionId, null, -907n);
+            const action = yield* teamsActionAsOwner({ communityId, sessionId }, null, -907n);
             const done = yield* confirmAsOwner(communityId, action, -907n);
             const posted = yield* db
                 .select({ name: teamColor.name, personId: teamMember.personId })
@@ -448,10 +461,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('records the result of an imported line-up from its entries and offers none without a squad', () =>
         recordTelegram(function* () {
+            const squadService = yield* SquadService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-imported', 4, 89_000);
             yield* db.insert(team).values([1, 2].map(ordinal => ({ sessionId, ordinal })));
-            const empty = yield* storedTeams(sessionId);
+            const empty = yield* squadService.storedTeams(sessionId);
             yield* db.insert(lineupEntry).values([
                 ...people.map((personId, index) => ({
                     sessionId,
@@ -471,7 +486,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
                     resolvedBy: 'manual' as const
                 }
             ]);
-            const shown = yield* storedTeams(sessionId);
+            const shown = yield* squadService.storedTeams(sessionId);
             yield* recordResult({ communityId, sessionId, winner: 1, actorPersonId: null, now: new Date('2026-12-04T20:30:00Z') });
             const events = yield* db
                 .select({ personId: ratingEvent.personId })
@@ -528,10 +543,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('seeds squad members who never signed up and leaves out those whose sign-up is out', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned', 8, 89_800);
-            const loose = yield* syncMember(communityId, { id: 89_810n, firstName: 'Loose' }, 'active');
-            const gone = yield* syncMember(communityId, { id: 89_811n, firstName: 'Gone' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(communityId, { id: 89_810n, firstName: 'Loose' }, 'active');
+            const gone = yield* telegramAccountService.syncMember(communityId, { id: 89_811n, firstName: 'Gone' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: gone, status: 'out', role: 'field' });
             yield* importSquad(sessionId, [...people, loose, gone]);
             const { row } = yield* openDraft(communityId, sessionId, null);
@@ -545,9 +562,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('seeds a squad member without a sign-up only when the game never had a bot poll', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-poll', 8, 89_950);
-            const loose = yield* syncMember(communityId, { id: 89_960n, firstName: 'Loose' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(communityId, { id: 89_960n, firstName: 'Loose' }, 'active');
             yield* db
                 .insert(telegramPoll)
                 .values({ pollId: 'poll-unsigned', chatId: -1n, messageId: 1, sessionId, options: ['in', 'out'] });
@@ -561,8 +580,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('lets a squad member without a sign-up bring a guest', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-host', 8, 89_970);
-            const loose = yield* syncMember(communityId, { id: 89_980n, firstName: 'Loose' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(communityId, { id: 89_980n, firstName: 'Loose' }, 'active');
             yield* importSquad(sessionId, [...people, loose]);
             const added = yield* addGuests({ communityId, sessionId, actorPersonId: null }, { hostPersonId: loose, count: 1, name: null });
 
@@ -572,10 +593,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('adds a goalkeeper who voted after the draft was made to the keepers', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* playedGame('draft-late-keeper', 8, 89_990);
             yield* openDraft(communityId, sessionId, null);
-            const keeper = yield* syncMember(communityId, { id: 89_999n, firstName: 'Late keeper' }, 'active');
+            const keeper = yield* telegramAccountService.syncMember(communityId, { id: 89_999n, firstName: 'Late keeper' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: keeper, status: 'in', role: 'gk' });
             const { row } = yield* openDraft(communityId, sessionId, null);
 
@@ -585,9 +608,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
 
     it.effect('counts squad members without a sign-up in the seats', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-seats', 8, 90_100);
-            const loose = yield* syncMember(communityId, { id: 90_190n, firstName: 'Loose' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(communityId, { id: 90_190n, firstName: 'Loose' }, 'active');
             yield* db.update(session).set({ capacityMin: 7, capacityMax: 7 }).where(eq(session.id, sessionId));
             yield* importSquad(sessionId, [...people, loose]);
             const [guest] = yield* addGuests(

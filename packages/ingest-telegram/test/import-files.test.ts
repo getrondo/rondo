@@ -1,8 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { CoreTestLayer } from '@rondo/core/testing';
 import { DbService, community, sourceRef } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -74,7 +74,7 @@ const makeExport = Effect.fn('test.makeExport')(function* (slug: string, second?
     };
 });
 
-layer(Layer.mergeAll(NodeServices.layer, testDbLayer), { timeout: 60_000 })('import from files', it => {
+layer(Layer.mergeAll(NodeServices.layer, CoreTestLayer), { timeout: 60_000 })('import from files', it => {
     it.effect('stops before it writes when a configured chat has no messages', () =>
         Effect.gen(function* () {
             const db = yield* DbService;

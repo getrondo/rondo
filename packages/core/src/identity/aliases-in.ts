@@ -3,11 +3,12 @@ import * as Option from 'effect/Option';
 
 import { resolveAccount } from './resolve-member';
 
-import type { LineupFact, LineupMember } from '../extract/fact.model';
 import type { Directory, SeenAlias } from '../interface/directory.interface';
+import type { LineupFactInterface } from '../message/interface/lineup-fact.interface.ts';
+import type { LineupMemberInterface } from '../message/interface/lineup-member.interface.ts';
 
 interface Sighting {
-    readonly member: LineupMember;
+    readonly member: LineupMemberInterface;
     readonly seenAt: Date;
 }
 
@@ -23,7 +24,7 @@ const mostFrequent = (spellings: readonly string[]): string => {
     return top?.[0] ?? '';
 };
 
-export const aliasesIn = (lineups: readonly LineupFact[], directory: Directory, selfName: string): SeenAlias[] => {
+export const aliasesIn = (lineups: readonly LineupFactInterface[], directory: Directory, selfName: string): SeenAlias[] => {
     const sightings = new Map<string, Sighting[]>();
 
     for (const lineup of lineups) {

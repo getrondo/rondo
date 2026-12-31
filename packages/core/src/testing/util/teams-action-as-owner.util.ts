@@ -1,0 +1,25 @@
+import * as Effect from 'effect/Effect';
+
+import { publishTeamsAction } from '../../teams/team.service.ts';
+
+import { groupFor } from './group-for.util.ts';
+
+import type { ActionSchema } from '@rondo/contracts';
+
+export const teamsActionAsOwner = Effect.fn('Testing.teamsActionAsOwner')(function* (
+    { communityId, sessionId }: { readonly communityId: string; readonly sessionId: string },
+    teams: (typeof ActionSchema.cases.publish_teams.Type)['teams'] | null,
+    chatId?: bigint
+) {
+    const fallback = yield* groupFor(communityId, chatId);
+    return yield* publishTeamsAction({
+        communityId,
+        sessionId,
+        teams,
+        teamCount: 2,
+        locale: 'uk',
+        privateChatId: null,
+        fallback,
+        actorPersonId: null
+    });
+});

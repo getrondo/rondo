@@ -1,11 +1,17 @@
 import { isDefined } from '@rnw-community/shared';
 
-import { baseWeights, buildModel, tierStep, type SolverModel } from './solver-model';
-import { emptyState, moveDelta, place, strengthSpread, type SolverState } from './solver-state';
+import { baseWeights } from '../balance/constant/base-weights.constant.ts';
+import { tierStep } from '../balance/constant/tier-step.constant.ts';
+import { buildModel } from '../balance/util/build-model.util.ts';
+import { emptyState } from '../balance/util/empty-state.util.ts';
+import { moveDelta } from '../balance/util/move-delta.util.ts';
+import { place } from '../balance/util/place.util.ts';
+import { strengthSpread } from '../balance/util/strength-spread.util.ts';
 
-import type { SolverInput } from './interface/solver.interface';
+import type { SolverInputInterface } from '../balance/interface/solver-input.interface.ts';
+import type { SolverStateInterface } from '../balance/interface/solver-state.interface.ts';
 
-const stateOf = (input: SolverInput, teams: readonly (readonly string[])[]): { model: SolverModel; state: SolverState } => {
+const stateOf = (input: SolverInputInterface, teams: readonly (readonly string[])[]): SolverStateInterface => {
     const model = buildModel({ ...input, teamCount: teams.length }, baseWeights, []);
     const state = emptyState(model);
 
@@ -14,22 +20,22 @@ const stateOf = (input: SolverInput, teams: readonly (readonly string[])[]): { m
             const player = model.ids.indexOf(member);
 
             if (player !== -1) {
-                place(model, state, player, team);
+                place(state, player, team);
             }
         }
     }
 
-    return { model, state };
+    return state;
 };
 
-export const balanceOf = (input: SolverInput, teams: readonly (readonly string[])[]): number => {
-    const { model, state } = stateOf(input, teams);
+export const balanceOf = (input: SolverInputInterface, teams: readonly (readonly string[])[]): number => {
+    const state = stateOf(input, teams);
 
-    return Math.max(0, Math.min(1, 1 - strengthSpread(model, state) / (2 * tierStep)));
+    return Math.max(0, Math.min(1, 1 - strengthSpread(state) / (2 * tierStep)));
 };
 
 export const bestReturn = (
-    input: SolverInput,
+    input: SolverInputInterface,
     teams: readonly (readonly string[])[]
 ): { readonly personId: string; readonly team: number } | null => {
     const sizes = teams.map(members => members.length);
@@ -40,11 +46,12 @@ export const bestReturn = (
         return null;
     }
 
-    const { model, state } = stateOf(input, teams);
+    const state = stateOf(input, teams);
+    const { model } = state;
     const candidates = model.ids
         .map((id, player) => ({ id, player }))
         .filter(({ player }) => state.team[player] === largest && !isDefined(model.locked[player]))
-        .map(({ id, player }) => ({ id, delta: moveDelta(model, state, player, smallest) }))
+        .map(({ id, player }) => ({ id, delta: moveDelta(state, player, smallest) }))
         .toSorted((left, right) => left.delta - right.delta);
 
     return isDefined(candidates[0]) ? { personId: candidates[0].id, team: smallest } : null;

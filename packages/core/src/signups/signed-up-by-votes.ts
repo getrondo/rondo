@@ -2,7 +2,7 @@ import { DbService, person } from '@rondo/db';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { latestVotes } from './latest-votes';
+import { latestVotes } from '../post/util/latest-votes.util.ts';
 
 export const signedUpByVotes = Effect.fn('Core.signedUpByVotes')(function* (sessionId: string) {
     const db = yield* DbService;

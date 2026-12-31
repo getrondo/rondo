@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { addMillis } from '../utils/add-millis.util';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
 
 import type { AdminStateInput, AdminStateRow } from './admin-state.interface';
 

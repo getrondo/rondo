@@ -7,22 +7,21 @@ import { eq } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
-import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Random from 'effect/Random';
 
-import { Access } from '../src/access/admin-access';
-import { erasePerson } from '../src/people/erase-person';
+import { ErasureService } from '../src/person/service/erasure.service.ts';
 import { finishPastSessions } from '../src/sessions/finish-session';
 import { swapPlayers } from '../src/teams/draft-state';
 import { planLineup } from '../src/teams/lineup-plan';
 import { changeDraft, openDraft } from '../src/teams/team-draft.service';
 import { recordResult } from '../src/teams/team-result';
-import { localPostgresLayer, raceDatabaseUrl } from '../src/testing/local-postgres.layer';
+import { LocalPostgresLayer } from '../src/testing.ts';
+import { raceDatabaseUrl } from '../src/testing/constant/race-database-url.constant.ts';
 
 import { publishPlanned, publishWhile, twoGroupGame } from './support/two-group-game';
 
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
+const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 const afterKickoff = new Date('2026-12-04T20:30:00Z');
 
 interface Game {
@@ -197,6 +196,8 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
         'stops at an erasure during the send: nothing more is posted and no name is stored',
         () =>
             recordTelegram(function* ({ recorder }) {
+                const erasureService = yield* ErasureService;
+
                 const db = yield* DbService;
                 const target = yield* game('publish-erase');
                 const { row } = yield* openDraft(target.communityId, target.sessionId, null);
@@ -209,7 +210,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
                     .where(eq(teamDraft.sessionId, target.sessionId));
                 const raced = yield* publishWhile(
                     target,
-                    erasePerson({ communityId: target.communityId, personId }).pipe(Effect.andThen(tokenOf))
+                    erasureService.erase({ communityId: target.communityId, personId }).pipe(Effect.andThen(tokenOf))
                 );
                 const receipts = yield* db.select().from(lineupDelivery).where(eq(lineupDelivery.sessionId, target.sessionId));
                 const posted = recorder.calls.length - callsBefore;

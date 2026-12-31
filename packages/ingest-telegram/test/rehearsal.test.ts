@@ -1,5 +1,5 @@
 import { expect, it } from '@effect/vitest';
-import { assertLocal } from '@rondo/core/testing/assert-local';
+import { assertLocal } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 

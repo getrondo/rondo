@@ -5,22 +5,25 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { grantAdmin, isAdminOf } from '../access/admin-access';
-import { linkedChatsOf } from '../community/community.repository';
-import { ActionFailedError } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { instantToLocalDate } from '../@generic/util/instant-to-local-date.util.ts';
+import { AccessService } from '../community/service/access.service.ts';
+import { CommunityService } from '../community/service/community.service.ts';
 import { deliverNotices } from '../notify/deliver-notices';
 import { previewedTargets, requirePreviewed } from '../notify/notice-preview';
 import { linkAlias, requireAlias, unlinkAlias } from '../people/alias-links.service';
-import { arePeopleOf, createPerson, mergePeople, renamePerson } from '../people/people.service';
+import { PersonMergeService } from '../person/service/person-merge.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
+import { SessionService } from '../session/service/session.service.ts';
+import { instantOf } from '../session/util/instant-of.util.ts';
+import { localTimeOf } from '../session/util/local-time-of.util.ts';
 import { deleteSession } from '../sessions/delete-session';
-import { instantOf, localTimeOf, todayIn } from '../sessions/local-time';
-import { cancelSession, createSession, findSameGame, requireSession } from '../sessions/session.service';
 import { updateSession } from '../sessions/update-session';
 import { forwardPoll } from '../signups/forward-poll';
 import { publishPoll } from '../signups/publish-poll';
 import { closePollsOf, requirePollClosed } from '../signups/signup.service';
 import { executePublishTeams, setSeedRating } from '../teams/team.service';
-import { createVenue, requireVenue, updateVenue } from '../venues/venue.service';
+import { VenueService } from '../venue/service/venue.service.ts';
 
 import type { Approval } from '../telegram/write-to-chat';
 import type { ActionContext } from './action.model';
@@ -43,6 +46,8 @@ interface Destination {
 
 // A previewed destination is checked against the current links and never swapped for another chat
 const linkedTarget = Effect.fn('Core.linkedTarget')(function* (context: ActionContext, destination: Destination, requester?: bigint) {
+    const communityService = yield* CommunityService;
+
     const { chatId, topicId } = destination;
 
     if (!isDefined(chatId)) {
@@ -53,7 +58,7 @@ const linkedTarget = Effect.fn('Core.linkedTarget')(function* (context: ActionCo
         return { chatId: requester, topicId: null };
     }
 
-    const chats = yield* linkedChatsOf(context.communityId);
+    const chats = yield* communityService.linkedChatsOf(context.communityId);
     const found = chats.find(chat => String(chat.chatId) === chatId);
 
     if (!isDefined(found)) {
@@ -80,16 +85,18 @@ const createFrom = Effect.fn('Core.createFrom')(function* (
     { communityId, timezone, actorPersonId }: ActionContext
 ) {
     const db = yield* DbService;
+    const sessions = yield* SessionService;
+
     return yield* db.withCommunityLock(
         { id: communityId },
         Effect.gen(function* () {
-            const existing = yield* findSameGame({ ...action, communityId, timezone });
+            const existing = yield* sessions.findSameGame({ ...action, communityId, timezone });
 
             if (Option.isSome(existing)) {
                 return yield* ActionFailedError.make({ failure: { code: 'game_exists', sessionId: existing.value } });
             }
 
-            return yield* createSession({ ...action, communityId, timezone, actorPersonId });
+            return yield* sessions.create({ ...action, communityId, timezone, actorPersonId });
         })
     );
 });
@@ -99,6 +106,12 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
     context: ActionContext,
     { approval }: Pick<Decision, 'approval'>
 ) {
+    const accessService = yield* AccessService;
+    const personMerge = yield* PersonMergeService;
+    const personService = yield* PersonService;
+    const sessions = yield* SessionService;
+    const venueService = yield* VenueService;
+
     const { actorPersonId, communityId, groupLocale: locale } = context;
     const notify = (notice: Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>) =>
         notice.notify && isDefined(notice.preview)
@@ -114,7 +127,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
         case 'update_session': {
             return yield* Effect.gen(function* () {
                 yield* requirePreviewed(action, context);
-                const before = yield* requireSession(communityId, action.sessionId);
+                const before = yield* sessions.require(communityId, action.sessionId);
                 yield* updateSession(before, action, context.timezone, actorPersonId);
                 yield* notify(action);
 
@@ -124,8 +137,8 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
         case 'cancel_session': {
             return yield* Effect.gen(function* () {
                 yield* requirePreviewed(action, context);
-                const target = yield* requireSession(communityId, action.sessionId);
-                yield* cancelSession(target, action.reason, actorPersonId);
+                const target = yield* sessions.require(communityId, action.sessionId);
+                yield* sessions.cancel(target, action.reason, actorPersonId);
                 const kept = yield* closePollsOf(target.id, { ...approval, closes: action.closes });
                 yield* notify(action);
 
@@ -151,7 +164,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             return yield* deleteSession({
                 communityId,
                 sessionId: action.sessionId,
-                today: todayIn(context.timezone, now),
+                today: instantToLocalDate(now, context.timezone),
                 actorPersonId,
                 approval: { ...approval, closes: action.closes, isClosure: action.isClosure }
             }).pipe(Effect.as({ sessionId: action.sessionId }), asResult);
@@ -174,10 +187,9 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             }).pipe(asResult);
         }
         case 'merge_people': {
-            return yield* mergePeople({ ...action, communityId, actorPersonId, decidedBy: approval.tgUserId }).pipe(
-                Effect.as({ personId: action.intoPersonId }),
-                asResult
-            );
+            return yield* personMerge
+                .merge({ ...action, communityId, actorPersonId, decidedBy: approval.tgUserId })
+                .pipe(Effect.as({ personId: action.intoPersonId }), asResult);
         }
         case 'link_alias': {
             return yield* linkAlias({ ...action, communityId, actorPersonId }).pipe(Effect.as({ personId: action.personId }), asResult);
@@ -186,31 +198,32 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             return yield* unlinkAlias({ ...action, communityId, actorPersonId }).pipe(Effect.as({ aliasId: action.aliasId }), asResult);
         }
         case 'rename_person': {
-            return yield* renamePerson({ ...action, communityId, actorPersonId }).pipe(Effect.as({ personId: action.personId }), asResult);
+            return yield* personService
+                .rename({ ...action, communityId, actorPersonId })
+                .pipe(Effect.as({ personId: action.personId }), asResult);
         }
         case 'grant_admin': {
-            return yield* grantAdmin({ communityId, personId: action.personId, grantedBy: actorPersonId }).pipe(
-                Effect.as({ personId: action.personId }),
-                asResult
-            );
+            return yield* accessService
+                .grant({ communityId, personId: action.personId, grantedBy: actorPersonId })
+                .pipe(Effect.as({ personId: action.personId }), asResult);
         }
         case 'set_rating': {
             return yield* setSeedRating({ ...action, communityId, actorPersonId }).pipe(Effect.as({ personId: action.personId }), asResult);
         }
         case 'create_person': {
-            const personId = yield* createPerson({ displayName: action.displayName, communityId, actorPersonId });
+            const personId = yield* personService.create({ displayName: action.displayName, communityId, actorPersonId });
 
             return { personId } satisfies ExecutionResult;
         }
         case 'create_venue': {
             const { _tag, ...details } = action;
-            const venueId = yield* createVenue({ ...details, communityId, actorPersonId });
+            const venueId = yield* venueService.create({ ...details, communityId, actorPersonId });
 
             return { venueId } satisfies ExecutionResult;
         }
         case 'update_venue': {
             const { _tag, venueId, ...patch } = action;
-            yield* updateVenue({ communityId, venueId, patch, actorPersonId });
+            yield* venueService.update({ communityId, venueId, patch, actorPersonId });
 
             return { venueId } satisfies ExecutionResult;
         }
@@ -229,12 +242,16 @@ const peopleIn = (action: typeof ActionSchema.Type): readonly string[] => {
 };
 
 export const requireActionScope = Effect.fn('Core.requireActionScope')(function* (action: typeof ActionSchema.Type, communityId: string) {
-    if (!(yield* arePeopleOf(communityId, peopleIn(action)))) {
+    const personService = yield* PersonService;
+    const sessions = yield* SessionService;
+    const venueService = yield* VenueService;
+
+    if (!(yield* personService.belongTo(communityId, peopleIn(action)))) {
         return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
     }
 
     if ('sessionId' in action && isDefined(action.sessionId)) {
-        yield* requireSession(communityId, action.sessionId);
+        yield* sessions.require(communityId, action.sessionId);
     }
 
     if ('aliasId' in action) {
@@ -242,7 +259,7 @@ export const requireActionScope = Effect.fn('Core.requireActionScope')(function*
     }
 
     if ('venueId' in action && isDefined(action.venueId)) {
-        const found = yield* requireVenue(communityId, action.venueId);
+        const found = yield* venueService.require(communityId, action.venueId);
 
         if (action._tag !== 'update_venue' && found.status !== 'active') {
             return yield* ActionFailedError.make({ failure: { code: 'venue_unused' } });
@@ -253,24 +270,27 @@ export const requireActionScope = Effect.fn('Core.requireActionScope')(function*
 });
 
 // A request to the approver ends with the kick-off that is planned now
-export const kickoffOf = Effect.fn('Core.kickoffOf')(function* (
-    action: typeof ActionSchema.Type,
-    { communityId, timezone }: ActionContext
-) {
+export const kickoffOf = Effect.fn('Core.kickoffOf')(function* (action: typeof ActionSchema.Type, context: ActionContext) {
+    const sessions = yield* SessionService;
+
     if (action._tag === 'create_session') {
-        return instantOf(action.localDate, action.localTime, timezone);
+        return instantOf(action.localDate, action.localTime, context.timezone);
     }
 
-    return 'sessionId' in action && isDefined(action.sessionId) ? (yield* requireSession(communityId, action.sessionId)).startsAt : null;
+    return 'sessionId' in action && isDefined(action.sessionId)
+        ? (yield* sessions.require(context.communityId, action.sessionId)).startsAt
+        : null;
 });
 
 const plannedKickoff = Effect.fn('Core.plannedKickoff')(function* (action: typeof ActionSchema.Type, communityId: string) {
+    const sessions = yield* SessionService;
+
     if (action._tag === 'create_session') {
         return Option.some({ localDate: action.localDate, localTime: action.localTime });
     }
 
     if (action._tag === 'announce_session') {
-        const stored = yield* requireSession(communityId, action.sessionId);
+        const stored = yield* sessions.require(communityId, action.sessionId);
 
         return Option.some({ localDate: stored.localDate, localTime: stored.localTime });
     }
@@ -279,7 +299,7 @@ const plannedKickoff = Effect.fn('Core.plannedKickoff')(function* (action: typeo
         return Option.none<{ readonly localDate: string; readonly localTime: string }>();
     }
 
-    const before = yield* requireSession(communityId, action.sessionId);
+    const before = yield* sessions.require(communityId, action.sessionId);
 
     return Option.some({ localDate: action.localDate ?? before.localDate, localTime: action.localTime ?? before.localTime });
 });
@@ -294,7 +314,7 @@ const requireKickoff = Effect.fn('Core.requireKickoff')(function* (action: typeo
     const { localDate, localTime } = planned.value;
     const startsAt = instantOf(localDate, localTime, context.timezone);
 
-    if (localTimeOf(startsAt, context.timezone) !== localTime || todayIn(context.timezone, startsAt) !== localDate) {
+    if (localTimeOf(startsAt, context.timezone) !== localTime || instantToLocalDate(startsAt, context.timezone) !== localDate) {
         return yield* ActionFailedError.make({ failure: { code: 'no_such_time' } });
     }
 
@@ -311,9 +331,11 @@ export const runAdminAction = Effect.fn('Core.runAdminAction')(function* <Failur
     context: ActionContext,
     decision: Decision & { readonly settle: (result: ExecutionResult) => Effect.Effect<void, Failure, Requirements> }
 ) {
+    const accessService = yield* AccessService;
+
     const { approval, summary, settle } = decision;
 
-    if (!(yield* isAdminOf(tgUserId, context.communityId))) {
+    if (!(yield* accessService.isAdminOf(tgUserId, context.communityId))) {
         return yield* ActionFailedError.make({ failure: { code: 'not_admin' } });
     }
 

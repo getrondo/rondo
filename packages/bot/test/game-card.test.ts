@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { setSeedRating } from '@rondo/core/teams/team.service';
 import { DbService, signup } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -15,10 +15,16 @@ import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const signUp = Effect.fn('test.signUp')(function* (communityId: string, sessionId: string, count: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
 
     for (let index = 0; index < count; index += 1) {
-        const personId = yield* syncMember(communityId, { id: BigInt(9000 + index), firstName: `Player ${index}` }, 'active');
+        const personId = yield* telegramAccountService.syncMember(
+            communityId,
+            { id: BigInt(9000 + index), firstName: `Player ${index}` },
+            'active'
+        );
         yield* db.insert(signup).values({ sessionId, personId, role: 'field', status: 'in' });
         yield* setSeedRating({ personId, communityId, level: 3 + index, actorPersonId: null });
     }

@@ -1,0 +1,81 @@
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { DbService, aliasLink, lineupEntry } from '@rondo/db';
+import { and, eq, inArray, ne } from 'drizzle-orm';
+import * as Context from 'effect/Context';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+
+import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
+
+import type { AliasType } from '../type/alias.type.ts';
+import type { AliasLinkStatusEnum } from '@rondo/contracts';
+
+interface Decision {
+    readonly alias: Pick<AliasType, 'id' | 'communityId'>;
+    readonly personId: string;
+    readonly status: `${AliasLinkStatusEnum}`;
+    readonly actorPersonId: string | null;
+}
+
+const always = '(,)';
+
+export class AliasDecisionService extends Context.Service<AliasDecisionService>()('@rondo/core/AliasDecisionService', {
+    make: Effect.gen(function* () {
+        const db = yield* DbService;
+
+        const record = Effect.fn('AliasDecisionService.record')(function* ({ alias, personId, status, actorPersonId }: Decision) {
+            const decidedAt = yield* DateTime.nowAsDate;
+
+            yield* db.delete(aliasLink).where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.personId, personId)));
+            yield* db.insert(aliasLink).values({
+                communityId: alias.communityId,
+                aliasId: alias.id,
+                personId,
+                during: always,
+                method: 'admin',
+                status,
+                decidedBy: actorPersonId,
+                decidedAt
+            });
+        });
+
+        const linkedPersonsOf = Effect.fn('AliasDecisionService.linkedPersonsOf')(function* (alias: AliasType) {
+            const entries = yield* db
+                .selectDistinct({ personId: lineupEntry.personId })
+                .from(lineupEntry)
+                .where(
+                    and(
+                        eq(lineupEntry.aliasId, alias.id),
+                        eq(lineupEntry.isGuest, false),
+                        inArray(lineupEntry.resolvedBy, ['vote', 'alias'])
+                    )
+                );
+            const approvals = yield* db
+                .selectDistinct({ personId: aliasLink.personId })
+                .from(aliasLink)
+                .where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.status, 'approved')));
+
+            return new Set([...entries, ...approvals].map(({ personId }) => personId).filter(personId => isDefined(personId)));
+        });
+
+        const requireNoOtherPeriod = Effect.fn('AliasDecisionService.requireNoOtherPeriod')(function* (alias: AliasType, personId: string) {
+            const persons = [...(yield* linkedPersonsOf(alias))].filter(other => other !== personId);
+            const isWhole = persons.every(other => other === alias.personId) && alias.resolution === 'vote';
+            const approved = yield* db
+                .select({ id: aliasLink.id })
+                .from(aliasLink)
+                .where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.status, 'approved'), ne(aliasLink.personId, personId)));
+
+            if (isNotEmptyArray(approved) || (isNotEmptyArray(persons) && !isWhole)) {
+                return yield* ActionFailedError.make({ failure: { code: 'other_period' } });
+            }
+
+            return personId;
+        });
+
+        return { record, linkedPersonsOf, requireNoOtherPeriod };
+    })
+}) {
+    static readonly layer = Layer.effect(AliasDecisionService, AliasDecisionService.make);
+}

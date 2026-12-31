@@ -3,7 +3,7 @@ import { DbService, person, personAlias } from '@rondo/db';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { insertMany } from '../utils/insert-many.util';
+import { insertMany } from '../@generic/util/insert-many.util.ts';
 
 import type { SeenAlias } from '../interface/directory.interface';
 

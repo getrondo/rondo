@@ -1,6 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
-import { resolvePollDate } from '@rondo/core/extract/game-date';
-import { isPublicHoliday } from '@rondo/core/extract/public-holiday';
+import { resolvePollDate, isPublicHoliday, type TelegramMessageType, type TelegramSnapshotInterface } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -9,9 +8,6 @@ import { postIdOf, sourceOf } from '../src/extract/post-id';
 import { parseTelethonExport } from '../src/parse/parse-telethon-export';
 
 import { message, testConfig } from './fixture';
-
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
 
 const chat = {
     chatId: -1001,
@@ -30,8 +26,8 @@ const pollOf = (id: number, sentAt: string, question: string, answers: readonly 
 const squadText = 'Составы на сегодня:\n🟢Я, Иван\n🔵Олег, Семён';
 
 const planOf = (
-    mainPosts: readonly TelegramMessage[],
-    otherPosts: readonly TelegramMessage[],
+    mainPosts: readonly TelegramMessageType[],
+    otherPosts: readonly TelegramMessageType[],
     pollIds: Record<string, readonly number[]>
 ) => {
     const idsOf = (isMain: boolean) =>
@@ -41,7 +37,7 @@ const planOf = (
             )
         );
     const snapshotOf = (isMain: boolean) =>
-        Option.fromNullishOr({ users: new Map(), pollIdByMessage: idsOf(isMain), votes: [] } satisfies TelegramSnapshot);
+        Option.fromNullishOr({ users: new Map(), pollIdByMessage: idsOf(isMain), votes: [] } satisfies TelegramSnapshotInterface);
     const { plan, review } = planChats({
         config,
         main: { messages: mainPosts, snapshot: snapshotOf(true) },
@@ -303,7 +299,11 @@ describe('posts numbered by chat', () => {
         const messages = [message(5, '2025-05-07T08:00:00Z', 'a', { replyTo: 4 })];
         const content = {
             messages,
-            snapshot: Option.some({ users: new Map(), pollIdByMessage: new Map([[5, 'poll']]), votes: [] } satisfies TelegramSnapshot)
+            snapshot: Option.some({
+                users: new Map(),
+                pollIdByMessage: new Map([[5, 'poll']]),
+                votes: []
+            } satisfies TelegramSnapshotInterface)
         };
         const once = numberPosts(1, content);
         const again = numberPosts(1, content);
@@ -354,7 +354,7 @@ describe('a poll first posted in the other chat', () => {
                     users: new Map(),
                     pollIdByMessage: new Map([[id, 'shared']]),
                     votes: voters.map(userId => ({ pollId: 'shared', userId, choice: 'yes' as const, votedAt: new Date(0) }))
-                } satisfies TelegramSnapshot)
+                } satisfies TelegramSnapshotInterface)
             });
             const { snapshot } = planChats({
                 config,

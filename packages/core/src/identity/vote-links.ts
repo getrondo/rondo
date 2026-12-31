@@ -4,7 +4,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { syncSessionRoster } from '../roster/sync-session-roster';
+import { RosterService } from '../lineup/service/roster.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
 
 import { assignAlias } from './assign-alias';
 import { extendLinks } from './extend-links';
@@ -12,7 +13,6 @@ import { loadDecisions, type LinkDecisions } from './load-decisions';
 import { loadEvidence, withLinks, type EvidenceEntry, type LinkEvidence } from './load-evidence';
 import { isCertainSet, matchSet } from './match-set';
 import { indexVotes, matchSegments, splitByGaps, type VoteMatch } from './match-votes';
-import { refreshNames } from './refresh-names';
 import { suggestLinks } from './suggest-links';
 
 const openAliases = Effect.fn('Core.openAliases')(function* (communityId: string) {
@@ -46,6 +46,8 @@ export const rankedLinks = Effect.fn('Core.rankedLinks')(function* (communityId:
 });
 
 export const releaseVoteLinks = Effect.fn('Core.releaseVoteLinks')(function* (communityId: string) {
+    const rosterService = yield* RosterService;
+
     const db = yield* DbService;
     const inCommunity = sql`select id from identity.person_alias where community_id = ${communityId}::uuid`;
 
@@ -69,7 +71,7 @@ export const releaseVoteLinks = Effect.fn('Core.releaseVoteLinks')(function* (co
         })
         .where(and(eq(lineupEntry.resolvedBy, 'vote'), sql`${lineupEntry.aliasId} in (${inCommunity})`));
 
-    yield* syncSessionRoster([...new Set(linked.map(({ sessionId }) => sessionId))]);
+    yield* rosterService.sync([...new Set(linked.map(({ sessionId }) => sessionId))]);
 
     return linked.flatMap(({ personId }) => (isDefined(personId) ? [personId] : []));
 });
@@ -121,6 +123,10 @@ const linkNicknames = Effect.fn('Core.linkNicknames')(function* (
     decisions: LinkDecisions,
     isMain: boolean
 ) {
+    const rosterService = yield* RosterService;
+
+    const personService = yield* PersonService;
+
     const db = yield* DbService;
     const open = yield* openAliases(communityId);
     const confirmed = yield* db
@@ -187,8 +193,8 @@ const linkNicknames = Effect.fn('Core.linkNicknames')(function* (
         }
     }
 
-    yield* syncSessionRoster([...new Set(touched)]);
-    yield* refreshNames([...allowed].map(({ personId }) => personId));
+    yield* rosterService.sync([...new Set(touched)]);
+    yield* personService.refreshNames([...allowed].map(({ personId }) => personId));
 
     return { aliases, segments: segmentLinks, linked };
 });
@@ -213,6 +219,8 @@ const linkSharedNickname = Effect.fn('Core.linkSharedNickname')(function* (
     decisions: LinkDecisions,
     aliasId: string
 ) {
+    const rosterService = yield* RosterService;
+
     const assignments = splitByGaps(evidence.sharedTimelines.get(aliasId) ?? []).flatMap(segment => {
         const isPossible = (personId: string): boolean => {
             const otherGames = evidence.gamesUnderOtherName(personId, aliasId);
@@ -240,7 +248,7 @@ const linkSharedNickname = Effect.fn('Core.linkSharedNickname')(function* (
         yield* assignEntries([entry.id], personId);
     }
 
-    yield* syncSessionRoster([...new Set(assignments.map(({ entry }) => entry.sessionId))]);
+    yield* rosterService.sync([...new Set(assignments.map(({ entry }) => entry.sessionId))]);
 
     return new Map(assignments.map(({ entry, personId }) => [entry.id, personId]));
 });

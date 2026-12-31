@@ -4,7 +4,7 @@ How the bot proposes teams, how admins edit them in one private message, and how
 
 ## Solver
 
-`packages/core/src/teams/solve-teams.ts` is pure and deterministic: players are sorted by id and every restart uses a seeded
+`packages/core/src/balance/util/solve-teams.util.ts` is pure and deterministic: players are sorted by id and every restart uses a seeded
 Park-Miller generator, so the same input in any order gives the same teams. 30 players into 4 teams with three proposals
 takes about 35 ms.
 
@@ -45,7 +45,7 @@ their team sizes) over the weighted games (W):
 
 ## Home colours (#80)
 
-`home-colours.ts` is pure. The same history query also brings the colour of each squad (both chats, 💷 and 🔴 are one red).
+The pure helper `affinitiesOf` in `packages/core/src/balance/util/affinities-of.util.ts` calculates each player’s colour preferences. The same history query also brings the colour of each squad (both chats, 💷 and 🔴 are one red).
 Per player it takes the last 20 squads with a colour; the share of a colour is `games / (squads + 1)`. A home colour is one
 worn in at least 80% of at least 8 squads; guests have none. An admin may fix one in the editor («🎽 Колір: …») or return to
 «Авто»; it is stored per person and activity in `play_private.home_colour`, as confidential as the level.
@@ -81,7 +81,7 @@ For an offline check call `affinitiesOf(rows, players)`, `coloursFor(rows, teamC
 
 ## Offline evaluation
 
-`evaluateTeams(rows, last = 65)`, a test helper in `packages/core/test/support/evaluate-teams.ts`, replays a history: for each of the last games it learns habits from
+`evaluateTeams(rows, last = 65)`, a test helper in `packages/core/test/@generic/util/evaluate-teams.util.ts`, replays a history: for each of the last games it learns habits from
 earlier rows only, proposes teams with the same team count and compares them with what the organizer did. Rows are plain
 objects, one per player per game:
 

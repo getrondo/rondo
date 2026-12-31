@@ -3,7 +3,7 @@ import { DbService, messageRef, session, telegramChat } from '@rondo/db';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 
 const pollRefsOf = Effect.fn('Core.pollRefsOf')(function* (sessionId: string) {
     const db = yield* DbService;
@@ -19,8 +19,8 @@ const pollRefsOf = Effect.fn('Core.pollRefsOf')(function* (sessionId: string) {
 
 type PollRef = Effect.Success<ReturnType<typeof pollRefsOf>>[number];
 
-const unique = (targets: readonly GroupTarget[]) => [
-    ...new Map(targets.map(({ chatId, topicId }): [bigint, GroupTarget] => [chatId, { chatId, topicId }])).values()
+const unique = (targets: readonly GroupTargetInterface[]) => [
+    ...new Map(targets.map(({ chatId, topicId }): [bigint, GroupTargetInterface] => [chatId, { chatId, topicId }])).values()
 ];
 
 // Only groups still linked to the game's community and switched on, or a private chat the poll was sent to
@@ -32,8 +32,8 @@ export const audienceOf = (sessionId: string) => pollRefsOf(sessionId).pipe(Effe
 // and the admin gets what a switched off group would have got
 export const noticeTargets = Effect.fn('Core.noticeTargets')(function* (
     sessionId: string,
-    fallback: readonly GroupTarget[],
-    admin: readonly GroupTarget[]
+    fallback: readonly GroupTargetInterface[],
+    admin: readonly GroupTargetInterface[]
 ) {
     const rows = yield* pollRefsOf(sessionId);
 

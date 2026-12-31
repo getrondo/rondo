@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { loadDraft, markRosterChanged } from '@rondo/core/teams/team-draft.service';
 import { DbService, person, personAlias, signup, teamDraft } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -58,6 +58,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
 
     it.effect('claims nothing when no admin was reached and keeps the late changes until someone hears of them', () =>
         record(function* ({ blocked, reached }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-unreached', { groupChatId: -3402, adminId: 344, players: 10 });
             blocked.add(344);
@@ -67,7 +69,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
             blocked.delete(344);
             blocked.delete(42);
             yield* runTeamsTick(at('17:06'));
-            const personId = yield* syncMember(communityId, { id: 34_499n, firstName: 'Late' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 34_499n, firstName: 'Late' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
             yield* markRosterChanged(sessionId, at('17:20'));
             blocked.add(344);
@@ -91,10 +93,12 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
 
     it.effect('clears the late changes before the note and gives its buttons the version that is stored', () =>
         record(function* ({ reached }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-note-version', { groupChatId: -3403, adminId: 345, players: 10 });
             yield* runTeamsTick(at('17:05'));
-            const personId = yield* syncMember(communityId, { id: 34_599n, firstName: 'Later' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 34_599n, firstName: 'Later' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
             yield* markRosterChanged(sessionId, at('17:20'));
             yield* notifyRosterChange(sessionId, at('17:30'));
@@ -109,6 +113,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
 
     it.effect('takes a squad an organizer typed in the group as the draft, stops the proposal notes and posts that squad', () =>
         record(function* ({ recorder, reached }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* teamsGame('teams-typed-squad', {
                 groupChatId: -3409,
@@ -143,7 +149,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
             const admin = conversation(recorder, adminNumbered(349));
             yield* openEditor(admin);
             const { teams } = yield* draftTeams(sessionId);
-            const personId = yield* syncMember(communityId, { id: 34_999n, firstName: 'Later' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 34_999n, firstName: 'Later' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
             yield* markRosterChanged(sessionId, at('17:20'));
             const noted = yield* notifyRosterChange(sessionId, at('17:30'));

@@ -10,20 +10,20 @@ import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { causeCodes } from '../@generic/util/cause-codes.util.ts';
-import { ActionFailedError } from '../error/action-failed.error';
-import { requireSession } from '../sessions/session.service';
+import { SessionService } from '../session/service/session.service.ts';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
 import { playerList } from './player-list';
 import { pollFor, previewOf } from './poll-for';
 import { lockSession } from './signup.service';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 
 interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements> {
     readonly communityId: string;
-    readonly group: GroupTarget;
+    readonly group: GroupTargetInterface;
     readonly approval: Approval;
     readonly note: string | null | undefined;
     readonly approvedSummary: string | null;
@@ -43,6 +43,8 @@ export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailu
     const isWritten = yield* Ref.make(false);
 
     const publish = Effect.gen(function* () {
+        const sessionService = yield* SessionService;
+
         const sessionId = yield* input.prepare;
 
         const open = yield* lockSession(sessionId);
@@ -60,7 +62,7 @@ export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailu
             return yield* ActionFailedError.make({ failure: { code: 'poll_open' } });
         }
 
-        const game = yield* requireSession(input.communityId, sessionId);
+        const game = yield* sessionService.require(input.communityId, sessionId);
 
         if (game.startsAt.getTime() <= (yield* DateTime.nowAsDate).getTime()) {
             return yield* ActionFailedError.make({ failure: { code: 'time_passed' } });

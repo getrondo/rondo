@@ -7,18 +7,18 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { adminPersonIds } from '../access/admin-access';
-import { ActionFailedError } from '../error/action-failed.error';
-import { getSession } from '../sessions/session.service';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { AccessService } from '../community/service/access.service.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+import { GamePostService } from '../post/service/game-post.service.ts';
+import { SessionService } from '../session/service/session.service.ts';
 import { rosterOf } from '../signups/signup.service';
-import { squadOf, storedTeams } from '../teams/lineup-of-draft';
 import { absentFrom } from '../teams/team-result';
-import { addMillis } from '../utils/add-millis.util';
 
 import { rulesOf } from './game-rules.repository';
-import { markPostStale } from './mark-post-stale';
 
-import type { SessionView } from '../sessions/session.model';
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 
 const earlyMs = 30 * 60_000;
 const openMs = 30 * 24 * 60 * 60_000;
@@ -29,7 +29,7 @@ const decodeBody = Schema.decodeUnknownOption(EntryBodySchema);
 type GamePlayer = (typeof BoardViewSchema.Type)['players'][number];
 
 export interface GameView {
-    readonly game: SessionView;
+    readonly game: SessionViewInterface;
     readonly teams: readonly { readonly ordinal: number; readonly badge: string }[];
     readonly players: readonly GamePlayer[];
     readonly admins: ReadonlySet<string>;
@@ -52,9 +52,11 @@ const officialOf = (teams: readonly { readonly ordinal: number; readonly rank: n
 };
 
 const playersOf = Effect.fn('Core.playersOfGame')(function* (sessionId: string) {
+    const squadService = yield* SquadService;
+
     const db = yield* DbService;
     const gone = yield* absentFrom(sessionId);
-    const squad = (yield* squadOf(sessionId)).filter(({ personId }) => !gone.has(personId));
+    const squad = (yield* squadService.forSession(sessionId)).filter(({ personId }) => !gone.has(personId));
     const roster = (yield* rosterOf(sessionId)).filter(({ status, personId }) => status === 'in' && !gone.has(personId));
     const missing = squad.filter(({ personId }) => !roster.some(entry => entry.personId === personId)).map(({ personId }) => personId);
     const named = isNotEmptyArray(missing)
@@ -74,20 +76,26 @@ const playersOf = Effect.fn('Core.playersOfGame')(function* (sessionId: string) 
 });
 
 export const loadGame = Effect.fn('Core.loadGameRecord')(function* (sessionId: string) {
+    const squadService = yield* SquadService;
+
+    const accessService = yield* AccessService;
+
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
-    const found = yield* getSession(sessionId);
+    const found = yield* sessionService.get(sessionId);
 
     if (Option.isNone(found)) {
         return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
     }
 
     const game = found.value;
-    const stored = yield* storedTeams(sessionId);
+    const stored = yield* squadService.storedTeams(sessionId);
     const rows = yield* db.select().from(gameEntry).where(eq(gameEntry.sessionId, sessionId)).orderBy(asc(gameEntry.sequence));
     const entries = rows.flatMap(({ id, personId, isAdmin, body }) =>
         Option.match(decodeBody(body), { onNone: () => [], onSome: (value): EntryType[] => [{ id, by: personId, isAdmin, body: value }] })
     );
-    const admins = yield* adminPersonIds(game.communityId);
+    const admins = yield* accessService.adminPersonIds(game.communityId);
     const teams = stored.map(({ ordinal }) => ordinal);
     const record = foldRecord(entries, teams);
     const view: GameView = {
@@ -167,7 +175,9 @@ export const addEntries = Effect.fn('Core.addEntries')(function* (input: {
     readonly entries: readonly NewEntry[];
     readonly now: Date;
 }) {
-    const found = yield* getSession(input.sessionId);
+    const sessionService = yield* SessionService;
+
+    const found = yield* sessionService.get(input.sessionId);
 
     if (Option.isNone(found)) {
         return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
@@ -177,6 +187,8 @@ export const addEntries = Effect.fn('Core.addEntries')(function* (input: {
     return yield* db.withCommunityLock(
         { id: found.value.communityId },
         Effect.gen(function* () {
+            const gamePostService = yield* GamePostService;
+
             const view = yield* loadGame(input.sessionId);
             const personId = yield* requireRecorder(view, input.personId);
             yield* requireOpen(view, input.now);
@@ -202,7 +214,7 @@ export const addEntries = Effect.fn('Core.addEntries')(function* (input: {
                         }))
                     )
                     .onConflictDoNothing();
-                yield* markPostStale(input.sessionId);
+                yield* gamePostService.markStale(input.sessionId);
             }
 
             return yield* loadGame(input.sessionId);

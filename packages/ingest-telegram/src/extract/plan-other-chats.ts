@@ -12,9 +12,7 @@ import { postIdOf, sourceOf } from './post-id';
 
 import type { ChatContent } from '../interface/chat-content.interface';
 import type { CommunitySettingsSchema } from '@rondo/contracts';
-import type { ExtractedFacts, PollFact } from '@rondo/core/extract/fact.model';
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
+import type { ExtractedFactsInterface, PollFactInterface, TelegramMessageType, TelegramSnapshotInterface } from '@rondo/core';
 
 interface Chats {
     readonly config: typeof CommunitySettingsSchema.fields.ingest.schema.Type;
@@ -26,13 +24,13 @@ interface Chats {
 const numberedMap = <Value>(map: ReadonlyMap<number, Value>, place: number): Map<number, Value> =>
     new Map([...map].map(([messageId, value]) => [postIdOf(place, messageId), value]));
 
-const numberedPost = (place: number, message: TelegramMessage): TelegramMessage => ({
+const numberedPost = (place: number, message: TelegramMessageType): TelegramMessageType => ({
     ...message,
     id: postIdOf(place, message.id),
     ...(isDefined(message.replyTo) ? { replyTo: postIdOf(place, message.replyTo) } : {})
 });
 
-const numberedSnapshot = (place: number, snapshot: TelegramSnapshot): TelegramSnapshot => ({
+const numberedSnapshot = (place: number, snapshot: TelegramSnapshotInterface): TelegramSnapshotInterface => ({
     ...snapshot,
     pollIdByMessage: numberedMap(snapshot.pollIdByMessage, place)
 });
@@ -58,7 +56,11 @@ const extractMain = (
         })
     });
 
-const mergeSnapshots = (main: TelegramSnapshot, other: TelegramSnapshot, isOriginal: (pollId: string) => boolean): TelegramSnapshot => {
+const mergeSnapshots = (
+    main: TelegramSnapshotInterface,
+    other: TelegramSnapshotInterface,
+    isOriginal: (pollId: string) => boolean
+): TelegramSnapshotInterface => {
     const voted = new Set(main.votes.map(({ pollId }) => pollId));
     const known = new Set([...main.pollIdByMessage.values()].filter(pollId => voted.has(pollId) || !isOriginal(pollId)));
 
@@ -71,7 +73,7 @@ const mergeSnapshots = (main: TelegramSnapshot, other: TelegramSnapshot, isOrigi
 };
 
 // A copy in the main chat of a game separateGamesMinutes from the main one only refers to it
-const separateCopies = (facts: ExtractedFacts, asOf: string, isCopy: (poll: PollFact) => boolean) => {
+const separateCopies = (facts: ExtractedFactsInterface, asOf: string, isCopy: (poll: PollFactInterface) => boolean) => {
     const own = assemblePlan({ ...facts, polls: facts.polls.filter(poll => !isCopy(poll)) }, asOf);
     const apart = facts.polls.filter(poll => {
         const times = { statedTimes: [poll.localTime].filter(time => isDefined(time)) };
@@ -82,7 +84,7 @@ const separateCopies = (facts: ExtractedFacts, asOf: string, isCopy: (poll: Poll
     return { facts: { ...facts, polls: facts.polls.filter(poll => !apart.includes(poll)) }, apart };
 };
 
-const withCopies = (planned: PlannedSession, copies: readonly PollFact[], pollIdOf: (messageId: number) => string | undefined) => {
+const withCopies = (planned: PlannedSession, copies: readonly PollFactInterface[], pollIdOf: (messageId: number) => string | undefined) => {
     const pollIds = new Set(planned.pollMessageIds.map(messageId => pollIdOf(messageId)));
     const ids = copies.map(({ messageId }) => messageId).filter(messageId => pollIds.has(pollIdOf(messageId)));
 

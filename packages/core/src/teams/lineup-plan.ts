@@ -7,17 +7,18 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { postingChatsOf } from '../community/community.repository';
-import { ActionFailedError } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { CommunityService } from '../community/service/community.service.ts';
+import { publishBusyMs } from '../lineup/constant/publish-busy-ms.constant.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
 import { noticeTargets } from '../signups/audience';
 
-import { placementOf, postOf, postTeamsOf, publishedPlacement } from './lineup-of-draft';
+import { placementOf, postOf, postTeamsOf } from './lineup-of-draft';
 import { lineupDiff, lineupPostHtml } from './lineup-post';
-import { busyMs } from './publish-claim';
 import { loadDraft, type DraftRow } from './team-draft.service';
 import { loadTeamInputs } from './team-inputs';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 import type { LineupPlan, PlannedDelivery } from './interface/publish.interface';
 import type { TeamInputs } from './interface/team-inputs.interface';
 import type { DraftStateSchema, LocaleEnum } from '@rondo/contracts';
@@ -27,7 +28,7 @@ export interface PlanInput {
     readonly sessionId: string;
     readonly locale: `${LocaleEnum}`;
     readonly privateChatId: number | null;
-    readonly fallback: Option.Option<GroupTarget>;
+    readonly fallback: Option.Option<GroupTargetInterface>;
     readonly state?: typeof DraftStateSchema.Type;
     readonly loaded?: { readonly row: DraftRow; readonly inputs: TeamInputs };
     readonly retryToken?: string | null;
@@ -39,11 +40,13 @@ const audienceForTeams = Effect.fn('Core.audienceForTeams')(function* (
     sessionId: string,
     { fallback, privateChatId }: Pick<PlanInput, 'fallback' | 'privateChatId'>
 ) {
+    const communityService = yield* CommunityService;
+
     const db = yield* DbService;
     // The chats of the imported polls decide: the groups the bot has, else the admin, never the main group
     const imported = yield* db.select({ chatId: importedPoll.chatId }).from(importedPoll).where(eq(importedPoll.sessionId, sessionId));
     const ownIds = new Set(imported.flatMap(({ chatId }) => (isDefined(chatId) ? [BigInt(chatId)] : [])));
-    const own = (yield* postingChatsOf(communityId)).filter(chat => ownIds.has(chat.chatId));
+    const own = (yield* communityService.postingChatsOf(communityId)).filter(chat => ownIds.has(chat.chatId));
     const admin = isDefined(privateChatId) ? [{ chatId: BigInt(privateChatId), topicId: null }] : [];
     const audience = yield* noticeTargets(sessionId, isNotEmptyArray(imported) ? own : Option.toArray(fallback), admin);
     const isPrivate = audience.some(target => target.chatId > 0n);
@@ -95,6 +98,8 @@ const fingerprintOf = (deliveries: readonly PlannedDelivery[], clearsResult: boo
         .slice(0, 8);
 
 export const planLineup = Effect.fn('Core.planLineup')(function* (input: PlanInput) {
+    const squadService = yield* SquadService;
+
     const db = yield* DbService;
     const row =
         input.loaded?.row ??
@@ -104,7 +109,7 @@ export const planLineup = Effect.fn('Core.planLineup')(function* (input: PlanInp
         ));
     const inputs = input.loaded?.inputs ?? (yield* loadTeamInputs(input.communityId, input.sessionId));
     const teams = postTeamsOf(input.state ?? row.state, inputs.members);
-    const previous = yield* publishedPlacement(input.sessionId);
+    const previous = yield* squadService.publishedPlacement(input.sessionId);
     const placement = placementOf(teams);
     const diff = isNotEmptyArray(previous) ? lineupDiff(previous, placement, input.locale) : [];
     const teamOf = new Map(previous.map(entry => [entry.personId, entry.team]));
@@ -122,7 +127,7 @@ export const planLineup = Effect.fn('Core.planLineup')(function* (input: PlanInp
     const now = yield* DateTime.nowAsDate;
     const deliveries = [...audience.groups, ...self].map((target): PlannedDelivery => {
         const found = stored.find(entry => entry.chatId === target.chatId);
-        const isBusy = found?.status === 'claimed' && found.updatedAt.getTime() > now.getTime() - busyMs;
+        const isBusy = found?.status === 'claimed' && found.updatedAt.getTime() > now.getTime() - publishBusyMs;
         const status = isBusy ? 'busy' : (found?.status ?? null);
         const isPrivate = target.chatId > 0n;
         // A post in another topic of the same chat is a new message, never an edit or a receipt of the old one

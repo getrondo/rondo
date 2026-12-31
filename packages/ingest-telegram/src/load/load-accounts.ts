@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { chunks } from '@rondo/core/utils/chunks.util';
-import { insertMany } from '@rondo/core/utils/insert-many.util';
+import { chunks, insertMany } from '@rondo/core';
 import { membership, person, telegramAccount } from '@rondo/db';
 import { inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';

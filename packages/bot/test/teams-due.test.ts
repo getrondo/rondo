@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { swapPlayers } from '@rondo/core/teams/draft-state';
 import { changeDraft, loadDraft, markRosterChanged, openDraft } from '@rondo/core/teams/team-draft.service';
 import { claimProposal } from '@rondo/core/teams/team-schedule';
@@ -17,8 +17,10 @@ import { menuTestLayer } from './support/test-layer';
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
 const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: string, sessionId: string, id: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
-    const personId = yield* syncMember(communityId, { id: BigInt(id), firstName: `Late${id}` }, 'active');
+    const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(id), firstName: `Late${id}` }, 'active');
     yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
 
     return personId;

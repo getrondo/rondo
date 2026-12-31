@@ -1,12 +1,13 @@
 import * as Option from 'effect/Option';
 
-import type { LineupMember } from '../extract/fact.model';
-import type { Alias, Directory, ResolvedMember } from '../interface/directory.interface';
+import type { Directory, ResolvedMember } from '../interface/directory.interface';
+import type { LineupMemberInterface } from '../message/interface/lineup-member.interface.ts';
+import type { AliasType } from '../person/type/alias.type.ts';
 
 const byAccount = (directory: Directory, tgUserId: bigint, resolvedBy: 'account' | 'handle'): Option.Option<ResolvedMember> =>
     Option.fromNullishOr(directory.personIdByAccount.get(tgUserId)).pipe(Option.map(personId => ({ personId, tgUserId, resolvedBy })));
 
-export const aliasResolution = ({ resolution }: Alias): ResolvedMember['resolvedBy'] => {
+export const aliasResolution = ({ resolution }: AliasType): ResolvedMember['resolvedBy'] => {
     if (resolution === 'confirmed') {
         return 'alias';
     }
@@ -14,7 +15,11 @@ export const aliasResolution = ({ resolution }: Alias): ResolvedMember['resolved
     return resolution === 'vote' ? 'vote' : 'guest';
 };
 
-export const resolveAccount = (member: LineupMember, authorId: number | undefined, directory: Directory): Option.Option<ResolvedMember> => {
+export const resolveAccount = (
+    member: LineupMemberInterface,
+    authorId: number | undefined,
+    directory: Directory
+): Option.Option<ResolvedMember> => {
     const userId = member.userId ?? (member.isSelf ? authorId : null);
     const handleOwner = directory.accountByHandle.get(member.handle?.toLowerCase() ?? '');
 

@@ -1,4 +1,4 @@
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
+import { formatSessionLabel } from '@rondo/core';
 
 import type { LocaleEnum } from '@rondo/contracts';
 

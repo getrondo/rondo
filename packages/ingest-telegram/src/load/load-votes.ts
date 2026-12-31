@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { insertMany } from '@rondo/core/utils/insert-many.util';
+import { insertMany, type PollPostFactInterface } from '@rondo/core';
 import { importedPoll, pollVote, session, telegramPoll } from '@rondo/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -11,11 +11,13 @@ import { sourceOf } from '../extract/post-id';
 import { maxRemovedShare } from './delete-stale-sessions';
 
 import type { LoadContext } from '../interface/load-context.interface';
-import type { PollPostFact } from '@rondo/core/extract/fact.model';
 import type { Directory } from '@rondo/core/interface/directory.interface';
 
-const firstPosts = (posts: readonly PollPostFact[], pollIdByMessage: ReadonlyMap<number, string>): Map<string, PollPostFact> => {
-    const first = new Map<string, PollPostFact>();
+const firstPosts = (
+    posts: readonly PollPostFactInterface[],
+    pollIdByMessage: ReadonlyMap<number, string>
+): Map<string, PollPostFactInterface> => {
+    const first = new Map<string, PollPostFactInterface>();
 
     for (const post of posts.toSorted(
         (left, right) => left.postedAt.getTime() - right.postedAt.getTime() || left.messageId - right.messageId

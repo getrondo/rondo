@@ -1,8 +1,7 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
+import { formatSessionLabel, chunks, type ChatButtonType } from '@rondo/core';
 import { winnerOf, type GameView } from '@rondo/core/record/game-record.service';
 import { teamName } from '@rondo/core/teams/lineup-post';
-import { chunks } from '@rondo/core/utils/chunks.util';
 import { escapeHtml } from '@rondo/telegram';
 
 import { recordData } from './record-callback';
@@ -11,7 +10,6 @@ import { recordText } from './record-text';
 import type { MenuButton } from '../screen.interface';
 import type { RecordedMatchInterface, WaitingInterface } from '@rondo/board';
 import type { EntryBodySchema, LocaleEnum } from '@rondo/contracts';
-import type { ChatButton } from '@rondo/core/interface/chat-button.interface';
 
 const scorersShown = 30;
 
@@ -153,7 +151,7 @@ const postHtml = (locale: `${LocaleEnum}`, view: GameView): string => {
 export const choiceButton = (look: { readonly text: string; readonly callback_data: string }, isChosen: boolean): MenuButton =>
     isChosen ? { ...look, text: `✓ ${look.text}` } : look;
 
-const postKeyboard = (locale: `${LocaleEnum}`, view: GameView, boardLink: string | null): ChatButton[][] => {
+const postKeyboard = (locale: `${LocaleEnum}`, view: GameView, boardLink: string | null): ChatButtonType[][] => {
     const { id } = view.game;
     const winner = winnerOf(view);
     const choices = view.teams.length > 1 && !isDefined(view.official) ? view.teams.map(({ ordinal }) => ordinal) : [];

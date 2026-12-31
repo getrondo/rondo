@@ -21,11 +21,12 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { upsertTelegramUser } from '../src/identity/telegram-user';
 import { ingestGroupMessage } from '../src/live/live-ingest';
-import { createSession } from '../src/sessions/session.service';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 const config = seedConfig('live-fc');
 
@@ -33,9 +34,11 @@ const matchChat = -910;
 const cancelChat = -920;
 
 const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, secondChatId: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const scoped = { ...seedConfig(slug), otherChats: [{ chatId: secondChatId, exportDir: 'second', matchPatterns: ['friendly'] }] };
     const { communityId } = yield* seedCommunity(scoped);
-    const personId = yield* upsertTelegramUser({ id: 910n, firstName: 'Org' });
+    const personId = yield* telegramAccountService.upsert({ id: 910n, firstName: 'Org' });
     const post = (chatId: number, messageId: number, sentAt: string, content: { readonly text?: string; readonly question?: string }) =>
         ingestGroupMessage(communityId, scoped, {
             chatId: BigInt(chatId),
@@ -66,13 +69,15 @@ const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, s
     return { communityId, post, entries, squads };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('live group listener', it => {
     it.effect('turns a poll and a line-up into session data and only suggests a cancellation', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(config);
             const organizer = { id: 7n, firstName: 'Org' };
-            const organizerPersonId = yield* upsertTelegramUser(organizer);
+            const organizerPersonId = yield* telegramAccountService.upsert(organizer);
             const base = {
                 chatId: -100n,
                 isMain: true,
@@ -137,11 +142,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('ignores line-ups and cancellations from members, even one named like the organizer', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const scoped = seedConfig('live-member-fc');
             const { communityId } = yield* seedCommunity(scoped);
             const member = { id: 8n, firstName: 'Org' };
-            const personId = yield* upsertTelegramUser(member);
+            const personId = yield* telegramAccountService.upsert(member);
             const base = {
                 chatId: -101n,
                 isMain: true,
@@ -194,10 +201,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('keeps two games on one day apart and never reopens a played one', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const scoped = seedConfig('two-games-fc');
             const { communityId } = yield* seedCommunity(scoped);
-            const personId = yield* upsertTelegramUser({ id: 9n, firstName: 'Org' });
+            const personId = yield* telegramAccountService.upsert({ id: 9n, firstName: 'Org' });
             const base = {
                 chatId: -103n,
                 isMain: true,
@@ -232,10 +241,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('uses the import rules: squads by structure and no cancellation from questions', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const scoped = seedConfig('same-rules-fc');
             const { communityId } = yield* seedCommunity(scoped);
-            const personId = yield* upsertTelegramUser({ id: 77n, firstName: 'Org' });
+            const personId = yield* telegramAccountService.upsert({ id: 77n, firstName: 'Org' });
             const post = (messageId: number, text: string) =>
                 ingestGroupMessage(communityId, scoped, {
                     chatId: -177n,
@@ -261,11 +272,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('makes only weekly games of a chat that also has matches', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const chatId = -900;
             const matches = { ...seedConfig('live-matches'), otherChats: [{ chatId, exportDir: 'second', matchPatterns: ['friendly'] }] };
             const { communityId } = yield* seedCommunity(matches);
-            const personId = yield* upsertTelegramUser({ id: 900n, firstName: 'Org' });
+            const personId = yield* telegramAccountService.upsert({ id: 900n, firstName: 'Org' });
             const base = { senderPersonId: personId, senderTgUserId: 900n, senderName: 'Org', isTrusted: true };
             const post = (
                 messageId: number,
@@ -328,12 +341,14 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('keeps teams the bot published when a squad of the second chat follows', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, post, entries } = yield* seedMatchChat('live-second-teams', matchChat);
             yield* post(matchChat, 11, '2026-05-13T08:00:00Z', { question: 'Сегодня, 19.00 North' });
             const [game] = yield* db.select().from(session).where(eq(session.communityId, communityId));
             const sessionId = game?.id ?? '';
-            const personId = yield* upsertTelegramUser({ id: 912n, firstName: 'Player' });
+            const personId = yield* telegramAccountService.upsert({ id: 912n, firstName: 'Player' });
             const [published] = yield* db.insert(team).values({ sessionId, ordinal: 1, publishedAt: new Date() }).returning();
             yield* db.insert(teamMember).values({ teamId: published?.id ?? '', sessionId, personId, assignedBy: 'balancer' });
             yield* post(matchChat, 12, '2026-05-13T15:00:00Z', { text: 'Составы на сегодня, North:\n🟢Я, Иван\n🔵Олег, Семён' });
@@ -430,6 +445,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('finds main games without a poll, with an imported poll or with an imported squad', () =>
         recordTelegram(function* () {
+            const sessionService = yield* SessionService;
+
             const { communityId, post } = yield* seedMatchChat('live-scope-main', -950);
             const db = yield* DbService;
             const importedRef = Effect.fn('test.importedRef')(function* (entityId: string, chatId: number | null, kind: 'poll' | 'lineup') {
@@ -451,7 +468,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
                 yield* db.insert(extraction).values({ sourceRefId: ref?.id ?? '', entityType: 'scheduling.session', entityId });
             });
             const gameOn = (localDate: string) =>
-                createSession({
+                sessionService.create({
                     communityId,
                     timezone: 'Europe/Vienna',
                     localDate,
@@ -514,6 +531,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
 
     it.effect('never replaces the teams or the draft of a game with a result or a line-up being sent by a hand-posted squad', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, post } = yield* seedMatchChat('live-fixed-fc', -9301);
             const postSquad = (messageId: number, text: string) =>
@@ -544,7 +563,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('live group listener', it =>
             const ranked = yield* attempt(3);
             yield* db.update(team).set({ rank: null }).where(eq(team.sessionId, sessionId));
             const [activityRow] = yield* db.select().from(session).where(eq(session.id, sessionId));
-            const player = yield* upsertTelegramUser({ id: 931n, firstName: 'Rated' });
+            const player = yield* telegramAccountService.upsert({ id: 931n, firstName: 'Rated' });
             yield* db.insert(ratingEvent).values({
                 personId: player,
                 activityId: activityRow?.activityId ?? '',

@@ -1,10 +1,10 @@
-import type { SessionView } from '../sessions/session.model';
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 
 export type PollGame = Pick<
-    SessionView,
+    SessionViewInterface,
     'localDate' | 'localTime' | 'venueName' | 'venueShortName' | 'venueStation' | 'fieldsPlanned' | 'capacityMax'
 > &
-    Partial<Pick<SessionView, 'venueAddress' | 'venueLat' | 'venueLng' | 'venueMapUrl'>>;
+    Partial<Pick<SessionViewInterface, 'venueAddress' | 'venueLat' | 'venueLng' | 'venueMapUrl'>>;
 
 export interface PlaceBlock {
     readonly name: string;

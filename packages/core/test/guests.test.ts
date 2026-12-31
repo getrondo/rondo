@@ -4,13 +4,13 @@ import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { syncMember } from '../src/identity/telegram-user';
-import { arePeopleOf, searchPeople } from '../src/people/people.service';
+import { PersonService } from '../src/person/service/person.service.ts';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { finishPastSessions } from '../src/sessions/finish-session';
-import { createSession } from '../src/sessions/session.service';
 import { addGuests, joinCandidates, joinGame } from '../src/signups/roster.service';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedGame } from '../src/testing/seed-game';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedGame } from '../src/testing/util/seed-game.util.ts';
 
 const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function* (sessionId: string) {
     const db = yield* DbService;
@@ -19,13 +19,17 @@ const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function
     return yield* db.select({ personId: attendance.personId }).from(attendance).where(eq(attendance.sessionId, sessionId));
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
     it.effect('keeps a guest queued while a typed squad without a poll holds every seat', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-typed-seats', 2);
             const squad = yield* Effect.all(
-                [1, 2].map(index => syncMember(communityId, { id: BigInt(88_400 + index), firstName: `Seat${index}` }, 'active'))
+                [1, 2].map(index =>
+                    telegramAccountService.syncMember(communityId, { id: BigInt(88_400 + index), firstName: `Seat${index}` }, 'active')
+                )
             );
             yield* db.insert(team).values({ sessionId, ordinal: 1, publishedAt: new Date('2026-12-04T17:00:00Z') });
             yield* db.insert(lineupEntry).values(
@@ -54,10 +58,14 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('counts a typed squad member whose «no» is older than the squad and keeps the attendance of the undecided', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-older-no');
             const [stayed = '', early = '', late = '', undecided = ''] = yield* Effect.all(
-                [1, 2, 3, 4].map(index => syncMember(communityId, { id: BigInt(88_300 + index), firstName: `Typed${index}` }, 'active'))
+                [1, 2, 3, 4].map(index =>
+                    telegramAccountService.syncMember(communityId, { id: BigInt(88_300 + index), firstName: `Typed${index}` }, 'active')
+                )
             );
             yield* db.insert(signup).values([
                 { sessionId, personId: stayed, status: 'in' },
@@ -87,10 +95,14 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('reconciles the automatic attendance with the final roster and keeps what an admin marked', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-reconciled');
             const [stayed = '', gone = '', marked = ''] = yield* Effect.all(
-                [1, 2, 3].map(index => syncMember(communityId, { id: BigInt(88_200 + index), firstName: `Final${index}` }, 'active'))
+                [1, 2, 3].map(index =>
+                    telegramAccountService.syncMember(communityId, { id: BigInt(88_200 + index), firstName: `Final${index}` }, 'active')
+                )
             );
             yield* db.insert(signup).values([
                 { sessionId, personId: stayed, status: 'in' },
@@ -118,14 +130,19 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('keeps a guest inside his game: not found, not joinable elsewhere and never counted as attended', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const personService = yield* PersonService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-one-game');
-            const host = yield* syncMember(communityId, { id: 88_001n, firstName: 'Hostname' }, 'active');
+            const host = yield* telegramAccountService.syncMember(communityId, { id: 88_001n, firstName: 'Hostname' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: host, status: 'in' });
             const change = { communityId, sessionId, actorPersonId: null };
             const [guest] = yield* addGuests(change, { hostPersonId: host, count: 1, name: 'Visitor' });
             const guestId = guest?.personId ?? '';
-            const other = yield* createSession({
+            const other = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-11',
@@ -135,8 +152,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
                 title: null,
                 actorPersonId: null
             });
-            const found = yield* searchPeople(communityId, 'Visitor', 10);
-            const inScope = yield* arePeopleOf(communityId, [guestId]);
+            const found = yield* personService.search(communityId, 'Visitor', 10);
+            const inScope = yield* personService.belongTo(communityId, [guestId]);
             const candidates = yield* joinCandidates(communityId, other, 50);
             const elsewhere = yield* joinGame({ communityId, sessionId: other, actorPersonId: null }, [guestId]).pipe(Effect.flip);
             const again = yield* joinGame(change, [guestId, host]);
@@ -153,10 +170,14 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('counts the bot-posted squad first, never a guest of any status and never someone who left', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-attended');
             const people = yield* Effect.all(
-                [1, 2, 3, 4].map(index => syncMember(communityId, { id: BigInt(88_100 + index), firstName: `Played${index}` }, 'active'))
+                [1, 2, 3, 4].map(index =>
+                    telegramAccountService.syncMember(communityId, { id: BigInt(88_100 + index), firstName: `Played${index}` }, 'active')
+                )
             );
             const [stayed = '', left = '', imported = '', guest = ''] = people;
             yield* db.insert(signup).values([

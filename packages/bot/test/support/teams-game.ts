@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { syncMember } from '@rondo/core/identity/telegram-user';
-import { createSession } from '@rondo/core/sessions/session.service';
+import { SessionService, TelegramAccountService } from '@rondo/core';
 import { DbService, messageRef, signup } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
@@ -41,9 +40,13 @@ export const teamsGame = Effect.fn('test.teamsGame')(function* (
         readonly base?: number;
     }
 ) {
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
     const season = yield* seedSeason(slug, { groupChatId: options.groupChatId, adminId: options.adminId });
-    const sessionId = yield* createSession({
+    const sessionId = yield* sessionService.create({
         communityId: season.communityId,
         timezone: 'Europe/Vienna',
         localDate: '2026-11-27',
@@ -57,7 +60,7 @@ export const teamsGame = Effect.fn('test.teamsGame')(function* (
     const base = options.base ?? options.adminId * 100;
 
     for (let index = 0; index < options.players; index += 1) {
-        const personId = yield* syncMember(
+        const personId = yield* telegramAccountService.syncMember(
             season.communityId,
             { id: BigInt(base + index), firstName: names[index % names.length] ?? `P${index}` },
             'active'

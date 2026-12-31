@@ -1,6 +1,7 @@
-import type { SessionView } from '../../sessions/session.model';
-import type { Affinity, ColouredRow } from './home-colour.interface';
-import type { SolverPlayer } from './solver.interface';
+import type { AffinityInterface } from '../../balance/interface/affinity.interface.ts';
+import type { ColouredRowInterface } from '../../balance/interface/coloured-row.interface.ts';
+import type { SolverPlayerInterface } from '../../balance/interface/solver-player.interface.ts';
+import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 
 export type Tier = 'strong' | 'normal' | 'new';
 
@@ -21,13 +22,13 @@ export interface TeamSettings {
 }
 
 export interface TeamInputs {
-    readonly game: SessionView;
+    readonly game: SessionViewInterface;
     readonly members: readonly TeamMember[];
-    readonly players: readonly SolverPlayer[];
+    readonly players: readonly SolverPlayerInterface[];
     readonly habits: ReadonlyMap<string, number>;
     readonly recent: ReadonlyMap<string, number>;
     readonly hasLevels: boolean;
-    readonly history: readonly ColouredRow[];
-    readonly affinities: ReadonlyMap<string, Affinity>;
+    readonly history: readonly ColouredRowInterface[];
+    readonly affinities: ReadonlyMap<string, AffinityInterface>;
     readonly settings: TeamSettings;
 }

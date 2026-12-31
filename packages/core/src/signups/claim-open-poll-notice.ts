@@ -3,7 +3,7 @@ import { DbService, auditLog } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { recordAudit } from '../audit/record-audit';
+import { AuditService } from '../audit/service/audit.service.ts';
 
 const action = 'poll.left_open';
 
@@ -12,6 +12,8 @@ export const claimOpenPollNotice = Effect.fn('Core.claimOpenPollNotice')(functio
     return yield* db.withCommunityLock(
         { id: communityId },
         Effect.gen(function* () {
+            const auditService = yield* AuditService;
+
             const told = yield* db
                 .select({ id: auditLog.id })
                 .from(auditLog)
@@ -21,7 +23,7 @@ export const claimOpenPollNotice = Effect.fn('Core.claimOpenPollNotice')(functio
                 return false;
             }
 
-            yield* recordAudit({ communityId, actorPersonId: null, action, entityType: 'session', entityId: sessionId });
+            yield* auditService.record({ communityId, actorPersonId: null, action, entityType: 'session', entityId: sessionId });
 
             return true;
         })

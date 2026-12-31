@@ -11,6 +11,7 @@ import { buildTools, type ToolRunner } from './tools/build-tools';
 
 import type { ToolScope } from './tools/propose';
 import type { LocaleEnum } from '@rondo/contracts';
+import type { CoreServicesType } from '@rondo/core';
 import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
@@ -31,7 +32,7 @@ const firstLine = (cause: Cause.Cause<unknown>): string => Cause.pretty(cause).s
 
 export const runAssistant = Effect.fn('Assistant.run')(function* (request: AssistantRequest) {
     const gateway = yield* AiGateway;
-    const context = yield* Effect.context<DbService | TelegramService>();
+    const context = yield* Effect.context<DbService | CoreServicesType | TelegramService>();
     const history = yield* loadHistory(request.tgUserId);
     const scope: ToolScope = { communityId: request.communityId, tgUserId: request.tgUserId, locale: request.locale, proposals: [] };
     const run: ToolRunner = async effect =>
@@ -42,13 +43,14 @@ export const runAssistant = Effect.fn('Assistant.run')(function* (request: Assis
             )
         );
 
+    const tools = yield* buildTools(scope, run);
     const result = yield* Effect.tryPromise(
         async () =>
             await generateText({
                 model: gateway(ASSISTANT_MODEL.gatewayId),
                 instructions: buildSystemPrompt(request.prompt),
                 messages: [...history, { role: 'user', content: request.userText }],
-                tools: buildTools(scope, run),
+                tools,
                 stopWhen: isStepCount(ASSISTANT_MODEL.maxSteps),
                 abortSignal: AbortSignal.timeout(45_000),
                 maxOutputTokens: ASSISTANT_MODEL.maxOutputTokens,
