@@ -1,9 +1,9 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { type SessionViewInterface, SessionService, TelegramAccountService } from '@rondo/core';
-import { takeAwaiting } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { parseDate } from '../../utils/parse-date.util';
 import { parseTime } from '../../utils/parse-time.util';
 import { loadNewGameData } from '../new-game/new-game.data';
@@ -17,7 +17,7 @@ import type { MenuKey } from '../menu-text';
 import type { NewGameData } from '../new-game/draft';
 import type { MenuUser } from '../screen.interface';
 import type { ActionSchema, DraftSchema } from '@rondo/contracts';
-import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
+import type { adminState } from '@rondo/db';
 
 type Typed =
     | { readonly _tag: 'change'; readonly change: Partial<typeof ActionSchema.cases.update_session.Type> }
@@ -102,7 +102,13 @@ const newPlace = Effect.fn('Bot.cardNewPlace')(function* (user: MenuUser, name: 
     );
 });
 
-export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (user: MenuUser, row: AdminStateRow, text: string) {
+export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (
+    user: MenuUser,
+    row: typeof adminState.$inferSelect,
+    text: string
+) {
+    const dialogService = yield* DialogService;
+
     const sessionService = yield* SessionService;
 
     if (yield* handleTeamsInput(user, row, text)) {
@@ -131,7 +137,7 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (user:
         return false;
     }
 
-    const taken = yield* takeAwaiting(user.tgUserId, row.revision, user.now);
+    const taken = yield* dialogService.takeAwaiting(user.tgUserId, row.revision, user.now);
 
     if (Option.isNone(taken)) {
         return false;

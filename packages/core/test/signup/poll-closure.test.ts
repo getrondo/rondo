@@ -4,12 +4,13 @@ import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { CommunityService } from '../../src/community/service/community.service.ts';
+import { GroupService } from '../../src/group/service/group.service.ts';
 import { PollClosureService } from '../../src/signup/service/poll-closure.service.ts';
 import { CoreTestLayer, linkGroup, proposeAs } from '../../src/testing.ts';
+import { decidedAt } from '../@generic/constant/decided-at.constant.ts';
 import { actionRow } from '../@generic/util/action-row.util.ts';
+import { answerAs } from '../@generic/util/answer-as.util.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
-import { decide } from '../@generic/util/decide.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
@@ -39,15 +40,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
                 .insert(messageRef)
                 .values({ chatId: -9031n, messageId: 310, purpose: 'poll', entityType: 'session', entityId: sessionId });
             const copied = yield* ask(cancel(sessionId));
-            const awaiting = yield* decide(copied, 9031n);
+            const awaiting = yield* answerAs(copied, 9031n, { now: decidedAt });
             const separate = yield* other.ask(cancel(other.sessionId));
-            const alone = yield* decide(separate, 9032n);
+            const alone = yield* answerAs(separate, 9032n, { now: decidedAt });
             yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
             const unapproved = sentTo(9031, 'stopPoll');
             yield* db.update(session).set({ status: 'open' }).where(eq(session.id, sessionId));
             recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Gateway', { error_code: 502 }));
-            yield* decide(copied, 42n);
+            yield* answerAs(copied, 42n, { now: decidedAt });
             recorder.failures.delete('stopPoll');
             const tried = sentTo(9031, 'stopPoll');
             yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
@@ -121,12 +122,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
     it.effect('follows a group that became a supergroup, and not a ✅ of who is no longer the approver', () =>
         helpedGroup(function* ({ sentTo }) {
             const pollClosureService = yield* PollClosureService;
-            const communityService = yield* CommunityService;
+            const groupService = yield* GroupService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-after-move', -9111, 9111);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9111' });
             yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
-            yield* communityService.moveChat(-9111n, -91_110n);
+            yield* groupService.move(-9111n, -91_110n);
             yield* linkGroup(communityId, { chatId: -91_110 }, 9111);
             yield* pollClosureService.closeFinished(20_000);
             const replaced = sentTo(-91_110, 'stopPoll');
@@ -152,7 +153,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
 });
 
 const epoch = new Date(0);
-const decidedAt = new Date('2026-12-01T10:00:00Z');
 
 const copyIn = Effect.fn('test.copyIn')(function* (sessionId: string, chatId: number) {
     const db = yield* DbService;
@@ -194,7 +194,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the terms of a closure', it => {
             const shown = yield* proposeAs(communityId, 42n, cancel(sessionId));
             const row = yield* actionRow(shown);
             yield* copyIn(sessionId, -9212);
-            const changed = yield* decide(shown, 42n, epoch);
+            const changed = yield* answerAs(shown, 42n, { now: epoch });
             const status = yield* gameStatus(sessionId);
             yield* db.delete(messageRef).where(eq(messageRef.chatId, -9212n));
             recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Gateway', { error_code: 502 }));

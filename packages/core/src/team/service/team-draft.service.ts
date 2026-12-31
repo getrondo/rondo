@@ -45,7 +45,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             }
             const decoded = decodeState(row.state);
             if (Option.isNone(decoded)) {
-                yield* Effect.logWarning('team_draft_invalid');
+                yield* Effect.logWarning('team_draft_invalid', { sessionId });
             }
 
             return decoded.pipe(

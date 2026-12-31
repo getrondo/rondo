@@ -10,14 +10,13 @@ import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { describeAction } from '../../src/actions/describe-action.ts';
-import { decideAction, proposeAction } from '../../src/actions/pending-action.service.ts';
-import { noticeOf } from '../../src/notify/notice-preview.ts';
+import { NoticePreviewService, ProposalService, DecisionService, ActionSummaryService } from '../../src/index.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
 import { PollService } from '../../src/signup/service/poll.service.ts';
 import { TeamService } from '../../src/team/service/team.service.ts';
-import { CoreTestLayer, ownerApproval, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { CoreTestLayer, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
 import type { ActionSchema } from '@rondo/contracts';
 
@@ -45,11 +44,15 @@ const createAction: typeof ActionSchema.Type = {
 };
 
 const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId: number) {
+    const decisionService = yield* DecisionService;
+    const actionSummaryService = yield* ActionSummaryService;
+    const proposalService = yield* ProposalService;
+
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* linkGroup(communityId, { chatId });
     const group = { chatId: BigInt(chatId), topicId: null };
     const decide = (actionId: string) =>
-        decideAction({
+        decisionService.decide({
             actionId,
             tgUserId: admin,
             confirm: true,
@@ -65,8 +68,8 @@ const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId:
 
     const confirm = Effect.fn('test.confirm')(function* (action: typeof ActionSchema.Type) {
         const db = yield* DbService;
-        const summary = yield* describeAction(action, 'uk', communityId).pipe(Effect.orElseSucceed(() => action._tag));
-        const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary });
+        const summary = yield* actionSummaryService.describe(action, 'uk', communityId).pipe(Effect.orElseSucceed(() => action._tag));
+        const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action, summary });
         const outcome = yield* decide(actionId);
         const [stored] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
 
@@ -222,6 +225,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('sends a card notice only to the previewed audience with the previewed text', () =>
         record(function* ({ countOfCalls, recorder }) {
+            const noticePreviewService = yield* NoticePreviewService;
+
             const sessionService = yield* SessionService;
 
             const { communityId, group, confirm } = yield* publishing('publish-notice-fc', -106);
@@ -234,7 +239,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
                 actorPersonId: null
             };
             const change: typeof ActionSchema.Type = { _tag: 'update_session', sessionId, localTime: '11:30', notify: true };
-            const preview = yield* noticeOf(change, context);
+            const preview = yield* noticePreviewService.noticeOf(change, context);
             const before = countOfCalls('sendMessage');
             const elsewhere = yield* confirm({
                 ...change,
@@ -283,15 +288,18 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('posts one poll per game and only the poll the admin saw', () =>
         record(function* ({ countOfCalls }) {
+            const actionSummaryService = yield* ActionSummaryService;
+            const proposalService = yield* ProposalService;
+
             const sessionService = yield* SessionService;
             const db = yield* DbService;
             const { communityId, decide, confirm } = yield* publishing('publish-once-fc', -108);
             const sessionId = yield* sessionService.create(gameOf(communityId));
             const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
-            const summary = yield* describeAction(announce, 'uk', communityId);
-            const actionId = yield* proposeAction({ communityId, tgUserId: admin, action: announce, summary });
+            const summary = yield* actionSummaryService.describe(announce, 'uk', communityId);
+            const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action: announce, summary });
             const before = countOfCalls('sendPoll');
-            const shorter = yield* proposeAction({
+            const shorter = yield* proposalService.propose({
                 communityId,
                 tgUserId: admin,
                 action: announce,
@@ -425,9 +433,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('reports a confirmation that was cut off instead of running it again', () =>
         record(function* () {
+            const proposalService = yield* ProposalService;
+
             const db = yield* DbService;
             const { communityId, decide } = yield* publishing('publish-cut-fc', -112);
-            const actionId = yield* proposeAction({ communityId, tgUserId: admin, action: createAction, summary: 'create' });
+            const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action: createAction, summary: 'create' });
             yield* db.update(pendingAction).set({ status: 'confirmed', decidedAt: epoch }).where(eq(pendingAction.id, actionId));
             const running = yield* decide(actionId);
             yield* db.update(pendingAction).set({ decidedAt: expiredAt }).where(eq(pendingAction.id, actionId));

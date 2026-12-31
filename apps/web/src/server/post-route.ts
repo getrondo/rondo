@@ -1,16 +1,17 @@
-import 'server-only';
 import { requestDeadline } from '@rondo/bot/context/constant/request-deadline.constant';
+import 'server-only';
 import * as Effect from 'effect/Effect';
 import { after } from 'next/server';
 
 import { serverRuntime } from './server.runtime';
 
 import type { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
+import type { DialogService } from '@rondo/bot/dialog/service/dialog.service';
 import type { CoreServicesType } from '@rondo/core';
 import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
-type Services = DbService | CoreServicesType | TelegramService | AiGateway;
+type Services = DbService | DialogService | CoreServicesType | TelegramService | AiGateway;
 
 type RunAfterwards = <Value, Failure>(work: Effect.Effect<Value, Failure, Services>) => Effect.Effect<void>;
 

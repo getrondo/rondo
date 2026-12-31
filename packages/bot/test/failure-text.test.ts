@@ -1,6 +1,5 @@
 import { expect, it, layer } from '@effect/vitest';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { proposeAction } from '@rondo/core/actions/pending-action.service';
+import { ActionSummaryService, ProposalService } from '@rondo/core';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
@@ -20,8 +19,11 @@ let updateId = 880_000;
 const record = recordingTest(() => {
     const recorder = makeRecorder();
     const answerTo = Effect.fn('test.answerTo')(function* (communityId: string, action: typeof ActionSchema.Type, shown?: string) {
-        const summary = shown ?? (yield* describeAction(action, 'uk', communityId));
-        const actionId = yield* proposeAction({ communityId, tgUserId: BigInt(adminId), action, summary });
+        const actionSummaryService = yield* ActionSummaryService;
+        const proposalService = yield* ProposalService;
+
+        const summary = shown ?? (yield* actionSummaryService.describe(action, 'uk', communityId));
+        const actionId = yield* proposalService.propose({ communityId, tgUserId: BigInt(adminId), action, summary });
         updateId += 1;
         yield* handleUpdate({
             update_id: updateId,

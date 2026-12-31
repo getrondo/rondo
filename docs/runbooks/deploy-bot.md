@@ -116,9 +116,12 @@ add nullable columns or tables, never rename or drop in the same release. A drop
 ## Operate
 
 - **Logs:** `vercel logs rondo` or the Vercel dashboard; every update and tool call is traced
-  with an Effect span (`Bot.*`, `Core.*`, `Assistant.*`).
+  with an Effect span (`Bot.*`, `<ServiceName>.*` such as `DecisionService.*`, `Assistant.*`).
+- `ingest_game_ambiguous` identifies the community where a message matched several games. The bot skips that match.
 - **Webhook health:** `getWebhookInfo` shows pending updates and the last error.
 - **Pending proposals:** `select * from comms.pending_action order by created_at desc`.
+  `action_payload_invalid` identifies an unreadable proposal by `actionId`. `action_failed` records the action id, cause codes and failure code
+  and includes `isUncertain` for Telegram errors.
 - **Uncertain polls:** `select id, kind, created_at from comms.pending_action where status = 'failed' and result -> 'failure' ->> 'code' = 'result_uncertain'`
   (rows before the failure codes have the text in `result ->> 'reason'`) lists actions whose send Telegram did not answer
   in time. A new game was not stored, and nothing is sent again. If its poll is in the group, delete it,
@@ -127,5 +130,6 @@ add nullable columns or tables, never rename or drop in the same release. A drop
 - **Audit:** `select * from audit.log order by at desc`.
 - **Admin menus:** `select * from comms.admin_state` shows one row per admin with an open screen or typed input;
   rows expire after 30 minutes, and deleting one only closes that screen.
+  `dialog_draft_invalid` reports an unreadable draft by community id and revision without logging the draft or admin id.
 - **Import again:** see [import-telegram-history](import-telegram-history.md); stop re-importing
   once the bot has run sign-ups on imported sessions.

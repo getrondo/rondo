@@ -9,7 +9,8 @@ import * as TestClock from 'effect/testing/TestClock';
 import { PollAudienceService } from '../../src/signup/service/poll-audience.service.ts';
 import { PollClosureService } from '../../src/signup/service/poll-closure.service.ts';
 import { VoteService } from '../../src/signup/service/vote.service.ts';
-import { CoreTestLayer, ownerApproval, seedGame } from '../../src/testing.ts';
+import { CoreTestLayer, seedGame } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 

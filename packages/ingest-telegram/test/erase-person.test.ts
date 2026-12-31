@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import {
+    IngestService,
     SignupService,
     AliasLinkService,
     type TelegramMessageType,
@@ -9,7 +10,6 @@ import {
     PersonMergeService,
     TeamPreferenceService
 } from '@rondo/core';
-import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
 import { CoreTestLayer, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import {
     DbService,
@@ -181,6 +181,8 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
 layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
     it.effect('scrubs every stored name, keeps the counts, and neither an import nor the group brings them back', () =>
         Effect.gen(function* () {
+            const ingestService = yield* IngestService;
+
             const erasureService = yield* ErasureService;
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
@@ -246,7 +248,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 senderName: 'Секрет Дон Диего',
                 isTrusted: true
             };
-            yield* ingestGroupMessage(communityId, seedConfig(slug), {
+            yield* ingestService.groupMessage(communityId, seedConfig(slug), {
                 isMain: true,
                 ...post,
                 messageId: 900,

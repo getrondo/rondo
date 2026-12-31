@@ -1,15 +1,22 @@
 import { isDefined } from '@rnw-community/shared';
 import { ActionSchema, type DraftSchema } from '@rondo/contracts';
-import { ChatService, ActionFailedError, failureOf, type SessionViewInterface, PollPostService, CommunityService } from '@rondo/core';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { moveAdminMessage } from '@rondo/core/menu/admin-state.repository';
-import { withNotice } from '@rondo/core/notify/notice-preview';
+import {
+    ActionSummaryService,
+    NoticePreviewService,
+    ChatService,
+    ActionFailedError,
+    failureOf,
+    type SessionViewInterface,
+    PollPostService,
+    CommunityService
+} from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 
 import { actionContextFor } from '../../context/action-context';
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { showScreen } from '../show-screen';
 import { writeState } from '../write-state';
 
@@ -36,8 +43,10 @@ const placeScreen = Effect.fn('Bot.placeGameScreen')(function* (
     at: ScreenAt & { readonly revision: number },
     shownId: number
 ) {
+    const dialogService = yield* DialogService;
+
     if (shownId !== at.messageId) {
-        yield* moveAdminMessage(user.tgUserId, shownId, at.revision);
+        yield* dialogService.moveMessage(user.tgUserId, shownId, at.revision);
     }
 });
 
@@ -78,13 +87,15 @@ const withDestination = Effect.fn('Bot.withDestination')(function* (
 });
 
 const withPreview = Effect.fn('Bot.withPreview')(function* (user: MenuUser, action: typeof ActionSchema.Type) {
+    const noticePreviewService = yield* NoticePreviewService;
+
     if (action._tag === 'announce_session' || action._tag === 'forward_poll') {
         return yield* withDestination(user, action);
     }
 
     const context = yield* actionContextFor(user.communityId, user.tgUserId);
 
-    return yield* withNotice(action, context);
+    return yield* noticePreviewService.withNotice(action, context);
 });
 
 // The poll itself is the preview of a forward: the text of the game may have changed since it was sent
@@ -109,9 +120,11 @@ export const showConfirm = Effect.fn('Bot.showGameConfirm')(function* (
     at: ScreenAt,
     notice: string | null = null
 ) {
+    const actionSummaryService = yield* ActionSummaryService;
+
     const action = yield* withPreview(user, proposed);
     const encoded = yield* encodeAction(action).pipe(Effect.orDie);
-    const summary = action._tag === 'announce_session' ? yield* describeAction(action, user.locale, user.communityId) : null;
+    const summary = action._tag === 'announce_session' ? yield* actionSummaryService.describe(action, user.locale, user.communityId) : null;
     const draft: typeof DraftSchema.cases.game.Type = {
         flow: 'game',
         view: 'confirm',

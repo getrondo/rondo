@@ -5,7 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
 
-import { describeAction } from '../../src/actions/describe-action.ts';
+import { ActionSummaryService } from '../../src/action/service/action-summary.service.ts';
 import { PollTemplateService } from '../../src/signup/service/poll-template.service.ts';
 import { previewOf } from '../../src/signup/util/preview-of.util.ts';
 import { CoreTestLayer, seedCommunity, seedConfig } from '../../src/testing.ts';
@@ -170,6 +170,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
 
     it.effect('shows the admin the poll of a new game, with the venue as it is displayed', () =>
         recordTelegram(function* () {
+            const actionSummaryService = yield* ActionSummaryService;
+
             const venueService = yield* VenueService;
             const db = yield* DbService;
             const communityId = yield* seed('poll-preview-fc', 'ru', template);
@@ -187,9 +189,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
                 note: 'Мячи есть',
                 announce: true
             };
-            const summary = yield* describeAction(create, 'uk', communityId);
-            const silent = yield* describeAction({ ...create, announce: false }, 'uk', communityId);
-            const change = yield* describeAction({ _tag: 'update_venue', venueId, shortName: 'Park', station: 'U9' }, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(create, 'uk', communityId);
+            const silent = yield* actionSummaryService.describe({ ...create, announce: false }, 'uk', communityId);
+            const change = yield* actionSummaryService.describe(
+                { _tag: 'update_venue', venueId, shortName: 'Park', station: 'U9' },
+                'uk',
+                communityId
+            );
 
             expect(summary).toBe(
                 [

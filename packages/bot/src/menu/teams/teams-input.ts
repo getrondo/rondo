@@ -14,12 +14,12 @@ import {
     LineupPasteService,
     TeamDraftService
 } from '@rondo/core';
-import { consumeAdminState, loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
-import { DbService } from '@rondo/db';
+import { DbService, type adminState } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { failureText } from '../failure-text';
 
 import { teamsData, type TeamsTap } from './teams-callback';
@@ -29,7 +29,6 @@ import { teamsText } from './teams-text';
 import { actorOf, decodePaste, decodeTeamsDraft, loadView, showTeams } from './teams-view';
 
 import type { MenuUser, Screen } from '../screen.interface';
-import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
 
 const hostWithGuests = /^(?<name>[^\n+]*[^\s+])\s*\+\s*(?<count>[1-9])$/u;
 
@@ -60,10 +59,12 @@ const showEditor = Effect.fn('Bot.teamsEditorAfterInput')(function* (
 
 const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
     function* (user: MenuUser, sessionId: string, revision: number, guest: Parameters<SignupService['Service']['addGuests']>[1]) {
+        const dialogService = yield* DialogService;
+
         const teamDraftService = yield* TeamDraftService;
         const signupService = yield* SignupService;
 
-        const claimed = yield* consumeAdminState(user.tgUserId, revision, user.now);
+        const claimed = yield* dialogService.consume(user.tgUserId, revision, user.now);
         if (Option.isNone(claimed)) {
             return false;
         }
@@ -194,7 +195,7 @@ const showPasted = Effect.fn('Bot.showPasted')(function* (
     yield* showTeams(user, messageId, { sessionId, screen: screen ?? editorScreen(user, view), draft: { paste: outcome.paste } });
 });
 
-const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, row: AdminStateRow, text: string) {
+const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, row: typeof adminState.$inferSelect, text: string) {
     const lineupPasteService = yield* LineupPasteService;
 
     const draft = decodeTeamsDraft(row.draft);
@@ -246,7 +247,7 @@ const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, r
     return true;
 });
 
-export const handleTeamsInput = (user: MenuUser, row: AdminStateRow, text: string) =>
+export const handleTeamsInput = (user: MenuUser, row: typeof adminState.$inferSelect, text: string) =>
     typedInput(user, row, text).pipe(
         Effect.catchTag('ActionFailedError', error => {
             const sessionId = Option.getOrNull(decodeTeamsDraft(row.draft))?.sessionId ?? '';
@@ -255,9 +256,11 @@ export const handleTeamsInput = (user: MenuUser, row: AdminStateRow, text: strin
     );
 
 export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {
+    const dialogService = yield* DialogService;
+
     const teamDraftService = yield* TeamDraftService;
 
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeTeamsDraft(row.draft)));
     const paste = draft.pipe(Option.flatMap(value => decodePaste(value.paste)));
 
@@ -293,7 +296,7 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: M
     const db = yield* DbService;
     const outcome = yield* db.transaction(() =>
         Effect.gen(function* () {
-            const claimed = yield* replaceAdminState(withPaste(null), state.value.revision);
+            const claimed = yield* dialogService.replace(withPaste(null), state.value.revision);
 
             if (Option.isNone(claimed)) {
                 return null;
@@ -307,7 +310,7 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: M
             const placed = yield* placePaste(user, tap.sessionId, answered, tap.op === 'U' ? first === '1' : null);
 
             if (placed._tag === 'question') {
-                yield* replaceAdminState(withPaste(placed.paste), claimed.value.revision);
+                yield* dialogService.replace(withPaste(placed.paste), claimed.value.revision);
             }
 
             return placed;

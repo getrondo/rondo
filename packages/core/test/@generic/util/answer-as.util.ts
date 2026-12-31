@@ -1,24 +1,24 @@
 import { isDefined } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 
-import { decideAction } from '../../../src/actions/pending-action.service.ts';
+import { DecisionService } from '../../../src/action/service/decision.service.ts';
 import { CommunityService } from '../../../src/community/service/community.service.ts';
 
-export const answerAs = (
+export const answerAs = Effect.fn('Testing.answerAs')(function* (
     actionId: string,
     tgUserId: bigint,
-    { confirm, now }: { readonly confirm: boolean; readonly now: Date | undefined }
-) =>
-    decideAction({
+    { confirm = true, now }: { readonly confirm?: boolean; readonly now?: Date } = {}
+) {
+    const decisionService = yield* DecisionService;
+    const communityService = yield* CommunityService;
+
+    return yield* decisionService.decide({
         actionId,
         tgUserId,
         confirm,
         ...(isDefined(now) ? { now } : {}),
         context: (communityId, requester) =>
-            Effect.gen(function* () {
-                const communityService = yield* CommunityService;
-                return yield* communityService.mainGroupOf(communityId);
-            }).pipe(
+            communityService.mainGroupOf(communityId).pipe(
                 Effect.orDie,
                 Effect.map(group => ({
                     communityId,
@@ -30,3 +30,4 @@ export const answerAs = (
                 }))
             )
     });
+});

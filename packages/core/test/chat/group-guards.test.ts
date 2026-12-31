@@ -5,9 +5,10 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { describeAction } from '../../src/actions/describe-action.ts';
+import { ActionSummaryService } from '../../src/action/service/action-summary.service.ts';
 import { ChatService } from '../../src/chat/service/chat.service.ts';
-import { CoreTestLayer, ownerApproval, linkGroup, seedCommunity, seedConfig, proposeAs } from '../../src/testing.ts';
+import { CoreTestLayer, linkGroup, seedCommunity, seedConfig, proposeAs } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { actionRow } from '../@generic/util/action-row.util.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
@@ -18,11 +19,13 @@ const beforeEpoch = new Date(-1);
 layer(CoreTestLayer, { timeout: 60_000 })('a group write in progress', it => {
     it.effect('opens a switched off group for the closing of the shown poll only', () =>
         helpedGroup(function* () {
+            const actionSummaryService = yield* ActionSummaryService;
+
             const chatService = yield* ChatService;
 
             const { communityId, sessionId } = yield* helped('terms-own', -9271, 9271);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9271' });
-            const quiet = yield* describeAction({ _tag: 'delete_session', sessionId }, 'uk', communityId);
+            const quiet = yield* actionSummaryService.describe({ _tag: 'delete_session', sessionId }, 'uk', communityId);
             yield* linkGroup(communityId, { chatId: -9271, isPosting: false });
             const closed = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false } as const;
             const row = yield* proposeAs(communityId, 42n, closed).pipe(Effect.flatMap(actionId => actionRow(actionId)));

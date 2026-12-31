@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect';
 
 import { AliasLinkService } from '../../src/alias/service/alias-link.service.ts';
 import { LinkEvidenceService } from '../../src/alias/service/link-evidence.service.ts';
-import { ingestGroupMessage } from '../../src/live/live-ingest.ts';
+import { IngestService } from '../../src/ingest/service/ingest.service.ts';
 import { PersonMergeService } from '../../src/person/service/person-merge.service.ts';
 import { PersonService } from '../../src/person/service/person.service.ts';
 import { VoteService } from '../../src/signup/service/vote.service.ts';
@@ -95,13 +95,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('marks a nickname shared after two games, links it per entry and offers it for review', () =>
         recordTelegram(function* () {
+            const ingestService = yield* IngestService;
+
             const aliasLinkService = yield* AliasLinkService;
             const linkEvidenceService = yield* LinkEvidenceService;
             const db = yield* DbService;
             const lineup = '🟢Я, Зорро\n🔵Олег, Зорро';
             const { communityId, account, aliasId, sessionId, organizer } = yield* seedAliases('shared-fc', 120n, lineup);
             const once = yield* db.select().from(attendance).where(eq(attendance.sessionId, sessionId));
-            yield* ingestGroupMessage(communityId, seedConfig('shared-fc'), {
+            yield* ingestService.groupMessage(communityId, seedConfig('shared-fc'), {
                 chatId: -120n,
                 isMain: true,
                 messageId: 2,

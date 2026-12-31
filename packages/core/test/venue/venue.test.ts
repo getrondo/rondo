@@ -4,7 +4,7 @@ import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { ingestGroupMessage } from '../../src/live/live-ingest.ts';
+import { IngestService } from '../../src/ingest/service/ingest.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
@@ -16,6 +16,8 @@ const sentAt = new Date('2026-05-03T18:00:00Z');
 layer(CoreTestLayer, { timeout: 60_000 })('venue changes', it => {
     it.effect('creates, completes and renames venues, and recognizes them in later polls', () =>
         recordTelegram(function* () {
+            const ingestService = yield* IngestService;
+
             const telegramAccountService = yield* TelegramAccountService;
 
             const venueService = yield* VenueService;
@@ -31,7 +33,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('venue changes', it => {
             yield* venueService.update({ communityId, actorPersonId, venueId: parkId, patch: { name: 'City Park', alias: 'Grün' } });
             const duplicate = yield* Effect.flip(venueService.create({ communityId, actorPersonId, name: 'PARK FIELD' }));
             const poll = (messageId: number, question: string) =>
-                ingestGroupMessage(communityId, config, {
+                ingestService.groupMessage(communityId, config, {
                     chatId: -102n,
                     isMain: true,
                     messageId,

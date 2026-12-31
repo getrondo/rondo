@@ -11,7 +11,8 @@ import { SeatService } from '../../src/signup/service/seat.service.ts';
 import { SignupService } from '../../src/signup/service/signup.service.ts';
 import { VoteService } from '../../src/signup/service/vote.service.ts';
 import { queueOf } from '../../src/signup/util/queue-of.util.ts';
-import { CoreTestLayer, ownerApproval, linkGroup, seedCommunity, seedConfig, seedGame } from '../../src/testing.ts';
+import { CoreTestLayer, linkGroup, seedCommunity, seedConfig, seedGame } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
 const user = (id: number) => ({ id: BigInt(id), firstName: `Player${id}` });
 

@@ -5,7 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { AliasLinkService } from '../../src/alias/service/alias-link.service.ts';
-import { ingestGroupMessage } from '../../src/live/live-ingest.ts';
+import { IngestService } from '../../src/ingest/service/ingest.service.ts';
 import { PersonMergeService } from '../../src/person/service/person-merge.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { CoreTestLayer, seedConfig } from '../../src/testing.ts';
@@ -95,6 +95,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
 
     it.effect('pins an approved nickname in a new live line-up and keeps it when the nickname becomes shared', () =>
         recordTelegram(function* () {
+            const ingestService = yield* IngestService;
+
             const db = yield* DbService;
             const slug = 'pin-live-fc';
             const { communityId, account, aliasId, organizer, sessionId } = yield* seedAliases(slug, 300n, '🟢Я, Зорро\n🔵Олег, Зорро');
@@ -106,7 +108,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                 method: 'owner_list',
                 status: 'approved'
             });
-            yield* ingestGroupMessage(communityId, seedConfig(slug), {
+            yield* ingestService.groupMessage(communityId, seedConfig(slug), {
                 chatId: -300n,
                 isMain: true,
                 messageId: 2,

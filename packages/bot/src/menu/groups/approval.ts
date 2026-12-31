@@ -1,13 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { ActionSchema, type LocaleEnum } from '@rondo/contracts';
-import { causeCodes, TelegramAccountService, AccessService } from '@rondo/core';
-import {
-    closeUnheard,
-    expireStaleActions,
-    takeExpiredRequests,
-    type ApprovalRequest,
-    type DecisionOutcome
-} from '@rondo/core/actions/pending-action.service';
+import { DecisionService, ProposalService, causeCodes, TelegramAccountService, AccessService } from '@rondo/core';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
@@ -27,7 +20,10 @@ import { quotedTitles } from '../new-game/audience';
 import { offerClosure } from './closure-offer';
 import { tellNoApprover } from './tell';
 
+import type { DecisionOutcomeType } from '../../approval/type/decision-outcome.type.ts';
 import type { MenuButton } from '../screen.interface';
+
+type ApprovalRequest = Extract<DecisionOutcomeType, { _tag: 'awaiting' }>['request'];
 
 // Telegram refuses a message over 4096 characters, and the words around the summary need the rest
 const summaryLimit = 3500;
@@ -45,6 +41,8 @@ const yesLabel = ({ action, approver, groups }: ApprovalRequest): string => {
 };
 
 const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalRequest) {
+    const decisionService = yield* DecisionService;
+
     const telegramAccountService = yield* TelegramAccountService;
 
     const { actionId, approver, groups, requestedBy, summary } = request;
@@ -52,7 +50,7 @@ const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalReq
     // Until the send with buttons starts, an interruption leaves nobody able to answer
     const names = yield* telegramAccountService.namesOf([requestedBy]).pipe(
         Effect.tap(() => showPoll(approver.tgUserId, request.action)),
-        Effect.onInterrupt(() => closeUnheard(actionId, 'unexpected').pipe(Effect.orDie))
+        Effect.onInterrupt(() => decisionService.closeUnheard(actionId, 'unexpected').pipe(Effect.orDie))
     );
     const button = (text: string, answer: 'y' | 'e' | 'n') => ({ text, callback_data: `act:${actionId}:${answer}` });
 
@@ -81,6 +79,8 @@ const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalReq
 });
 
 export const askApprover = Effect.fn('Bot.askApprover')(function* (request: ApprovalRequest, locale: `${LocaleEnum}`, isRefresh = false) {
+    const decisionService = yield* DecisionService;
+
     const delivery = yield* sendRequest(request).pipe(
         Effect.as('sent' as const),
         Effect.catchTags({
@@ -106,7 +106,7 @@ export const askApprover = Effect.fn('Bot.askApprover')(function* (request: Appr
         return { text: menuText(locale, 'asked', { name: escapeHtml(request.approver.name) }), rows: [[withdraw]] };
     }
 
-    const failure = yield* closeUnheard(request.actionId, delivery);
+    const failure = yield* decisionService.closeUnheard(request.actionId, delivery);
     if (delivery === 'approver_unreachable') {
         yield* tellNoApprover;
     }
@@ -128,12 +128,19 @@ const tellAbout = Effect.fn('Bot.tellAbout')(function* (
 });
 
 const tellTaken = Effect.gen(function* () {
-    for (const request of yield* takeExpiredRequests()) {
+    const proposalService = yield* ProposalService;
+
+    for (const request of yield* proposalService.takeExpired()) {
         yield* tellAbout(request, locale => menuText(locale, 'requestExpired'));
     }
 });
 
-export const tellExpired = (now: Date) => expireStaleActions(now).pipe(Effect.andThen(tellTaken));
+export const tellExpired = Effect.fn('Bot.tellExpired')(function* (now: Date) {
+    const proposalService = yield* ProposalService;
+
+    yield* proposalService.expireStale(now);
+    yield* tellTaken;
+});
 
 export const staysOpen = (locale: `${LocaleEnum}`, openIn: string | null): string =>
     isNotEmptyString(openIn) ? `\n${menuText(locale, 'pollStaysOpen', { where: openIn })}` : '';
@@ -141,7 +148,7 @@ export const staysOpen = (locale: `${LocaleEnum}`, openIn: string | null): strin
 const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 // What the gate kept open is offered to the approver, and again after a ✅ that did not close it
-const offerAfter = Effect.fn('Bot.offerAfterOutcome')(function* (outcome: DecisionOutcome, payload: unknown) {
+const offerAfter = Effect.fn('Bot.offerAfterOutcome')(function* (outcome: DecisionOutcomeType, payload: unknown) {
     const action = Option.getOrNull(decodeAction(payload));
     const code = outcome._tag === 'failed' ? outcome.failure.code : null;
     const isUnanswered = isDefined(code) || outcome._tag === 'expired';
@@ -158,7 +165,7 @@ const offerAfter = Effect.fn('Bot.offerAfterOutcome')(function* (outcome: Decisi
 });
 
 export const noteOutcome = Effect.fn('Bot.noteOutcome')(function* (
-    outcome: DecisionOutcome,
+    outcome: DecisionOutcomeType,
     { actionId, decidedBy, isEdited }: { readonly actionId: string; readonly decidedBy: bigint; readonly isEdited: boolean }
 ) {
     const db = yield* DbService;

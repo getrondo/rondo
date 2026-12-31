@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { addMillis, GroupSettingsService, CommunityService } from '@rondo/core';
-import { setChatSwitch } from '@rondo/core/community/chat-links';
+import { GroupService, addMillis, GroupSettingsService, CommunityService } from '@rondo/core';
 import { DbService } from '@rondo/db';
 import { escapeHtml, type ChatMemberType, type ChatMemberUpdatedType } from '@rondo/telegram';
 import { sql } from 'drizzle-orm';
@@ -67,11 +66,13 @@ const tellLinked = Effect.fn('Bot.tellLinkedGroup')(function* (
     { communityId, title }: { readonly communityId: string; readonly title: string },
     update: ChatMemberUpdatedType
 ) {
+    const groupService = yield* GroupService;
+
     const { chat, new_chat_member: member, old_chat_member: before } = update;
     const isLost = !isPresent(member) || (before?.status === 'administrator' && member.status !== 'administrator');
 
     if (isLost) {
-        yield* setChatSwitch({ communityId, chatId: BigInt(chat.id), actorPersonId: null }, { isPosting: false });
+        yield* groupService.setSwitch({ communityId, chatId: BigInt(chat.id), actorPersonId: null }, { isPosting: false });
     }
 
     yield* tellApprover(communityId, locale => ({

@@ -3,7 +3,6 @@ import { clearHistory } from '@rondo/assistant/history/conversation.repository';
 import { runAssistant } from '@rondo/assistant/run-assistant';
 import { DraftSchema, resolveLocale } from '@rondo/contracts';
 import { text, displayNameOf, TelegramAccountService, CommunityService } from '@rondo/core';
-import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { TelegramService, adminCommands, type MessageType } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -12,6 +11,7 @@ import * as Schema from 'effect/Schema';
 import { noFollowUp, type FollowUp } from '../context/follow-up';
 import { sendPrivate, sendProposal } from '../context/private-chat';
 import { toTelegramUser } from '../context/telegram-user.mapper';
+import { DialogService } from '../dialog/service/dialog.service.ts';
 import { handleGameInput } from '../menu/game-actions/card-input';
 import { gamesScreen } from '../menu/games-list.screen';
 import { homeScreen, startScreen } from '../menu/home.screen';
@@ -34,6 +34,8 @@ const commandScreen = (user: MenuUser, command: string, firstName: string) => {
 };
 
 const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, command: string, firstName: string) {
+    const dialogService = yield* DialogService;
+
     const telegram = yield* TelegramService;
 
     if (command === 'newgame') {
@@ -42,7 +44,7 @@ const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, comman
         return;
     }
 
-    yield* clearAdminState(user.tgUserId);
+    yield* dialogService.clear(user.tgUserId);
 
     if (command === 'reset') {
         yield* clearHistory(user.tgUserId);
@@ -59,7 +61,9 @@ const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, comman
 });
 
 const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUser, message: MessageType) {
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const dialogService = yield* DialogService;
+
+    const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeDraft(row.draft)));
 
     if (Option.isNone(state) || !isDefined(state.value.awaiting)) {

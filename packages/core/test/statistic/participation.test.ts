@@ -7,7 +7,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import { countLabel } from '../../src/@generic/util/count-label.util.ts';
-import { ingestGroupMessage } from '../../src/live/live-ingest.ts';
+import { IngestService } from '../../src/ingest/service/ingest.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
 import { VoteService } from '../../src/signup/service/vote.service.ts';
@@ -40,6 +40,8 @@ const answer = Effect.fn('test.answer')(function* (pollId: string, optionIds: re
 });
 
 const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
+    const ingestService = yield* IngestService;
+
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
@@ -69,7 +71,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
     });
     const postSquad = Effect.fn('test.postSquad')(function* (localDate: string, names: string) {
         messageId += 1;
-        yield* ingestGroupMessage(communityId, seedConfig(slug), {
+        yield* ingestService.groupMessage(communityId, seedConfig(slug), {
             chatId: -base,
             isMain: true,
             messageId,

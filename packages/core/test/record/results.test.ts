@@ -11,7 +11,8 @@ import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts
 import { LineupPublishService } from '../../src/team/service/lineup-publish.service.ts';
 import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
 import { TeamPreferenceService } from '../../src/team/service/team-preference.service.ts';
-import { CoreTestLayer, ownerApproval, linkGroup } from '../../src/testing.ts';
+import { CoreTestLayer, linkGroup } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
 
 const afterKickoff = new Date('2026-12-04T20:30:00Z');

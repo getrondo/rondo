@@ -7,6 +7,8 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { eq, sql } from 'drizzle-orm';
 import * as Layer from 'effect/Layer';
 
+import { DialogService } from '../src/dialog/service/dialog.service.ts';
+
 import { conversation } from './support/conversation';
 import { advanceNow, fixedClockLayer } from './support/fixed-clock';
 import { gamesOn, grantOrganizer, seedSeason } from './support/season';
@@ -25,7 +27,11 @@ const brokenModel = new MockLanguageModelV4({
         return await Promise.reject(new Error('gateway down'));
     }
 });
-const testLayer = Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(brokenModel), fixedClockLayer);
+const testLayer = Layer.mergeAll(
+    DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)),
+    AiGateway.layerFor(brokenModel),
+    fixedClockLayer
+);
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();

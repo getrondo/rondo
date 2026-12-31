@@ -178,7 +178,7 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
 
             return yield* delivered.pipe(
                 Effect.catchCause(cause =>
-                    Effect.logError('lineup_receipt_failed', causeCodes(cause)).pipe(Effect.as(outcome('uncertain', null)))
+                    Effect.logError('lineup_receipt_failed', causeCodes(cause), { sessionId }).pipe(Effect.as(outcome('uncertain', null)))
                 )
             );
         });

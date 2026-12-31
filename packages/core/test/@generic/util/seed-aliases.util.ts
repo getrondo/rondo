@@ -2,18 +2,20 @@ import { DbService, personAlias, session } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { ingestGroupMessage } from '../../../src/live/live-ingest.ts';
+import { IngestService } from '../../../src/ingest/service/ingest.service.ts';
 import { TelegramAccountService } from '../../../src/person/service/telegram-account.service.ts';
 import { seedCommunity, seedConfig } from '../../../src/testing.ts';
 
 const lineupAt = new Date('2026-05-04T15:00:00Z');
 export const seedAliases = Effect.fn('test.seedAliases')(function* (slug: string, orgId: bigint, lineup: string) {
+    const ingestService = yield* IngestService;
+
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
     const config = seedConfig(slug);
     const { communityId } = yield* seedCommunity(config);
     const organizer = yield* telegramAccountService.upsert({ id: orgId, firstName: 'Org' });
-    yield* ingestGroupMessage(communityId, config, {
+    yield* ingestService.groupMessage(communityId, config, {
         chatId: -orgId,
         isMain: true,
         messageId: 1,

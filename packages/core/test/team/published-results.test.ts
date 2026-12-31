@@ -12,7 +12,8 @@ import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts
 import { LineupPublishService } from '../../src/team/service/lineup-publish.service.ts';
 import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
 import { setColour } from '../../src/team/util/set-colour.util.ts';
-import { CoreTestLayer, ownerApproval } from '../../src/testing.ts';
+import { CoreTestLayer } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { planForGroups } from '../@generic/util/plan-for-groups.util.ts';
 import { publishPlanned } from '../@generic/util/publish-planned.util.ts';
 import { recordLineup } from '../@generic/util/record-lineup.util.ts';
