@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { personAlias } from '@rondo/db/schema/identity.schema';
-import { lineupEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, lineupEntry, personAlias } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -18,7 +16,7 @@ import { refreshNames } from './refresh-names';
 import { suggestLinks } from './suggest-links';
 
 const openAliases = Effect.fn('Core.openAliases')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const open = yield* db
         .select()
         .from(personAlias)
@@ -48,7 +46,7 @@ export const rankedLinks = Effect.fn('Core.rankedLinks')(function* (communityId:
 });
 
 export const releaseVoteLinks = Effect.fn('Core.releaseVoteLinks')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const inCommunity = sql`select id from identity.person_alias where community_id = ${communityId}::uuid`;
 
     yield* db
@@ -77,7 +75,7 @@ export const releaseVoteLinks = Effect.fn('Core.releaseVoteLinks')(function* (co
 });
 
 const assignEntries = Effect.fn('Core.assignEntries')(function* (entryIds: readonly string[], personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (isNotEmptyArray(entryIds)) {
         yield* db
@@ -123,7 +121,7 @@ const linkNicknames = Effect.fn('Core.linkNicknames')(function* (
     decisions: LinkDecisions,
     isMain: boolean
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const open = yield* openAliases(communityId);
     const confirmed = yield* db
         .select({ personId: personAlias.personId })

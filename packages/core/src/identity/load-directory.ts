@@ -1,13 +1,12 @@
 import { isDefined } from '@rnw-community/shared';
-import { personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, personAlias, telegramAccount } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import type { Directory } from '../interface/directory.interface';
 
 export const loadDirectory = Effect.fn('Core.loadDirectory')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const accounts = yield* db.select().from(telegramAccount);
     const aliases = yield* db.select().from(personAlias).where(eq(personAlias.communityId, communityId));
 

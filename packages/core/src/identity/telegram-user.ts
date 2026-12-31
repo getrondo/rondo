@@ -1,8 +1,6 @@
 import { isDefined, isEmptyArray, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
 import { resolveLocale, type MembershipStatusEnum } from '@rondo/contracts';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { membership } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, membership, person, telegramAccount } from '@rondo/db';
 import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -23,7 +21,7 @@ export const displayNameOf = (user: TelegramUser): string =>
     [user.firstName, user.lastName].filter(part => isNotEmptyString(part)).join(' ');
 
 export const upsertTelegramUser = Effect.fn('Core.upsertTelegramUser')(function* (user: TelegramUser) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db.transaction(transaction =>
         Effect.gen(function* () {
@@ -99,7 +97,7 @@ export const upsertTelegramUser = Effect.fn('Core.upsertTelegramUser')(function*
 });
 
 export const ensureMembership = Effect.fn('Core.ensureMembership')(function* (communityId: string, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const joinedAt = yield* DateTime.nowAsDate;
 
     yield* db.insert(membership).values({ communityId, personId, joinedAt }).onConflictDoNothing();
@@ -110,7 +108,7 @@ export const syncMember = Effect.fn('Core.syncMember')(function* (
     user: TelegramUser,
     presence: `${MembershipStatusEnum}`
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const personId = yield* upsertTelegramUser(user);
     const now = yield* DateTime.nowAsDate;
     const leftAt = presence === 'active' ? null : now;
@@ -128,7 +126,7 @@ export const syncMember = Effect.fn('Core.syncMember')(function* (
 });
 
 export const personIdOfTelegramUser = Effect.fn('Core.personIdOfTelegramUser')(function* (tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ personId: telegramAccount.personId })
         .from(telegramAccount)
@@ -138,7 +136,7 @@ export const personIdOfTelegramUser = Effect.fn('Core.personIdOfTelegramUser')(f
 });
 
 export const accountNamesOf = Effect.fn('Core.accountNamesOf')(function* (tgUserIds: readonly bigint[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (isEmptyArray(tgUserIds)) {
         return new Map<string, string>();
@@ -154,7 +152,7 @@ export const accountNamesOf = Effect.fn('Core.accountNamesOf')(function* (tgUser
 });
 
 export const rememberLanguage = Effect.fn('Core.rememberLanguage')(function* (tgUserId: bigint, languageCode: string | undefined) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isNotEmptyString(languageCode)) {
         return;

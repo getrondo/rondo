@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { isDefined, isEmptyArray, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { importedPoll } from '@rondo/db/schema/platform.schema';
-import { lineupDelivery, ratingEvent } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, importedPoll, lineupDelivery, ratingEvent, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -42,7 +39,7 @@ const audienceForTeams = Effect.fn('Core.audienceForTeams')(function* (
     sessionId: string,
     { fallback, privateChatId }: Pick<PlanInput, 'fallback' | 'privateChatId'>
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     // The chats of the imported polls decide: the groups the bot has, else the admin, never the main group
     const imported = yield* db.select({ chatId: importedPoll.chatId }).from(importedPoll).where(eq(importedPoll.sessionId, sessionId));
     const ownIds = new Set(imported.flatMap(({ chatId }) => (isDefined(chatId) ? [BigInt(chatId)] : [])));
@@ -98,7 +95,7 @@ const fingerprintOf = (deliveries: readonly PlannedDelivery[], clearsResult: boo
         .slice(0, 8);
 
 export const planLineup = Effect.fn('Core.planLineup')(function* (input: PlanInput) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const row =
         input.loaded?.row ??
         (yield* loadDraft(input.sessionId).pipe(

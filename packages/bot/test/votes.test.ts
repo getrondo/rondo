@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { upsertTelegramUser } from '@rondo/core/identity/telegram-user';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { membership } from '@rondo/db/schema/org.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, membership, session, signup, telegramAccount } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -17,7 +14,7 @@ import type { Update } from 'grammy/types';
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
 
 const statusesOf = Effect.fn('test.statusesOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ tgUserId: telegramAccount.tgUserId, status: signup.status })
         .from(signup)
@@ -35,7 +32,7 @@ const answer = (pollId: string, id: number, optionIds: number[]): Omit<Update, '
 const record = recordingTest(() => {
     const recorder = makeRecorder();
     const postedGame = Effect.fn('test.postedGame')(function* (slug: string, chatId: number, adminId: number, places: string) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const { communityId } = yield* seedSeason(slug, { groupChatId: chatId, adminId });
         const admin = conversation(recorder, adminNumbered(adminId));
         yield* admin.type('/newgame');
@@ -56,7 +53,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('votes through poll answers', it => {
     it.effect('counts poll answers: yes, no, change, withdraw, a new person and the waiting list with its mention', () =>
         record(function* ({ postedGame, recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, pollId, sessionId } = yield* postedGame('votes-basic', -6001, 901, '2');
             yield* deliver(answer(pollId, 9401, [0]));
             yield* deliver(answer(pollId, 9402, [1]));
@@ -81,7 +78,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('votes thro
 
     it.effect('ignores an unknown poll, a repeated update and votes after the game is cancelled', () =>
         record(function* ({ postedGame }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { pollId, sessionId } = yield* postedGame('votes-ignored', -6002, 902, '5');
             yield* deliver(answer('unknown-poll', 9501, [0]));
             const repeated = { update_id: 987_654, ...answer(pollId, 9502, [0]) };
@@ -99,7 +96,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('votes thro
 
     it.effect('gives the last place to one of two votes arriving together and counts two accounts of one person once', () =>
         record(function* ({ postedGame }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { pollId, sessionId } = yield* postedGame('votes-race', -6003, 903, '1');
             yield* Effect.all([deliver(answer(pollId, 9601, [0])), deliver(answer(pollId, 9602, [0]))], { concurrency: 2 });
             const raced = yield* statusesOf(sessionId);

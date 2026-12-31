@@ -1,9 +1,9 @@
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const alignGuests = Effect.fn('Core.alignGuests')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.execute(sql`
         update play.lineup_entry guest set guest_of_person_id = coalesce((

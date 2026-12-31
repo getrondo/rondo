@@ -1,9 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, lineupEntry, messageRef, session, teamMember, telegramChat, telegramPoll } from '@rondo/db';
 import { and, eq, exists, gt, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -18,7 +14,7 @@ import type { CommunitySettingsSchema } from '@rondo/contracts';
 export const liveMessages = Effect.fn('IngestTelegram.liveMessages')(function* (
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { slug, otherChats } = config;
     const mainId = yield* mainChatId(config);
     const rows = yield* db
@@ -63,7 +59,7 @@ export const liveMessages = Effect.fn('IngestTelegram.liveMessages')(function* (
 });
 
 const storedBotPolls = Effect.fn('IngestTelegram.storedBotPolls')(function* (communitySlug: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ pollId: telegramPoll.pollId })
         .from(telegramPoll)

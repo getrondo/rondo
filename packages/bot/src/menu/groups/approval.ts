@@ -10,8 +10,7 @@ import {
     type DecisionOutcome
 } from '@rondo/core/actions/pending-action.service';
 import { accountNamesOf } from '@rondo/core/identity/telegram-user';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -160,7 +159,7 @@ export const noteOutcome = Effect.fn('Bot.noteOutcome')(function* (
     outcome: DecisionOutcome,
     { actionId, decidedBy, isEdited }: { readonly actionId: string; readonly decidedBy: bigint; readonly isEdited: boolean }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
     yield* offerAfter(outcome, row?.payload);
 

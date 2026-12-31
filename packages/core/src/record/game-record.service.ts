@@ -1,10 +1,7 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
 import { foldRecord, standingsOf, type EntryType, type GameRecordInterface, type GameRulesType, type TeamRowInterface } from '@rondo/board';
 import { EntryBodySchema, type BoardViewSchema } from '@rondo/contracts';
-import { person } from '@rondo/db/schema/identity.schema';
-import { gameEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, gameEntry, person } from '@rondo/db';
 import { asc, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -55,7 +52,7 @@ const officialOf = (teams: readonly { readonly ordinal: number; readonly rank: n
 };
 
 const playersOf = Effect.fn('Core.playersOfGame')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const gone = yield* absentFrom(sessionId);
     const squad = (yield* squadOf(sessionId)).filter(({ personId }) => !gone.has(personId));
     const roster = (yield* rosterOf(sessionId)).filter(({ status, personId }) => status === 'in' && !gone.has(personId));
@@ -77,7 +74,7 @@ const playersOf = Effect.fn('Core.playersOfGame')(function* (sessionId: string) 
 });
 
 export const loadGame = Effect.fn('Core.loadGameRecord')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const found = yield* getSession(sessionId);
 
     if (Option.isNone(found)) {
@@ -176,10 +173,10 @@ export const addEntries = Effect.fn('Core.addEntries')(function* (input: {
         return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
     }
 
-    return yield* withCommunityLock(
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: found.value.communityId },
         Effect.gen(function* () {
-            const db = yield* Db;
             const view = yield* loadGame(input.sessionId);
             const personId = yield* requireRecorder(view, input.personId);
             yield* requireOpen(view, input.now);

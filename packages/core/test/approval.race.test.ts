@@ -1,8 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, pendingAction, telegramChat, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -54,7 +52,7 @@ const atOnce = <Value, Failure, Requirements>(effect: (index: number) => Effect.
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('posts once for many taps of the approver, and passes a request on once', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const { communityId, sessionId, chatId } = yield* requested(`race-approve-${base}`, base);
             const actionId = yield* proposeAs(communityId, BigInt(base), { _tag: 'announce_session', sessionId });
@@ -88,7 +86,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
 
     it.effect.skipIf(withoutPostgres)('links one main group, whatever is linked at the same time, and drops every open proposal', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const slug = `race-link-${base}`;
             const { communityId } = yield* seedCommunity(seedConfig(slug));

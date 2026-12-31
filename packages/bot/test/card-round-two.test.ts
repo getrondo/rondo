@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -70,7 +69,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
 
     it.effect('accepts a typed date, time and limit on the card with the same warnings and offers every place with a new one', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r2-typed-card', { groupChatId: -18_003, adminId: 1803 });
             const admin = conversation(recorder, adminNumbered(1803));
             yield* admin.type('/newgame');

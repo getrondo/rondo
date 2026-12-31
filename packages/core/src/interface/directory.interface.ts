@@ -1,5 +1,4 @@
-import type { personAlias } from '@rondo/db/schema/identity.schema';
-import type { lineupEntry } from '@rondo/db/schema/play.schema';
+import type { lineupEntry, personAlias } from '@rondo/db';
 
 export type Alias = typeof personAlias.$inferSelect;
 

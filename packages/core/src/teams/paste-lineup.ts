@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { person, personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { membership } from '@rondo/db/schema/org.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, membership, person, personAlias, signup, telegramAccount } from '@rondo/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -43,7 +40,7 @@ export const parsePaste = (text: string, timeZone: string) => {
 };
 
 const directory = Effect.fn('Core.pasteDirectory')(function* (communityId: string, sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const people = yield* db
         .select({ personId: person.id, name: person.displayName, tgUserId: telegramAccount.tgUserId, username: telegramAccount.username })
         .from(person)

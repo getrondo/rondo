@@ -1,12 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { resolveLocale } from '@rondo/contracts';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { roleGrant } from '@rondo/db/schema/org.schema';
-import { auditLog } from '@rondo/db/schema/platform.schema';
-import { team, teamDraft } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, auditLog, roleGrant, session, team, teamDraft, telegramAccount } from '@rondo/db';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -22,7 +16,7 @@ const takeOverMs = 15 * minute;
 const lastCallMs = 15 * minute;
 
 export const gamesNearStart = Effect.fn('Core.gamesNearStart')(function* (now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({ id: session.id, communityId: session.communityId, startsAt: session.startsAt })
@@ -39,7 +33,7 @@ export const gamesNearStart = Effect.fn('Core.gamesNearStart')(function* (now: D
 });
 
 export const hasStoredTeams = Effect.fn('Core.hasStoredTeams')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ id: team.id }).from(team).where(eq(team.sessionId, sessionId)).limit(1);
 
     return isDefined(row);
@@ -59,14 +53,14 @@ const isProposable = (sessionId: string, now: Date) =>
     );
 
 export const canPropose = Effect.fn('Core.canPropose')(function* (sessionId: string, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const found = yield* db.select({ id: teamDraft.sessionId }).from(teamDraft).where(isProposable(sessionId, now));
 
     return isNotEmptyArray(found);
 });
 
 export const recordProposalReached = Effect.fn('Core.recordProposalReached')(function* (communityId: string, sessionId: string, at: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db
         .insert(auditLog)
@@ -74,7 +68,7 @@ export const recordProposalReached = Effect.fn('Core.recordProposalReached')(fun
 });
 
 export const claimProposal = Effect.fn('Core.claimProposal')(function* (sessionId: string, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const claimed = yield* db
         .update(teamDraft)
         .set({ proposedAt: now })
@@ -85,14 +79,14 @@ export const claimProposal = Effect.fn('Core.claimProposal')(function* (sessionI
 });
 
 export const releaseProposal = Effect.fn('Core.releaseProposal')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.update(teamDraft).set({ proposedAt: null }).where(eq(teamDraft.sessionId, sessionId));
 });
 
 export const claimFewNotice = Effect.fn('Core.claimFewNotice')(function* (communityId: string, sessionId: string) {
-    const db = yield* Db;
-    const inserted = yield* withCommunityLock(
+    const db = yield* DbService;
+    const inserted = yield* db.withCommunityLock(
         { id: communityId },
         db.execute(sql`
         insert into audit.log (id, actor_kind, community_id, action, entity_type, entity_id)
@@ -106,7 +100,7 @@ export const claimFewNotice = Effect.fn('Core.claimFewNotice')(function* (commun
 });
 
 export const claimNotice = Effect.fn('Core.claimNotice')(function* (sessionId: string, now: Date, startsAt: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const isLastCall = now.getTime() >= startsAt.getTime() - lastCallMs;
     const claimed = yield* db
         .update(teamDraft)
@@ -127,7 +121,7 @@ export const claimNotice = Effect.fn('Core.claimNotice')(function* (sessionId: s
 });
 
 export const releaseNotice = Effect.fn('Core.releaseNotice')(function* (sessionId: string, claimedAt: Date, previous: Date | null) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db
         .update(teamDraft)
@@ -136,7 +130,7 @@ export const releaseNotice = Effect.fn('Core.releaseNotice')(function* (sessionI
 });
 
 export const pendingNotices = Effect.fn('Core.pendingNotices')(function* (sessionIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isNotEmptyArray(sessionIds)) {
         return [];
@@ -154,7 +148,7 @@ export const pendingNotices = Effect.fn('Core.pendingNotices')(function* (sessio
 });
 
 export const communityAdmins = Effect.fn('Core.communityAdmins')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const access = yield* Access;
     const granted = yield* db
         .selectDistinctOn([telegramAccount.personId], { tgUserId: telegramAccount.tgUserId, languageCode: telegramAccount.languageCode })
@@ -174,7 +168,7 @@ export const communityAdmins = Effect.fn('Core.communityAdmins')(function* (comm
 const offerPauseMs = 30 * 24 * 60 * minute;
 
 export const claimLevelsOffer = Effect.fn('Core.claimLevelsOffer')(function* (communityId: string, personId: string | null, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isDefined(personId)) {
         return false;

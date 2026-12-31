@@ -1,9 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { syncMember } from '@rondo/core/identity/telegram-user';
 import { createSession } from '@rondo/core/sessions/session.service';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, signup } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { seedSeason } from './season';
@@ -43,7 +41,7 @@ export const teamsGame = Effect.fn('test.teamsGame')(function* (
         readonly base?: number;
     }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const season = yield* seedSeason(slug, { groupChatId: options.groupChatId, adminId: options.adminId });
     const sessionId = yield* createSession({
         communityId: season.communityId,

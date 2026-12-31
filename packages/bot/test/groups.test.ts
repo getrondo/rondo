@@ -3,10 +3,7 @@ import { isDefined } from '@rnw-community/shared';
 import { linkedChatsOf } from '@rondo/core/community/community.repository';
 import { openDraft } from '@rondo/core/teams/team-draft.service';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { community, membership, telegramChat } from '@rondo/db/schema/org.schema';
-import { processedUpdate } from '@rondo/db/schema/platform.schema';
-import { teamDraft } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, membership, processedUpdate, teamDraft, telegramChat } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -67,7 +64,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is added to a group', it => {
     it.effect('asks the approver privately, links a known group on yes and keeps writing only to the approver', () =>
         record(function* ({ season, recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chatId = -41_001;
             const { communityId, admin } = yield* season('groups-yes', 4101, [knownChat(chatId)]);
             yield* botIs(chatId, 'left', 'administrator', full);
@@ -157,7 +154,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
 
     it.effect('tells the owner about a few unknown groups a day, once each, stores nothing it hears there and leaves with one tap', () =>
         record(function* ({ season, recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chatId = -41_031;
             const { admin } = yield* season('groups-unknown', 4131, []);
             const owner = conversation(recorder, adminNumbered(42));
@@ -290,7 +287,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
 
     it.effect('follows a known group that becomes a supergroup before it is linked', () =>
         record(function* ({ season, recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* season('groups-migrate', 4171, [knownChat(-4171, { topicId: 6 })]);
             yield* migrate(-4171, -41_071, 4171);
             const admin = conversation(recorder, adminNumbered(4171));
@@ -398,7 +395,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
 
     it.effect('tells the sender privately when a squad typed in the group is not stored', () =>
         record(function* ({ recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chatId = -41_091;
             const game = yield* teamsGame('groups-squad', { groupChatId: chatId, adminId: 4191, players: 8 });
             yield* openDraft(game.communityId, game.sessionId, null);

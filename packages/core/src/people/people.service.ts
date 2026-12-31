@@ -1,10 +1,16 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { aliasLink, person, personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community, membership } from '@rondo/db/schema/org.schema';
-import { gameEntry } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import {
+    DbService,
+    aliasLink,
+    attendance,
+    community,
+    gameEntry,
+    membership,
+    person,
+    personAlias,
+    session,
+    telegramAccount
+} from '@rondo/db';
 import { and, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -32,7 +38,7 @@ const inCommunity = (communityId: string): SQL =>
         or exists (select 1 from identity.person_alias known where known.person_id = ${person.id} and known.community_id = ${communityId}))`;
 
 export const arePeopleOf = Effect.fn('Core.arePeopleOf')(function* (communityId: string, personIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const wanted = [...new Set(personIds)];
 
     if (!isNotEmptyArray(wanted)) {
@@ -48,7 +54,7 @@ export const arePeopleOf = Effect.fn('Core.arePeopleOf')(function* (communityId:
 });
 
 export const searchPeople = Effect.fn('Core.searchPeople')(function* (communityId: string, query: string, limit: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const pattern = `%${query.trim()}%`;
     const normalized = `%${normalizeAlias(query)}%`;
     const rows = yield* db
@@ -78,7 +84,7 @@ export const searchPeople = Effect.fn('Core.searchPeople')(function* (communityI
 });
 
 export const unresolvedAliases = Effect.fn('Core.unresolvedAliases')(function* (communityId: string, limit: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({
@@ -106,7 +112,7 @@ const confirmMergedNicknames = Effect.fn('Core.confirmMergedNicknames')(function
     { communityId, intoPersonId, actorPersonId }: MergeInput,
     aliasIds: readonly string[]
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const confirmed = yield* db
         .update(personAlias)
         .set({ resolution: 'confirmed' })
@@ -137,11 +143,11 @@ const isMergeConflict = Schema.is(
     })
 );
 
-export const mergePeople = Effect.fn('Core.mergePeople')((input: MergeInput) =>
-    withCommunityLock(
+export const mergePeople = Effect.fn('Core.mergePeople')(function* (input: MergeInput) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
-            const db = yield* Db;
             const people = [input.fromPersonId, input.intoPersonId];
             const accounts = yield* db.select().from(telegramAccount).where(inArray(telegramAccount.personId, people));
             const confirmed = yield* db
@@ -226,15 +232,15 @@ export const mergePeople = Effect.fn('Core.mergePeople')((input: MergeInput) =>
 
             return input.intoPersonId;
         })
-    )
-);
+    );
+});
 
 export const createPerson = Effect.fn('Core.createPerson')(function* (input: {
     readonly communityId: string;
     readonly displayName: string;
     readonly actorPersonId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const displayName = input.displayName.trim();
 
     if (!isNotEmptyString(displayName)) {
@@ -265,7 +271,7 @@ export const renamePerson = Effect.fn('Core.renamePerson')(function* (input: {
     readonly displayName: string;
     readonly actorPersonId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db.transaction(() =>
         Effect.gen(function* () {

@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { homeColour, rating } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, homeColour, person, rating } from '@rondo/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -123,7 +121,7 @@ export const setSeedRating = Effect.fn('Core.setSeedRating')(function* (input: {
     readonly level: number;
     readonly actorPersonId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const activityId = yield* footballActivity(input.communityId);
 
     yield* db
@@ -155,7 +153,7 @@ export const setHomeColour = Effect.fn('Core.setHomeColour')(function* (input: {
     readonly colour: `${BadgeColourEnum}` | null;
     readonly actorPersonId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { personId, colour } = input;
     const activityId = yield* footballActivity(input.communityId);
 

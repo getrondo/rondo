@@ -1,8 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { telegramPoll } from '@rondo/db/schema/platform.schema';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gamePost, telegramChat, telegramPoll } from '@rondo/db';
 import { TelegramService, type CallOptionsInterface } from '@rondo/telegram';
 import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -58,7 +55,7 @@ interface ChatWrite {
 const refused = (code: 'group_off' | 'not_approved' | 'preview_changed' | 'time_passed') => ActionFailedError.make({ failure: { code } });
 
 const isOwnPost = Effect.fn('Core.isOwnPost')(function* (chatId: bigint, sessionId: string, messageId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [post] = yield* db
         .select({ sessionId: gamePost.sessionId })
         .from(gamePost)
@@ -88,7 +85,7 @@ const isAllowed = (chat: typeof telegramChat.$inferSelect, approval: Approval, c
 
 // Closing a poll closes its forwarded copies too, so it writes to every group that has one
 const closureOfMessage = Effect.fn('Core.closureOfMessage')(function* (chatId: bigint, messageId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [poll] = yield* db
         .select({ pollId: telegramPoll.pollId, sessionId: telegramPoll.sessionId })
         .from(telegramPoll)
@@ -119,7 +116,7 @@ const requireChat = Effect.fn('Core.requireGroupPass')(function* (
 });
 
 const requirePass = Effect.fn('Core.requirePass')(function* (write: ChatWrite) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { target, approval, content } = write;
     const now = yield* DateTime.nowAsDate;
     const terms = approval?._tag === 'approver' ? approval : null;

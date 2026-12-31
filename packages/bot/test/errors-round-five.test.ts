@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { community } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -12,7 +11,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('failures outside a confirmation', it => {
     it.effect('answers a card post with a broken template with the reason, a toast and navigation, never a failed update', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r5-template', { groupChatId: -33_001, adminId: 3301 });
             const admin = conversation(recorder, adminNumbered(3301));
             yield* admin.type('/newgame');

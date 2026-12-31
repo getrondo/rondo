@@ -1,10 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { community } from '@rondo/db/schema/org.schema';
-import { sourceRef } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import { DbService, community, sourceRef } from '@rondo/db';
+import { testDbLayer } from '@rondo/db/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -79,7 +77,7 @@ const makeExport = Effect.fn('test.makeExport')(function* (slug: string, second?
 layer(Layer.mergeAll(NodeServices.layer, testDbLayer), { timeout: 60_000 })('import from files', it => {
     it.effect('stops before it writes when a configured chat has no messages', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const missing = yield* makeExport('no-second-export');
             const empty = yield* makeExport('no-second-export', '\n');
             const errors = [yield* Effect.flip(missing.run), yield* Effect.flip(empty.run)];
@@ -92,7 +90,7 @@ layer(Layer.mergeAll(NodeServices.layer, testDbLayer), { timeout: 60_000 })('imp
 
     it.effect('names posts to review in a private file only and dates a forward by its own post', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const fs = yield* FileSystem.FileSystem;
             const logged: string[] = [];
             const logger = Logger.make(({ message }) => logged.push(JSON.stringify(message)));

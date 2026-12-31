@@ -1,10 +1,5 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
-import { person, telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { team, teamColor } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, messageRef, person, session, team, teamColor, telegramAuthor } from '@rondo/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -49,7 +44,7 @@ interface LiveIngestResult {
 }
 
 const recordAuthor = Effect.fn('Core.recordAuthor')(function* (communityId: string, message: GroupMessage) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.transaction(transaction =>
         Effect.gen(function* () {
@@ -172,7 +167,7 @@ const ensureSession = Effect.fn('Core.ensureSession')(function* (
 });
 
 const rememberMessage = Effect.fn('Core.rememberMessage')(function* (message: GroupMessage, purpose: 'poll' | 'lineup', sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db
         .insert(messageRef)
@@ -187,7 +182,7 @@ const applyLineup = Effect.fn('Core.applyLineup')(function* (
     fact: LineupFact,
     message: GroupMessage
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const otherChatId = message.isMain ? null : Number(message.chatId);
     const sameDay = yield* footballOn(communityId, fact.localDate);
     const own = yield* gamesOfChat(sameDay, message);
@@ -291,8 +286,9 @@ export const ingestGroupMessage = Effect.fn('Core.ingestGroupMessage')(function*
         }
     }
 
+    const db = yield* DbService;
     const isStored = Option.isSome(lineup)
-        ? yield* withCommunityLock({ id: communityId }, applyLineup(communityId, config, lineup.value, message))
+        ? yield* db.withCommunityLock({ id: communityId }, applyLineup(communityId, config, lineup.value, message))
         : true;
 
     const sameDay = Option.isSome(cancellation) ? yield* gamesOn(communityId, cancellation.value.localDate) : [];

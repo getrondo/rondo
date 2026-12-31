@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, telegramChat } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -34,7 +33,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('notice audiences', it => {
     it.effect('offers only the quiet change when no chat of the game is linked any more and says nothing was sent', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             yield* seedSeason('r4-notice-empty', { groupChatId: -29_101, adminId: 2911 });
             const admin = conversation(recorder, adminNumbered(2911));
             yield* admin.type('/newgame');

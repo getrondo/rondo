@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { auditLog } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, auditLog } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 export interface AuditEntry {
@@ -13,7 +12,7 @@ export interface AuditEntry {
 }
 
 export const recordAudit = Effect.fn('Core.recordAudit')(function* (entry: AuditEntry) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.insert(auditLog).values({
         communityId: entry.communityId,

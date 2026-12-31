@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, attendance, lineupEntry, session, signup, team, teamMember } from '@rondo/db';
 import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -16,7 +13,7 @@ const unfinishedStatuses: `${SessionStatusEnum}`[] = ['open', 'full', 'locked'];
 const isOver = (startedBefore: Date) => and(inArray(session.status, unfinishedStatuses), lt(session.startsAt, startedBefore));
 
 const playersOf = Effect.fn('Core.playersOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const lineup = yield* db
         .select({ personId: lineupEntry.personId })
         .from(lineupEntry)
@@ -39,7 +36,7 @@ const playersOf = Effect.fn('Core.playersOf')(function* (sessionId: string) {
 });
 
 const finishSession = Effect.fn('Core.finishSession')(function* (sessionId: string, startedBefore: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const locked = yield* db
         .select({ id: session.id })
         .from(session)
@@ -71,11 +68,11 @@ const finishSession = Effect.fn('Core.finishSession')(function* (sessionId: stri
 });
 
 export const finishPastSessions = Effect.fn('Core.finishPastSessions')(function* (startedBefore: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const over = yield* db.select({ id: session.id, communityId: session.communityId }).from(session).where(isOver(startedBefore));
     const finished = yield* Effect.all(
         over.map(({ id, communityId }) =>
-            withCommunityLock({ id: communityId }, finishSession(id, startedBefore)).pipe(
+            db.withCommunityLock({ id: communityId }, finishSession(id, startedBefore)).pipe(
                 Effect.tapCause(cause => Effect.logError(`[maintenance] game ${id} not finished`, cause)),
                 Effect.catchCause(() => Effect.succeed(null))
             )

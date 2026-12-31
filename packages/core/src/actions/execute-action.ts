@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService } from '@rondo/db';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -75,8 +75,12 @@ type ExecutionResult = Exclude<typeof ActionResultSchema.Type, { readonly failur
 
 const asResult = Effect.map((value: ExecutionResult): ExecutionResult => value);
 
-const createFrom = (action: typeof ActionSchema.cases.create_session.Type, { communityId, timezone, actorPersonId }: ActionContext) =>
-    withCommunityLock(
+const createFrom = Effect.fn('Core.createFrom')(function* (
+    action: typeof ActionSchema.cases.create_session.Type,
+    { communityId, timezone, actorPersonId }: ActionContext
+) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: communityId },
         Effect.gen(function* () {
             const existing = yield* findSameGame({ ...action, communityId, timezone });
@@ -88,6 +92,7 @@ const createFrom = (action: typeof ActionSchema.cases.create_session.Type, { com
             return yield* createSession({ ...action, communityId, timezone, actorPersonId });
         })
     );
+});
 
 const executeAction = Effect.fn('Core.executeAction')(function* (
     action: Exclude<typeof ActionSchema.Type, { _tag: 'announce_session' }>,

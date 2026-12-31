@@ -1,5 +1,4 @@
-import { assistantMessage } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, assistantMessage } from '@rondo/db';
 import { desc, eq } from 'drizzle-orm';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
@@ -9,7 +8,7 @@ import type { ModelMessage } from 'ai';
 const historyTurns = 12;
 
 export const loadHistory = Effect.fn('Assistant.loadHistory')(function* (tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ role: assistantMessage.role, content: assistantMessage.content, at: assistantMessage.at })
         .from(assistantMessage)
@@ -26,7 +25,7 @@ export const appendHistory = Effect.fn('Assistant.appendHistory')(function* (
     tgUserId: bigint,
     turns: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[]
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const base = yield* Clock.currentTimeMillis;
 
     yield* db
@@ -35,7 +34,7 @@ export const appendHistory = Effect.fn('Assistant.appendHistory')(function* (
 });
 
 export const clearHistory = Effect.fn('Assistant.clearHistory')(function* (tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.delete(assistantMessage).where(eq(assistantMessage.tgUserId, tgUserId));
 });

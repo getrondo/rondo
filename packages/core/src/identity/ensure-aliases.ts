@@ -1,6 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { person, personAlias } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, personAlias } from '@rondo/db';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -15,7 +14,7 @@ interface EnsureAliasesInput {
 }
 
 export const ensureAliases = Effect.fn('Core.ensureAliases')(function* ({ communityId, source, aliases }: EnsureAliasesInput) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* insertMany(aliases, batch =>
         db

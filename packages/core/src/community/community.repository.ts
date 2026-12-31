@@ -1,9 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { CommunitySettingsSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { gamePost, lineupDelivery } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, gamePost, lineupDelivery, messageRef, pollForward, telegramChat, telegramPoll } from '@rondo/db';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -26,7 +23,7 @@ export interface CommunityProfile {
 const decodeSettings = Schema.decodeUnknownOption(CommunitySettingsSchema.mapFields(Struct.pick(['ingest'])));
 
 export const communityProfile = Effect.fn('Core.communityProfile')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(community).where(eq(community.id, communityId));
 
     return Option.fromNullishOr(row).pipe(
@@ -45,7 +42,7 @@ export const groupLocaleOf = (communityId: string) =>
     communityProfile(communityId).pipe(Effect.map(Option.match({ onNone: () => resolveLocale(null), onSome: ({ locale }) => locale })));
 
 export const findLinkedChat = Effect.fn('Core.findLinkedChat')(function* (chatId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({
             communityId: telegramChat.communityId,
@@ -61,7 +58,7 @@ export const findLinkedChat = Effect.fn('Core.findLinkedChat')(function* (chatId
 
 // Linked groups, and whether the bot may write there
 export const linkedChatsOf = Effect.fn('Core.linkedChatsOf')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({
@@ -88,7 +85,7 @@ export const mainGroupOf = (communityId: string) =>
     );
 
 export const moveChat = Effect.fn('Core.moveChat')(function* (from: bigint, to: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db.transaction(() =>
         Effect.gen(function* () {

@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -18,7 +17,7 @@ interface LinkedGroup {
 export const ownerApproval = { _tag: 'approver', tgUserId: 42n } as const;
 
 const setApprover = Effect.fn('Testing.setApprover')(function* (communityId: string, tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const known = yield* personIdOfTelegramUser(tgUserId);
 
     if (!isDefined(known)) {
@@ -34,7 +33,7 @@ export const linkGroup = Effect.fn('Testing.linkGroup')(function* (
     { chatId, ...group }: LinkedGroup,
     approver?: number
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const state = { communityId, title: 'Main', topicId: null, isPosting: true, isMentioning: true, ...group };
     const [home] = yield* db.select({ approver: community.approverTgUserId }).from(community).where(eq(community.id, communityId));
 

@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { lineupDelivery, teamDraft } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, lineupDelivery, session, teamDraft } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -25,7 +22,7 @@ export interface Claim {
 }
 
 export const isGameOpen = Effect.fn('Core.isGameOpenForLineup')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [game] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
 
     return isDefined(game) && !isClosed(game.status);
@@ -57,7 +54,7 @@ export const deliverOne = Effect.fn('Core.deliverLineup')(function* <Failure, Re
     readonly approval: Approval | null;
     readonly onPosted: Effect.Effect<void, Failure, Requirements>;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { delivery } = claim;
     const where = and(
         eq(lineupDelivery.sessionId, sessionId),
@@ -128,14 +125,14 @@ export const deliverOne = Effect.fn('Core.deliverLineup')(function* <Failure, Re
         })
     );
     const delivered = Effect.gen(function* () {
-        const stopped = yield* withCommunityLock({ id: communityId }, checked);
+        const stopped = yield* db.withCommunityLock({ id: communityId }, checked);
 
         if (isDefined(stopped)) {
             return stopped;
         }
 
         const { receipt, result } = yield* send;
-        const saved = yield* withCommunityLock(
+        const saved = yield* db.withCommunityLock(
             { id: communityId },
             Effect.gen(function* () {
                 const rows = yield* db.update(lineupDelivery).set(receipt).where(where).returning({ chatId: lineupDelivery.chatId });

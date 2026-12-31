@@ -1,5 +1,4 @@
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -12,7 +11,7 @@ import { adminNumbered } from './test-layer';
 import type { TelegramRecorderInterface } from '@rondo/telegram/testing';
 
 export const listGame = Effect.fn('Test.listGame')(function* (recorder: TelegramRecorderInterface, adminId: number, places: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const chatId = -adminId;
     const { communityId } = yield* seedSeason(`list-${adminId}`, { groupChatId: chatId, adminId });
     const admin = conversation(recorder, adminNumbered(adminId));

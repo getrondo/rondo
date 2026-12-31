@@ -1,11 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { membership } from '@rondo/db/schema/org.schema';
-import { auditLog } from '@rondo/db/schema/platform.schema';
-import { team, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, auditLog, membership, person, session, team, teamMember, telegramAccount, venue } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -22,7 +16,7 @@ import { createVenue, learnVenuePin, updateVenue } from '../src/venues/venue.ser
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned from activity', it => {
     it.effect('tracks joins, leaves and rejoins, and follows Telegram renames until an admin renames the player', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('members-fc'));
             const user = { id: 501n, firstName: 'Ivan' };
             const personId = yield* syncMember(communityId, user, 'active');
@@ -51,7 +45,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned 
 
     it.effect('adds players without Telegram, even with the same name', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('manual-fc'));
             const first = yield* createPerson({ communityId, displayName: 'Guest One', actorPersonId: null });
             const second = yield* createPerson({ communityId, displayName: 'Guest One', actorPersonId: null });
@@ -64,7 +58,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned 
 
     it.effect('creates, completes and renames venues, and recognizes them in later polls', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const config = seedConfig('venues-fc');
             const { communityId, venueIdByName } = yield* seedCommunity(config);
             const actorPersonId = yield* upsertTelegramUser({ id: 502n, firstName: 'Org' });
@@ -107,7 +101,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned 
 
     it.effect('reports how many played games have known players', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('coverage-fc'));
             const personId = yield* syncMember(communityId, { id: 503n, firstName: 'Solo' }, 'active');
             const ids = yield* Effect.all(

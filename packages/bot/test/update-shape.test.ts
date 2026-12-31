@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { processedUpdate } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, processedUpdate } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -20,7 +19,7 @@ const groupChat = { id: -100_500, type: 'supergroup', title: 'Football' };
 layer(menuTestLayer, { timeout: 60_000 })('shapes of updates', it => {
     it.effect('accepts unknown and broken updates without a claim, a call or their content in the log', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const before = yield* db.select().from(processedUpdate);
             const calls = recorder.calls.length;
             const logged: unknown[] = [];
@@ -57,7 +56,7 @@ layer(menuTestLayer, { timeout: 60_000 })('shapes of updates', it => {
 
     it.effect('accepts a chat type and a member status it does not know', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const chat = { ...groupChat, type: 'community' };
             yield* seedSeason('shape-unknown', { groupChatId: groupChat.id, adminId: 9045 });
             yield* handleUpdate({ update_id: 900_010, message: { message_id: 1, date: 1, chat, from: player, text: 'привет' } });

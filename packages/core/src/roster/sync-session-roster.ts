@@ -1,12 +1,10 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, lineupEntry, session, team, teamMember } from '@rondo/db';
 import { and, inArray, ne, not, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const syncSessionRoster = Effect.fn('Core.syncSessionRoster')(function* (sessionIds: readonly string[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isNotEmptyArray(sessionIds)) {
         return;

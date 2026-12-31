@@ -2,10 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { syncMember } from '@rondo/core/identity/telegram-user';
 import { loadDraft, markRosterChanged } from '@rondo/core/teams/team-draft.service';
-import { person, personAlias } from '@rondo/db/schema/identity.schema';
-import { teamDraft } from '@rondo/db/schema/play.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, personAlias, signup, teamDraft } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, inArray } from 'drizzle-orm';
 import * as Option from 'effect/Option';
@@ -61,7 +58,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
 
     it.effect('claims nothing when no admin was reached and keeps the late changes until someone hears of them', () =>
         record(function* ({ blocked, reached }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-unreached', { groupChatId: -3402, adminId: 344, players: 10 });
             blocked.add(344);
             blocked.add(42);
@@ -94,7 +91,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
 
     it.effect('clears the late changes before the note and gives its buttons the version that is stored', () =>
         record(function* ({ reached }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-note-version', { groupChatId: -3403, adminId: 345, players: 10 });
             yield* runTeamsTick(at('17:05'));
             const personId = yield* syncMember(communityId, { id: 34_599n, firstName: 'Later' }, 'active');
@@ -112,7 +109,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
 
     it.effect('takes a squad an organizer typed in the group as the draft, stops the proposal notes and posts that squad', () =>
         record(function* ({ recorder, reached }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId, people } = yield* teamsGame('teams-typed-squad', {
                 groupChatId: -3409,
                 adminId: 349,

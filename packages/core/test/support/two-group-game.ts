@@ -1,6 +1,4 @@
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, signup } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -15,7 +13,7 @@ import { seedGame } from '../../src/testing/seed-game';
 export { ownerApproval } from '../../src/testing/link-group';
 
 export const twoGroupGame = Effect.fn('test.twoGroupGame')(function* (slug: string, chats: readonly [number, number], base: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(slug);
 
     for (const [index, chatId] of chats.entries()) {
@@ -56,12 +54,12 @@ export const publishPlanned = Effect.fn('test.publishPlanned')(function* (
 // The competing write ends before the first send starts
 export const publishWhile = <Value, Failure>(
     target: { readonly communityId: string; readonly sessionId: string },
-    during: Effect.Effect<Value, Failure, Db>
+    during: Effect.Effect<Value, Failure, DbService>
 ) =>
     Effect.gen(function* () {
-        const db = yield* Db;
+        const db = yield* DbService;
         const telegram = yield* TelegramService;
-        const once = yield* Effect.cached(during.pipe(Effect.provideService(Db, db)));
+        const once = yield* Effect.cached(during.pipe(Effect.provideService(DbService, db)));
         const published = yield* publishPlanned(target).pipe(
             Effect.provideService(TelegramService, {
                 ...telegram,

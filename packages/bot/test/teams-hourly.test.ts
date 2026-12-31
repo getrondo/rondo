@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session, telegramPoll } from '@rondo/db';
 import { interruptSend, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -18,7 +16,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 const tick = (time: string) => setNow(at(time).getTime()).pipe(Effect.andThen(runTeamsTick(at(time))));
 const startAt = Effect.fn('test.startAt')(function* (sessionId: string, time: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db
         .update(session)
         .set({ startsAt: at(time) })
@@ -120,7 +118,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the hourly
         'delivers a late change held by the five-minute pause with the next vote, an admin tap in that game or the next hourly check, and a vote that changes nothing keeps the pause',
         () =>
             record(function* ({ notes, recorder }) {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const { sessionId } = yield* teamsGame('hourly-notes', { groupChatId: -3521, adminId: 387, players: 10 });
                 yield* startAt(sessionId, '18:30');
                 yield* db

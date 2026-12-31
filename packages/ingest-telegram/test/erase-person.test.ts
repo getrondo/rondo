@@ -10,12 +10,24 @@ import { setHomeColour } from '@rondo/core/teams/team.service';
 import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
 import { seedGame } from '@rondo/core/testing/seed-game';
-import { person, personAlias, telegramAccount, telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { community } from '@rondo/db/schema/org.schema';
-import { adminState, auditLog, pendingAction, pollVote } from '@rondo/db/schema/platform.schema';
-import { homeColour, lineupDelivery, lineupEntry } from '@rondo/db/schema/play.schema';
-import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import {
+    DbService,
+    adminState,
+    attendance,
+    auditLog,
+    community,
+    homeColour,
+    lineupDelivery,
+    lineupEntry,
+    pendingAction,
+    person,
+    personAlias,
+    pollVote,
+    session,
+    signup,
+    telegramAccount,
+    telegramAuthor
+} from '@rondo/db';
 import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -78,7 +90,7 @@ const importAll = (slug: string, author: Parameters<typeof messagesOf>[0] = know
 
 // Every text of every table, so a place nobody thought of fails the test
 const leaks = Effect.gen(function* () {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { rows: tables } = yield* db.execute<{ readonly name: string }>(sql`
         select format('%I.%I', table_schema, table_name) as name from information_schema.tables
         where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema')
@@ -98,7 +110,7 @@ const leaks = Effect.gen(function* () {
 });
 
 const countsOf = Effect.fn('test.countsOf')(function* (communityId: string, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const ofPerson = yield* db
         .select({ sessionId: attendance.sessionId })
         .from(attendance)
@@ -121,7 +133,7 @@ const countsOf = Effect.fn('test.countsOf')(function* (communityId: string, pers
 
 const rawsOf = (communityId: string) =>
     Effect.gen(function* () {
-        const db = yield* Db;
+        const db = yield* DbService;
         return yield* db
             .select({ date: session.localDate, raw: lineupEntry.raw })
             .from(lineupEntry)
@@ -131,7 +143,7 @@ const rawsOf = (communityId: string) =>
     });
 
 const prepare = Effect.fn('test.prepare')(function* (slug: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* importAll(slug);
     const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
     const communityId = home?.id ?? '';
@@ -168,7 +180,7 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
     it.effect('scrubs every stored name, keeps the counts, and neither an import nor the group brings them back', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'erase-fc';
             const { communityId, personId } = yield* prepare(slug);
             const before = yield* countsOf(communityId, personId);
@@ -244,7 +256,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('keeps a nickname of another player and that player, and scrubs only the entries of the erased one', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const slug = 'erase-shared-fc';
             yield* importAll(slug);
             const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
@@ -294,7 +306,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('refuses to rename or merge an erased person and leaves other people alone', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-rename-fc'));
             const personId = yield* syncMember(communityId, { id: 981n, firstName: 'Erased' }, 'active');
             const neighbourId = yield* syncMember(communityId, { id: 982n, firstName: 'Kept' }, 'active');
@@ -337,7 +349,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('unites the author rows of two erased people with one name', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-authors-fc'));
 
             for (const [id, seen] of [
@@ -372,7 +384,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('scrubs the guests that carry the name of their host, and keeps typed names and other guests', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('erase-guests-fc');
             const personId = yield* syncMember(communityId, { id: 961n, firstName: 'Hostess' }, 'active');
             const neighbourId = yield* syncMember(communityId, { id: 962n, firstName: 'Neighbour' }, 'active');

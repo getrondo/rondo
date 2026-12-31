@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { session, sessionChange } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session, sessionChange } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
@@ -31,7 +30,7 @@ export const updateSession = Effect.fn('Core.updateSession')(function* (
     timezone: string,
     actorPersonId: string | null
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db.transaction(() =>
         Effect.gen(function* () {
             const [current] = yield* db

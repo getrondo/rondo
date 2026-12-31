@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { person } from '@rondo/db/schema/identity.schema';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, telegramChat } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -37,7 +35,7 @@ const record = recordingTest(() => {
             )
         );
     const walkTeams = Effect.fn('test.walkTeams')(function* (locale: 'uk' | 'ru', id: number) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const toEditor = locale === 'uk' ? '⬅️ До складів' : '⬅️ К составам';
         const { people } = yield* teamsGame(`teams-width-${locale}`, { groupChatId: -3900 - id, adminId: id, players: 26, keepers: 4 });
         yield* db.update(person).set({ displayName: 'Volodymyr-Oleksandr Long' }).where(inArray(person.id, people));

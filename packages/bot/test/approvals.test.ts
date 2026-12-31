@@ -2,10 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { community, telegramChat } from '@rondo/db/schema/org.schema';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, pendingAction, session, signup, telegramChat } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -54,7 +51,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of another admin', it => {
     it.effect('closes an unheard request when a poll lookup fails and lets the requester ask again', () =>
         record(function* ({ twoAdmins, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, approver, helper } = yield* twoAdmins('approval-read-failure', 4297, -42_097);
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
@@ -151,7 +148,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
 
     it.effect('must be approved again after a change, and runs out at the kick-off', () =>
         record(function* ({ twoAdmins, writesTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver, helper, communityId } = yield* twoAdmins('approve-again', 4231, -42_031);
             yield* proposed(helper);
             const first = approver.screen();
@@ -243,7 +240,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
 
     it.effect('posts nothing and tells the owner when nobody can approve or the approver never opened the bot', () =>
         record(function* ({ twoAdmins, recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { helper, communityId } = yield* twoAdmins('approve-unheard', 4261, -42_061);
             yield* helper.type('/newgame');
             const form = helper.screen();
@@ -403,7 +400,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches of a group', it => {
     it.effect('mentions a promoted player in the group only after that switch was turned on', () =>
         record(function* ({ twoAdmins, recorder, writesTo, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver, communityId } = yield* twoAdmins('switch-mention', 4301, -43_001);
             yield* linkGroup(communityId, { chatId: -43_001, title: 'Games', isMentioning: false });
             yield* approver.type('/newgame');
@@ -454,7 +451,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
 
     it.effect('sends the notice of a switched off group to the admin to forward', () =>
         record(function* ({ twoAdmins, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver } = yield* twoAdmins('switch-off', 4311, -43_011);
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
@@ -475,7 +472,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
 
     it.effect('drops what was proposed before the group was opened', () =>
         record(function* ({ twoAdmins, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { approver, communityId } = yield* twoAdmins('switch-drain', 4321, -43_021);
             yield* linkGroup(communityId, { chatId: -43_021, title: 'Games', isPosting: false });
             const action = {

@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { venue, venueAlias } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gamePost, session, venue, venueAlias } from '@rondo/db';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -34,7 +31,7 @@ const aliasPattern = (value: string): string =>
     String.raw`(?<![\p{L}\p{N}])${escapePattern(value).replaceAll(' ', String.raw`\s+`)}(?![\p{L}\p{N}])`;
 
 export const findVenueByName = Effect.fn('Core.findVenueByName')(function* (communityId: string, name: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const wanted = normalizeVenueName(name);
     const [row] = yield* db
         .selectDistinct({ id: venue.id, name: venue.name, status: venue.status })
@@ -54,7 +51,7 @@ export const withKnownVenues = Effect.fn('Core.withKnownVenues')(function* (
     communityId: string,
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ id: venue.id, name: venue.name, kind: venue.kind, alias: venueAlias.aliasNorm })
         .from(venue)
@@ -73,7 +70,7 @@ export const withKnownVenues = Effect.fn('Core.withKnownVenues')(function* (
 });
 
 export const attachVenue = Effect.fn('Core.attachVenue')(function* (communityId: string, sessionId: string, venueId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db.transaction(() =>
         Effect.gen(function* () {
             const attached = yield* db
@@ -97,7 +94,7 @@ export const createVenue = Effect.fn('Core.createVenue')(function* (
     } & LocatedVenue
 ) {
     const { communityId, actorPersonId, name, sessionId, ...details } = input;
-    const db = yield* Db;
+    const db = yield* DbService;
 
     const known = yield* findVenueByName(communityId, name);
 
@@ -132,7 +129,7 @@ export const createVenue = Effect.fn('Core.createVenue')(function* (
 });
 
 export const requireVenue = Effect.fn('Core.requireVenue')(function* (communityId: string, venueId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ id: venue.id, status: venue.status })
         .from(venue)
@@ -147,7 +144,7 @@ export const updateVenue = Effect.fn('Core.updateVenue')(function* (input: {
     readonly patch: VenuePatch;
     readonly actorPersonId: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { alias, active, ...columns } = input.patch;
     const [before] = yield* db
         .select()
@@ -216,7 +213,7 @@ export const learnVenuePin = Effect.fn('Core.learnVenuePin')(function* (input: {
     readonly lng: number;
 }) {
     const { communityId, actorPersonId, title, address, lat, lng } = input;
-    const db = yield* Db;
+    const db = yield* DbService;
     const known = yield* findVenueByName(communityId, title);
 
     if (!isDefined(known)) {

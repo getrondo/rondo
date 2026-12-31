@@ -1,14 +1,23 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { priceRule } from '@rondo/db/schema/finance.schema';
-import { person, personAlias, telegramAuthor } from '@rondo/db/schema/identity.schema';
-import { fixture, squad } from '@rondo/db/schema/league.schema';
-import { activity, community } from '@rondo/db/schema/org.schema';
-import { team, teamColor, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { testDbLayer } from '@rondo/db/testing/test-db.layer';
+import {
+    DbService,
+    activity,
+    attendance,
+    community,
+    fixture,
+    person,
+    personAlias,
+    priceRule,
+    session,
+    squad,
+    team,
+    teamColor,
+    teamMember,
+    telegramAuthor,
+    venue
+} from '@rondo/db';
+import { testDbLayer } from '@rondo/db/testing';
 import { and, count, countDistinct, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -33,14 +42,14 @@ const messages = [
 const plan = assemblePlan(extractAll(messages, testConfig), '2025-06-30');
 
 const loadedCommunity = Effect.fn('test.loadedCommunity')(function* (slug: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(community).where(eq(community.slug, slug));
 
     return row?.id ?? '';
 });
 
 const countsOf = Effect.fn('test.countsOf')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const total = (rows: readonly { value: number }[]) => rows[0]?.value ?? 0;
 
     return {
@@ -83,7 +92,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading an import plan', it => {
         Effect.gen(function* () {
             const config = { ...testConfig, slug: 'writes-fc' };
             const stats = yield* loadPlan(config, plan, { fileSha256: 'sha', allowRemoval: true });
-            const db = yield* Db;
+            const db = yield* DbService;
             const communityId = yield* loadedCommunity(config.slug);
             const cancelled = yield* db
                 .select()
@@ -98,7 +107,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading an import plan', it => {
 
     it.effect('keeps curated aliases, venues and bot sessions when the same export is loaded again', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const config = { ...testConfig, slug: 'idempotent-fc' };
 
             yield* loadPlan(config, plan, { fileSha256: 'sha', allowRemoval: true });
@@ -156,7 +165,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading an import plan', it => {
     );
     it.effect('links an organizer author once a later run has the self alias', () =>
         Effect.gen(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const config = { ...testConfig, slug: 'late-self-fc' };
             const withoutSelf = assemblePlan(
                 extractAll(
@@ -215,7 +224,7 @@ layer(testDbLayer, { timeout: 60_000 })('loading an import plan', it => {
             ];
             yield* loadPlan(config, assemblePlan(extractAll(squads, config), '2025-06-30'), { fileSha256: 'sha', allowRemoval: true });
             yield* loadPlan(config, assemblePlan(extractAll(squads, config), '2025-06-30'), { fileSha256: 'sha', allowRemoval: true });
-            const db = yield* Db;
+            const db = yield* DbService;
             const communityId = yield* loadedCommunity(config.slug);
             const colours = yield* db.select().from(teamColor).where(eq(teamColor.communityId, communityId));
             const teams = yield* db

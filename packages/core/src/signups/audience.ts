@@ -1,15 +1,12 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, session, telegramChat } from '@rondo/db';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import type { GroupTarget } from '../interface/group-target.interface';
 
 const pollRefsOf = Effect.fn('Core.pollRefsOf')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({ chatId: messageRef.chatId, isPosting: telegramChat.isPosting, topicId: telegramChat.topicId })

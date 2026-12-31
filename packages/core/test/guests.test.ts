@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, lineupEntry, signup, team, teamMember } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -15,7 +13,7 @@ import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer'
 import { seedGame } from '../src/testing/seed-game';
 
 const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* finishPastSessions(new Date('2026-12-05T00:00:00Z'));
 
     return yield* db.select({ personId: attendance.personId }).from(attendance).where(eq(attendance.sessionId, sessionId));
@@ -24,7 +22,7 @@ const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => {
     it.effect('keeps a guest queued while a typed squad without a poll holds every seat', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-typed-seats', 2);
             const squad = yield* Effect.all(
                 [1, 2].map(index => syncMember(communityId, { id: BigInt(88_400 + index), firstName: `Seat${index}` }, 'active'))
@@ -56,7 +54,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('counts a typed squad member whose «no» is older than the squad and keeps the attendance of the undecided', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-older-no');
             const [stayed = '', early = '', late = '', undecided = ''] = yield* Effect.all(
                 [1, 2, 3, 4].map(index => syncMember(communityId, { id: BigInt(88_300 + index), firstName: `Typed${index}` }, 'active'))
@@ -89,7 +87,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('reconciles the automatic attendance with the final roster and keeps what an admin marked', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-reconciled');
             const [stayed = '', gone = '', marked = ''] = yield* Effect.all(
                 [1, 2, 3].map(index => syncMember(communityId, { id: BigInt(88_200 + index), firstName: `Final${index}` }, 'active'))
@@ -120,7 +118,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('keeps a guest inside his game: not found, not joinable elsewhere and never counted as attended', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-one-game');
             const host = yield* syncMember(communityId, { id: 88_001n, firstName: 'Hostname' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: host, status: 'in' });
@@ -155,7 +153,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('guests of one game', it => 
 
     it.effect('counts the bot-posted squad first, never a guest of any status and never someone who left', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-attended');
             const people = yield* Effect.all(
                 [1, 2, 3, 4].map(index => syncMember(communityId, { id: BigInt(88_100 + index), firstName: `Played${index}` }, 'active'))

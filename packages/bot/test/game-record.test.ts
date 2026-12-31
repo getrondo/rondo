@@ -4,9 +4,7 @@ import { erasePerson } from '@rondo/core/people/erase-person';
 import { createPerson, mergePeople } from '@rondo/core/people/people.service';
 import { loadGame } from '@rondo/core/record/game-record.service';
 import { recordResult } from '@rondo/core/teams/team-result';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { attendance } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, gamePost } from '@rondo/db';
 import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -21,7 +19,7 @@ import { postedNight } from './support/posted-night';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: string, afterMinutes = 60) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(gamePost).where(eq(gamePost.sessionId, sessionId));
     expect(row?.shown).toBeNull();
     yield* runTeamsTick(new Date(kickOff + afterMinutes * 60_000));
@@ -99,7 +97,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('stops the taps of a player an admin marked as absent', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { group, playerNumbered, people, sessionId } = yield* postedNight(recorder, 'record-absent', { adminId: 514, teams: 3 });
             yield* db.insert(attendance).values({ sessionId, personId: people[0] ?? '', outcome: 'no_show', source: 'manual' });
             yield* group.tap(playerNumbered(0), 'Червоні');

@@ -1,8 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { loadGame, winnerOf } from '@rondo/core/record/game-record.service';
-import { gameEntry } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gameEntry } from '@rondo/db';
 import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -110,7 +109,7 @@ layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
 
     it.effect('stores a tap once when Telegram delivers the same update again', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* matchNight('evening-again', { adminId: 612, groupChatId: -6120, teams: 2 });
             const admin = conversation(recorder, adminNumbered(612));
             yield* runTeamsTick(new Date(kickOff));

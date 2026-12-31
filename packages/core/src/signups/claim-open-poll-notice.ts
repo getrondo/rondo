@@ -1,7 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { auditLog } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, auditLog } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -9,11 +7,11 @@ import { recordAudit } from '../audit/record-audit';
 
 const action = 'poll.left_open';
 
-export const claimOpenPollNotice = Effect.fn('Core.claimOpenPollNotice')((communityId: string, sessionId: string) =>
-    withCommunityLock(
+export const claimOpenPollNotice = Effect.fn('Core.claimOpenPollNotice')(function* (communityId: string, sessionId: string) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { id: communityId },
         Effect.gen(function* () {
-            const db = yield* Db;
             const told = yield* db
                 .select({ id: auditLog.id })
                 .from(auditLog)
@@ -27,5 +25,5 @@ export const claimOpenPollNotice = Effect.fn('Core.claimOpenPollNotice')((commun
 
             return true;
         })
-    )
-);
+    );
+});

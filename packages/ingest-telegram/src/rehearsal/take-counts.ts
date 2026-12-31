@@ -1,4 +1,4 @@
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { sql, type SQL } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -51,7 +51,7 @@ const checksum = sql`select md5(coalesce(string_agg(line, '|' order by line), ''
 ) lines`;
 
 const valueOf = Effect.fn('Rehearsal.valueOf')(function* (query: SQL) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const result = yield* db.execute(query);
     const { rows } = yield* Schema.decodeUnknownEffect(ResultSchema)(result);
 

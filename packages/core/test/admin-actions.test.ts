@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { rating } from '@rondo/db/schema/play.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, rating, signup } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -29,7 +27,7 @@ const record = recordingTest(() => {
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, one by one', it => {
     it.effect('grants admin rights and sets a confidential level', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gaps-admin'));
             const personId = yield* syncMember(communityId, { id: 6001n, firstName: 'Helper' }, 'active');
             const granted = yield* confirmAsOwner(communityId, { _tag: 'grant_admin', personId }, -555n);
@@ -89,7 +87,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
 
     it.effect('publishes line-ups with names, colours and the place, never levels, and mentions a promoted player', () =>
         record(function* ({ recorder, postsSince }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-teams'));
             const sessionId = yield* createSession({
                 communityId,

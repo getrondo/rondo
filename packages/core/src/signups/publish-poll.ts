@@ -1,8 +1,7 @@
 // This poll and the stopPoll of deleteSession run inside a transaction: each ends within 10 seconds and waits at most 3 for a rate limit
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { PollChoiceEnum, type ActionResultSchema } from '@rondo/contracts';
-import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, telegramPoll } from '@rondo/db';
 import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -37,7 +36,7 @@ interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, S
 export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements>(
     input: PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements>
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { group: target, approval } = input;
     const { chatId } = target;
     const sentMessage = yield* Ref.make<number | null>(null);

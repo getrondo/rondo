@@ -9,9 +9,7 @@ import { getSession } from '@rondo/core/sessions/session.service';
 import { claimOpenPollNotice } from '@rondo/core/signups/claim-open-poll-notice';
 import { closureOf, titlesOfChats } from '@rondo/core/signups/poll-chats';
 import { addDays } from '@rondo/core/utils/add-days.util';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -28,7 +26,7 @@ import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
 const offerMs = 30 * 24 * 60 * 60_000;
 
 const hasOffer = Effect.fn('Bot.hasClosureOffer')(function* (action: typeof ActionSchema.Type, sessionId: string, tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const now = yield* DateTime.nowAsDate;
     const offers = yield* db
         .select({ id: pendingAction.id })
@@ -76,7 +74,8 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
         const summary = yield* describeAction(action, locale, communityId);
         const windowMs = isDeletion ? deletableMs : offerMs;
         const propose = proposeAction({ communityId, tgUserId, action, summary, windowMs });
-        const actionId = yield* withCommunityLock(
+        const db = yield* DbService;
+        const actionId = yield* db.withCommunityLock(
             { id: communityId },
             hasOffer(action, sessionId, tgUserId).pipe(Effect.flatMap(isOffered => (isOffered ? Effect.succeed(null) : propose)))
         );

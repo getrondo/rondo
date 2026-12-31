@@ -6,9 +6,7 @@ import { createSession } from '@rondo/core/sessions/session.service';
 import { linkGroup } from '@rondo/core/testing/link-group';
 import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { personAlias } from '@rondo/db/schema/identity.schema';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction, personAlias } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { desc, eq } from 'drizzle-orm';
@@ -54,7 +52,7 @@ const model = new MockLanguageModelV4({
 
 const ask = (communityId: string, toolName: string, input: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
-        const db = yield* Db;
+        const db = yield* DbService;
         nextCall = { toolName, input };
         yield* runAssistant({
             communityId,
@@ -84,7 +82,7 @@ const ask = (communityId: string, toolName: string, input: Readonly<Record<strin
 layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { timeout: 60_000 })('assistant proposals', it => {
     it.effect('builds the right action for every propose tool', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('tools-fc'));
             const venueId = venueIdByName.get('Park Field') ?? '';
             const sessionId = yield* createSession({
@@ -172,7 +170,7 @@ layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { time
 
     it.effect('stores the group and the topic of a poll, names them, and is refused when they changed', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('tools-place'));
             yield* linkGroup(communityId, { chatId: -9501, title: 'Games', topicId: 7 });
             const { payload } = yield* ask(communityId, 'propose_create_session', {

@@ -1,8 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, gamePost, messageRef } from '@rondo/db';
 import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -37,7 +34,7 @@ const notFound = /message to edit not found/iu;
 export type PostState = 'none' | 'busy' | 'sent' | 'uncertain';
 
 export const postRowOf = Effect.fn('Core.postRowOf')(function* (sessionId: string, kind: Kind = 'record') {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(gamePost).where(postKey(sessionId, kind));
 
     return row;
@@ -53,7 +50,7 @@ export const postStateOf = (row: typeof gamePost.$inferSelect | undefined, now: 
 
 // Telegram did not say whether the post arrived. A tap on it does
 export const adoptPost = Effect.fn('Core.adoptPost')(function* (sessionId: string, chatId: bigint, messageId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db
         .update(gamePost)
         .set({ status: 'sent', messageId, shown: null })
@@ -83,9 +80,9 @@ export const gamePosts = <Failure, Requirements>(
     const spacingMs = kind === 'list' ? 3000 : 0;
 
     const confirmPost = Effect.fn('Core.confirmPost')(function* (sessionId: string, sent: Rendered, now: Date, nextEditAt: Date | null) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const key = postKey(sessionId, kind);
-        return yield* withCommunityLock(
+        return yield* db.withCommunityLock(
             { id: sent.communityId },
             Effect.gen(function* () {
                 // A concurrent vote must invalidate the receipt even if the previous mark was already null
@@ -109,7 +106,7 @@ export const gamePosts = <Failure, Requirements>(
     });
 
     const editOnce = Effect.fn('Core.editPostOnce')(function* (sessionId: string, deadline: Date) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const now = yield* DateTime.nowAsDate;
         const key = postKey(sessionId, kind);
         const [row] = yield* db
@@ -176,7 +173,7 @@ export const gamePosts = <Failure, Requirements>(
     });
 
     const claimPost = Effect.fn('Core.claimPost')(function* ({ sessionId, target, isAgain, now }: Publication) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const row = yield* postRowOf(sessionId, kind);
         const state = postStateOf(row, now);
         if (state === 'sent' || state === 'busy' || (state === 'uncertain' && !isAgain) || (kind === 'list' && isDefined(row))) {
@@ -199,10 +196,10 @@ export const gamePosts = <Failure, Requirements>(
     });
 
     const publishPost = Effect.fn('Core.publishPost')(function* (input: Publication) {
-        const db = yield* Db;
+        const db = yield* DbService;
         const { sessionId, target, approval, now } = input;
         const sent = yield* render(sessionId, now);
-        const { state, isClaimed } = yield* withCommunityLock({ id: sent.communityId }, claimPost(input));
+        const { state, isClaimed } = yield* db.withCommunityLock({ id: sent.communityId }, claimPost(input));
         if (!isClaimed) {
             return state;
         }

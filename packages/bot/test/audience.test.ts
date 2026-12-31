@@ -1,8 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { footballHistory } from '@rondo/core/menu/game-history.repository';
-import { extraction, ingestRun, messageRef, sourceRef } from '@rondo/db/schema/platform.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, extraction, ingestRun, messageRef, signup, sourceRef } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -15,7 +13,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
 
 const importPosts = Effect.fn('test.importPosts')(function* (communityId: string, posted: readonly (typeof messageRef.$inferSelect)[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [run] = yield* db
         .insert(ingestRun)
         .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
@@ -60,7 +58,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
 
     it.effect('posts the Friday to both groups as one poll and one forward, and counts a vote from the copy once', () =>
         record(function* ({ recorder, pollIdIn, callsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, park } = yield* seedSeason('aud-both', { groupChatId: -4011, adminId: 702 });
             yield* seedSecondGroup(communityId, { main: -4011, second: -4012, venueId: park });
             const admin = conversation(recorder, adminNumbered(702));
@@ -134,7 +132,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
 
     it.effect('posts the usual Wednesday to the second group when its games came from an import', () =>
         record(function* ({ recorder, callsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, park } = yield* seedSeason('aud-imported', { groupChatId: -4091, adminId: 709 });
             yield* seedSecondGroup(communityId, { main: -4091, second: -4092, venueId: park });
             yield* importPosts(communityId, yield* db.delete(messageRef).where(eq(messageRef.chatId, -4092n)).returning());
@@ -152,7 +150,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
 
     it.effect('posts once to a group whose games the bot and an import both know', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, park } = yield* seedSeason('aud-known-twice', { groupChatId: -4101, adminId: 710 });
             yield* seedSecondGroup(communityId, { main: -4101, second: -4102, venueId: park });
             yield* importPosts(communityId, yield* db.select().from(messageRef).where(eq(messageRef.chatId, -4102n)));

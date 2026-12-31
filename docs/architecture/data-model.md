@@ -2,7 +2,7 @@
 
 Rondo's relational model, derived from 3.5 years of real community history (see
 [community analysis](../research/community-analysis.md)) and the [epics](../epics/README.md).
-PostgreSQL 18 is the single source of truth. The schema is code: `packages/db/src/schema/*.schema.ts` (Drizzle), migrations in `packages/db/drizzle/`.
+PostgreSQL 18 is the single source of truth. The schema is code: Drizzle tables in `packages/db/src/*/table/` and their Postgres schemas and enums in `packages/db/src/*/constant/`, migrations in `packages/db/drizzle/`.
 
 ## Design principles
 

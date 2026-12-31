@@ -1,5 +1,4 @@
-import { team, teamColor, teamMember } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, team, teamColor, teamMember } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { setNow } from './fixed-clock';
@@ -18,7 +17,7 @@ export const matchNight = Effect.fn('test.matchNight')(function* (
     slug: string,
     options: { readonly adminId: number; readonly groupChatId: number | null; readonly teams: number }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const game = yield* teamsGame(slug, { ...options, players: options.teams * 4 + 1 });
 
     for (const [index, colour] of colours.slice(0, options.teams).entries()) {

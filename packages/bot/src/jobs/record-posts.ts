@@ -4,10 +4,7 @@ import { requireSession } from '@rondo/core/sessions/session.service';
 import { playerList } from '@rondo/core/signups/player-list';
 import { storedTeams } from '@rondo/core/teams/lineup-of-draft';
 import { addMillis } from '@rondo/core/utils/add-millis.util';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gamePost, session, telegramChat } from '@rondo/db';
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -20,7 +17,7 @@ import { postScreenIn } from '../menu/record/record.screens';
 const askForMs = 6 * 60 * 60_000;
 
 const offerPost = Effect.fn('Bot.offerPost')(function* (game: { readonly id: string; readonly communityId: string }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const target = yield* postTargetOf(game.communityId, game.id).pipe(refusedAsNone);
 
     if (Option.isNone(target) || (yield* storedTeams(game.id)).length < 2) {
@@ -37,7 +34,7 @@ const offerPost = Effect.fn('Bot.offerPost')(function* (game: { readonly id: str
 
 // Repairs a post whose last edit did not reach Telegram
 export const repairPosts = Effect.fn('Bot.repairPosts')(function* (now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const outdated = yield* db
         .select({ sessionId: gamePost.sessionId, kind: gamePost.kind })
         .from(gamePost)
@@ -60,7 +57,7 @@ export const repairPosts = Effect.fn('Bot.repairPosts')(function* (now: Date) {
 
 // Asks the approver once per game
 export const offerPosts = Effect.fn('Bot.offerPosts')(function* (now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const started = yield* db
         .select({ id: session.id, communityId: session.communityId })
         .from(session)

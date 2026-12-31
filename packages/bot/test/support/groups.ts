@@ -1,8 +1,7 @@
 import { grantAdmin } from '@rondo/core/access/admin-access';
 import { loadGroups } from '@rondo/core/community/group-settings';
 import { ensureMembership, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -58,7 +57,7 @@ export const botIs = (chatId: number, from: Status, to: Status, rights: Readonly
 export { linkGroup } from '@rondo/core/testing/link-group';
 
 export const chatRow = Effect.fn('test.chatRow')(function* (chatId: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select()
         .from(telegramChat)

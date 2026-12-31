@@ -1,10 +1,9 @@
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction } from '@rondo/db';
 import { and, lt, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 export const removeActionTexts = Effect.fn('Core.removeActionTexts')(function* (createdBefore: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const kept = sql`(
         select coalesce(jsonb_object_agg(key, value), '{}'::jsonb)
         from jsonb_each(${pendingAction.payload})

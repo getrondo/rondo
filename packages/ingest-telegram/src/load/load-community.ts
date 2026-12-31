@@ -1,10 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { teamBadges } from '@rondo/core/config/team-badges';
-import { priceRule } from '@rondo/db/schema/finance.schema';
-import { fixture } from '@rondo/db/schema/league.schema';
-import { activity, community } from '@rondo/db/schema/org.schema';
-import { teamColor } from '@rondo/db/schema/play.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
+import { activity, community, fixture, priceRule, teamColor, venue } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

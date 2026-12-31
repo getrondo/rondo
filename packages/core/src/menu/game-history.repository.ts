@@ -1,9 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { activity, community } from '@rondo/db/schema/org.schema';
-import { messageRef, pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, activity, community, messageRef, pendingAction, session, telegramPoll, venue } from '@rondo/db';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -31,7 +27,7 @@ export const footballHistory = Effect.fn('Core.footballHistory')(function* (
     since: string,
     kinds: readonly `${VenueKindEnum}`[]
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({
             localDate: session.localDate,
@@ -74,7 +70,7 @@ export const footballHistory = Effect.fn('Core.footballHistory')(function* (
 });
 
 export const plannedFootball = Effect.fn('Core.plannedFootball')(function* (communityId: string, from: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({
             sessionId: session.id,
@@ -98,7 +94,7 @@ export const plannedFootball = Effect.fn('Core.plannedFootball')(function* (comm
 });
 
 export const venueChoices = Effect.fn('Core.venueChoices')(function* (communityId: string, kinds: readonly `${VenueKindEnum}`[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({
@@ -113,7 +109,7 @@ export const venueChoices = Effect.fn('Core.venueChoices')(function* (communityI
 });
 
 export const hasOpenPoll = Effect.fn('Core.hasOpenPoll')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ pollId: telegramPoll.pollId })
         .from(telegramPoll)
@@ -124,7 +120,7 @@ export const hasOpenPoll = Effect.fn('Core.hasOpenPoll')(function* (sessionId: s
 });
 
 export const lastPollChatOf = Effect.fn('Core.lastPollChatOf')(function* (tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ chatId: sql<string | null>`${pendingAction.payload} ->> 'chatId'` })
         .from(pendingAction)
@@ -142,7 +138,7 @@ export const lastPollChatOf = Effect.fn('Core.lastPollChatOf')(function* (tgUser
 });
 
 export const createdGamesBy = Effect.fn('Core.createdGamesBy')(function* (tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ count: sql<number>`count(*)::int` })
         .from(pendingAction)

@@ -1,7 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community, roleGrant } from '@rondo/db/schema/org.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, roleGrant, telegramAccount } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Config from 'effect/Config';
 import * as Context from 'effect/Context';
@@ -37,7 +35,7 @@ export class Access extends Context.Service<Access, AccessPolicy>()('@rondo/core
 }
 
 export const adminCommunityIds = Effect.fn('Core.adminCommunityIds')(function* (tgUserId: bigint) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const access = yield* Access;
 
     if (access.ownerTgUserIds.has(tgUserId)) {
@@ -66,7 +64,7 @@ export const grantAdmin = Effect.fn('Core.grantAdmin')(function* (input: {
     readonly personId: string;
     readonly grantedBy: string | null;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const existing = yield* db
         .select({ id: roleGrant.id })
         .from(roleGrant)
@@ -87,7 +85,7 @@ export const grantAdmin = Effect.fn('Core.grantAdmin')(function* (input: {
 });
 
 export const adminPersonIds = Effect.fn('Core.adminPersonIds')(function* (communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const access = yield* Access;
     const granted = yield* db
         .select({ personId: roleGrant.personId })

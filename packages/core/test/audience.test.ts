@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { extraction, importedPoll, ingestRun, messageRef, sourceRef } from '@rondo/db/schema/platform.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, extraction, importedPoll, ingestRun, messageRef, signup, sourceRef } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -50,7 +48,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('posts the poll to the chosen chat, forwards it to another and sends notices where the poll is', () =>
         record(function* ({ recorder, callsTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('audience-forward'));
             yield* link(communityId, main, 'Main');
             yield* link(communityId, second, 'Second');
@@ -133,7 +131,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('sends notices only to chats still linked to the game community or the admin chat, and never to a stand-in', () =>
         record(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('audience-filter'));
             const { communityId: other } = yield* seedCommunity(seedConfig('audience-filter-other'));
             yield* link(communityId, -7101, 'Main');
@@ -171,7 +169,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('knows the chats in which the poll of an imported game was posted', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('audience-import'));
             const venueId = venueIdByName.get('Park Field') ?? null;
             const game = {
@@ -234,7 +232,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('does not offer to post an imported game that already has an organizer poll', () =>
         record(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('audience-planned'));
             const game = {
                 communityId,

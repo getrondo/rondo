@@ -1,10 +1,7 @@
 import { isDefined, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { GameDecisionRowSchema } from '@rondo/contracts';
 import { syncSessionRoster } from '@rondo/core/roster/sync-session-roster';
-import { activity, community } from '@rondo/db/schema/org.schema';
-import { session, sessionChange } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, activity, community, session, sessionChange } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -33,7 +30,7 @@ export const parseGameDecisions = Effect.fn('Approvals.parseGameDecisions')((fil
 );
 
 const decidedGames = Effect.fn('Approvals.decidedGames')(function* (slug: string, { date, sport }: GameDecision) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({
@@ -53,11 +50,11 @@ const decidedGames = Effect.fn('Approvals.decidedGames')(function* (slug: string
         .where(and(eq(community.slug, slug), eq(session.localDate, date), eq(activity.sport, sport)));
 });
 
-export const loadGameDecisions = Effect.fn('Approvals.loadGameDecisions')(({ slug, decisions, decidedAt }: GameDecisions) =>
-    withCommunityLock(
+export const loadGameDecisions = Effect.fn('Approvals.loadGameDecisions')(function* ({ slug, decisions, decidedAt }: GameDecisions) {
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { slug },
         Effect.gen(function* () {
-            const db = yield* Db;
             const missing: string[] = [];
             const ambiguous: string[] = [];
             let changed = 0;
@@ -85,8 +82,8 @@ export const loadGameDecisions = Effect.fn('Approvals.loadGameDecisions')(({ slu
 
             return { decisions: decisions.length, changed, missing, ambiguous };
         })
-    )
-);
+    );
+});
 
 export const compareGameDecisions = Effect.fn('Approvals.compareGameDecisions')(function* (
     slug: string,

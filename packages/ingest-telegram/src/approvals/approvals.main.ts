@@ -1,6 +1,6 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import * as Config from 'effect/Config';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -46,4 +46,4 @@ const program = Effect.gen(function* () {
     return yield* Effect.logInfo('Approvals compared', compared);
 });
 
-NodeRuntime.runMain(program.pipe(Effect.provide([NodeServices.layer, Db.layer])));
+NodeRuntime.runMain(program.pipe(Effect.provide([NodeServices.layer, DbService.layer])));

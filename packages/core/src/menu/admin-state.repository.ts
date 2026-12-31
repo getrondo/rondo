@@ -1,7 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { DraftSchema } from '@rondo/contracts';
-import { adminState } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, adminState } from '@rondo/db';
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -31,7 +30,7 @@ const valuesOf = Effect.fn('Core.adminStateValues')(function* (input: AdminState
 });
 
 export const saveAdminState = Effect.fn('Core.saveAdminState')(function* (input: AdminStateInput) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const values = yield* valuesOf(input);
     const [row] = yield* db
         .insert(adminState)
@@ -43,7 +42,7 @@ export const saveAdminState = Effect.fn('Core.saveAdminState')(function* (input:
 });
 
 export const replaceAdminState = Effect.fn('Core.replaceAdminState')(function* (input: AdminStateInput, expected: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const values = yield* valuesOf(input);
     const [row] = yield* db
         .update(adminState)
@@ -55,7 +54,7 @@ export const replaceAdminState = Effect.fn('Core.replaceAdminState')(function* (
 });
 
 export const loadAdminState = Effect.fn('Core.loadAdminState')(function* (tgUserId: bigint, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select()
         .from(adminState)
@@ -65,7 +64,7 @@ export const loadAdminState = Effect.fn('Core.loadAdminState')(function* (tgUser
 });
 
 export const takeAwaiting = Effect.fn('Core.takeAwaiting')(function* (tgUserId: bigint, revision: number, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const live = yield* loadAdminState(tgUserId, now);
 
     if (Option.isNone(live) || !isDefined(live.value.awaiting) || live.value.revision !== revision) {
@@ -82,7 +81,7 @@ export const takeAwaiting = Effect.fn('Core.takeAwaiting')(function* (tgUserId: 
 });
 
 export const consumeAdminState = Effect.fn('Core.consumeAdminState')(function* (tgUserId: bigint, revision: number, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .update(adminState)
         .set({ awaiting: null, expiresAt: gone, revision: nextRevision })
@@ -93,7 +92,7 @@ export const consumeAdminState = Effect.fn('Core.consumeAdminState')(function* (
 });
 
 export const moveAdminMessage = Effect.fn('Core.moveAdminMessage')(function* (tgUserId: bigint, messageId: number, revision: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db
         .update(adminState)
@@ -106,7 +105,7 @@ export const clearAdminState = Effect.fn('Core.clearAdminState')(function* (
     tgUserId: bigint,
     scope?: { readonly messageId: number; readonly now: Date }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const onMessage = isDefined(scope)
         ? [or(isNull(adminState.messageId), eq(adminState.messageId, scope.messageId), lte(adminState.expiresAt, scope.now))]
         : [];

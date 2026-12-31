@@ -4,11 +4,7 @@ import { syncMember } from '@rondo/core/identity/telegram-user';
 import { joinGame } from '@rondo/core/signups/roster.service';
 import { recordResult } from '@rondo/core/teams/team-result';
 import { setTier } from '@rondo/core/teams/team.service';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { community } from '@rondo/db/schema/org.schema';
-import { messageRef } from '@rondo/db/schema/platform.schema';
-import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, community, lineupEntry, messageRef, person, team, teamMember, telegramAccount } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -42,7 +38,7 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting the teams', it => {
     it.effect('posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice', () =>
         record(function* ({ recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId, communityId, people } = yield* teamsGame('teams-post-group', {
                 groupChatId: -3201,
                 adminId: 321,
@@ -92,7 +88,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
         'sends one clean message to forward when the audience is the admin, sends nothing again without changes and a marked new one after a change',
         () =>
             record(function* ({ recorder, sentTo }) {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const { sessionId, communityId } = yield* teamsGame('teams-post-private', {
                     groupChatId: -3202,
                     adminId: 322,
@@ -179,7 +175,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
 
     it.effect('shows @handles instead of names when the community asks for it and keeps guests plain', () =>
         record(function* ({ recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* teamsGame('teams-post-handles', { groupChatId: -3203, adminId: 324, players: 8 });
             yield* db
                 .update(community)
@@ -227,7 +223,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
 
     it.effect('names a group and me together, refreshes a changed preview and resends an unknown delivery only from its own button', () =>
         record(function* ({ recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-post-mixed', { groupChatId: -3206, adminId: 326, players: 8 });
             yield* db
                 .insert(messageRef)
@@ -269,7 +265,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
 
     it.effect('posts its own line-up next to an organizer post and a forwarded copy and edits only its own message', () =>
         record(function* ({ recorder, sentTo }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-post-own', { groupChatId: -3208, adminId: 328, players: 8 });
             yield* deliver({
                 message: {

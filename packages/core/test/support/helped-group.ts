@@ -1,5 +1,4 @@
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -39,7 +38,7 @@ export const helped = Effect.fn('test.helped')(function* (slug: string, chatId: 
         sessionId,
         ask: (action: typeof ActionSchema.Type) =>
             Effect.gen(function* () {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const actionId = yield* proposeAs(communityId, BigInt(helper), action);
                 // The time of the test is not the time of the database
                 yield* db
@@ -53,7 +52,7 @@ export const helped = Effect.fn('test.helped')(function* (slug: string, chatId: 
 });
 
 export const actionRow = Effect.fn('test.actionRow')(function* (actionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
 
     return row;

@@ -1,8 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { ClosesSchema } from '@rondo/contracts';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction, session } from '@rondo/db';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -16,7 +14,7 @@ const decodeCloses = Schema.decodeUnknownOption(Schema.Struct({ closes: ClosesSc
 
 // A cancelled game needs the ✅ of its cancellation. After a played one the ✅ of the poll and its forwards counts
 export const closureApproval = Effect.fn('Core.closureApproval')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
     const approver = isDefined(game) ? yield* approverOf(game.communityId) : Option.none();
     const poll = yield* openPollOf(sessionId);

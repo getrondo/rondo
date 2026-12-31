@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { attendance, signup, signupEvent } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, attendance, person, signup, signupEvent } from '@rondo/db';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -36,7 +34,7 @@ const setStatus = Effect.fn('Core.setRosterStatus')(function* (
     personId: string,
     status: 'in' | 'out' | 'waitlisted'
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [previous] = yield* db
         .select({ id: signup.id, status: signup.status })
         .from(signup)
@@ -67,7 +65,7 @@ export const addGuests = Effect.fn('Core.addGuests')(function* (
     change: RosterChange,
     guest: { readonly hostPersonId: string | null; readonly count: number; readonly name: string | null; readonly isOverLimit?: boolean }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db.transaction(() =>
         Effect.gen(function* () {
@@ -136,16 +134,16 @@ export const addGuests = Effect.fn('Core.addGuests')(function* (
     );
 });
 
-const markNoShow = (change: RosterChange, personId: string) =>
-    Db.use(db =>
-        db
-            .insert(attendance)
-            .values({ sessionId: change.sessionId, personId, outcome: 'no_show', source: 'manual', recordedBy: change.actorPersonId })
-            .onConflictDoUpdate({ target: [attendance.sessionId, attendance.personId], set: { outcome: 'no_show', source: 'manual' } })
-    );
+const markNoShow = Effect.fn('Core.markNoShow')(function* (change: RosterChange, personId: string) {
+    const db = yield* DbService;
+    return yield* db
+        .insert(attendance)
+        .values({ sessionId: change.sessionId, personId, outcome: 'no_show', source: 'manual', recordedBy: change.actorPersonId })
+        .onConflictDoUpdate({ target: [attendance.sessionId, attendance.personId], set: { outcome: 'no_show', source: 'manual' } });
+});
 
 export const markedNoShows = Effect.fn('Core.markedNoShows')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const rows = yield* db
         .select({ personId: attendance.personId })
         .from(attendance)
@@ -156,7 +154,7 @@ export const markedNoShows = Effect.fn('Core.markedNoShows')(function* (sessionI
 
 // After the game a no-show is attendance only: the sign-up stays and nobody moves up
 export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: RosterChange, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if ((yield* markedNoShows(change.sessionId)).has(personId)) {
         const row = and(eq(attendance.sessionId, change.sessionId), eq(attendance.personId, personId));
@@ -177,7 +175,7 @@ export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: Ro
 });
 
 export const guestsOf = Effect.fn('Core.guestsOf')(function* (sessionId: string, hostPersonId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .select({ personId: signup.personId })
@@ -196,7 +194,7 @@ export const removeFromGame = Effect.fn('Core.removeFromGame')(function* (
     change: RosterChange,
     removal: { readonly personId: string; readonly withGuests: boolean; readonly isNoShow: boolean }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db.transaction(() =>
         Effect.gen(function* () {
@@ -228,7 +226,7 @@ export const removeFromGame = Effect.fn('Core.removeFromGame')(function* (
 });
 
 export const joinGame = Effect.fn('Core.joinGame')(function* (change: RosterChange, personIds: readonly string[], isOverLimit = false) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isNotEmptyArray(personIds)) {
         return { joined: [], waiting: [] };
@@ -288,7 +286,7 @@ export const joinGame = Effect.fn('Core.joinGame')(function* (change: RosterChan
 });
 
 export const joinCandidates = Effect.fn('Core.joinCandidates')(function* (communityId: string, sessionId: string, limit: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const result = yield* db.execute(sql`
         with game as (select local_date from scheduling.session where id = ${sessionId}::uuid and community_id = ${communityId}::uuid)
         select person.id as person_id, person.display_name, count(played.session_id)::int as games

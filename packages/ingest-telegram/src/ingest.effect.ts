@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { CommunitySettingsSchema } from '@rondo/contracts';
 import { instantToLocalDate } from '@rondo/core/extract/zoned-time';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService } from '@rondo/db';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -172,7 +172,8 @@ export const importMessages = Effect.fn('IngestTelegram.importMessages')(functio
     const lastSent = messages.findLast(message => isDefined(message.sentAt))?.sentAt ?? now;
     const asOf = instantToLocalDate(lastSent, config.timeZone);
 
-    return yield* withCommunityLock(
+    const db = yield* DbService;
+    return yield* db.withCommunityLock(
         { slug: config.slug },
         Effect.gen(function* () {
             yield* assertKnownChats(config);

@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { ActionSchema, type ActionFailureSchema, type ActionResultSchema, type LocaleEnum } from '@rondo/contracts';
-import { pendingAction } from '@rondo/db/schema/platform.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, pendingAction } from '@rondo/db';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as DateTime from 'effect/DateTime';
@@ -54,7 +53,7 @@ export const proposeAction = Effect.fn('Core.proposeAction')(function* (input: {
     readonly now?: Date;
     readonly windowMs?: number;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const now = input.now ?? (yield* DateTime.nowAsDate);
     const payload = yield* Schema.encodeEffect(ActionSchema, { onExcessProperty: 'error' })(input.action).pipe(Effect.orDie);
     const [row] = yield* db
@@ -84,7 +83,7 @@ const withdrawnBy = (tgUserId: bigint, actionId: string) =>
     and(eq(pendingAction.requestedByTgUserId, tgUserId), sql`${pendingAction.id}::text = ${latestOf(actionId)}`);
 
 const failProposal = Effect.fn('Core.failProposal')(function* (actionId: string, failure: typeof ActionFailureSchema.Type) {
-    const db = yield* Db;
+    const db = yield* DbService;
     yield* db
         .update(pendingAction)
         .set({ status: 'failed', result: { failure } })
@@ -105,7 +104,7 @@ const passOn = Effect.fn('Core.passOn')(function* (
         return null;
     }
 
-    const db = yield* Db;
+    const db = yield* DbService;
     const { id, summary, requestedByTgUserId: requestedBy } = proposed;
     const approver = yield* approverOf(proposed.communityId).pipe(Effect.map(found => Option.getOrNull(found)));
 
@@ -162,7 +161,7 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
     action: typeof ActionSchema.Type,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     if (yield* isRequestOver(proposed, action, { context, now })) {
         yield* db
             .update(pendingAction)
@@ -207,7 +206,7 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
 const reportCutOff = Effect.fn('Core.reportCutOff')(function* (actionId: string, tgUserId: bigint, now: Date) {
     const uncertain: typeof ActionFailureSchema.Type = { code: 'result_uncertain' };
     const decided = and(eq(pendingAction.id, actionId), decidedBy(tgUserId));
-    const db = yield* Db;
+    const db = yield* DbService;
     const [cutOff] = yield* db
         .update(pendingAction)
         .set({ status: 'failed', result: { failure: uncertain } })
@@ -234,10 +233,10 @@ export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
     readonly actionId: string;
     readonly tgUserId: bigint;
     readonly confirm: boolean;
-    readonly context: (communityId: string, requester: bigint) => Effect.Effect<ActionContext, never, Db>;
+    readonly context: (communityId: string, requester: bigint) => Effect.Effect<ActionContext, never, DbService>;
     readonly now?: Date;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const now = input.now ?? (yield* DateTime.nowAsDate);
     const decided = and(eq(pendingAction.id, input.actionId), decidedBy(input.tgUserId));
     const answered = input.confirm ? decided : or(decided, withdrawnBy(input.tgUserId, input.actionId));
@@ -347,7 +346,7 @@ export const closeUnheard = (actionId: string, code: 'approver_unreachable' | 'u
     failProposal(actionId, { code });
 
 export const expireStaleActions = Effect.fn('Core.expireStaleActions')(function* (now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     yield* db
         .update(pendingAction)
@@ -357,7 +356,7 @@ export const expireStaleActions = Effect.fn('Core.expireStaleActions')(function*
 
 // Requests that ended without an answer, each handed out once to tell who asked
 export const takeExpiredRequests = Effect.fn('Core.takeExpiredRequests')(function* () {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .update(pendingAction)

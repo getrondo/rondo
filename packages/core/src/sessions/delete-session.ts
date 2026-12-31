@@ -1,9 +1,18 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { importedPoll, messageRef, pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { gamePost, lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import {
+    DbService,
+    gamePost,
+    importedPoll,
+    lineupEntry,
+    messageRef,
+    pendingAction,
+    pollVote,
+    session,
+    signup,
+    teamMember,
+    telegramAccount,
+    telegramPoll
+} from '@rondo/db';
 import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, count, eq, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -20,7 +29,7 @@ import { writeToChat, type Approval } from '../telegram/write-to-chat';
 import { addMillis } from '../utils/add-millis.util';
 
 export const hasOnlyAdminVotes = Effect.fn('Core.hasOnlyAdminVotes')(function* (communityId: string, sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const admins = yield* adminPersonIds(communityId);
     const signed = yield* db
         .select({ personId: signup.personId, guestOf: signup.guestOfPersonId })
@@ -43,7 +52,7 @@ export const hasOnlyAdminVotes = Effect.fn('Core.hasOnlyAdminVotes')(function* (
 });
 
 const isDeletableGame = Effect.fn('Core.isDeletableGame')(function* (communityId: string, sessionId: string, today: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ source: session.source, localDate: session.localDate })
         .from(session)
@@ -68,7 +77,7 @@ const isDeletableGame = Effect.fn('Core.isDeletableGame')(function* (communityId
 });
 
 export const isDeletableSession = Effect.fn('Core.isDeletableSession')(function* (communityId: string, sessionId: string, today: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const polls = yield* db.select({ closedAt: telegramPoll.closedAt }).from(telegramPoll).where(eq(telegramPoll.sessionId, sessionId));
 
     if (!isNotEmptyArray(polls) || polls.some(poll => isDefined(poll.closedAt))) {
@@ -81,7 +90,7 @@ export const isDeletableSession = Effect.fn('Core.isDeletableSession')(function*
 const refusedDelete = ActionFailedError.make({ failure: { code: 'not_deletable' } });
 
 const stopForDelete = Effect.fn('Core.stopForDelete')(function* (poll: typeof telegramPoll.$inferSelect, approval: Approval) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const stopped = yield* writeToChat({
         target: { chatId: poll.chatId, topicId: null },
         approval,
@@ -110,7 +119,7 @@ const stopForDelete = Effect.fn('Core.stopForDelete')(function* (poll: typeof te
 const listStillShown = ActionFailedError.make({ failure: { code: 'poll_not_closed' } });
 
 const lockList = Effect.fn('Core.lockList')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const now = yield* DateTime.nowAsDate;
     const [list] = yield* db
         .select()
@@ -156,7 +165,7 @@ export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
     readonly actorPersonId: string | null;
     readonly approval: Approval;
 }) {
-    const db = yield* Db;
+    const db = yield* DbService;
     // Outside the transaction: the list may already say cancelled when the game has to stay
     yield* markPostStale(input.sessionId, 'list');
     const outcome = yield* db.transaction(() =>

@@ -6,10 +6,7 @@ import { deleteSession } from '@rondo/core/sessions/delete-session';
 import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { setSeedRating } from '@rondo/core/teams/team.service';
-import { telegramPoll } from '@rondo/db/schema/platform.schema';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gamePost, session, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -143,7 +140,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('recovers a killed edit and leaves a deleted list alone', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { group, vote, sessionId } = yield* listGame(recorder, 7107, 10);
             yield* db
                 .update(gamePost)
@@ -180,7 +177,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('shows keepers outside the limit, replaces merged names and scrubs an erased player', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { group, vote, sessionId, communityId } = yield* listGame(recorder, 7105, 2);
             yield* db
                 .update(telegramPoll)
@@ -276,7 +273,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
     it.effect('deletes a game at the second try when Telegram had asked to wait', () =>
         recordTelegram(function* ({ recorder }) {
             const { admin, communityId } = yield* listGame(recorder, 7111, 10);
-            const db = yield* Db;
+            const db = yield* DbService;
             const waiting = { nextEditAt: new Date(thursdayMorning + 60_000) };
             yield* db.update(gamePost).set(waiting);
             yield* admin.tap('🗑 Видалити гру');
@@ -315,7 +312,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
     it.effect('refuses limits confirmed silently after somebody else changed them', () =>
         recordTelegram(function* ({ recorder }) {
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7113, 10);
-            const db = yield* Db;
+            const db = yield* DbService;
             for (const limits of [
                 { capacityMin: 5, capacityMax: 5 },
                 { capacityMin: 5, capacityMax: 40 }
@@ -334,7 +331,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
     it.effect('keeps a game whose list is still on its way or was rate limited without a time', () =>
         recordTelegram(function* ({ recorder }) {
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7116, 10);
-            const db = yield* Db;
+            const db = yield* DbService;
             const row = yield* postRowOf(sessionId, 'list');
             const own = eq(gamePost.sessionId, sessionId);
             yield* db
@@ -368,7 +365,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
     it.effect('refuses a change of a cancelled game from an old card and tells nobody', () =>
         recordTelegram(function* ({ recorder }) {
             const { admin, sessionId, chatId } = yield* listGame(recorder, 7114, 15);
-            const db = yield* Db;
+            const db = yield* DbService;
             yield* advanceNow(3000);
             yield* admin.tap('👥 Ліміт');
             yield* admin.tap('+1');

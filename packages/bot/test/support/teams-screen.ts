@@ -1,8 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { loadDraft } from '@rondo/core/teams/team-draft.service';
-import { person } from '@rondo/db/schema/identity.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, signup } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -42,7 +40,7 @@ export const titleData = (shown: Shown, index: number): string => {
 export const labelsOf = (shown: Shown): string[][] => shown.buttons.map(row => row.map(button => button.text));
 
 export const draftTeams = Effect.fn('test.draftTeams')(function* (sessionId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const row = yield* loadDraft(sessionId).pipe(
         Effect.flatMap(found => Effect.fromOption(found)),
         Effect.orDie
@@ -103,10 +101,10 @@ export const pasteWithStranger = (admin: ReturnType<typeof conversation>) =>
         return buttonData(admin.screen(), '➕ Додати як гостей');
     });
 
-export const guestSignups = (sessionId: string) =>
-    Db.use(db =>
-        db
-            .select({ id: signup.personId })
-            .from(signup)
-            .where(and(eq(signup.sessionId, sessionId), eq(signup.isGuest, true)))
-    );
+export const guestSignups = Effect.fn('test.guestSignups')(function* (sessionId: string) {
+    const db = yield* DbService;
+    return yield* db
+        .select({ id: signup.personId })
+        .from(signup)
+        .where(and(eq(signup.sessionId, sessionId), eq(signup.isGuest, true)));
+});

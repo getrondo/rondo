@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { linkGroup } from '@rondo/core/testing/link-group';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { messageRef, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, messageRef, pollForward, session, telegramChat, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -25,7 +22,7 @@ const forwardedPoll = (chatId: number, fromId: number, pollId: string, question:
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of bot polls after the council', it => {
     it.effect('records a copy of a bot poll on its game and never reads it as an organizer poll', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r3-copy', { groupChatId: null, adminId: 2601 });
             const admin = conversation(recorder, adminNumbered(2601));
             yield* admin.type('/newgame');
@@ -57,7 +54,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of 
 
     it.effect('moves the link of a group that became a supergroup and keeps its topic', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r3-migrate', { groupChatId: null, adminId: 2603 });
             yield* linkGroup(communityId, { chatId: -26_003, title: 'Old group', topicId: 7 });
             yield* deliver({
@@ -79,7 +76,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of 
 
     it.effect('moves the polls, copies and forward claims of a group that became a supergroup in one go', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             yield* seedSeason('r4-migrate-refs', { groupChatId: -26_004, adminId: 2604 });
             const admin = conversation(recorder, adminNumbered(2604));
             yield* admin.type('/newgame');
@@ -109,7 +106,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of 
 
     it.effect('moves a supergroup even when the new chat already holds the same message or an older claim', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r5-migrate-conflict', { groupChatId: -26_005, adminId: 2605 });
             const admin = conversation(recorder, adminNumbered(2605));
             yield* admin.type('/newgame');

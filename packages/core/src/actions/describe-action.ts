@@ -1,8 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { person, personAlias, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { telegramChat } from '@rondo/db/schema/org.schema';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, person, personAlias, telegramAccount, telegramChat, venue } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -18,7 +15,7 @@ import { plainText } from '../utils/plain-text.util';
 import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
 
 const nameOfPerson = Effect.fn('Core.nameOfPerson')(function* (personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db
         .select({ name: person.displayName, username: telegramAccount.username })
         .from(person)
@@ -29,7 +26,7 @@ const nameOfPerson = Effect.fn('Core.nameOfPerson')(function* (personId: string)
 });
 
 const nickname = Effect.fn('Core.nickname')(function* (aliasId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const [row] = yield* db.select({ alias: personAlias.alias }).from(personAlias).where(eq(personAlias.id, aliasId));
 
     return row?.alias ?? aliasId;
@@ -46,7 +43,7 @@ const noVenue = {
 };
 
 export const displayOfVenue = Effect.fn('Core.displayOfVenue')(function* (venueId: string | null | undefined, communityId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (!isDefined(venueId)) {
         return noVenue;
@@ -154,7 +151,7 @@ const words = {
 } as const;
 
 const chatTitle = Effect.fn('Core.chatTitle')(function* (chatId: string, locale: `${LocaleEnum}`) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     if (/^\d+$/u.test(chatId)) {
         return words[locale].self;

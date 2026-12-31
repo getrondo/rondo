@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -13,7 +12,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const setAddress = (venueId: string, address: string) =>
     Effect.gen(function* () {
-        const db = yield* Db;
+        const db = yield* DbService;
         yield* db.update(venue).set({ address }).where(eq(venue.id, venueId));
     });
 

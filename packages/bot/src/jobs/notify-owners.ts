@@ -1,7 +1,7 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
 import { Access } from '@rondo/core/access/admin-access';
 import { recipientsOf } from '@rondo/core/access/recipients-of';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService } from '@rondo/db';
 import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -11,7 +11,7 @@ import { menuText } from '../menu/menu-text';
 type OwnerNotice = 'ownerDroppedUpdates' | 'ownerNoApprover' | 'ownerMaintenanceFailed' | 'ownerTeamsFailed';
 
 const claimNotice = Effect.fn('Bot.claimOwnerNotice')(function* (notice: OwnerNotice, now: Date) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const day = now.toISOString().slice(0, 10);
     const inserted = yield* db.execute(sql`
         insert into audit.log (id, actor_kind, action, entity_type, entity_id, at)

@@ -3,8 +3,7 @@ import { syncMember } from '@rondo/core/identity/telegram-user';
 import { swapPlayers } from '@rondo/core/teams/draft-state';
 import { changeDraft, loadDraft, markRosterChanged, openDraft } from '@rondo/core/teams/team-draft.service';
 import { claimProposal } from '@rondo/core/teams/team-schedule';
-import { session, signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, session, signup } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -18,7 +17,7 @@ import { menuTestLayer } from './support/test-layer';
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
 const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: string, sessionId: string, id: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const personId = yield* syncMember(communityId, { id: BigInt(id), firstName: `Late${id}` }, 'active');
     yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
 
@@ -28,7 +27,7 @@ const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: string, 
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('when the team proposal and notes go out', it => {
     it.effect('judges the hourly check by its full hour, so a late run does not propose an hour early', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-due-hour', { groupChatId: -3501, adminId: 351, players: 10 });
             yield* db
                 .update(session)

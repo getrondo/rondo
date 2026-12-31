@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { lineupDelivery, teamDraft } from '@rondo/db/schema/play.schema';
-import { signup } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { withCommunityLock } from '@rondo/db/service/with-community-lock';
+import { DbService, lineupDelivery, signup, teamDraft } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -29,7 +26,7 @@ const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
 const gameWithPlayers = Effect.fn('test.gameWithPlayers')(function* (slug: string, base: number) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(`${slug}-${performance.now()}`);
 
     for (let index = 0; index < 12; index += 1) {
@@ -89,7 +86,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
         'posts one line-up when ✅ is tapped many times at once and claims each proposal and notice once',
         () =>
             recordTelegram(function* ({ recorder }) {
-                const db = yield* Db;
+                const db = yield* DbService;
                 const { sessionId, raceChat, publish } = yield* plannedGame('race-post', 50);
                 const now = new Date('2026-12-04T17:30:00Z');
                 const results = yield* Effect.all(
@@ -150,7 +147,8 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
                 )
             );
             yield* Deferred.await(started);
-            const locked = yield* withCommunityLock({ id: communityId }, Effect.succeed('free')).pipe(Effect.timeoutOption('2 seconds'));
+            const db = yield* DbService;
+            const locked = yield* db.withCommunityLock({ id: communityId }, Effect.succeed('free')).pipe(Effect.timeoutOption('2 seconds'));
             const others = yield* Effect.all(
                 Array.from({ length: racers }, () => publish.pipe(Effect.timeout('5 seconds'), Effect.result)),
                 { concurrency: 'unbounded' }
@@ -172,7 +170,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
 
     it.effect.skipIf(withoutPostgres)('commits a roster change only together with the draft change that won', () =>
         recordTelegram(function* () {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId, sessionId } = yield* gameWithPlayers('race-roster', Math.floor(performance.now()) * 100 + 70);
             const { row } = yield* openDraft(communityId, sessionId, null);
             const players = row.state.teams.flat();

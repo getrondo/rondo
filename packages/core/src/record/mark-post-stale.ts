@@ -1,6 +1,5 @@
 import { isString } from '@rnw-community/shared';
-import { gamePost } from '@rondo/db/schema/play.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, gamePost } from '@rondo/db';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -9,7 +8,7 @@ import * as Effect from 'effect/Effect';
 export const ChangedLists = Context.Reference<Set<string> | null>('@rondo/core/ChangedLists', { defaultValue: () => null });
 
 export const markPostStale = Effect.fn('Core.markPostStale')(function* (game: string | SQL, kind: 'record' | 'list' | 'both' = 'record') {
-    const db = yield* Db;
+    const db = yield* DbService;
     const changed = yield* db
         .update(gamePost)
         .set({ shown: null })

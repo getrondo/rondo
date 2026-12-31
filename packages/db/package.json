@@ -4,17 +4,16 @@
     "private": true,
     "type": "module",
     "exports": {
-        "./schema/org.schema": "./src/schema/org.schema.ts",
-        "./schema/platform.schema": "./src/schema/platform.schema.ts",
-        "./service/db.service": "./src/service/db.service.ts",
-        "./*": "./src/*.ts"
+        ".": "./src/index.ts",
+        "./migration": "./src/migration.ts",
+        "./testing": "./src/testing.ts"
     },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
         "db:generate": "drizzle-kit generate",
         "db:custom": "drizzle-kit generate --custom",
         "db:check": "drizzle-kit check",
-        "db:migrate": "bun --env-file=../../.env src/migration/migrate.main.ts",
+        "db:migrate": "bun --env-file=../../.env script/migrate.ts",
         "typecheck": "bun check --no-script . test"
     },
     "dependencies": {

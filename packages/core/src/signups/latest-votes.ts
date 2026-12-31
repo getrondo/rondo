@@ -1,10 +1,7 @@
-import { telegramAccount } from '@rondo/db/schema/identity.schema';
-import { pollVote } from '@rondo/db/schema/platform.schema';
+import { pollVote, telegramAccount, type DatabaseType } from '@rondo/db';
 import { desc, eq, inArray } from 'drizzle-orm';
 
-import type { Database } from '@rondo/db/service/db.service';
-
-export const latestVotes = (db: Database) =>
+export const latestVotes = (db: DatabaseType) =>
     db
         .selectDistinctOn([pollVote.sessionId, telegramAccount.personId], {
             sessionId: pollVote.sessionId,

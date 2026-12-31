@@ -1,9 +1,16 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { importedPoll, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
-import { attendance, session } from '@rondo/db/schema/scheduling.schema';
-import { Db } from '@rondo/db/service/db.service';
+import {
+    DbService,
+    attendance,
+    importedPoll,
+    lineupEntry,
+    person,
+    pollVote,
+    session,
+    teamMember,
+    telegramAccount,
+    telegramPoll
+} from '@rondo/db';
 import { and, asc, between, countDistinct, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -13,7 +20,7 @@ import { hasYes, summarize } from './summarize-participation';
 import type { DateRange } from './stats.service';
 
 export const personPolls = Effect.fn('Core.personPolls')(function* (communityId: string, personId: string) {
-    const db = yield* Db;
+    const db = yield* DbService;
 
     return yield* db
         .selectDistinctOn([pollVote.pollId], {
@@ -49,7 +56,7 @@ const voteOf = (polls: readonly PersonPoll[]): PersonGame['vote'] => {
 };
 
 export const personGames = Effect.fn('Core.personGames')(function* (communityId: string, personId: string, polls: readonly PersonPoll[]) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const votedIn = polls.flatMap(({ sessionId }) => (isDefined(sessionId) ? [sessionId] : []));
     const squadPosted = sql<boolean>`(
         exists (select 1 from play.lineup_entry posted where posted.session_id = scheduling.session.id and posted.team_ordinal > 0)
@@ -126,7 +133,7 @@ export const topPlayers = Effect.fn('Core.topPlayers')(function* (
     range: DateRange,
     { by = 'participation', limit }: { readonly by?: Ranking; readonly limit: number }
 ) {
-    const db = yield* Db;
+    const db = yield* DbService;
     const games = countDistinct(session.id);
     const inRange = and(eq(session.communityId, communityId), between(session.localDate, range.from, range.to));
     const columns = { personId: person.id, name: person.displayName, games };

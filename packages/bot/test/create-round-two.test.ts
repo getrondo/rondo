@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { createSession } from '@rondo/core/sessions/session.service';
-import { venue } from '@rondo/db/schema/venue.schema';
-import { Db } from '@rondo/db/service/db.service';
+import { DbService, venue } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -16,7 +15,7 @@ const hint = '💡 Або напиши: пн 19:30, 18 місць';
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame after the second design round', it => {
     it.effect('steps back one step at a time, keeps a typed place name and adds a new place in six taps', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { communityId } = yield* seedSeason('r2-back', { groupChatId: -19_001, adminId: 1901 });
             const admin = conversation(recorder, adminNumbered(1901));
             yield* admin.type('/newgame');
@@ -78,7 +77,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
 
     it.effect('names the other likely game in full when its button cannot hold it and adds a poll line from the preview', () =>
         recordTelegram(function* ({ recorder }) {
-            const db = yield* Db;
+            const db = yield* DbService;
             const { park } = yield* seedSeason('r2-long', { groupChatId: -19_003, adminId: 1903 });
             yield* db.update(venue).set({ name: 'Riverside Community Sports Ground' }).where(eq(venue.id, park));
             const admin = conversation(recorder, adminNumbered(1903));

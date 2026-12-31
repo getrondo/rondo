@@ -1,8 +1,7 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { chunks } from '@rondo/core/utils/chunks.util';
 import { insertMany } from '@rondo/core/utils/insert-many.util';
-import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
-import { membership } from '@rondo/db/schema/org.schema';
+import { membership, person, telegramAccount } from '@rondo/db';
 import { inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
