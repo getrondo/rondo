@@ -1,3 +1,5 @@
+[![russia must lose. Ukraine must win. Donate.](https://vitaliiyehorov.dev/ukraine/banner.svg)](https://savelife.in.ua/en/donate-en/)
+
 ![Rondo](docs/brand/readme-header.webp)
 
 # Rondo
