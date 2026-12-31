@@ -9,9 +9,9 @@ import { recordData } from './record-callback';
 import { recordText } from './record-text';
 
 import type { MenuButton } from '../screen.interface';
+import type { RecordedMatchInterface, WaitingInterface } from '@rondo/board';
 import type { EntryBodySchema, LocaleEnum } from '@rondo/contracts';
 import type { ChatButton } from '@rondo/core/interface/chat-button.interface';
-import type { RecordedMatch, Waiting } from '@rondo/core/record/interface/game-record.interface';
 
 const scorersShown = 30;
 
@@ -29,7 +29,7 @@ export const teamLabel = (locale: `${LocaleEnum}`, view: GameView, ordinal: numb
           )}`;
 };
 
-export const scoreLabel = (view: GameView, { teams, score }: Pick<RecordedMatch, 'teams' | 'score'>): string =>
+export const scoreLabel = (view: GameView, { teams, score }: Pick<RecordedMatchInterface, 'teams' | 'score'>): string =>
     `${badgeOf(view, teams[0])} ${score[0]}:${score[1]} ${badgeOf(view, teams[1])}`;
 
 export const nameOf = (view: GameView, personId: string): string => view.players.find(player => player.personId === personId)?.name ?? '…';
@@ -99,7 +99,7 @@ export const whatChanges = (locale: `${LocaleEnum}`, view: GameView, body: typeo
     return body.kind === 'winner' ? `🏆 ${change}` : change;
 };
 
-export const changeText = (locale: `${LocaleEnum}`, view: GameView, { by, body }: Waiting): string =>
+export const changeText = (locale: `${LocaleEnum}`, view: GameView, { by, body }: WaitingInterface): string =>
     `${nameOf(view, by)}: ${whatChanges(locale, view, body)}`;
 
 const cells = (values: readonly (string | number)[], tag: 'td' | 'th' = 'td'): string =>

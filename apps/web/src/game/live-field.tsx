@@ -8,8 +8,10 @@ import {
     lastDone,
     toggleClock,
     undoLast,
-    type FieldView
-} from '@rondo/core/board/phone';
+    type FieldActionType,
+    type FieldViewInterface,
+    type PairType
+} from '@rondo/board';
 import { useRef, useState } from 'react';
 
 import styles from './board.module.css';
@@ -24,7 +26,6 @@ import { useAwakeScreen, useMatchClock, useTimeSignal } from './use-clock';
 import type { BoardStore } from './board-store';
 import type { BoardWords } from './board-text';
 import type { BoardViewSchema, PhoneSchema } from '@rondo/contracts';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 
 type Done = (typeof PhoneSchema.Type)['done'][number];
 
@@ -36,7 +37,7 @@ const doubleActionMs = 500;
 const tapNow = () => ({ now: Date.now(), newId: () => crypto.randomUUID() });
 
 // The same two teams come again only because the others still play on the other pitch
-const isRematch = ({ isBegun, busy, teams }: FieldView, last: Done | undefined): boolean =>
+const isRematch = ({ isBegun, busy, teams }: FieldViewInterface, last: Done | undefined): boolean =>
     !isBegun && isNotEmptyArray(busy) && last?.kind === 'end' && last.teams.join('-') === teams.join('-');
 
 interface LiveFieldProps {
@@ -58,14 +59,13 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
     useTimeSignal(clock.isOver, clock.isRunning);
     useAwakeScreen(clock.isRunning);
     const proposed = view.next.kind === 'pair' ? view.next.teams : null;
-    const nextPair: Pair | null =
+    const nextPair: PairType | null =
         isDefined(proposed) && isDefined(incoming) && view.resting.includes(incoming) && !proposed.includes(incoming)
             ? [proposed[0], incoming]
             : proposed;
 
     // Another window may have moved on, and its taps belong to the board it had
-    const change = (step: (before: typeof PhoneSchema.Type, current: typeof BoardViewSchema.Type) => typeof PhoneSchema.Type) =>
-        store.change(before => step(before, before.board ?? board));
+    const change = (step: FieldActionType) => store.change(before => step(before, before.board ?? board, tapNow()));
 
     const isShaky = (on: string, pauseMs: number): boolean => {
         const at = Date.now();
@@ -92,14 +92,14 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
         }
 
         const goalId = crypto.randomUUID();
-        change((before, current) => addGoal(before, current, tapNow(), { goalId, field, side }));
+        change(addGoal(field, side, goalId));
         feel('goal');
         setPanel({ kind: 'scorer', goalId, team: teams[side], isEverybody: false });
     };
-    const finish = (options: { readonly leaves?: number; readonly pair?: Pair } = {}) => {
+    const finish = (options: { readonly leaves?: number; readonly pair?: PairType } = {}) => {
         const { leaves, pair } = options;
-        change((before, current) => {
-            const ended = endMatch(before, current, tapNow(), { field, ...(isDefined(leaves) ? { leaves } : {}) });
+        change((before, current, tap) => {
+            const ended = endMatch(field, leaves)(before, current, tap);
 
             return isDefined(pair) ? choosePair(ended, field, pair) : ended;
         });
@@ -150,7 +150,7 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
                 onClock={() => {
                     prepareSignal();
                     feel('light');
-                    change((before, current) => toggleClock(before, current, field, Date.now()));
+                    change(toggleClock(field));
                     setPanel(shown => (shown.kind === 'idle' ? { kind: 'idle', recorded: null } : shown));
                 }}
             >

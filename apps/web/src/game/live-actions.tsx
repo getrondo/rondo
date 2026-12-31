@@ -4,17 +4,16 @@ import styles from './board.module.css';
 import { MatchMark, TeamDisc } from './team-mark';
 
 import type { BoardWords } from './board-text';
+import type { PairType, FieldViewInterface } from '@rondo/board';
 import type { BoardViewSchema, PhoneSchema } from '@rondo/contracts';
-import type { FieldView } from '@rondo/core/board/phone';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 
 type Done = (typeof PhoneSchema.Type)['done'][number];
 
 interface LiveActionsProps {
     readonly board: typeof BoardViewSchema.Type;
-    readonly view: FieldView;
+    readonly view: FieldViewInterface;
     readonly last: Done | undefined;
-    readonly nextPair: Pair | null;
+    readonly nextPair: PairType | null;
     readonly isUrgent: boolean;
     readonly isChoosing: boolean;
     readonly canChange: boolean;

@@ -39,11 +39,12 @@ The last two overrides in `.oxlintrc.json` cover old layout and naming by worksp
 
 | Workspace | Responsibility | Allowed Rondo dependencies |
 | --- | --- | --- |
-| `apps/web` | Next.js routes, game board and runtime | contracts, assistant, bot, core, db, telegram |
+| `apps/web` | Next.js routes, game board and runtime | contracts, board, assistant, bot, core, db, telegram |
 | `packages/assistant` | AI Gateway, prompts and tools | contracts, core, db, telegram |
-| `packages/bot` | Telegram updates, menus and jobs | contracts, assistant, core, db, telegram |
+| `packages/board` | Game rules, standings and offline phone state | contracts |
+| `packages/bot` | Telegram updates, menus and jobs | contracts, board, assistant, core, db, telegram |
 | `packages/contracts` | Shared schemas, enums and board API | none |
-| `packages/core` | Community rules, sessions, identity, rosters and results | contracts, db, telegram |
+| `packages/core` | Community rules, sessions, identity, rosters and results | contracts, board, db, telegram |
 | `packages/db` | Drizzle tables, migrations and Postgres layers | contracts |
 | `packages/ingest-telegram` | History import, rehearsal and approvals | contracts, core, db |
 | `packages/telegram` | grammY client and webhook verification | contracts |

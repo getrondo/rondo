@@ -1,8 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import { expect, layer } from '@effect/vitest';
-import { isDefined } from '@rnw-community/shared';
-import { addGoal, creditGoal, emptyPhone, endMatch, fieldView, receive, recordOf, undoLast } from '@rondo/core/board/phone';
+import { addGoal, creditGoal, emptyPhone, endMatch, fieldView, receive, recordOf, undoLast } from '@rondo/board';
 import { addEntries, loadGame, winnerOf } from '@rondo/core/record/game-record.service';
 import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
 import * as ConfigProvider from 'effect/ConfigProvider';
@@ -68,7 +67,7 @@ const phoneOf = (tgUserId: number, sessionId: string) => {
         record: () => recordOf(boardNow(), phone.pending),
         goal: (side: 0 | 1) => {
             const goalId = tap().newId();
-            phone = addGoal(phone, boardNow(), tap(), { goalId, field: 1, side });
+            phone = addGoal(1, side, goalId)(phone, boardNow(), tap());
 
             return goalId;
         },
@@ -76,7 +75,7 @@ const phoneOf = (tgUserId: number, sessionId: string) => {
             phone = creditGoal(phone, tap(), { goalId, scorerId, assistId: null });
         },
         end: (leaves?: number) => {
-            phone = endMatch(phone, boardNow(), tap(), { field: 1, ...(isDefined(leaves) ? { leaves } : {}) });
+            phone = endMatch(1, leaves)(phone, boardNow(), tap());
         },
         undo: () => {
             phone = undoLast(phone, tap(), 1);

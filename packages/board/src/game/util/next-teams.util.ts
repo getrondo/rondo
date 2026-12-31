@@ -1,33 +1,31 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 
-import type { Pair } from './interface/entry-body.interface';
-import type { RecordedMatch } from './interface/game-record.interface';
+import { restingTeams } from './resting-teams.util.ts';
+
+import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
+import type { NextTeamsType } from '../type/next-teams.type.ts';
+import type { PairType } from '../type/pair.type.ts';
 import type { DrawRuleEnum } from '@rondo/contracts';
 
-export type NextTeams =
-    | { readonly kind: 'pair'; readonly teams: Pair }
-    // The rule cannot say who leaves, so the players do
-    | { readonly kind: 'ask' }
-    | { readonly kind: 'play_on' };
-
-const isDraw = ({ score }: RecordedMatch): boolean => score[0] === score[1];
-
-const previousOf = (matches: readonly RecordedMatch[], team: number): RecordedMatch | undefined =>
-    matches.findLast(({ teams }) => teams.includes(team));
+const isDraw = ({ score }: RecordedMatchInterface): boolean => score[0] === score[1];
 
 // Matches in a row on this pitch, counted back from the last one
-const streakOf = (matches: readonly RecordedMatch[], team: number): number => {
+const streakOf = (matches: readonly RecordedMatchInterface[], team: number): number => {
     const missed = matches.findLastIndex(({ teams }) => !teams.includes(team));
 
     return matches.length - 1 - missed;
 };
 
-const leaverOfDraw = (rule: `${DrawRuleEnum}`, earlier: readonly RecordedMatch[], match: RecordedMatch): number | null => {
+const leaverOfDraw = (
+    rule: `${DrawRuleEnum}`,
+    earlier: readonly RecordedMatchInterface[],
+    match: RecordedMatchInterface
+): number | null => {
     const [left, right] = match.teams;
 
     if (rule === 'second_draw_leaves') {
         const drew = match.teams.filter(team => {
-            const previous = previousOf(earlier, team);
+            const previous = earlier.findLast(({ teams }) => teams.includes(team));
 
             return isDefined(previous) && isDraw(previous);
         });
@@ -49,25 +47,13 @@ const leaverOfDraw = (rule: `${DrawRuleEnum}`, earlier: readonly RecordedMatch[]
     return null;
 };
 
-// The first two teams open the first pitch, the next two the second one
-export const openingPair = (teams: readonly number[], field: number): readonly number[] => teams.slice((field - 1) * 2, field * 2);
-
-// Teams off every pitch, the one that rested longest first
-export const restingTeams = (teams: readonly number[], matches: readonly RecordedMatch[], fieldCount: number): readonly number[] => {
-    const fields = Array.from({ length: fieldCount }, (_field, index) => index + 1);
-    const playing = new Set(fields.flatMap(field => matches.findLast(match => match.field === field)?.teams ?? openingPair(teams, field)));
-    const lastIndexOf = (team: number) => matches.findLastIndex(match => match.teams.includes(team));
-
-    return teams.filter(team => !playing.has(team)).toSorted((left, right) => lastIndexOf(left) - lastIndexOf(right) || left - right);
-};
-
 // Four teams on two pitches never rest, so everybody meets everybody in turn
 const roundRobinPair = (input: {
     readonly teams: readonly number[];
-    readonly matches: readonly RecordedMatch[];
-    readonly match: RecordedMatch;
+    readonly matches: readonly RecordedMatchInterface[];
+    readonly match: RecordedMatchInterface;
     readonly fieldCount: number;
-}): Pair | null => {
+}): PairType | null => {
     const { teams, matches, match, fieldCount } = input;
     const [first, second, third, fourth] = teams;
 
@@ -75,7 +61,7 @@ const roundRobinPair = (input: {
         return null;
     }
 
-    const rounds: readonly (readonly [Pair, Pair])[] = [
+    const rounds: readonly (readonly [PairType, PairType])[] = [
         [
             [first, second],
             [third, fourth]
@@ -96,11 +82,11 @@ const roundRobinPair = (input: {
 
 export const nextTeams = (input: {
     readonly teams: readonly number[];
-    readonly matches: readonly RecordedMatch[];
-    readonly match: RecordedMatch;
+    readonly matches: readonly RecordedMatchInterface[];
+    readonly match: RecordedMatchInterface;
     readonly rule: `${DrawRuleEnum}`;
     readonly fieldCount: number;
-}): NextTeams => {
+}): NextTeamsType => {
     const { match, matches, rule } = input;
     const [left, right] = match.teams;
     const resting = restingTeams(input.teams, matches, input.fieldCount);

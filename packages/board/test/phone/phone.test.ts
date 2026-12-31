@@ -1,5 +1,4 @@
 import { describe, expect, it } from '@effect/vitest';
-import { isDefined } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -14,10 +13,10 @@ import {
     recordOf,
     spentOf,
     toggleClock,
-    undoLast,
-    type Tap
-} from '../src/board/phone';
+    undoLast
+} from '../../src/index.ts';
 
+import type { TapInterface } from '../../src/phone/interface/tap.interface.ts';
 import type { BoardViewSchema, DrawRuleEnum, PhoneSchema } from '@rondo/contracts';
 
 const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['rules']> = {}): typeof BoardViewSchema.Type => ({
@@ -37,7 +36,7 @@ const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['
 const tapAt = (() => {
     let next = 0;
 
-    return (now = 0): Tap => ({
+    return (now = 0): TapInterface => ({
         now,
         newId: () => {
             next += 1;
@@ -47,10 +46,10 @@ const tapAt = (() => {
     });
 })();
 
-const goal = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, side: 0 | 1, field: 1 | 2 = 1) =>
-    addGoal(phone, board, tapAt(), { goalId: tapAt().newId(), field, side });
+const goal = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, side: 0 | 1) =>
+    addGoal(1, side, tapAt().newId())(phone, board, tapAt());
 const end = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, leaves?: number) =>
-    endMatch(phone, board, tapAt(), { field: 1, ...(isDefined(leaves) ? { leaves } : {}) });
+    endMatch(1, leaves)(phone, board, tapAt());
 
 describe('the live board on one phone', () => {
     it.effect('needs nothing but taps on goals: the winner stays, the next team comes', () =>
@@ -82,7 +81,7 @@ describe('the live board on one phone', () => {
     it.effect('takes back a goal, then the end of the match before it, with its clock and its teams', () =>
         Effect.sync(() => {
             const board = boardWith(3);
-            const running = toggleClock(goal(choosePair(emptyPhone, 1, [1, 3]), board, 0), board, 1, 1000);
+            const running = toggleClock(1)(goal(choosePair(emptyPhone, 1, [1, 3]), board, 0), board, tapAt(1000));
             const ended = end(running, board);
             const wrong = goal(ended, board, 0);
             const once = undoLast(wrong, tapAt(), 1);
@@ -99,9 +98,9 @@ describe('the live board on one phone', () => {
     it.effect('keeps a goalless match that ended, and lets a goal name its scorer later', () =>
         Effect.sync(() => {
             const board = boardWith(2);
-            const goalless = endMatch(toggleClock(emptyPhone, board, 1, 0), board, tapAt(), { field: 1 });
+            const goalless = endMatch(1)(toggleClock(1)(emptyPhone, board, tapAt(0)), board, tapAt());
             const goalId = 'named';
-            const phone = addGoal(goalless, board, tapAt(), { goalId, field: 1, side: 0 });
+            const phone = addGoal(1, 0, goalId)(goalless, board, tapAt());
             const credited = creditGoal(phone, tapAt(), { goalId, scorerId: 'p11', assistId: 'p12' });
             const record = recordOf(board, credited.pending);
 
@@ -122,11 +121,11 @@ describe('the live board on one phone', () => {
             for (let round = 0; round < 3; round += 1) {
                 for (const field of [1, 2] as const) {
                     pairs.push(fieldView(phone, board, field).teams);
-                    phone = endMatch(goal(phone, board, 0, field), board, tapAt(), { field });
+                    phone = endMatch(field)(addGoal(field, 0, tapAt().newId())(phone, board, tapAt()), board, tapAt());
                 }
             }
 
-            const undone = undoLast(goal(phone, board, 1, 2), tapAt(), 1);
+            const undone = undoLast(addGoal(2, 1, tapAt().newId())(phone, board, tapAt()), tapAt(), 1);
             expect(fieldView(undone, board, 2).score).toStrictEqual([0, 1]);
             expect(new Set(pairs.map(pair => pair.join('-')))).toStrictEqual(new Set(['1-2', '3-4', '1-3', '2-4', '1-4', '2-3']));
         })
@@ -135,13 +134,13 @@ describe('the live board on one phone', () => {
     it.effect('never proposes a team that still plays on the other pitch', () =>
         Effect.sync(() => {
             const board = boardWith(4, { fieldCount: 2 });
-            const ended = end(goal(goal(emptyPhone, board, 0), board, 0, 2), board);
-            const both = endMatch(ended, board, tapAt(), { field: 2 });
+            const ended = end(addGoal(2, 0, tapAt().newId())(goal(emptyPhone, board, 0), board, tapAt()), board);
+            const both = endMatch(2)(ended, board, tapAt());
 
             expect(fieldView(ended, board, 1)).toMatchObject({ teams: [1, 2], busy: [3, 4] });
             expect(fieldView(both, board, 1).teams).toStrictEqual([1, 3]);
 
-            const rematch = endMatch(toggleClock(ended, board, 1, 0), board, tapAt(), { field: 2 });
+            const rematch = endMatch(2)(toggleClock(1)(ended, board, tapAt(0)), board, tapAt());
             expect(fieldView(rematch, board, 1).teams).toStrictEqual([1, 2]);
             expect(fieldView(rematch, board, 2).busy).toStrictEqual([1, 2]);
         })
@@ -150,9 +149,9 @@ describe('the live board on one phone', () => {
     it.effect('counts the clock from its start, so a locked phone loses no time', () =>
         Effect.sync(() => {
             const board = boardWith(2);
-            const started = toggleClock(emptyPhone, board, 1, 10_000);
-            const paused = toggleClock(started, board, 1, 70_000);
-            const again = toggleClock(paused, board, 1, 100_000);
+            const started = toggleClock(1)(emptyPhone, board, tapAt(10_000));
+            const paused = toggleClock(1)(started, board, tapAt(70_000));
+            const again = toggleClock(1)(paused, board, tapAt(100_000));
 
             expect(spentOf(started.fields[0].clock, 430_000)).toBe(420_000);
             expect(spentOf(paused.fields[0].clock, 999_000)).toBe(60_000);
@@ -165,7 +164,7 @@ describe('the live board on one phone', () => {
             const board = boardWith(3);
             const other = end(goal(emptyPhone, board, 0), board);
             const entries = other.pending.map(({ id, body }) => ({ id, body, by: 'p21', isAdmin: false }));
-            const running = { ...toggleClock(emptyPhone, board, 1, 1000), board };
+            const running = { ...toggleClock(1)(emptyPhone, board, tapAt(1000)), board };
             const received = receive(running, [], { mark: 'new', board: { ...board, entries } });
 
             expect(fieldView(received, received.board ?? board, 1)).toMatchObject({
@@ -180,7 +179,7 @@ describe('the live board on one phone', () => {
             ] as const;
             expect(receive(open, [], { mark: 'more', board: { ...board, entries: missed } }).fields).toStrictEqual(open.fields);
 
-            const next = toggleClock(received, received.board ?? board, 1, 9000);
+            const next = toggleClock(1)(received, received.board ?? board, tapAt(9000));
             expect(receive(next, [], { mark: 'later', board: { ...board, entries } }).fields).toStrictEqual(next.fields);
         })
     );
@@ -188,8 +187,8 @@ describe('the live board on one phone', () => {
     it.effect('orders offline goals before a later undo from storage and keeps simultaneous taps in order', () =>
         Effect.sync(() => {
             const board = boardWith(2);
-            const first = addGoal({ ...emptyPhone, board, mark: 'here' }, board, tapAt(10), { goalId: 'first', field: 1, side: 0 });
-            const both = addGoal(first, board, tapAt(10), { goalId: 'second', field: 1, side: 1 });
+            const first = addGoal(1, 0, 'first')({ ...emptyPhone, board, mark: 'here' }, board, tapAt(10));
+            const both = addGoal(1, 1, 'second')(first, board, tapAt(10));
             const undone = undoLast(both, tapAt(20), 1);
             const stored = { ...emptyPhone, board: { ...board, title: 'Other' }, mark: 'there', pending: undone.pending.slice(2) };
             const merged = mergePhone(both, stored, new Set());
@@ -204,7 +203,7 @@ describe('the live board on one phone', () => {
     it.effect('stops its clock when the board in storage already has the end of the match', () =>
         Effect.sync(() => {
             const board = boardWith(3);
-            const running = { ...toggleClock(emptyPhone, board, 1, 1000), board, mark: 'here' };
+            const running = { ...toggleClock(1)(emptyPhone, board, tapAt(1000)), board, mark: 'here' };
             const entries = end(goal(emptyPhone, board, 0), board).pending.map(({ id, body }) => ({
                 id,
                 body,

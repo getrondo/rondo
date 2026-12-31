@@ -3,8 +3,8 @@ import { isDefined } from '@rnw-community/shared';
 import { teamOf } from './team-look';
 import styles from './team-mark.module.css';
 
+import type { PairType } from '@rondo/board';
 import type { BoardViewSchema } from '@rondo/contracts';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 
 interface TeamDiscProps {
     readonly board: typeof BoardViewSchema.Type;
@@ -31,8 +31,8 @@ export const MatchMark = ({
     score
 }: {
     readonly board: typeof BoardViewSchema.Type;
-    readonly teams: Pair;
-    readonly score?: Pair;
+    readonly teams: PairType;
+    readonly score?: PairType;
 }) => (
     <span className={styles.match}>
         <TeamDisc board={board} team={teams[0]} isAlone />
@@ -41,7 +41,7 @@ export const MatchMark = ({
     </span>
 );
 
-export const PairBib = ({ board, teams }: { readonly board: typeof BoardViewSchema.Type; readonly teams: Pair }) => (
+export const PairBib = ({ board, teams }: { readonly board: typeof BoardViewSchema.Type; readonly teams: PairType }) => (
     <span className={styles.bib}>
         {teams.map(team => (
             <span key={team} style={teamOf(board, team).look}>

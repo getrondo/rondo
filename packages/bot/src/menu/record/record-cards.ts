@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { newestFirst, type PairType, type WaitingInterface } from '@rondo/board';
 import { chunks } from '@rondo/core/utils/chunks.util';
-import { newestFirst } from '@rondo/core/utils/newest-first.util';
 import { escapeHtml } from '@rondo/telegram/format/html';
 
 import { buttonBudget } from '../../utils/button-budget.util';
@@ -14,8 +14,6 @@ import { recordText, type RecordKey } from './record-text';
 import type { MenuButton, Screen } from '../screen.interface';
 import type { LocaleEnum } from '@rondo/contracts';
 import type { GameView } from '@rondo/core/record/game-record.service';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
-import type { Waiting } from '@rondo/core/record/interface/game-record.interface';
 
 const namesPerPage = 12;
 const matchesListed = 8;
@@ -46,7 +44,7 @@ const numberRows = (dataOf: (value: number) => string): MenuButton[][] =>
         5
     );
 
-const withdrawRow = (view: GameView, locale: `${LocaleEnum}`, { entryId, body }: Waiting): MenuButton[] => [
+const withdrawRow = (view: GameView, locale: `${LocaleEnum}`, { entryId, body }: WaitingInterface): MenuButton[] => [
     {
         text: fitLabel(recordText(locale, 'withdraw', { change: wantedText(locale, view, body) }), buttonBudget(1)),
         callback_data: recordData(view.game.id, 'z', toShortId(entryId))
@@ -124,7 +122,7 @@ export const pairsCard = (
         .filter(({ id }) => id !== addedId)
         .slice(-matchesListed)
         .map(match => scoreLabel(view, match));
-    const pairs = ordinals.flatMap((left, index) => ordinals.slice(index + 1).map((right): Pair => [left, right]));
+    const pairs = ordinals.flatMap((left, index) => ordinals.slice(index + 1).map((right): PairType => [left, right]));
 
     return {
         text: [
@@ -163,7 +161,7 @@ export const pairsCard = (
 export const scoreCard = (
     view: GameView,
     { locale }: CardUser,
-    { teams, first, matchId }: { readonly teams: Pair; readonly first: number | null; readonly matchId: string }
+    { teams, first, matchId }: { readonly teams: PairType; readonly first: number | null; readonly matchId: string }
 ): Screen => {
     const pair = `${teams[0]}-${teams[1]}`;
     const shownPair = isDefined(first)
@@ -187,7 +185,7 @@ export const scoreCard = (
 export const resultCard = (
     view: GameView,
     { locale }: CardUser,
-    { teams, matchId, limit }: { readonly teams: Pair; readonly matchId: string; readonly limit: number }
+    { teams, matchId, limit }: { readonly teams: PairType; readonly matchId: string; readonly limit: number }
 ): Screen => {
     const pair = `${teams[0]}-${teams[1]}`;
     const steps = Array.from({ length: limit + 1 }, (_step, index) => limit - index);
@@ -195,7 +193,7 @@ export const resultCard = (
         text: scoreLabel(view, { teams, score: [left, right] }),
         callback_data: recordData(view.game.id, 's', pair, left, right, toShortId(matchId))
     });
-    const wins = steps.flatMap(most => steps.filter(least => least < most).map((least): Pair => [most, least]));
+    const wins = steps.flatMap(most => steps.filter(least => least < most).map((least): PairType => [most, least]));
 
     return {
         text: recordText(locale, 'whichScore', { pair: `${teamLabel(locale, view, teams[0])} – ${teamLabel(locale, view, teams[1])}` }),

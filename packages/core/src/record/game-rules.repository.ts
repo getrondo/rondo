@@ -5,11 +5,11 @@ import { and, desc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import type { SessionView } from '../sessions/session.model';
-import type { GameRules } from './interface/game-rules.interface';
+import type { GameRulesType } from '@rondo/board';
 
-const defaults = { minutes: 7, goalLimit: 2, drawRule: 'players_decide' } as const satisfies Omit<GameRules, 'fieldCount'>;
+const defaults = { minutes: 7, goalLimit: 2, drawRule: 'players_decide' } as const satisfies Omit<GameRulesType, 'fieldCount'>;
 
-const rulesIn = ({ minutes, goalLimit, drawRule, fieldCount }: typeof gameRules.$inferSelect): GameRules => ({
+const rulesIn = ({ minutes, goalLimit, drawRule, fieldCount }: typeof gameRules.$inferSelect): GameRulesType => ({
     minutes,
     goalLimit,
     drawRule,
@@ -42,7 +42,7 @@ export const rulesOf = Effect.fn('Core.rulesOf')(function* (
 export const setRules = Effect.fn('Core.setRules')(function* (input: {
     readonly game: Pick<SessionView, 'id' | 'communityId'>;
     readonly teamCount: number;
-    readonly rules: GameRules;
+    readonly rules: GameRulesType;
     readonly actorPersonId: string | null;
 }) {
     const db = yield* Db;
