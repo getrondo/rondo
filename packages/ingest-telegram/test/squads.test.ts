@@ -38,6 +38,14 @@ describe('squads by structure', () => {
         expect(namesOf('Cоставы на сегодня\n🟢Я, Иван, Пётр, Олег\n🔵Семён, Павел, Глеб, Ян')).toHaveLength(2);
     });
 
+    it('does not read a bulleted greeting as squads', () => {
+        const greeting =
+            'С Новым годом!\n\n🟢 Летом взяли серебро, и золото\n\n🟢 К нам пришёл чемпион в составе Клуба, рады\n\n🟢 Два рекорда за год';
+
+        expect(squad(greeting)).toBeUndefined();
+        expect(namesOf(greeting.replace('🟢', '🔵'))).not.toBeNull();
+    });
+
     it('keeps the keyword rule for short teams', () => {
         expect(namesOf('Составы:\n🟢Я, Иван\n🔵Олег, Семён')).toHaveLength(2);
     });

@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { consumeAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
-import { requireSession } from '@rondo/core/sessions/session.service';
+import { findSession } from '@rondo/core/sessions/session.service';
 import { claimOfToken } from '@rondo/core/signups/forward-poll';
 import { escapeHtml } from '@rondo/telegram/format/html';
 import * as Effect from 'effect/Effect';
@@ -247,7 +247,7 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (user: Men
     }
 
     const sessionId = fromShortId(id);
-    const game = isDefined(sessionId) ? yield* requireSession(user.communityId, sessionId).pipe(Effect.option) : Option.none();
+    const game = isDefined(sessionId) ? yield* findSession(user.communityId, sessionId) : Option.none();
 
     if (Option.isNone(game)) {
         return Option.some(menuText(user.locale, 'unknownGame'));

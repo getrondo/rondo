@@ -33,9 +33,15 @@ const showGroup = Effect.fn('Bot.showGroup')(function* (user: MenuUser, { chatId
 // The chat as Telegram knows it, none when the bot is not in the group
 const liveChat = Effect.fn('Bot.liveChat')(function* (chatId: number) {
     const telegram = yield* Telegram;
-    const chat = yield* telegram.call('getChat', api => api.getChat(chatId)).pipe(Effect.option);
-
-    return chat.pipe(Option.map(({ title, type }) => ({ title: title ?? '', type })));
+    return yield* telegram
+        .call('getChat', api => api.getChat(chatId))
+        .pipe(
+            Effect.map(({ title, type }) => Option.some({ title: title ?? '', type })),
+            Effect.catchIf(
+                error => !error.isUncertain && !error.isRateLimited,
+                () => Effect.succeedNone
+            )
+        );
 });
 
 const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: string, tap: GroupTap) {

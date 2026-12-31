@@ -1,6 +1,7 @@
 import { isEmptyArray, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 
+import { causeCodes } from '../@generic/util/cause-codes.util.ts';
 import { ActionFailedError } from '../error/action-failed.error';
 import { titlesOfChats } from '../signups/poll-chats';
 
@@ -32,11 +33,15 @@ export const deliverNotices = Effect.fn('Core.deliverNotices')(function* (notice
     for (const { chatId, topicId } of notice.targets) {
         const status = yield* postHtml({ chatId, topicId }, notice.html, notice).pipe(
             Effect.as('sent' as const),
-            Effect.catch(error =>
-                Effect.logWarning('[notice] not delivered', error).pipe(
-                    Effect.as(error._tag === 'TelegramApiError' && error.isUncertain ? ('uncertain' as const) : ('refused' as const))
-                )
-            )
+            Effect.catchTags({
+                EffectDrizzleQueryError: error =>
+                    Effect.logError('[notice] lookup failed', causeCodes(error)).pipe(Effect.as('refused' as const)),
+                ActionFailedError: error => Effect.logWarning('[notice] refused', error.failure.code).pipe(Effect.as('refused' as const)),
+                TelegramApiError: error =>
+                    Effect.logWarning('[notice] not delivered', { isUncertain: error.isUncertain }).pipe(
+                        Effect.as(error.isUncertain ? ('uncertain' as const) : ('refused' as const))
+                    )
+            })
         );
         outcomes.push({ chatId, status });
     }

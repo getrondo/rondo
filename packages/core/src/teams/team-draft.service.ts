@@ -59,23 +59,18 @@ export const loadDraft = Effect.fn('Core.loadDraft')(function* (sessionId: strin
     const db = yield* Db;
     const [row] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, sessionId));
 
-    return Option.fromNullishOr(row).pipe(
-        Option.flatMap(found =>
-            decodeState(found.state).pipe(
-                Option.map((state): DraftRow => ({
-                    ...found,
-                    state: { ...state, colours: paddedColours(state.colours, state.teams.length) }
-                }))
-            )
-        )
+    if (!isDefined(row)) {
+        return Option.none<DraftRow>();
+    }
+    return decodeState(row.state).pipe(
+        Option.map((state): DraftRow => ({
+            ...row,
+            state: { ...state, colours: paddedColours(state.colours, state.teams.length) }
+        }))
     );
 });
 
-const requireDraft = (sessionId: string) =>
-    loadDraft(sessionId).pipe(
-        Effect.flatMap(row => Effect.fromOption(row)),
-        Effect.orDie
-    );
+const requireDraft = (sessionId: string) => loadDraft(sessionId).pipe(Effect.flatMap(row => Effect.fromOption(row).pipe(Effect.orDie)));
 
 export const solverInputFor = (inputs: TeamInputs, state: DraftState, extra: Partial<SolverInput> = {}): SolverInput => {
     const placed = new Set(playersOf(state));
@@ -212,16 +207,26 @@ export const createDraft = Effect.fn('Core.createDraft')(function* (
     const seeded = seededState(inputs, stored);
     const state = seeded ?? freshState(inputs, marks.teamCount ?? usualTeamCount(inputs.players.length));
 
-    yield* db
-        .insert(teamDraft)
-        .values({
-            sessionId: inputs.game.id,
-            communityId: inputs.game.communityId,
-            state: yield* Schema.encodeEffect(DraftStateSchema)(state).pipe(Effect.orDie),
-            proposedAt: marks.proposedAt,
-            updatedBy: marks.actorPersonId
-        })
-        .onConflictDoNothing();
+    const encoded = yield* Schema.encodeEffect(DraftStateSchema)(state).pipe(Effect.orDie);
+    const { id: sessionId, communityId } = inputs.game;
+    const row = { sessionId, communityId, state: encoded, proposedAt: marks.proposedAt, updatedBy: marks.actorPersonId };
+    const [inserted] = yield* db.insert(teamDraft).values(row).onConflictDoNothing().returning();
+    if (isDefined(inserted)) {
+        return { ...inserted, state };
+    }
+
+    const [existing] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, sessionId));
+    if (isDefined(existing) && Option.isNone(decodeState(existing.state))) {
+        const [repaired] = yield* db
+            .update(teamDraft)
+            .set({ state: encoded, version: existing.version + 1, updatedBy: marks.actorPersonId })
+            .where(and(eq(teamDraft.sessionId, sessionId), eq(teamDraft.version, existing.version)))
+            .returning({ version: teamDraft.version });
+
+        if (isDefined(repaired)) {
+            yield* Effect.logWarning('[teams] unreadable draft rebuilt');
+        }
+    }
 
     return yield* requireDraft(inputs.game.id);
 });

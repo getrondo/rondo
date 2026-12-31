@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -60,7 +61,7 @@ const navigate = Effect.fn('Bot.navigate')(function* (user: MenuUser, parts: rea
             return Option.some(menuText(user.locale, 'stale'));
         }
 
-        const card = yield* gameCardPage(user, sessionId, null, { page: Number(page ?? '0') || 0 }).pipe(Effect.option);
+        const card = yield* gameCardPage(user, sessionId, null, { page: Number(page ?? '0') || 0 }).pipe(refusedAsNone);
 
         if (Option.isNone(card)) {
             return Option.some(menuText(user.locale, 'unknownGame'));

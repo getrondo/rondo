@@ -1,14 +1,18 @@
 import { expect, layer } from '@effect/vitest';
+import { proposeAction } from '@rondo/core/actions/pending-action.service';
 import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
+import { seedGame } from '@rondo/core/testing/seed-game';
 import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { messageRef, pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { runMaintenance } from '../src/jobs/maintenance.job';
+import { offerClosure } from '../src/menu/groups/closure-offer.ts';
 
 import { conversation, labelsOf } from './support/conversation';
 import { advanceNow } from './support/fixed-clock';
@@ -51,6 +55,68 @@ const isPollClosed = Effect.fn('test.isPollClosed')(function* (sessionId: string
     const polls = yield* db.select().from(telegramPoll).where(eq(telegramPoll.sessionId, sessionId));
 
     return polls.every(poll => poll.closedAt instanceof Date);
+});
+
+layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('poll and notice approvals', it => {
+    const player = adminNumbered(77);
+
+    it.effect('closes an interrupted approval preview but keeps a request whose buttons may have arrived', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, sessionId } = yield* seedGame('approval-deadline');
+            yield* linkGroup(communityId, { chatId: -2301 });
+            yield* linkGroup(communityId, { chatId: -2302, purpose: 'other' });
+            yield* db.insert(telegramPoll).values({ pollId: 'original', chatId: -2301n, messageId: 2, sessionId, options: ['in', 'out'] });
+            const helper = conversation(recorder, player);
+            const action = { _tag: 'forward_poll', sessionId, chatId: '-2302' } as const;
+            const interrupt = (method: string) =>
+                Effect.gen(function* () {
+                    const actionId = yield* proposeAction({ communityId, tgUserId: 77n, action, summary: 'forward' });
+                    yield* interruptSend(helper.press(`act:${actionId}:y`), method);
+                    const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+
+                    return row;
+                });
+
+            const preview = yield* interrupt('forwardMessage');
+            expect(preview).toMatchObject({ status: 'failed', result: { failure: { code: 'unexpected' } } });
+            const buttons = yield* interrupt('sendMessage');
+            expect(buttons).toMatchObject({ status: 'proposed', approverTgUserId: 42n, result: null });
+        })
+    );
+
+    it.effect('shows a failure when the refreshed approval button could not be delivered', () =>
+        Effect.gen(function* () {
+            const { communityId, sessionId } = yield* seedGame('approval-refresh');
+            yield* linkGroup(communityId, { chatId: -2303 });
+            const preview = { html: 'old', targets: [{ chatId: '-2303', topicId: null }] };
+            const action = { _tag: 'update_session', sessionId, localTime: '20:00', notify: true, preview } as const;
+            const actionId = yield* proposeAction({ communityId, tgUserId: 77n, action, summary: 'change' });
+            const approver = conversation(recorder, adminNumbered(42));
+            yield* conversation(recorder, player).press(`act:${actionId}:y`);
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', 403));
+            yield* approver.press(`act:${actionId}:y`).pipe(Effect.ensuring(Effect.sync(() => recorder.failures.delete('sendMessage'))));
+
+            expect(approver.screen().text).toContain('Організатор ще не відкривав бота');
+            expect(approver.screen().text).not.toContain('з новим ✅');
+            expect(approver.screen().buttons).toEqual([]);
+        })
+    );
+
+    it.effect('replaces an interrupted offer to close a poll once', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, sessionId } = yield* seedGame('closure-deadline');
+            yield* linkGroup(communityId, { chatId: -2300 });
+            yield* db.insert(telegramPoll).values({ pollId: 'closure', chatId: -2300n, messageId: 1, sessionId, options: ['in', 'out'] });
+            const offer = offerClosure(sessionId, false);
+            const before = recorder.calls.length;
+            yield* interruptSend(offer, 'sendMessage');
+            yield* offer;
+            yield* offer;
+            expect(recorder.calls.slice(before)).toMatchObject([{ method: 'sendMessage', payload: { chat_id: 42 } }]);
+        })
+    );
 });
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('a poll that stays open', it => {

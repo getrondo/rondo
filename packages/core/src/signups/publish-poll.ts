@@ -10,6 +10,7 @@ import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 
+import { causeCodes } from '../@generic/util/cause-codes.util.ts';
 import { ActionFailedError } from '../error/action-failed.error';
 import { requireSession } from '../sessions/session.service';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
@@ -91,42 +92,46 @@ export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailu
         return { sessionId, messageId };
     });
 
-    const result = yield* db
-        .transaction(() => publish)
-        .pipe(
+    const uncertain = ActionFailedError.make({ failure: { code: 'result_uncertain' } });
+    const recover = Effect.fn('Core.recoverPoll')(function* (sent: number) {
+        const saved = yield* db
+            .select({ sessionId: telegramPoll.sessionId })
+            .from(telegramPoll)
+            .where(and(eq(telegramPoll.chatId, chatId), eq(telegramPoll.messageId, sent)))
+            .pipe(Effect.mapError(() => uncertain));
+
+        if (isNotEmptyArray(saved)) {
+            return { sessionId: saved[0].sessionId, messageId: sent };
+        }
+
+        // Only the commit can have failed, and it may still go through
+        if (yield* Ref.get(isWritten)) {
+            return yield* uncertain;
+        }
+
+        const stopped = yield* Effect.exit(writeToChat({ target, approval, content: { _tag: 'stop_poll', messageId: sent } }));
+
+        return yield* ActionFailedError.make({
+            failure: { code: Exit.isSuccess(stopped) ? 'poll_unsaved_closed' : 'poll_unsaved_open' }
+        });
+    });
+
+    // Roll back before recovery and leave half of the deadline's ten seconds for other finalizers
+    const result = yield* Effect.uninterruptibleMask(restore =>
+        restore(db.transaction(() => publish)).pipe(
             Effect.catchCause(cause =>
                 Effect.gen(function* () {
                     const sent = yield* Ref.get(sentMessage);
-
                     if (!isDefined(sent)) {
                         return yield* Effect.failCause(cause);
                     }
 
-                    yield* Effect.logError('[poll] sent but not saved', cause);
-                    const uncertain = ActionFailedError.make({ failure: { code: 'result_uncertain' } });
-                    const saved = yield* db
-                        .select({ sessionId: telegramPoll.sessionId })
-                        .from(telegramPoll)
-                        .where(and(eq(telegramPoll.chatId, chatId), eq(telegramPoll.messageId, sent)))
-                        .pipe(Effect.mapError(() => uncertain));
-
-                    if (isNotEmptyArray(saved)) {
-                        return { sessionId: saved[0].sessionId, messageId: sent };
-                    }
-
-                    // Only the commit can have failed, and it may still go through
-                    if (yield* Ref.get(isWritten)) {
-                        return yield* uncertain;
-                    }
-
-                    const stopped = yield* Effect.exit(writeToChat({ target, approval, content: { _tag: 'stop_poll', messageId: sent } }));
-
-                    return yield* ActionFailedError.make({
-                        failure: { code: Exit.isSuccess(stopped) ? 'poll_unsaved_closed' : 'poll_unsaved_open' }
-                    });
+                    yield* Effect.logError('[poll] sent but not saved', causeCodes(cause));
+                    return yield* recover(sent).pipe(Effect.timeoutOrElse({ duration: '5 seconds', orElse: () => uncertain }));
                 })
             )
-        );
+        )
+    );
 
     if (chatId < 0n) {
         yield* playerList

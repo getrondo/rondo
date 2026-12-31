@@ -6,9 +6,10 @@ import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { defaultReply, makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
-import { eq } from 'drizzle-orm';
+import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
+import * as Logger from 'effect/Logger';
 
 import { runTeamsTick } from '../src/jobs/teams.job';
 
@@ -20,12 +21,12 @@ import { buttonData, openOverview } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const blocked = new Set<unknown>();
-const recorder = makeRecorder((method, payload) => {
+const recorder = makeRecorder((method, payload, fallback) => {
     if (method === 'sendMessage' && blocked.has(payload.chat_id)) {
         throw refusal(method, 'Forbidden: bot was kicked', 403);
     }
 
-    return defaultReply(method, payload);
+    return fallback();
 });
 const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
 const writesTo = (chatId: number) => sentTo(chatId).map(call => call.method);
@@ -48,6 +49,42 @@ const proposed = Effect.fn('test.proposed')(function* (helper: ReturnType<typeof
 });
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('a post of another admin', it => {
+    it.effect('closes an unheard request when a poll lookup fails and lets the requester ask again', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, approver, helper } = yield* twoAdmins('approval-read-failure', 4297, -42_097);
+            yield* approver.type('/newgame');
+            yield* approver.tap('✅ Надіслати');
+            yield* linkGroup(communityId, { chatId: -42_098, title: 'Second', purpose: 'other' });
+            const [game] = yield* gamesOn(communityId, '2026-11-27');
+            const action = { _tag: 'forward_poll', sessionId: game?.id ?? '', chatId: '-42098' } as const;
+            const propose = proposeAction({ communityId, tgUserId: 4298n, action, summary: 'forward' });
+            const actionId = yield* propose;
+            yield* helper.type('/menu');
+            const before = sentTo(4297).length;
+            const owners = sentTo(42).length;
+            const logs: unknown[] = [];
+            const collect = Logger.make(({ message }) => logs.push(message));
+            yield* db.execute(sql`alter table comms.telegram_poll rename to unavailable`);
+            yield* helper
+                .press(`act:${actionId}:y`)
+                .pipe(
+                    Effect.provideService(Logger.CurrentLoggers, new Set([collect])),
+                    Effect.ensuring(db.execute(sql`alter table comms.unavailable rename to telegram_poll`).pipe(Effect.orDie))
+                );
+            const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+
+            expect(row).toMatchObject({ approverTgUserId: 4297n, status: 'failed', result: { failure: { code: 'unexpected' } } });
+            expect(logs.flat()).toContain('EffectDrizzleQueryError SqlSyntaxError 42P01');
+            expect(sentTo(42)).toHaveLength(owners);
+            expect(sentTo(4297)).toHaveLength(before);
+            expect(helper.screen().text).toContain('Не получилось, ничего не отправлено. Попробуй ещё раз.');
+            yield* helper.press(`act:${yield* propose}:y`);
+            expect(labelsOf(approver.screen())).toContain('✅ Надіслати в «Second»');
+            expect(sentTo(-42_098)).toEqual([]);
+        })
+    );
+
     it.effect('reaches the group only after the approver saw exactly it and tapped ✅, and the other admin hears the outcome', () =>
         Effect.gen(function* () {
             const { approver, helper, communityId } = yield* twoAdmins('approve-yes', 4201, -42_001);

@@ -16,12 +16,15 @@ import { linkChat, setChatSwitch, unlinkChat } from '../src/community/chat-links
 import { linkedChatsOf, mainGroupOf, moveChat } from '../src/community/community.repository';
 import { approverOf, knownChatsOf, loadGroups } from '../src/community/group-settings';
 import { syncMember, upsertTelegramUser } from '../src/identity/telegram-user';
+import { deliverNotices } from '../src/notify/deliver-notices';
 import { createSession } from '../src/sessions/session.service';
 import { writeToChat, type Approval } from '../src/telegram/write-to-chat';
 import { confirmAsOwner, decideAs, proposeAs } from '../src/testing/confirm-action';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const text = { _tag: 'text', html: 'hello', hasLinkPreview: false } as const;
 const contents = [
@@ -101,6 +104,21 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
 
             expect([notAdmin, admin, erased]).toEqual(['not_approved', 'sent', 'not_approved']);
             expect(Option.isNone(yield* approverOf(communityId))).toBe(true);
+        })
+    );
+
+    it.effect('reports both deliveries when the second of three notice lookups fails', () =>
+        Effect.gen(function* () {
+            const { communityId } = yield* seedCommunity(seedConfig('gate-lookup'));
+            yield* linkGroup(communityId, { chatId: -8891, title: 'First' });
+            yield* linkGroup(communityId, { chatId: -8893, title: 'Third', purpose: 'other' });
+            const outsideBigint = -(2n ** 70n);
+            const targets = [-8891n, outsideBigint, -8893n].map(chatId => ({ chatId, topicId: null }));
+            const before = recorder.calls.length;
+            const failure = yield* Effect.flip(deliverNotices({ targets, approval: ownerApproval, html: 'Notice', locale: 'uk' }));
+
+            expect(failure).toMatchObject({ failure: { code: 'notice_missed', chats: '❓', sent: '«First», «Third»' } });
+            expect(recorder.calls.slice(before).map(call => call.payload.chat_id)).toEqual([-8891, -8893]);
         })
     );
 

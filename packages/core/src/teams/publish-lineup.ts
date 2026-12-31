@@ -230,19 +230,33 @@ const deliverAll = Effect.fn('Core.deliverLineups')(function* (
     const approve = storeApproved(input, squad).pipe(Effect.flatMap(outcome => Ref.set(approved, outcome)));
     const delivered: DeliveryOutcome[] = [];
 
+    const db = yield* Db;
+    const interrupted = Effect.gen(function* () {
+        for (const [index, { token, delivery }] of claims.slice(delivered.length).entries()) {
+            const previous = delivery.stored === 'sent' ? 'sent' : 'refused';
+            const unknown = index === 0 || delivery.stored === 'claimed' || delivery.stored === 'uncertain';
+            yield* db
+                .update(lineupDelivery)
+                .set({ status: unknown ? 'uncertain' : previous })
+                .where(
+                    and(
+                        eq(lineupDelivery.sessionId, input.sessionId),
+                        eq(lineupDelivery.token, token),
+                        eq(lineupDelivery.status, 'claimed')
+                    )
+                );
+        }
+    });
+
     for (const claim of claims) {
         const outcome = yield* deliverOne({
             ...input,
             claim,
             publishToken: squad.token,
             onPosted: delivered.some(entry => isPosted(entry)) ? Effect.void : approve
-        });
+        }).pipe(Effect.onInterrupt(() => interrupted.pipe(Effect.orDie)));
         delivered.push(outcome);
     }
-
-    yield* releasePublish(input.sessionId, squad.token).pipe(
-        Effect.catchCause(cause => Effect.logError('[teams] claim not released', cause))
-    );
 
     return delivered.some(entry => isPosted(entry)) && (yield* Ref.get(approved)) === 'changed'
         ? yield* ActionFailedError.make({ failure: { code: 'teams_unsaved' } })
@@ -258,7 +272,15 @@ export const publishLineup = Effect.fn('Core.publishLineup')(function* (
     }
 ) {
     const { plan, claims, token, before } = yield* withCommunityLock({ id: input.communityId }, startPublish(input));
-    const delivered = isDefined(token) ? yield* deliverAll(input, { plan, token, before }, claims) : [];
+    const delivered = isDefined(token)
+        ? yield* deliverAll(input, { plan, token, before }, claims).pipe(
+              Effect.ensuring(
+                  releasePublish(input.sessionId, token).pipe(
+                      Effect.catchCause(cause => Effect.logError('[teams] claim not released', cause))
+                  )
+              )
+          )
+        : [];
 
     return {
         deliveries: plan.deliveries.map(

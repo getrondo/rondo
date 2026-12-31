@@ -3,19 +3,25 @@ import { person } from '@rondo/db/schema/identity.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { and, eq } from 'drizzle-orm';
+import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
+import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import * as TestClock from 'effect/testing/TestClock';
 
 import { describeAction } from '../src/actions/describe-action';
 import { decideAction, proposeAction } from '../src/actions/pending-action.service';
 import { mergePeople } from '../src/people/people.service';
-import { createSession } from '../src/sessions/session.service';
+import { createSession, requireSession } from '../src/sessions/session.service';
+import { planLineup } from '../src/teams/lineup-plan';
 import { linkGroup } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { seedGame } from '../src/testing/seed-game';
 
 import type { Action } from '../src/actions/action.model';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const admin = 42n;
 
@@ -65,6 +71,101 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
             expect(again._tag).toBe('missing');
             expect(after).toMatchObject([{ fieldsPlanned: 2 }]);
             expect(recorder.calls.filter(call => call.method === 'sendPoll')).toHaveLength(1);
+        })
+    );
+
+    it.effect('distinguishes missing games and teams from failed queries', () =>
+        Effect.gen(function* () {
+            const { communityId } = yield* seedCommunity(seedConfig('query-failure'));
+            const missing = '00000000-0000-7000-8000-000000000000';
+            const plan = (sessionId: string) =>
+                planLineup({ sessionId, communityId, locale: 'uk', privateChatId: null, fallback: Option.none() });
+            const noSession = yield* Effect.flip(requireSession(communityId, missing));
+            expect(noSession).toMatchObject({ failure: { code: 'session_not_found' } });
+            const noTeams = yield* Effect.flip(plan(missing));
+            expect(noTeams).toMatchObject({ failure: { code: 'no_teams' } });
+            expect((yield* Effect.flip(requireSession(communityId, 'bad-id')))._tag).toBe('EffectDrizzleQueryError');
+            expect((yield* Effect.flip(plan('bad-id')))._tag).toBe('EffectDrizzleQueryError');
+        })
+    );
+
+    it.effect('keeps the proposal pending when kickoff cannot be checked on either tap', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId } = yield* seedCommunity(seedConfig('kickoff-failure'));
+            yield* linkGroup(communityId, { chatId: -2003 });
+            const action: Action = { _tag: 'announce_session', sessionId: 'bad-id', chatId: '-2003' };
+            const actionId = yield* proposeAction({ communityId, tgUserId: 55n, action, summary: 'kickoff' });
+            const decide = (tgUserId: bigint) => decideAction({ actionId, tgUserId, confirm: true, context: contextFor(-2003n) });
+            expect((yield* Effect.flip(decide(55n)))._tag).toBe('EffectDrizzleQueryError');
+            yield* db.update(pendingAction).set({ approverTgUserId: admin }).where(eq(pendingAction.id, actionId));
+            expect((yield* Effect.flip(decide(admin)))._tag).toBe('EffectDrizzleQueryError');
+            const [stored] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+            expect(stored).toMatchObject({ status: 'proposed', decidedAt: null, result: null });
+        })
+    );
+
+    it.effect('leaves a proposal unclaimed when its preview cannot be read', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, sessionId } = yield* seedGame('preview-failure');
+            yield* linkGroup(communityId, { chatId: -2001 });
+            const action: Action = { _tag: 'update_session', sessionId, notify: true, venueId: 'bad-id' };
+            const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary: 'preview' });
+            yield* db.update(pendingAction).set({ approverTgUserId: admin }).where(eq(pendingAction.id, actionId));
+            const error = yield* Effect.flip(decideAction({ actionId, tgUserId: admin, confirm: true, context: contextFor(-2001n) }));
+            const [stored] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+
+            expect(error._tag).toBe('EffectDrizzleQueryError');
+            expect(stored).toMatchObject({ status: 'proposed', decidedAt: null, result: null });
+            expect(recorder.calls.filter(call => call.payload.chat_id === -2001)).toEqual([]);
+        })
+    );
+
+    it.effect('records an interrupted poll as uncertain and never runs its confirmation twice', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, sessionId } = yield* seedGame('action-interrupted');
+            yield* linkGroup(communityId, { chatId: -2002 });
+            const action: Action = { _tag: 'announce_session', sessionId };
+            const summary = yield* describeAction(action, 'uk', communityId);
+            const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary });
+            const decide = decideAction({ actionId, tgUserId: admin, confirm: true, context: contextFor(-2002n) });
+            yield* interruptSend(decide, 'sendPoll');
+            const [stored] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+            expect(stored).toMatchObject({ status: 'confirmed', result: null });
+            yield* TestClock.adjust('64 seconds');
+            expect((yield* decide)._tag).toBe('missing');
+            yield* TestClock.adjust('2 seconds');
+            const uncertain = yield* decide;
+            expect(uncertain).toMatchObject({ _tag: 'failed', failure: { code: 'result_uncertain' } });
+            expect((yield* decide)._tag).toBe('missing');
+            expect(recorder.calls.filter(call => call.payload.chat_id === -2002)).toEqual([]);
+        })
+    );
+
+    it.effect('does not misreport a missing merge function as conflicting records', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId } = yield* seedCommunity(seedConfig('merge-offline'));
+            const [first, second] = yield* db
+                .insert(person)
+                .values(['A', 'B'].map(displayName => ({ displayName, source: 'manual' as const })))
+                .returning();
+            const failure = yield* db
+                .transaction(() =>
+                    Effect.gen(function* () {
+                        yield* db.execute(sql`alter function identity.merge_person(uuid, uuid) rename to unavailable`);
+                        return yield* mergePeople({
+                            communityId,
+                            fromPersonId: first?.id ?? '',
+                            intoPersonId: second?.id ?? '',
+                            actorPersonId: null
+                        });
+                    })
+                )
+                .pipe(Effect.flip);
+            expect(failure._tag).toBe('EffectDrizzleQueryError');
         })
     );
 

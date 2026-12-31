@@ -11,9 +11,11 @@ import { syncMember } from '../src/identity/telegram-user';
 import { notifyPromoted } from '../src/notify/notifier';
 import { createSession, getSession } from '../src/sessions/session.service';
 import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 import { updateVenue } from '../src/venues/venue.service';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const group = { chatId: -555n, topicId: null };
 

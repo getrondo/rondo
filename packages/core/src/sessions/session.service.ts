@@ -58,12 +58,14 @@ export const getSession = Effect.fn('Core.getSession')(function* (sessionId: str
     return Option.fromNullishOr(row).pipe(Option.map(found => toView(found)));
 });
 
-export const requireSession = (communityId: string, sessionId: string) =>
-    getSession(sessionId).pipe(
-        Effect.map(found => found.pipe(Option.filter(target => target.communityId === communityId))),
-        Effect.flatMap(found => Effect.fromOption(found)),
-        Effect.mapError(() => ActionFailedError.make({ failure: { code: 'session_not_found' } }))
-    );
+export const findSession = (communityId: string, sessionId: string) =>
+    getSession(sessionId).pipe(Effect.map(Option.filter(target => target.communityId === communityId)));
+
+export const requireSession = Effect.fn('Core.requireSession')(function* (communityId: string, sessionId: string) {
+    const found = yield* findSession(communityId, sessionId);
+
+    return Option.isSome(found) ? found.value : yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
+});
 
 export const listSessions = Effect.fn('Core.listSessions')(function* (
     communityId: string,

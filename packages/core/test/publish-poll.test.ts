@@ -5,7 +5,10 @@ import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { refusal } from '@rondo/telegram/testing/recording-telegram.layer';
 import { eq } from 'drizzle-orm';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
@@ -17,10 +20,12 @@ import { createSession } from '../src/sessions/session.service';
 import { publishPoll } from '../src/signups/publish-poll';
 import { publishTeamsAction } from '../src/teams/team.service';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
 import type { Action } from '../src/actions/action.model';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const admin = 42n;
 const group = { chatId: -100n, topicId: null };
@@ -146,6 +151,37 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
             expect(reasonIn(left)).toContain('poll_unsaved_open');
             expect(yield* gamesOf(communityId)).toEqual([]);
             expect([...polls, ...messages]).toEqual([]);
+        })
+    );
+
+    it.effect('closes the sent poll after an interruption rolls back its receipt', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId } = yield* seedCommunity(seedConfig('publish-interrupted'));
+            yield* linkGroup(communityId, { chatId: Number(group.chatId) });
+            const settling = yield* Deferred.make<number>();
+            const before = recorder.calls.length;
+            const fiber = yield* Effect.forkChild(
+                publishPoll({
+                    communityId,
+                    group,
+                    approval: ownerApproval,
+                    note: null,
+                    approvedSummary: null,
+                    prepare: createSession(gameOf(communityId)),
+                    settle: ({ messageId }) => Deferred.succeed(settling, messageId).pipe(Effect.andThen(Effect.never))
+                })
+            );
+            const messageId = yield* Deferred.await(settling);
+            yield* Fiber.interrupt(fiber);
+
+            expect(Exit.hasInterrupts(yield* Fiber.await(fiber))).toBe(true);
+            expect(recorder.calls.slice(before)).toMatchObject([
+                { method: 'sendPoll' },
+                { method: 'stopPoll', payload: { chat_id: Number(group.chatId), message_id: messageId } }
+            ]);
+            expect(yield* gamesOf(communityId)).toEqual([]);
+            expect(yield* db.select().from(telegramPoll).where(eq(telegramPoll.messageId, messageId))).toEqual([]);
         })
     );
 

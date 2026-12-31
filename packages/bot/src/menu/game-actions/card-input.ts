@@ -1,7 +1,7 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { takeAwaiting } from '@rondo/core/menu/admin-state.repository';
-import { requireSession } from '@rondo/core/sessions/session.service';
+import { findSession } from '@rondo/core/sessions/session.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -113,7 +113,7 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (user:
         return false;
     }
 
-    const game = yield* requireSession(user.communityId, draft.value.sessionId).pipe(Effect.option);
+    const game = yield* findSession(user.communityId, draft.value.sessionId);
 
     if (Option.isNone(game)) {
         return false;

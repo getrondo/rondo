@@ -1,10 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
 import { extractPlace } from '@rondo/assistant/extract-place';
+import { causeCodes } from '@rondo/core/@generic/util/cause-codes.util';
 import { findVenueByName } from '@rondo/core/venues/venue.service';
 import * as Effect from 'effect/Effect';
 
 import { proposeToAdmin } from '../context/propose-to-admin';
-import { causeCodes } from '../utils/cause-codes.util';
 
 import type { TelegramUser } from '@rondo/core/identity/telegram-user';
 

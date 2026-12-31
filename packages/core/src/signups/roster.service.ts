@@ -41,6 +41,12 @@ const setStatus = Effect.fn('Core.setRosterStatus')(function* (
         .select({ id: signup.id, status: signup.status })
         .from(signup)
         .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, personId)));
+
+    // Repeating a roster addition must not move the waiting time
+    if (previous?.status === 'waitlisted' && status === 'waitlisted') {
+        return;
+    }
+
     const [stored] = yield* db
         .insert(signup)
         .values({ sessionId: change.sessionId, personId, status })

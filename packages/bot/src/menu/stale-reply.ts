@@ -1,3 +1,4 @@
+import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
 import { loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -57,7 +58,7 @@ export const replyStale = Effect.fn('Bot.replyStale')(function* (user: MenuUser,
     if (Option.isSome(done)) {
         const key = done.value.created ? 'alreadyCreated' : 'alreadyDone';
         const receipt = { text: menuText(user.locale, key), saysPoll: done.value.created };
-        const card = done.value.self ? Option.none() : yield* gameCardScreen(user, done.value.sessionId, receipt).pipe(Effect.option);
+        const card = done.value.self ? Option.none() : yield* gameCardScreen(user, done.value.sessionId, receipt).pipe(refusedAsNone);
         yield* showScreen(
             user.chatId,
             messageId,

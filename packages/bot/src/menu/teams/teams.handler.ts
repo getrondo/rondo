@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { requireSession } from '@rondo/core/sessions/session.service';
+import { findSession } from '@rondo/core/sessions/session.service';
 import { guestsOf, joinCandidates, markedNoShows } from '@rondo/core/signups/roster.service';
 import { seatsTaken } from '@rondo/core/signups/signup.service';
 import { playersOf } from '@rondo/core/teams/draft-state';
@@ -186,7 +186,7 @@ const routedTap = Effect.fn('Bot.teamsRoutedTap')(function* (user: MenuUser, tap
 
 const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUser, data: string, messageId: number) {
     const tap = parseTeamsData(data);
-    const game = isDefined(tap) ? yield* requireSession(user.communityId, tap.sessionId).pipe(Effect.option) : Option.none();
+    const game = isDefined(tap) ? yield* findSession(user.communityId, tap.sessionId) : Option.none();
 
     if (!isDefined(tap) || Option.isNone(game)) {
         return Option.some(menuText(user.locale, isDefined(tap) ? 'unknownGame' : 'stale'));

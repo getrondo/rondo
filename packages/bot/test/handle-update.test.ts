@@ -12,14 +12,18 @@ import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { testDbLayer } from '@rondo/db/testing/test-db.layer';
-import { makeRecorder, recordingTelegramLayer } from '@rondo/telegram/testing/recording-telegram.layer';
+import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { makeRecorder, recordingTelegramLayer, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
 import { MockLanguageModelV4 } from 'ai/test';
 import { eq } from 'drizzle-orm';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as TestClock from 'effect/testing/TestClock';
 
+import { requestDeadline } from '../src/context/constant/request-deadline.constant.ts';
 import { handleUpdate } from '../src/handle-update';
 
 import { groupPoll, keyboardOf } from './support/conversation';
@@ -74,6 +78,8 @@ const nextUpdate = (body: Omit<Update, 'update_id'>): Update => {
 };
 const message = (from: typeof owner, chat: Incoming['chat'], text: string) =>
     nextUpdate({ message: { message_id: updateId, date: 1_764_500_000, chat, from, text } });
+
+const privateMessage = () => message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'hi');
 
 const deliver = (update: Update) => handleUpdate(update).pipe(Effect.flatMap(Option.getOrElse(() => Effect.void)));
 const confirm = (data: string) =>
@@ -202,7 +208,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
         Effect.gen(function* () {
             const db = yield* Db;
             const failing = message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'boom');
-            recorder.failures.set('sendMessage', new Error('socket hang up'));
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Too many requests', 429));
             const exits = yield* Effect.all(Array.from({ length: 4 }, () => Effect.exit(handleUpdate(failing))));
             recorder.failures.delete('sendMessage');
             const [stored] = yield* db.select().from(processedUpdate).where(eq(processedUpdate.updateId, failing.update_id));
@@ -440,6 +446,73 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             expect(texts.at(-1)).toContain('Отменено: Пт 04.12 19:30');
             expect(texts.at(-1)).toContain('погода');
             expect(String(callsTo(owner.id).at(-1)?.payload.text)).toContain('Виконано');
+        })
+    );
+});
+
+layer(testLayer, { timeout: 60_000 })('request deadlines', it => {
+    it.effect('shares one deadline with follow-up work and runs cleanup before timing out', () =>
+        Effect.gen(function* () {
+            const within = yield* requestDeadline;
+            yield* TestClock.adjust('49 seconds');
+            const cleaned = yield* Deferred.make<boolean>();
+            const work = Effect.never.pipe(Effect.ensuring(Deferred.succeed(cleaned, true)));
+            const fiber = yield* Effect.forkChild(Effect.flip(within(work)));
+            yield* TestClock.adjust('1 second');
+            const didCleanUp = yield* Deferred.isDone(cleaned);
+            expect(didCleanUp).toBe(true);
+            expect((yield* Fiber.join(fiber))._tag).toBe('TimeoutError');
+            expect((yield* Effect.flip(within(Effect.void)))._tag).toBe('TimeoutError');
+        })
+    );
+
+    it.effect('releases an interrupted update before a send and suppresses replay during a send', () =>
+        Effect.gen(function* () {
+            const telegram = yield* Telegram;
+            const db = yield* Db;
+            const interrupt = (update: Update) =>
+                Effect.gen(function* () {
+                    const within = yield* requestDeadline;
+                    const started = yield* Deferred.make<boolean>();
+                    const pending = handleUpdate(update).pipe(
+                        Effect.provideService(Telegram, {
+                            ...telegram,
+                            call: () => Deferred.succeed(started, true).pipe(Effect.andThen(Effect.never))
+                        })
+                    );
+                    const fiber = yield* Effect.forkChild(Effect.flip(within(pending)));
+                    yield* Deferred.await(started);
+                    yield* TestClock.adjust('50 seconds');
+                    expect((yield* Fiber.join(fiber))._tag).toBe('TimeoutError');
+                    yield* handleUpdate(update);
+                    const [row] = yield* db.select().from(processedUpdate).where(eq(processedUpdate.updateId, update.update_id));
+
+                    return row;
+                });
+            const callback = nextUpdate({ callback_query: { id: 'timeout', from: player, chat_instance: 'x', data: 'other' } });
+            const retry = yield* interrupt(callback);
+            expect(retry?.attempts).toBe(2);
+            expect(retry?.doneAt).toBeInstanceOf(Date);
+            const before = recorder.calls.length;
+            const sent = yield* interrupt(privateMessage());
+            expect(sent?.attempts).toBe(1);
+            expect(sent?.doneAt).toBeInstanceOf(Date);
+            expect(recorder.calls).toHaveLength(before);
+        })
+    );
+
+    it.effect('does not replay a private send after a lost response', () =>
+        Effect.gen(function* () {
+            const update = privateMessage();
+            const before = recorder.calls.length;
+            recorder.failures.set('sendMessage', new Error('socket hang up'));
+            const failure = yield* Effect.flip(handleUpdate(update)).pipe(
+                Effect.ensuring(Effect.sync(() => recorder.failures.delete('sendMessage')))
+            );
+            yield* handleUpdate(update);
+
+            expect(failure).toMatchObject({ isUncertain: true });
+            expect(recorder.calls).toHaveLength(before + 1);
         })
     );
 });

@@ -6,7 +6,9 @@ import { withCommunityLock } from '@rondo/db/service/with-community-lock';
 import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 
+import { requestLeaseMs } from '../@generic/constant/request-lease-ms.constant';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 import { addMillis } from '../utils/add-millis.util';
 import { digestOf } from '../utils/digest-of.util';
@@ -26,8 +28,6 @@ interface Rendered {
 
 const postKey = (sessionId: string, kind: Kind) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
 
-// Longer than a request may run, so a claim this old was cut off and its result is unknown
-const claimMs = 65_000;
 const mostEdits = 10;
 // Somebody may wait for the answer to a tap
 const refreshMs = 10_000;
@@ -45,7 +45,7 @@ export const postRowOf = Effect.fn('Core.postRowOf')(function* (sessionId: strin
 
 export const postStateOf = (row: typeof gamePost.$inferSelect | undefined, now: Date): PostState => {
     if (row?.status === 'claimed') {
-        return row.updatedAt > addMillis(now, -claimMs) ? 'busy' : 'uncertain';
+        return row.updatedAt > addMillis(now, -requestLeaseMs) ? 'busy' : 'uncertain';
     }
 
     return row?.status === 'sent' || row?.status === 'uncertain' ? row.status : 'none';
@@ -120,7 +120,7 @@ export const gamePosts = <Failure, Requirements>(
                     key,
                     eq(gamePost.status, 'sent'),
                     or(isNull(gamePost.shown), lte(gamePost.refreshAt, now)),
-                    or(isNull(gamePost.editingAt), lte(gamePost.editingAt, addMillis(now, -claimMs)))
+                    or(isNull(gamePost.editingAt), lte(gamePost.editingAt, addMillis(now, -requestLeaseMs)))
                 )
             )
             .returning();
@@ -129,7 +129,11 @@ export const gamePosts = <Failure, Requirements>(
             return false;
         }
 
-        const release = db.update(gamePost).set({ editingAt: null }).where(key);
+        const release = db
+            .update(gamePost)
+            .set({ editingAt: null })
+            .where(and(key, eq(gamePost.editingAt, now)));
+        yield* Effect.addFinalizer(exit => (Exit.isFailure(exit) ? release.pipe(Effect.asVoid, Effect.orDie) : Effect.void));
         const wait = Math.max(0, (row.nextEditAt?.getTime() ?? 0) - now.getTime());
         if (addMillis(now, wait) > deadline) {
             yield* release;
@@ -145,7 +149,6 @@ export const gamePosts = <Failure, Requirements>(
             content: { _tag: 'game_post', ...sent.content, messageId: row.messageId }
         }).pipe(
             Effect.as(null),
-            Effect.tapErrorTag('ActionFailedError', () => release),
             Effect.catchTag('TelegramApiError', error => Effect.succeed(notModified.test(error.description) ? null : error))
         );
         const editedAt = yield* DateTime.nowAsDate;
@@ -167,6 +170,7 @@ export const gamePosts = <Failure, Requirements>(
     const refreshPost = Effect.fn('Core.refreshPost')(function* (sessionId: string, deadline?: Date) {
         const now = yield* DateTime.nowAsDate;
         yield* editOnce(sessionId, deadline ?? addMillis(now, refreshMs)).pipe(
+            Effect.scoped,
             Effect.repeat({ while: isStale => isStale, times: mostEdits })
         );
     });
@@ -242,11 +246,21 @@ export const gamePosts = <Failure, Requirements>(
                       )
                     : saveFailure('refused').pipe(Effect.andThen(Effect.fail(error)))
             ),
-            Effect.tapErrorTag('ActionFailedError', () => saveFailure('refused'))
+            Effect.tapErrorTag('ActionFailedError', () => saveFailure('refused')),
+            Effect.onInterrupt(() => saveFailure('uncertain').pipe(Effect.orDie))
         );
 
         const confirmedAt = yield* DateTime.nowAsDate;
-        if (outcome === 'sent' && !(yield* confirmPost(sessionId, sent, confirmedAt, null))) {
+        const confirm = confirmPost(sessionId, sent, confirmedAt, null).pipe(
+            Effect.onError(() =>
+                db
+                    .update(gamePost)
+                    .set({ editingAt: null })
+                    .where(and(key, eq(gamePost.editingAt, now)))
+                    .pipe(Effect.orDie)
+            )
+        );
+        if (outcome === 'sent' && !(yield* confirm)) {
             const lists = yield* ChangedLists;
             // The approver's tap does not wait for a burst of votes
             yield* kind === 'list' && isDefined(lists) ? Effect.sync(() => lists.add(sessionId)) : refreshPost(sessionId);

@@ -4,5 +4,6 @@ export class TelegramApiError extends Schema.TaggedError<TelegramApiError, { rea
     method: Schema.String,
     description: Schema.String,
     isUncertain: Schema.Boolean,
+    isRateLimited: Schema.Boolean,
     retryAfterSeconds: Schema.NullOr(Schema.Finite)
 }) {}
