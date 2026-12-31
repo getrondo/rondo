@@ -1,9 +1,9 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { clearHistory } from '@rondo/assistant/history/conversation.repository';
-import { runAssistant } from '@rondo/assistant/run-assistant';
+import { AssistantService, ConversationService } from '@rondo/assistant';
 import { DraftSchema, resolveLocale } from '@rondo/contracts';
-import { text, displayNameOf, TelegramAccountService, CommunityService } from '@rondo/core';
-import { TelegramService, adminCommands, type MessageType } from '@rondo/telegram';
+import { causeCodes, text, displayNameOf, TelegramAccountService, CommunityService } from '@rondo/core';
+import { TelegramApiError, TelegramService, adminCommands, type MessageType } from '@rondo/telegram';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -34,8 +34,8 @@ const commandScreen = (user: MenuUser, command: string, firstName: string) => {
 };
 
 const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, command: string, firstName: string) {
+    const conversation = yield* ConversationService;
     const dialogService = yield* DialogService;
-
     const telegram = yield* TelegramService;
 
     if (command === 'newgame') {
@@ -47,7 +47,7 @@ const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, comman
     yield* dialogService.clear(user.tgUserId);
 
     if (command === 'reset') {
-        yield* clearHistory(user.tgUserId);
+        yield* conversation.clear(user.tgUserId);
         yield* sendPrivate(user.chatId, '🧹');
 
         return;
@@ -80,8 +80,8 @@ const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUser, messag
 });
 
 const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser, message: MessageType, body: string) {
+    const assistant = yield* AssistantService;
     const communityService = yield* CommunityService;
-
     const telegramAccountService = yield* TelegramAccountService;
 
     const telegram = yield* TelegramService;
@@ -92,24 +92,26 @@ const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser
     const profile = yield* communityService.profile(user.communityId);
     yield* telegram.call('sendChatAction', api => api.sendChatAction(user.chatId, 'typing')).pipe(Effect.ignore);
 
-    const reply = yield* runAssistant({
-        communityId: user.communityId,
-        tgUserId: user.tgUserId,
-        locale: user.locale,
-        userText: body,
-        prompt: {
-            communityName: Option.match(profile, { onNone: () => 'Rondo', onSome: value => value.name }),
-            timezone: user.timezone,
-            today: user.today,
-            weekday: new Intl.DateTimeFormat('en-GB', { timeZone: user.timezone, weekday: 'long' }).format(user.now),
+    const reply = yield* assistant
+        .run({
+            communityId: user.communityId,
+            tgUserId: user.tgUserId,
             locale: user.locale,
-            adminName: displayNameOf(sender),
-            adminPersonId: personId
-        }
-    }).pipe(
-        Effect.tapCause(Effect.logError),
-        Effect.catchCause(() => Effect.succeed({ text: '', proposals: [] }))
-    );
+            userText: body,
+            prompt: {
+                communityName: Option.match(profile, { onNone: () => 'Rondo', onSome: value => value.name }),
+                timezone: user.timezone,
+                today: user.today,
+                weekday: new Intl.DateTimeFormat('en-GB', { timeZone: user.timezone, weekday: 'long' }).format(user.now),
+                locale: user.locale,
+                adminName: displayNameOf(sender),
+                adminPersonId: personId
+            }
+        })
+        .pipe(
+            Effect.tapCause(cause => Effect.logError('assistant_run_failed', causeCodes(cause), { communityId: user.communityId })),
+            Effect.catchCause(() => Effect.succeed({ text: '', proposals: [] }))
+        );
 
     if (!isNotEmptyString(reply.text) && !isNotEmptyArray(reply.proposals)) {
         yield* showNotUnderstood(user);
@@ -157,9 +159,16 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
         return noFollowUp;
     }
 
+    const admin = user.value;
     const followUp: FollowUp = Option.some(
-        assistantReply(user.value, message, body).pipe(
-            Effect.tapCause(cause => Effect.logError('[assistant] reply failed', cause)),
+        assistantReply(admin, message, body).pipe(
+            Effect.tapCause(cause => {
+                const error = Cause.squash(cause);
+                return Effect.logError('assistant_reply_failed', causeCodes(cause), {
+                    communityId: admin.communityId,
+                    ...(Schema.is(TelegramApiError)(error) ? { isUncertain: error.isUncertain } : {})
+                });
+            }),
             Effect.ignore
         )
     );

@@ -152,13 +152,24 @@ The three modules are independent. The only Rondo dependency is `@rondo/contract
 | `webhook` | Update schema, secret check and bot commands |
 | `mini-app` | Launch data verification |
 
-## packages/assistant and ingest-telegram
+## packages/assistant
+
+The root entry exports the assistant services and layers. Tests supply a model through `AssistantTestLayer` from `./testing`.
+
+| Module | Responsibility |
+| --- | --- |
+| `@generic` | `AiGatewayService`, model settings, tool schemas and the SDK adapter |
+| `conversation` | `ConversationService` loads, appends and clears private history |
+| `place` | `PlaceService` extracts a venue from a poll title |
+| `proposal` | `ToolProposalService` builds the session and admin tools that propose actions for confirmation |
+| `assistant` (root) | `AssistantLayer` composes the services. `AssistantService` builds the prompt and tool set and runs a conversation turn |
+
+History lookup and model generation share a 45-second deadline. The transaction body has five seconds to save proposals and history. Once commit starts, the assistant waits for its outcome. Place extraction has a separate four-second deadline. The SDK passes its abort signal to each tool. The turn owns those fibers and waits for cleanup. Only after the last model step succeeds does the assistant store the proposals and the history together in one transaction.
+
+## packages/ingest-telegram
 
 | Workspace | Module | Takes |
 | --- | --- | --- |
-| assistant | `@generic` | `AiGateway`, model, tool primitives |
-| assistant | `conversation`, `place`, `proposal` | `history`, `extract-place`, `tools/propose` |
-| assistant | `assistant` (root) | the run, prompt and tool set |
 | ingest-telegram | `@generic` | private file reading, config |
 | ingest-telegram | `export` → `plan` → `import` | `parse`, `extract`, `load` |
 | ingest-telegram | `approval`, `rehearsal` | `approvals`, `rehearsal` |

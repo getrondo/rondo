@@ -195,12 +195,7 @@
                         }
                     },
                     {
-                        "include": [
-                            "apps/web/src/game/utils/quietly.util.ts",
-                            "apps/web/src/server/read-json.ts",
-                            "packages/assistant/src/extract-place.ts",
-                            "packages/assistant/src/run-assistant.ts"
-                        ],
+                        "include": ["apps/web/src/game/utils/quietly.util.ts", "apps/web/src/server/read-json.ts"],
                         "options": {
                             "diagnosticSeverity": {
                                 "effectTryWithoutCatch": "off"
@@ -244,8 +239,6 @@
                     },
                     {
                         "include": [
-                            "packages/assistant/src/tools/build-tools.ts",
-                            "packages/assistant/src/tools/with-coverage.ts",
                             "packages/bot/src/jobs/maintenance.job.ts",
                             "packages/bot/test/create-round-two.test.ts",
                             "packages/bot/test/groups.test.ts",

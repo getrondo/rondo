@@ -15,8 +15,13 @@ const isSqlFailure = Schema.is(
 const codeOf = (failure: unknown): string => {
     if (Predicate.hasProperty(failure, '_tag') && Predicate.isString(failure._tag)) {
         // Drizzle wraps the driver failure in an Effect cause
-        const sql = Predicate.hasProperty(failure, 'cause') && Cause.isCause(failure.cause) ? Cause.squash(failure.cause) : failure;
-        return isSqlFailure(sql) ? `${failure._tag} ${sql.reason._tag} ${sql.reason.cause.code}` : failure._tag;
+        const cause = Predicate.hasProperty(failure, 'cause') ? failure.cause : null;
+        const sql = Cause.isCause(cause) ? Cause.squash(cause) : failure;
+        if (isSqlFailure(sql)) {
+            return `${failure._tag} ${sql.reason._tag} ${sql.reason.cause.code}`;
+        }
+
+        return isError(cause) ? `${failure._tag} ${cause.name}` : failure._tag;
     }
 
     return isError(failure) ? failure.name : 'unknown';

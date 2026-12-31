@@ -1,4 +1,4 @@
-export const ASSISTANT_MODEL = {
+export const assistantModel = {
     gatewayId: 'anthropic/claude-haiku-5.5',
     fallbackGatewayIds: ['anthropic/claude-haiku-4.5'],
     maxSteps: 8,

@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
+import { AssistantTestLayer } from '@rondo/assistant/testing';
 import { CoreTestLayer } from '@rondo/core/testing';
 import { DbService, roleGrant } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -27,10 +27,9 @@ const brokenModel = new MockLanguageModelV4({
         return await Promise.reject(new Error('gateway down'));
     }
 });
-const testLayer = Layer.mergeAll(
-    DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)),
-    AiGateway.layerFor(brokenModel),
-    fixedClockLayer
+const testLayer = Layer.merge(DialogService.layer, AssistantTestLayer(brokenModel)).pipe(
+    Layer.provideMerge(CoreTestLayer),
+    Layer.merge(fixedClockLayer)
 );
 
 const record = recordingTest(() => {

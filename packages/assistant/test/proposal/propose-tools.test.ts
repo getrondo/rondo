@@ -1,81 +1,28 @@
 import { expect, layer } from '@effect/vitest';
-import { isDefined } from '@rnw-community/shared';
 import { DecisionService, SessionService, TelegramAccountService } from '@rondo/core';
 import { linkGroup, CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, pendingAction, personAlias } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
-import { MockLanguageModelV4 } from 'ai/test';
-import { desc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
-import { runAssistant } from '../src/run-assistant';
-import { AiGateway } from '../src/service/ai-gateway.service';
+import { askAssistant } from '../@generic/util/ask-assistant.util.ts';
+import { toolModel } from '../@generic/util/tool-model.util.ts';
 
-const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
-let nextCall: { readonly toolName: string; readonly input: Readonly<Record<string, unknown>> } | null = null;
+const ask = Effect.fn('Testing.ask')(function* (communityId: string, toolName: string, input: Readonly<Record<string, unknown>>) {
+    const db = yield* DbService;
+    const model = toolModel({ toolName, input });
+    const reply = yield* askAssistant(communityId, model);
+    const [row] = yield* db
+        .select()
+        .from(pendingAction)
+        .where(eq(pendingAction.id, reply.proposals[0]?.actionId ?? ''));
 
-const model = new MockLanguageModelV4({
-    doGenerate: async () => {
-        const call = nextCall;
-        nextCall = null;
-
-        return await Promise.resolve(
-            isDefined(call)
-                ? {
-                      content: [
-                          {
-                              type: 'tool-call' as const,
-                              toolCallId: call.toolName,
-                              toolName: call.toolName,
-                              input: JSON.stringify(call.input)
-                          }
-                      ],
-                      finishReason: { unified: 'tool-calls' as const, raw: 'tool_use' },
-                      usage,
-                      warnings: []
-                  }
-                : {
-                      content: [{ type: 'text' as const, text: 'ok' }],
-                      finishReason: { unified: 'stop' as const, raw: 'end_turn' },
-                      usage,
-                      warnings: []
-                  }
-        );
-    }
+    return { kind: row?.kind, payload: row?.payload, tools: model.doGenerateCalls[0]?.tools };
 });
 
-const ask = (communityId: string, toolName: string, input: Readonly<Record<string, unknown>>) =>
-    Effect.gen(function* () {
-        const db = yield* DbService;
-        nextCall = { toolName, input };
-        yield* runAssistant({
-            communityId,
-            tgUserId: 42n,
-            locale: 'uk',
-            userText: toolName,
-            prompt: {
-                communityName: 'Test',
-                timezone: 'Europe/Vienna',
-                today: '2026-11-25',
-                weekday: 'Wednesday',
-                locale: 'uk',
-                adminName: 'Admin',
-                adminPersonId: 'admin'
-            }
-        });
-        const [row] = yield* db
-            .select()
-            .from(pendingAction)
-            .where(eq(pendingAction.communityId, communityId))
-            .orderBy(desc(pendingAction.createdAt))
-            .limit(1);
-
-        return { kind: row?.kind, payload: row?.payload };
-    });
-
-layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_000 })('assistant proposals', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
     it.effect('builds the right action for every propose tool', () =>
         recordTelegram(function* () {
             const telegramAccountService = yield* TelegramAccountService;
@@ -152,19 +99,6 @@ layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_00
 
                 expect({ toolName, ...proposal }).toMatchObject({ toolName, kind: expected._tag, payload: expected });
             }
-
-            const tools = model.doGenerateCalls.at(-1)?.tools;
-            const cancel = tools?.find(tool => tool.name === 'propose_cancel_session');
-            expect(cancel).toMatchObject({
-                inputSchema: {
-                    properties: {
-                        sessionId: { type: 'string' },
-                        reason: { type: 'string', enum: ['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other'] },
-                        notify: { type: 'boolean' }
-                    }
-                }
-            });
-            expect(JSON.stringify(tools)).not.toContain('"$ref"');
         })
     );
 
@@ -175,7 +109,7 @@ layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_00
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('tools-place'));
             yield* linkGroup(communityId, { chatId: -9501, title: 'Games', topicId: 7 });
-            const { payload } = yield* ask(communityId, 'propose_create_session', {
+            const { payload, tools } = yield* ask(communityId, 'propose_create_session', {
                 localDate: '2026-12-04',
                 localTime: '19:00',
                 announce: true
@@ -196,6 +130,18 @@ layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_00
                         requester: 42n
                     })
             });
+
+            const cancel = tools?.find(tool => tool.name === 'propose_cancel_session');
+            expect(cancel).toMatchObject({
+                inputSchema: {
+                    properties: {
+                        sessionId: { type: 'string' },
+                        reason: { type: 'string', enum: ['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other'] },
+                        notify: { type: 'boolean' }
+                    }
+                }
+            });
+            expect(JSON.stringify(tools)).not.toContain('"$ref"');
 
             expect(payload).toMatchObject({ chatId: '-9501', topicId: 7, capacityMin: 10, capacityMax: 15 });
             expect(row?.summary).toContain('«Games» 🧵 7');
