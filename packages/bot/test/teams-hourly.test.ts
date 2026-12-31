@@ -3,11 +3,13 @@ import { telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { runTeamsTick } from '../src/jobs/teams.job';
 import { teamsData } from '../src/menu/teams/teams-callback';
+import { proposeTeamsFor } from '../src/menu/teams/teams-notify';
 
 import { conversation, deliver } from './support/conversation';
 import { setNow } from './support/fixed-clock';
@@ -50,6 +52,17 @@ const vote = (pollId: string, userId: number, time: string) =>
     );
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the hourly check', it => {
+    it.effect('never repeats a team proposal interrupted during delivery', () =>
+        Effect.gen(function* () {
+            const { sessionId, communityId } = yield* teamsGame('hourly-cut-off', { groupChatId: -3598, adminId: 3598, players: 10 });
+            const game = { id: sessionId, communityId, startsAt: at('18:00') };
+            yield* interruptSend(proposeTeamsFor(game, at('17:00')), 'sendMessage');
+            const retry = yield* proposeTeamsFor(game, at('17:30'));
+            expect(retry).toBe('skipped');
+            expect(proposals(3598)).toBe(0);
+        })
+    );
+
     it.effect('proposes at the last hourly check at least an hour before the start, for starts on the hour and at half past', () =>
         Effect.gen(function* () {
             const onTheHour = yield* teamsGame('hourly-1800', { groupChatId: -3501, adminId: 381, players: 10 });

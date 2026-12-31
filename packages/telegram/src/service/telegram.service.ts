@@ -31,13 +31,16 @@ export interface TelegramClient {
 
 export const maxWaitInTransaction = { maxWaitSeconds: 3 };
 
-const failureOf = (method: string, error: unknown): TelegramApiError =>
-    TelegramApiError.make({
+const failureOf = (method: string, error: unknown): TelegramApiError => {
+    const isRateLimited = error instanceof GrammyError && error.error_code === 429;
+    return TelegramApiError.make({
         method,
         description: isError(error) ? error.message : String(error),
         isUncertain: !(error instanceof GrammyError) || error.error_code >= 500,
-        retryAfterSeconds: error instanceof GrammyError && error.error_code === 429 ? (error.parameters.retry_after ?? null) : null
+        isRateLimited,
+        retryAfterSeconds: isRateLimited ? (error.parameters.retry_after ?? null) : null
     });
+};
 
 const requestUntil = <Value, Failure, Requirements>(
     request: Effect.Effect<Value, TelegramApiError>,
@@ -70,6 +73,7 @@ export const makeTelegramClient = (api: Api): TelegramClient => ({
             method,
             description: `no answer in ${timeoutSeconds} seconds`,
             isUncertain: true,
+            isRateLimited: false,
             retryAfterSeconds: null
         });
 

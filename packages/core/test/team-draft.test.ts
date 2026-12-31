@@ -6,6 +6,7 @@ import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
+import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
 
 import { syncMember } from '../src/identity/telegram-user';
@@ -468,6 +469,27 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
             expect(empty).toEqual([]);
             expect(shown).toHaveLength(2);
             expect(events.map(event => event.personId).toSorted()).toEqual([...people].toSorted());
+        })
+    );
+
+    it.effect('rebuilds an unreadable draft once from stored teams and invalidates old taps', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { communityId, sessionId, people } = yield* playedGame('draft-repair', 8, 89_600);
+            yield* importSquad(sessionId, people);
+            yield* db.insert(teamDraft).values({ communityId, sessionId, state: { obsolete: 'private value' }, version: 12 });
+            const logs: unknown[] = [];
+            const logger = Logger.make(({ message }) => logs.push(message));
+            const open = openDraft(communityId, sessionId, null).pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
+            const { row } = yield* open;
+            const again = yield* open;
+
+            expect(row.state.teams.map(teamIds => teamIds.toSorted())).toEqual(
+                [0, 1].map(side => people.filter((_id, index) => index % 2 === side).toSorted())
+            );
+            expect(row.version).toBe(13);
+            expect(again.row).toEqual(row);
+            expect(logs.flat()).toEqual(['[teams] unreadable draft rebuilt']);
         })
     );
 

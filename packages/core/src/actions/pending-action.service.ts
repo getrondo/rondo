@@ -10,8 +10,9 @@ import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 
+import { requestLeaseMs } from '../@generic/constant/request-lease-ms.constant.ts';
 import { approverOf, isApproverOf } from '../community/group-settings';
-import { failureOf, type ActionFailure } from '../error/action-failed.error';
+import { ActionFailedError, failureOf, type ActionFailure } from '../error/action-failed.error';
 import { isStillShown, withNotice } from '../notify/notice-preview';
 import { findSameGame } from '../sessions/session.service';
 import { addMillis } from '../utils/add-millis.util';
@@ -34,8 +35,6 @@ export interface ApprovalRequest {
 
 const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 const confirmationWindowMs = 30 * 60_000;
-// A second tap must not report an action that is still running
-const runningMs = 65_000;
 
 export type DecisionOutcome =
     | { readonly _tag: 'missing' }
@@ -82,36 +81,6 @@ const latestOf = (actionId: string) =>
 const withdrawnBy = (tgUserId: bigint, actionId: string) =>
     and(eq(pendingAction.requestedByTgUserId, tgUserId), sql`${pendingAction.id}::text = ${latestOf(actionId)}`);
 
-const uncertain: ActionFailure = { code: 'result_uncertain' };
-
-const reportCutOff = Effect.fn('Core.reportCutOff')(function* (actionId: string, tgUserId: bigint, now: Date) {
-    const db = yield* Db;
-    const [cutOff] = yield* db
-        .update(pendingAction)
-        .set({ status: 'failed', result: { failure: uncertain } })
-        .where(
-            and(
-                eq(pendingAction.id, actionId),
-                decidedBy(tgUserId),
-                eq(pendingAction.status, 'confirmed'),
-                lt(pendingAction.decidedAt, addMillis(now, -runningMs)),
-                isNull(pendingAction.result)
-            )
-        )
-        .returning({ summary: pendingAction.summary, requestedBy: pendingAction.requestedByTgUserId });
-
-    if (isDefined(cutOff)) {
-        return { _tag: 'failed', ...cutOff, failure: uncertain } as const;
-    }
-
-    const [row] = yield* db
-        .select({ status: pendingAction.status })
-        .from(pendingAction)
-        .where(and(eq(pendingAction.id, actionId), decidedBy(tgUserId)));
-
-    return row?.status === 'expired' ? ({ _tag: 'expired' } as const) : ({ _tag: 'missing' } as const);
-});
-
 const failProposal = Effect.fn('Core.failProposal')(function* (actionId: string, failure: ActionFailure) {
     const db = yield* Db;
     yield* db
@@ -136,12 +105,10 @@ const passOn = Effect.fn('Core.passOn')(function* (
 
     const db = yield* Db;
     const { id, summary, requestedByTgUserId: requestedBy } = proposed;
-    const refuse = (failure: ActionFailure) =>
-        failProposal(id, failure).pipe(Effect.as({ _tag: 'failed', summary, requestedBy, failure } as const));
     const approver = yield* approverOf(proposed.communityId).pipe(Effect.map(found => Option.getOrNull(found)));
 
     if (!isDefined(approver)) {
-        return yield* refuse({ code: 'no_approver' });
+        return yield* ActionFailedError.make({ failure: { code: 'no_approver' } });
     }
 
     if (approver.tgUserId === requestedBy) {
@@ -151,10 +118,10 @@ const passOn = Effect.fn('Core.passOn')(function* (
     const existing = action._tag === 'create_session' ? yield* findSameGame({ ...action, ...context }) : Option.none();
 
     if (Option.isSome(existing)) {
-        return yield* refuse({ code: 'game_exists', sessionId: existing.value });
+        return yield* ActionFailedError.make({ failure: { code: 'game_exists', sessionId: existing.value } });
     }
 
-    const kickoff = yield* kickoffOf(action, context).pipe(Effect.orElseSucceed(() => null));
+    const kickoff = yield* kickoffOf(action, context);
     const expiresAt = isDefined(kickoff) && kickoff > now ? kickoff : addMillis(now, confirmationWindowMs);
     const passed = yield* db
         .update(pendingAction)
@@ -162,19 +129,12 @@ const passOn = Effect.fn('Core.passOn')(function* (
         .where(and(eq(pendingAction.id, id), eq(pendingAction.status, 'proposed'), isNull(pendingAction.approverTgUserId)))
         .returning({ id: pendingAction.id });
 
-    return isNotEmptyArray(passed)
-        ? ({
-              _tag: 'awaiting',
-              request: {
-                  actionId: id,
-                  action,
-                  summary,
-                  requestedBy,
-                  groups: groups.map(({ title }) => title),
-                  approver
-              }
-          } as const)
-        : ({ _tag: 'missing' } as const);
+    if (!isNotEmptyArray(passed)) {
+        return { _tag: 'missing' } as const;
+    }
+
+    const request = { actionId: id, action, summary, requestedBy, groups: groups.map(({ title }) => title), approver };
+    return { _tag: 'awaiting', request } as const;
 });
 
 // A request ends with the kick-off as it is now, and with the designation of its approver
@@ -187,7 +147,7 @@ const isRequestOver = Effect.fn('Core.isRequestOver')(function* (
         return false;
     }
 
-    const kickoff = yield* kickoffOf(action, context).pipe(Effect.orElseSucceed(() => null));
+    const kickoff = yield* kickoffOf(action, context);
 
     return (
         (isDefined(kickoff) && row.createdAt < kickoff && kickoff <= now) || !(yield* isApproverOf(row.approverTgUserId, row.communityId))
@@ -200,19 +160,24 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
     action: Action,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
-    const approver = yield* approverOf(proposed.communityId);
-    const isSame = yield* isStillShown(action, context).pipe(Effect.orElseSucceed(() => true));
+    const db = yield* Db;
+    if (yield* isRequestOver(proposed, action, { context, now })) {
+        yield* db
+            .update(pendingAction)
+            .set({ status: 'expired', decidedAt: now })
+            .where(and(eq(pendingAction.id, proposed.id), eq(pendingAction.status, 'proposed')));
+        return { _tag: 'expired' } as const;
+    }
 
-    if (
-        !isDefined(proposed.approverTgUserId) ||
-        isSame ||
-        Option.isNone(approver) ||
-        (yield* isRequestOver(proposed, action, { context, now }))
-    ) {
+    if (!isDefined(proposed.approverTgUserId) || (yield* isStillShown(action, context))) {
         return null;
     }
 
-    const db = yield* Db;
+    const approver = yield* approverOf(proposed.communityId);
+    if (Option.isNone(approver)) {
+        return yield* ActionFailedError.make({ failure: { code: 'no_approver' } });
+    }
+
     const { id, requestedByTgUserId: requestedBy } = proposed;
     const replaced = yield* db
         .update(pendingAction)
@@ -237,6 +202,32 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
     return { _tag: 'awaiting', request: { actionId, action: fresh, summary, requestedBy, groups, approver: approver.value } } as const;
 });
 
+const reportCutOff = Effect.fn('Core.reportCutOff')(function* (actionId: string, tgUserId: bigint, now: Date) {
+    const uncertain: ActionFailure = { code: 'result_uncertain' };
+    const decided = and(eq(pendingAction.id, actionId), decidedBy(tgUserId));
+    const db = yield* Db;
+    const [cutOff] = yield* db
+        .update(pendingAction)
+        .set({ status: 'failed', result: { failure: uncertain } })
+        .where(
+            and(
+                decided,
+                eq(pendingAction.status, 'confirmed'),
+                lt(pendingAction.decidedAt, addMillis(now, -requestLeaseMs)),
+                isNull(pendingAction.result)
+            )
+        )
+        .returning({ summary: pendingAction.summary, requestedBy: pendingAction.requestedByTgUserId });
+
+    if (isDefined(cutOff)) {
+        return { _tag: 'failed', ...cutOff, failure: uncertain } as const;
+    }
+
+    const [row] = yield* db.select({ status: pendingAction.status }).from(pendingAction).where(decided);
+
+    return row?.status === 'expired' ? ({ _tag: 'expired' } as const) : ({ _tag: 'missing' } as const);
+});
+
 export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
     readonly actionId: string;
     readonly tgUserId: bigint;
@@ -250,12 +241,38 @@ export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
     const answered = input.confirm ? decided : or(decided, withdrawnBy(input.tgUserId, input.actionId));
     const open = and(answered, eq(pendingAction.status, 'proposed'));
     const [proposed] = yield* db.select().from(pendingAction).where(open);
-    const action = decodeAction(proposed?.payload);
+    if (!isDefined(proposed)) {
+        return yield* reportCutOff(input.actionId, input.tgUserId, now);
+    }
 
-    if (input.confirm && isDefined(proposed) && proposed.expiresAt >= now && Option.isSome(action)) {
-        const context = yield* input.context(proposed.communityId, proposed.requestedByTgUserId);
-        const passed =
-            (yield* passOn(proposed, action.value, { context, now })) ?? (yield* refresh(proposed, action.value, { context, now }));
+    const action = decodeAction(proposed.payload);
+    const context =
+        input.confirm && proposed.expiresAt >= now && Option.isSome(action)
+            ? yield* input.context(proposed.communityId, proposed.requestedByTgUserId)
+            : null;
+
+    if (isDefined(context) && Option.isSome(action)) {
+        const passed = yield* db
+            .transaction(() =>
+                Effect.gen(function* () {
+                    return (
+                        (yield* passOn(proposed, action.value, { context, now })) ??
+                        (yield* refresh(proposed, action.value, { context, now }))
+                    );
+                })
+            )
+            .pipe(
+                Effect.catchTag('ActionFailedError', ({ failure }) =>
+                    failProposal(proposed.id, failure).pipe(
+                        Effect.as({
+                            _tag: 'failed',
+                            summary: proposed.summary,
+                            requestedBy: proposed.requestedByTgUserId,
+                            failure
+                        } as const)
+                    )
+                )
+            );
 
         if (isDefined(passed)) {
             return passed;
@@ -275,10 +292,7 @@ export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
 
     const { requestedByTgUserId: requestedBy } = claimed;
 
-    const context = yield* input.context(claimed.communityId, requestedBy);
-    const isOver = input.confirm && Option.isSome(action) && (yield* isRequestOver(claimed, action.value, { context, now }));
-
-    if (claimed.expiresAt < now || isOver) {
+    if (claimed.expiresAt < now) {
         yield* db.update(pendingAction).set({ status: 'expired' }).where(eq(pendingAction.id, claimed.id));
 
         return { _tag: 'expired' } as const;
@@ -288,7 +302,7 @@ export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
         return { _tag: 'rejected', summary: claimed.summary, requestedBy, action: Option.getOrNull(action) } as const;
     }
 
-    if (Option.isNone(action)) {
+    if (Option.isNone(action) || !isDefined(context)) {
         const failure: ActionFailure = { code: 'unexpected' };
         yield* Effect.logError('[action] payload not readable', { kind: claimed.kind });
         yield* db.update(pendingAction).set({ result: { failure } }).where(eq(pendingAction.id, claimed.id));
@@ -327,7 +341,8 @@ export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
 });
 
 // A request that never reached the approver is closed, so nothing waits for an answer that cannot come
-export const closeUnheard = (actionId: string) => failProposal(actionId, { code: 'approver_unreachable' });
+export const closeUnheard = (actionId: string, code: 'approver_unreachable' | 'unexpected' = 'approver_unreachable') =>
+    failProposal(actionId, { code });
 
 export const expireStaleActions = Effect.fn('Core.expireStaleActions')(function* (now: Date) {
     const db = yield* Db;

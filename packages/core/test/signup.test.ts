@@ -8,10 +8,14 @@ import * as Option from 'effect/Option';
 
 import { createSession } from '../src/sessions/session.service';
 import { publishPoll } from '../src/signups/publish-poll';
-import { applyPollAnswer } from '../src/signups/signup.service';
+import { joinGame } from '../src/signups/roster.service';
+import { applyPollAnswer, queueOf, rosterOf } from '../src/signups/signup.service';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { seedGame } from '../src/testing/seed-game';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const user = (id: number) => ({ id: BigInt(id), firstName: `Player${id}` });
 
@@ -76,6 +80,41 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
             expect(full?.status).toBe('full');
             expect(leaving.pipe(Option.map(value => value.promoted.map(player => player.displayName)))).toEqual(Option.some(['Player3']));
             expect(statuses.filter(row => row.status === 'in' && row.role === 'field')).toHaveLength(2);
+        })
+    );
+
+    it.effect('keeps a repeated yes in place and queues a returning field player last', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const game = yield* seedGame('signup-repeat', 1);
+            const { sessionId } = game;
+            const pollId = 'repeat';
+            yield* db.insert(telegramPoll).values({ pollId, chatId: -21n, messageId: 1, sessionId, options: ['in', 'gk', 'out'] });
+            const answer = (id: number, option = 0) => applyPollAnswer({ pollId, user: user(id), optionIds: [option] });
+            const waiting = rosterOf(sessionId).pipe(Effect.map(queueOf));
+            const names = waiting.pipe(Effect.map(rows => rows.map(row => row.displayName)));
+
+            yield* answer(71);
+            yield* answer(72);
+            yield* answer(73);
+            yield* answer(72);
+            const repeated = yield* waiting;
+            expect(repeated.map(row => row.displayName)).toEqual(['Player72', 'Player73']);
+            const [first] = repeated;
+            yield* joinGame({ ...game, actorPersonId: null }, [first?.personId ?? '']);
+            const joined = yield* names;
+            expect(joined).toEqual(['Player72', 'Player73']);
+            yield* answer(72, 2);
+            yield* answer(72);
+            const returned = yield* names;
+            expect(returned).toEqual(['Player73', 'Player72']);
+            yield* answer(73, 1);
+            const afterKeeper = yield* names;
+            expect(afterKeeper).toEqual(['Player72']);
+            yield* answer(73);
+            yield* answer(72);
+            const leaving = yield* answer(71, 2);
+            expect(Option.getOrNull(leaving)?.promoted.map(player => player.displayName)).toEqual(['Player72']);
         })
     );
 

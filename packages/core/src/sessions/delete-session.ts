@@ -107,7 +107,6 @@ const stopForDelete = Effect.fn('Core.stopForDelete')(function* (poll: typeof te
     return stopped > (stored?.count ?? 0) ? ('unseen' as const) : ('counted' as const);
 });
 
-const tooManyRequests = /too many requests/iu;
 const listStillShown = ActionFailedError.make({ failure: { code: 'poll_not_closed' } });
 
 const lockList = Effect.fn('Core.lockList')(function* (sessionId: string) {
@@ -145,8 +144,7 @@ const retireList = Effect.fn('Core.retireList')(function* (sessionId: string) {
         Effect.catchTags({
             // Nothing may be written to a group that is switched off, and the deletion does not wait for it
             ActionFailedError: () => Effect.succeed(null),
-            TelegramApiError: error =>
-                error.isUncertain || tooManyRequests.test(error.description) ? Effect.fail(listStillShown) : Effect.succeed(null)
+            TelegramApiError: error => (error.isUncertain || error.isRateLimited ? Effect.fail(listStillShown) : Effect.succeed(null))
         })
     );
 });

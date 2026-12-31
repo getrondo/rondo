@@ -1,4 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
+import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { playerList } from '@rondo/core/signups/player-list';
 import { storedTeams } from '@rondo/core/teams/lineup-of-draft';
@@ -20,7 +21,7 @@ const askForMs = 6 * 60 * 60_000;
 
 const offerPost = Effect.fn('Bot.offerPost')(function* (game: { readonly id: string; readonly communityId: string }) {
     const db = yield* Db;
-    const target = yield* postTargetOf(game.communityId, game.id).pipe(Effect.option);
+    const target = yield* postTargetOf(game.communityId, game.id).pipe(refusedAsNone);
 
     if (Option.isNone(target) || (yield* storedTeams(game.id)).length < 2) {
         return;

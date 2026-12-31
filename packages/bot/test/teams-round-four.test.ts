@@ -3,7 +3,8 @@ import { swapPlayers } from '@rondo/core/teams/draft-state';
 import { changeDraft } from '@rondo/core/teams/team-draft.service';
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -61,7 +62,10 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                 yield* admin.press(playerData(admin.screen(), 'Bohdan'));
                 yield* admin.press(buttonData(admin.screen(), '🚫 Не грає'));
                 const asked = labelsOf(admin.screen());
-                yield* admin.press(admin.screen().buttons[0]?.[0]?.callback_data ?? 'm:gone');
+                const tap = admin.press(admin.screen().buttons[0]?.[0]?.callback_data ?? 'm:gone');
+                yield* interruptSend(tap, 'editMessageText');
+                yield* tap;
+                expect((yield* draftTeams(sessionId)).row.version).toBe(row.version + 1);
 
                 return asked;
             });
@@ -86,6 +90,24 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(back.map(row => [row.outcome, row.source])).toEqual([['attended', 'bot']]);
             expect(seat?.status).toBe('in');
             expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Bohdan');
+        })
+    );
+
+    it.effect('adds typed guests once when Telegram retries after the editor was refused', () =>
+        Effect.gen(function* () {
+            const { sessionId } = yield* teamsGame('round-four-guest-retry', { groupChatId: -4105, adminId: 415, players: 10 });
+            const admin = conversation(recorder, adminNumbered(415));
+            yield* openEditor(admin);
+            const typed = admin.type('Bohdan +2');
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', 403));
+            const failure = yield* Effect.flip(typed).pipe(Effect.ensuring(Effect.sync(() => recorder.failures.delete('sendMessage'))));
+            const before = yield* draftTeams(sessionId);
+            yield* typed;
+
+            expect(failure._tag).toBe('TelegramApiError');
+            expect(before.teams.flat()).toEqual(expect.arrayContaining(['Bohdan +1', 'Bohdan +2']));
+            expect(yield* guestSignups(sessionId)).toHaveLength(2);
+            expect((yield* draftTeams(sessionId)).row.version).toBe(before.row.version);
         })
     );
 

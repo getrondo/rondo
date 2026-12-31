@@ -1,8 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
+import { consumeAdminState, loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
 import { addGuests } from '@rondo/core/signups/roster.service';
 import { badgeOfColour } from '@rondo/core/teams/badges';
-import { setColour, teamIndexOf, withChange, movePlayers, type DraftState } from '@rondo/core/teams/draft-state';
+import { playersOf, setColour, teamIndexOf, withChange, movePlayers, type DraftState } from '@rondo/core/teams/draft-state';
 import {
     applyPaste,
     choose,
@@ -40,10 +40,7 @@ const changeLatest = Effect.fn('Bot.changeLatestDraft')(function* (
     sessionId: string,
     transform: (state: DraftState) => DraftState
 ) {
-    const row = yield* loadDraft(sessionId).pipe(
-        Effect.flatMap(found => Effect.fromOption(found)),
-        Effect.orDie
-    );
+    const row = yield* loadDraft(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
 
     return yield* changeDraft(
         { sessionId, version: row.version, key: `${user.tgUserId}:typed:${row.version}`, actorPersonId: yield* actorOf(user) },
@@ -61,24 +58,30 @@ const showEditor = Effect.fn('Bot.teamsEditorAfterInput')(function* (
     yield* showTeams(user, messageId, { sessionId, screen: editorScreen(user, view) });
 });
 
-const addTypedGuests = Effect.fn('Bot.addTypedGuests')(function* (
-    user: MenuUser,
-    sessionId: string,
-    guest: { readonly hostId: string | null; readonly count: number; readonly name: string | null }
-) {
-    const change = { communityId: user.communityId, sessionId, actorPersonId: yield* actorOf(user) };
-    const added = yield* addGuests(change, { hostPersonId: guest.hostId, count: guest.count, name: guest.name });
-    const seated = added.filter(entry => entry.status === 'in').map(entry => entry.personId);
-    yield* changeLatest(user, sessionId, state => {
-        const hostTeam = isDefined(guest.hostId) ? teamIndexOf(state, guest.hostId) : -1;
-        const sizes = state.teams.map(members => members.length);
-        const team = hostTeam >= 0 ? hostTeam : sizes.indexOf(Math.min(...sizes));
+const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
+    function* (user: MenuUser, sessionId: string, revision: number, guest: Parameters<typeof addGuests>[1]) {
+        const claimed = yield* consumeAdminState(user.tgUserId, revision, user.now);
+        if (Option.isNone(claimed)) {
+            return false;
+        }
 
-        return movePlayers(state, seated, team);
-    });
+        // Lock the draft before the roster, in the same order as a guest button
+        yield* lockedVersion(sessionId);
+        const change = { communityId: user.communityId, sessionId, actorPersonId: yield* actorOf(user) };
+        const added = yield* addGuests(change, guest);
+        const seated = added.filter(entry => entry.status === 'in').map(entry => entry.personId);
+        yield* changeLatest(user, sessionId, state => {
+            const hostTeam = isDefined(guest.hostPersonId) ? teamIndexOf(state, guest.hostPersonId) : -1;
+            const sizes = state.teams.map(members => members.length);
+            const team = hostTeam >= 0 ? hostTeam : sizes.indexOf(Math.min(...sizes));
 
-    return added.length;
-});
+            return movePlayers(state, seated, team);
+        });
+
+        return true;
+    },
+    work => Db.use(db => db.transaction(() => work))
+);
 
 const questionScreen = (
     user: MenuUser,
@@ -186,21 +189,17 @@ const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, r
 
     const { sessionId } = draft.value;
     const view = yield* loadView(user, sessionId);
-    const players = [...view.row.state.teams.flat(), ...view.row.state.pending];
-
-    if (
-        draft.value.step === 'guest' &&
-        draft.value.host === 'n' &&
-        !text.includes('\n') &&
-        (yield* joinTyped(user, sessionId, text.trim()))
-    ) {
+    const named = draft.value.step === 'guest' && !text.includes('\n');
+    if (named && draft.value.host === 'n' && (yield* joinTyped(user, sessionId, text.trim()))) {
         return true;
     }
 
-    if (draft.value.step === 'guest' && !text.includes('\n')) {
-        const hostId = draft.value.host === 'n' || !players.includes(draft.value.host ?? '') ? null : draft.value.host;
-        yield* addTypedGuests(user, sessionId, { hostId, count: 1, name: text.slice(0, 40) });
-        yield* showEditor(user, sessionId, null, [teamsText(user.locale, 'guestsAdded', { names: escapeHtml(text.slice(0, 40)) })]);
+    if (named) {
+        const hostPersonId = playersOf(view.row.state).find(id => id === draft.value.host) ?? null;
+        const name = text.slice(0, 40);
+        if (yield* addTypedGuests(user, sessionId, row.revision, { hostPersonId, count: 1, name })) {
+            yield* showEditor(user, sessionId, null, [teamsText(user.locale, 'guestsAdded', { names: escapeHtml(name) })]);
+        }
 
         return true;
     }
@@ -209,10 +208,11 @@ const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, r
     const host = view.inputs.members.find(member => !member.isGuest && isSameName(member.displayName, typed?.groups?.name ?? ''));
 
     if (isDefined(typed) && isDefined(host)) {
-        const count = yield* addTypedGuests(user, sessionId, { hostId: host.personId, count: Number(typed.groups?.count), name: null });
-        yield* showEditor(user, sessionId, null, [
-            teamsText(user.locale, 'guestsAdded', { names: escapeHtml(`${host.displayName} +${count}`) })
-        ]);
+        const count = Number(typed.groups?.count);
+        if (yield* addTypedGuests(user, sessionId, row.revision, { hostPersonId: host.personId, count, name: null })) {
+            const names = escapeHtml(`${host.displayName} +${count}`);
+            yield* showEditor(user, sessionId, null, [teamsText(user.locale, 'guestsAdded', { names })]);
+        }
 
         return true;
     }
@@ -232,14 +232,10 @@ const typedInput = Effect.fn('Bot.teamsTypedInput')(function* (user: MenuUser, r
 
 export const handleTeamsInput = (user: MenuUser, row: AdminStateRow, text: string) =>
     typedInput(user, row, text).pipe(
-        Effect.catchTag('ActionFailedError', error =>
-            Effect.gen(function* () {
-                const sessionId = Option.getOrNull(decodeDraft(row.draft))?.sessionId ?? '';
-                yield* showEditor(user, sessionId, null, [failureText(user.locale, error.failure).text]);
-
-                return true;
-            })
-        )
+        Effect.catchTag('ActionFailedError', error => {
+            const sessionId = Option.getOrNull(decodeDraft(row.draft))?.sessionId ?? '';
+            return showEditor(user, sessionId, null, [failureText(user.locale, error.failure).text]).pipe(Effect.as(true));
+        })
     );
 
 export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {

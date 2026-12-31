@@ -102,7 +102,8 @@ const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: C
             if (tap.op === 'o' && context.inputs.game.status === 'played') {
                 yield* toggleNoShow(rosterChange(context), first);
 
-                return state;
+                // A new draft records this tap even though only attendance changed
+                return { ...state };
             }
 
             const team = teamIndexOf(state, first);

@@ -6,7 +6,9 @@ import { attendance, session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
 import { and, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
@@ -128,6 +130,13 @@ const confirmMergedNicknames = Effect.fn('Core.confirmMergedNicknames')(function
         );
 });
 
+// merge_person raises P0001 for its explicit guards and 23505 for overlapping records
+const isMergeConflict = Schema.is(
+    Schema.TaggedStruct('SqlError', {
+        reason: Schema.Struct({ cause: Schema.Struct({ code: Schema.Literals(['23505', 'P0001']) }) })
+    })
+);
+
 export const mergePeople = Effect.fn('Core.mergePeople')((input: MergeInput) =>
     withCommunityLock(
         { id: input.communityId },
@@ -184,11 +193,9 @@ export const mergePeople = Effect.fn('Core.mergePeople')((input: MergeInput) =>
                 where gone.person_id = ${input.fromPersonId}::uuid and kept.person_id = ${input.intoPersonId}::uuid
                     and kept.activity_id = gone.activity_id`);
             yield* db.execute(sql`select identity.merge_person(${input.fromPersonId}::uuid, ${input.intoPersonId}::uuid)`).pipe(
-                Effect.tapError(error => Effect.logWarning('[merge] refused', error)),
-                Effect.mapError(() =>
-                    ActionFailedError.make({
-                        failure: { code: 'records_conflict' }
-                    })
+                Effect.catchIf(
+                    ({ cause }) => Cause.isCause(cause) && isMergeConflict(Cause.squash(cause)),
+                    () => ActionFailedError.make({ failure: { code: 'records_conflict' } })
                 )
             );
             // The database function moves columns only, and an entry names its players in its body

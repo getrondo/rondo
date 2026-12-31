@@ -64,7 +64,7 @@ export const linkChat = Effect.fn('Core.linkChat')((input: Link) =>
             const { communityId, chatId } = input;
             const known = yield* findKnownChat(Number(chatId)).pipe(
                 Effect.flatMap(found => Effect.fromOption(found.pipe(Option.filter(entry => entry.communityId === communityId)))),
-                Effect.mapError(() => ActionFailedError.make({ failure: { code: 'chat_not_linked' } }))
+                Effect.catchTag('NoSuchElementError', () => ActionFailedError.make({ failure: { code: 'chat_not_linked' } }))
             );
 
             const { purpose } = known.chat;

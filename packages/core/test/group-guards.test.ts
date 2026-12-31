@@ -20,14 +20,25 @@ import { closeFinishedPolls } from '../src/signups/signup.service';
 import { writeToChat } from '../src/telegram/write-to-chat';
 import { confirmAsOwner, proposeAs } from '../src/testing/confirm-action';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
-import { actionRow, decide, helped, sentTo, untilSent } from './support/helped-group';
+import { actionRow, decide, helped, helpedGroup } from './support/helped-group';
 
 import type { Action } from '../src/actions/action.model';
 
+const { recordedTelegramDbLayer, recorder, sentTo, untilSent } = helpedGroup();
+
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the approver', it => {
+    it.effect('does not describe a failed chat query as an unlinked chat', () =>
+        Effect.gen(function* () {
+            const { communityId } = yield* seedCommunity(seedConfig('chat-read-error'));
+            const link = (chatId: bigint) => linkChat({ communityId, chatId, actorPersonId: null, title: 'Group', type: 'group' });
+
+            expect(yield* Effect.flip(link(-1201n))).toMatchObject({ failure: { code: 'chat_not_linked' } });
+            expect((yield* Effect.flip(link(2n ** 70n)))._tag).toBe('EffectDrizzleQueryError');
+        })
+    );
+
     it.effect('is one account, not its person, and nobody else may merge that person', () =>
         Effect.gen(function* () {
             const db = yield* Db;

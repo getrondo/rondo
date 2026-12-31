@@ -139,16 +139,18 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
         context: actionContextFor
     });
     const { message } = query;
-    const asked = outcome._tag === 'awaiting' ? yield* askApprover(outcome.request, locale) : { text: '', rows: [] };
-    const isRefreshed = outcome._tag === 'awaiting' && outcome.request.approver.tgUserId === tgUserId;
-    const waiting = isRefreshed ? menuText(locale, 'requestRefreshed') : plainText(asked.text);
-    const keyboard = isRefreshed ? [] : asked.rows;
-    const shown = outcome._tag === 'awaiting' ? `${outcome.request.summary}\n\n${waiting}` : outcomeText(locale, outcome);
+    const asked =
+        outcome._tag === 'awaiting'
+            ? yield* askApprover(outcome.request, locale, outcome.request.approver.tgUserId === tgUserId)
+            : { text: '', rows: [] };
+    const shown = outcome._tag === 'awaiting' ? `${outcome.request.summary}\n\n${plainText(asked.text)}` : outcomeText(locale, outcome);
     yield* noteOutcome(outcome, { actionId, decidedBy: tgUserId, isEdited });
 
     // A second tap leaves the message to the first one
     if (isDefined(message) && outcome._tag !== 'missing') {
-        yield* editPrivate(message.chat.id, message.message_id, shown, { reply_markup: { inline_keyboard: keyboard } }).pipe(Effect.ignore);
+        yield* editPrivate(message.chat.id, message.message_id, shown, { reply_markup: { inline_keyboard: asked.rows } }).pipe(
+            Effect.ignore
+        );
     }
 
     if (isEdited && outcome._tag === 'rejected') {

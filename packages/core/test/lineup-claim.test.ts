@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { lineupDelivery, teamDraft } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
 import { eq, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -12,6 +13,21 @@ import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer'
 import { publishPlanned, twoGroupGame } from './support/two-group-game';
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send', it => {
+    it.effect('releases the publish claim but never repeats an interrupted line-up send', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const game = yield* twoGroupGame('delivery-interrupted', [-7941, -7942], 79_400);
+            yield* interruptSend(publishPlanned(game), 'sendMessage');
+            const [draft] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, game.sessionId));
+            const deliveries = yield* db.select().from(lineupDelivery).where(eq(lineupDelivery.sessionId, game.sessionId));
+
+            expect(draft?.publishToken).toBeNull();
+            expect(deliveries.map(row => row.status).toSorted()).toEqual(['refused', 'uncertain']);
+            const again = yield* publishPlanned(game);
+            expect(again.deliveries.map(delivery => delivery.status).toSorted()).toEqual(['sent', 'uncertain']);
+        })
+    );
+
     it.effect('keeps the claim fresh before every send and sends outside the community lock', () =>
         Effect.gen(function* () {
             const db = yield* Db;

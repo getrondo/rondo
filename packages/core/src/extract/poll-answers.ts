@@ -2,7 +2,7 @@ import type { VoteChoice } from '../model/telegram-snapshot.model';
 
 export const plusAnswer = /^[+➕✔✅]/u;
 const yesAnswer = /^(?:[+➕✔✅]|буду|играем|да$|yes$)/iu;
-const refusal = /^(?:[-–➖❌🙅✖🚫]|нет(?!\p{L})|не\s|играть не\s|no$)|\(-\)/iu;
+const refusal = /^(?:[-–➖❌🙅✖🚫⛔]|нет(?!\p{L})|не\s|играть не\s|no$)|\(-\)/iu;
 const otherPlan = /только на (?!игр)/iu;
 const time = /(?<!\d)\d{1,2}[.: ]\d{2}(?!\d)/u;
 const format = /(?<!\d)\d{1,2}\s?[xх×]\s?\d{1,2}(?!\d)/iu;

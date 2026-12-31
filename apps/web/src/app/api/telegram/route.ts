@@ -4,12 +4,12 @@ import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { postRoute, runAfterwards } from '../../../server/post-route.ts';
+import { postRoute } from '../../../server/post-route.ts';
 import { readJson } from '../../../server/read-json.ts';
 
 export const maxDuration = 60;
 
-export const POST = postRoute(request =>
+export const POST = postRoute((request, runAfterwards) =>
     Effect.gen(function* () {
         const secret = yield* Config.Redacted('TELEGRAM_WEBHOOK_SECRET');
         yield* verifyWebhookSecret(request.headers.get(webhookSecretHeader), secret);

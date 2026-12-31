@@ -231,6 +231,9 @@ const withoutSecondList = (teams: readonly LineupTeam[]): LineupTeam[] => {
 
 const isCaptainsOnly = (teams: readonly LineupTeam[]): boolean => teams.every(({ members }) => members.length === 1);
 
+// One emoji in front of every line is a bulleted list, such as a greeting that looks back at the year
+const isBulletList = (teams: readonly LineupTeam[]): boolean => new Set(teams.map(({ emoji }) => emoji)).size === 1;
+
 const buildTeams = (
     text: string,
     config: CommunityConfig,
@@ -268,7 +271,7 @@ export const extractLineup = (
             const postedDate = instantToLocalDate(sentAt, config.timeZone);
             const headerDate = resolveGameDate(header, postedDate);
 
-            return teams.length < 2 || isCaptainsOnly(teams)
+            return teams.length < 2 || isCaptainsOnly(teams) || isBulletList(teams)
                 ? Option.none()
                 : Option.some({
                       messageId: message.id,

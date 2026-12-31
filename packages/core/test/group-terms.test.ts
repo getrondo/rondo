@@ -20,19 +20,7 @@ import { writeToChat } from '../src/telegram/write-to-chat';
 import { withdrawAs } from '../src/testing/confirm-action';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
-import {
-    actionRow,
-    confirmAsOwner,
-    decide,
-    helped,
-    linkGroup,
-    ownerApproval,
-    proposeAs,
-    recordedTelegramDbLayer,
-    recorder,
-    sentTo,
-    untilSent
-} from './support/helped-group';
+import { actionRow, confirmAsOwner, decide, helped, linkGroup, ownerApproval, proposeAs, helpedGroup } from './support/helped-group';
 
 import type { Action } from '../src/actions/action.model';
 
@@ -53,6 +41,8 @@ const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: string) {
 
     return row?.status;
 });
+
+const { recordedTelegramDbLayer, recorder, sentTo, untilSent } = helpedGroup();
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it => {
     it.effect('refuse a poll whose copy is in a group that is not linked any more, and say it stays open', () =>

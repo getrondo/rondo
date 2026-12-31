@@ -44,6 +44,21 @@ describe('webhook secret verification', () => {
 });
 
 describe('telegram failures', () => {
+    it.effect('isolates calls, failures and message ids between recorders', () =>
+        Effect.gen(function* () {
+            const first = makeRecorder();
+            const second = makeRecorder();
+            const send = Telegram.use(client => client.call('sendMessage', api => api.sendMessage(1, 'hi')));
+            const one = yield* send.pipe(Effect.provide(recordingTelegramLayer(first)));
+            first.failures.set('sendMessage', new Error('offline'));
+            const two = yield* send.pipe(Effect.provide(recordingTelegramLayer(second)));
+
+            expect(two.message_id).toBe(one.message_id);
+            expect(first.calls).toHaveLength(1);
+            expect(second.calls).toHaveLength(1);
+        })
+    );
+
     const failWith = (error: Error) =>
         Effect.gen(function* () {
             const telegram = yield* Telegram;

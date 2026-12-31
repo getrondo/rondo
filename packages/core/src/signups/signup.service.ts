@@ -72,6 +72,12 @@ const writeSignup = Effect.fn('Core.writeSignup')(function* (input: {
         .select({ id: signup.id, status: signup.status, role: signup.role })
         .from(signup)
         .where(and(eq(signup.sessionId, input.sessionId), eq(signup.personId, input.personId)));
+
+    // updatedAt orders the queue, but a repeated no still has to supersede a posted squad
+    if (previous?.status === 'waitlisted' && input.status === 'waitlisted' && previous.role === input.role) {
+        return;
+    }
+
     const [stored] = yield* db
         .insert(signup)
         .values(input)

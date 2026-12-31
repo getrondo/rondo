@@ -3,7 +3,7 @@ import { isEmptyString } from '@rnw-community/shared';
 import { postRowOf } from '@rondo/core/record/deliver-post';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
-import { defaultReply, makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';
 
@@ -11,10 +11,10 @@ import { startUpdatesAt } from './support/conversation';
 import { listGame } from './support/list-game';
 import { raceMenuLayer } from './support/test-layer';
 
-const recorder = makeRecorder((method, payload) =>
+const recorder = makeRecorder((method, payload, fallback) =>
     method === 'sendPoll'
         ? { message_id: 1, date: 0, chat: { id: payload.chat_id, type: 'supergroup' }, poll: { id: `list-${String(payload.chat_id)}` } }
-        : defaultReply(method, payload)
+        : fallback()
 );
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 

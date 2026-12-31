@@ -17,11 +17,7 @@ export interface TelegramRecorder {
     readonly reply: (method: string, payload: Readonly<Record<string, unknown>>) => unknown;
 }
 
-let nextMessageId = 1000;
-
-export const defaultReply = (method: string, payload: Readonly<Record<string, unknown>>): unknown => {
-    nextMessageId += 1;
-
+const defaultReply = (method: string, payload: Readonly<Record<string, unknown>>, nextMessageId: number): unknown => {
     if (method === 'sendPoll') {
         return {
             message_id: nextMessageId,
@@ -44,11 +40,20 @@ export const defaultReply = (method: string, payload: Readonly<Record<string, un
         : true;
 };
 
-export const makeRecorder = (reply: TelegramRecorder['reply'] = defaultReply): TelegramRecorder => ({
-    calls: [],
-    failures: new Map(),
-    reply
-});
+export const makeRecorder = (
+    reply?: (method: string, payload: Readonly<Record<string, unknown>>, fallback: () => unknown) => unknown
+): TelegramRecorder => {
+    let nextMessageId = 1000;
+    return {
+        calls: [],
+        failures: new Map(),
+        reply: (method, payload) => {
+            nextMessageId += 1;
+            const fallback = () => defaultReply(method, payload, nextMessageId);
+            return isDefined(reply) ? reply(method, payload, fallback) : fallback();
+        }
+    };
+};
 
 export const refusal = (method: string, description: string, errorCode = 400, retryAfter?: number): GrammyError =>
     new GrammyError(

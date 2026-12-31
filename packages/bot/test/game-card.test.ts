@@ -6,6 +6,9 @@ import { Db } from '@rondo/db/service/db.service';
 import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
 import * as Effect from 'effect/Effect';
 
+import { ownVenue } from '../src/menu/game-actions/card-changes.ts';
+import { menuUserOf } from '../src/menu/menu-user.ts';
+
 import { conversation } from './support/conversation';
 import { advanceNow } from './support/fixed-clock';
 import { gameGroup } from './support/game-group';
@@ -26,6 +29,16 @@ const signUp = Effect.fn('test.signUp')(function* (communityId: string, sessionI
 });
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('game card', it => {
+    it.effect('distinguishes an absent venue from a failed menu lookup', () =>
+        Effect.gen(function* () {
+            yield* seedSeason('venue-offline', { groupChatId: null, adminId: 4197 });
+            const user = yield* menuUserOf(adminNumbered(4197)).pipe(Effect.flatMap(found => Effect.fromOption(found)));
+            const missing = yield* ownVenue(user, '00000000-0000-7000-8000-000000000000');
+            expect(missing._tag).toBe('None');
+            expect((yield* Effect.flip(ownVenue(user, 'bad-id')))._tag).toBe('EffectDrizzleQueryError');
+        })
+    );
+
     it.effect('changes time with a notice, place quietly and the size, each after one confirmation', () =>
         Effect.gen(function* () {
             const { communityId, park } = yield* seedSeason('card-change', { groupChatId: -2001, adminId: 201 });

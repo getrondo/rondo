@@ -11,6 +11,7 @@ import { gamePost } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -122,6 +123,24 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(group.post().text).not.toContain('Ще');
             expect(group.post().text).toContain('First');
             expect(group.posts()).toBe(1);
+        })
+    );
+
+    it.effect('releases interrupted edits and keeps an interrupted list send uncertain', () =>
+        Effect.gen(function* () {
+            const { vote, sessionId, group } = yield* listGame(recorder, 7188, 10);
+            yield* interruptSend(vote(1, 'First'), 'editMessageText');
+            expect((yield* postRowOf(sessionId, 'list'))?.editingAt).toBeNull();
+            yield* repairPosts(new Date(thursdayMorning + 6000));
+            expect(group.post().text).toContain('First');
+            expect(group.posts()).toBe(1);
+
+            const { communityId } = yield* seedSeason('list-interrupt', { groupChatId: -7189, adminId: 7189 });
+            const admin = conversation(recorder, adminNumbered(7189));
+            yield* admin.type('/newgame');
+            yield* interruptSend(admin.tap('✅ Надіслати'), 'sendRichMessage');
+            const [game] = yield* gamesOn(communityId, '2026-11-27');
+            expect((yield* postRowOf(game?.id ?? '', 'list'))?.status).toBe('uncertain');
         })
     );
 

@@ -1,3 +1,4 @@
+import { requestDeadline } from '@rondo/bot/context/constant/request-deadline.constant';
 import * as Config from 'effect/Config';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -25,5 +26,11 @@ export const cronRoute =
             return Response.json(result);
         });
 
-        return await serverRuntime.runPromise(run);
+        return await serverRuntime.runPromise(
+            requestDeadline.pipe(
+                Effect.flatMap(within => within(run)),
+                Effect.tapCause(Effect.logError),
+                Effect.catchCause(() => Effect.succeed(new Response(null, { status: 500 })))
+            )
+        );
     };

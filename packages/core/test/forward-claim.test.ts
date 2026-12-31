@@ -8,8 +8,10 @@ import * as Effect from 'effect/Effect';
 import { createSession } from '../src/sessions/session.service';
 import { forwardPoll } from '../src/signups/forward-poll';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const second = { chatId: -7301n, topicId: null };
 const forwardsTo = (chatId: bigint) =>

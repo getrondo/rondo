@@ -8,17 +8,13 @@ import { syncMember } from '../../src/identity/telegram-user';
 import { createSession } from '../../src/sessions/session.service';
 import { decideAs, proposeAs } from '../../src/testing/confirm-action';
 import { linkGroup } from '../../src/testing/link-group';
-import { recorder } from '../../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../../src/testing/seed-community';
 
 import type { Action } from '../../src/actions/action.model';
 
 export { confirmAsOwner, proposeAs } from '../../src/testing/confirm-action';
 export { linkGroup, ownerApproval } from '../../src/testing/link-group';
-export { recordedTelegramDbLayer, recorder } from '../../src/testing/recorded-telegram.layer';
-
-export const sentTo = (chatId: number, method: string) =>
-    recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === method).length;
 
 export const decide = (actionId: string, tgUserId: bigint, now = new Date('2026-12-01T10:00:00Z')) => decideAs(actionId, tgUserId, now);
 
@@ -63,13 +59,21 @@ export const actionRow = Effect.fn('test.actionRow')(function* (actionId: string
     return row;
 });
 
-export const untilSent = Effect.fn('test.untilSent')(function* (chatId: number, method: string) {
-    while (sentTo(chatId, method) === 0) {
-        yield* Effect.promise(
-            async () =>
-                await new Promise<void>(resolve => {
-                    setImmediate(resolve);
-                })
-        );
-    }
-});
+export const helpedGroup = () => {
+    const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
+    const sentTo = (chatId: number, method: string) =>
+        recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === method).length;
+
+    const untilSent = Effect.fn('test.untilSent')(function* (chatId: number, method: string) {
+        while (sentTo(chatId, method) === 0) {
+            yield* Effect.promise(
+                async () =>
+                    await new Promise<void>(resolve => {
+                        setImmediate(resolve);
+                    })
+            );
+        }
+    });
+
+    return { recordedTelegramDbLayer, recorder, sentTo, untilSent };
+};

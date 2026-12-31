@@ -2,14 +2,14 @@ import { answerBoard } from '@rondo/bot/board/answer-board';
 import { refreshPost } from '@rondo/bot/menu/record/deliver-post';
 import * as Effect from 'effect/Effect';
 
-import { postRoute, runAfterwards } from '../../../server/post-route.ts';
+import { postRoute } from '../../../server/post-route.ts';
 import { readJson } from '../../../server/read-json.ts';
 
 export const maxDuration = 60;
 
 const refuse = (status: number, code: string) => Effect.succeed(Response.json({ code }, { status }));
 
-export const POST = postRoute(request =>
+export const POST = postRoute((request, runAfterwards) =>
     Effect.gen(function* () {
         const body = yield* readJson(request);
         const { sessionId, answer, isChanged } = yield* answerBoard(body);

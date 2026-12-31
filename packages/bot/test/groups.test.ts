@@ -7,7 +7,7 @@ import { community, membership, telegramChat } from '@rondo/db/schema/org.schema
 import { processedUpdate } from '@rondo/db/schema/platform.schema';
 import { teamDraft } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { defaultReply, makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -21,10 +21,10 @@ import { teamsGame } from './support/teams-game';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const titles = new Map<unknown, string>();
-const recorder = makeRecorder((method, payload) =>
+const recorder = makeRecorder((method, payload, fallback) =>
     method === 'getChat' && titles.has(payload.chat_id)
         ? { id: payload.chat_id, type: 'group', title: titles.get(payload.chat_id) }
-        : defaultReply(method, payload)
+        : fallback()
 );
 // Reading the title is no write
 const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId && call.method !== 'getChat');
@@ -85,6 +85,28 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(live?.since).toBeInstanceOf(Date);
             expect(pollsTo(recorder, 4101)).toHaveLength(1);
             expect(sentTo(chatId)).toEqual([]);
+        })
+    );
+
+    it.effect('propagates a failed chat lookup without saying the bot left the group', () =>
+        Effect.gen(function* () {
+            const { admin } = yield* season('groups-offline', 4198, [knownChat(-41_098)]);
+            yield* botIs(-41_098, 'left', 'administrator', full);
+            const before = admin.screen();
+            const lookup = (error: Error) => {
+                recorder.failures.set('getChat', error);
+                return Effect.flip(admin.tap('✅ Так, підключити')).pipe(
+                    Effect.ensuring(Effect.sync(() => recorder.failures.delete('getChat')))
+                );
+            };
+            const offline = yield* lookup(new Error('offline'));
+            const limited = yield* lookup(refusal('getChat', 'Too many requests', 429, 60));
+            const untimed = yield* lookup(refusal('getChat', 'Too many requests', 429));
+
+            expect(offline).toMatchObject({ _tag: 'TelegramApiError', isUncertain: true });
+            expect(limited).toMatchObject({ isRateLimited: true, retryAfterSeconds: 60 });
+            expect(untimed).toMatchObject({ isRateLimited: true, retryAfterSeconds: null });
+            expect(admin.screen()).toEqual(before);
         })
     );
 
@@ -317,7 +339,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('➕ Football');
             const asked = admin.screen().text;
             yield* admin.tap('✅ Так, підключити');
-            recorder.failures.set('getChat', refusal('getChat', 'Bad Request: chat not found'));
+            recorder.failures.set('getChat', refusal('getChat', 'Forbidden: bot is blocked', 403));
             yield* admin.press('g:y:-41074');
             recorder.failures.delete('getChat');
 

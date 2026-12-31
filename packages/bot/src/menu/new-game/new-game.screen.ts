@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { describeAction, displayOfVenue } from '@rondo/core/actions/describe-action';
+import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
 import { minimumOf } from '@rondo/core/sessions/session.model';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { pollFor } from '@rondo/core/signups/poll-for';
@@ -123,7 +124,7 @@ const lastLines = (user: MenuUser, draft: Draft): string[] => {
 };
 
 const mainText = Effect.fn('Bot.newGameMainText')(function* (user: MenuUser, draft: Draft, data: NewGameData) {
-    const poll = yield* pollOf(user, draft).pipe(Effect.option);
+    const poll = yield* pollOf(user, draft).pipe(refusedAsNone);
     const minimum = isDefined(draft.sessionId)
         ? yield* requireSession(user.communityId, draft.sessionId).pipe(
               Effect.map(game => minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned))

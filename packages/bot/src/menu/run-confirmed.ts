@@ -38,6 +38,10 @@ export const runConfirmed = Effect.fn('Bot.runConfirmed')(function* (
         now: user.now
     });
 
+    if (outcome._tag === 'awaiting') {
+        return { _tag: 'asked', ...(yield* askApprover(outcome.request, user.locale)) } satisfies ConfirmedOutcome;
+    }
+
     yield* noteOutcome(outcome, { actionId, decidedBy: user.tgUserId, isEdited: false });
 
     if (outcome._tag === 'done') {
@@ -50,10 +54,6 @@ export const runConfirmed = Effect.fn('Bot.runConfirmed')(function* (
             note: staysOpen(user.locale, escapeHtml(outcome.openIn ?? '')),
             sessionId: sessionId ?? ('sessionId' in action && isDefined(action.sessionId) ? action.sessionId : null)
         } satisfies ConfirmedOutcome;
-    }
-
-    if (outcome._tag === 'awaiting') {
-        return { _tag: 'asked', ...(yield* askApprover(outcome.request, user.locale)) } satisfies ConfirmedOutcome;
     }
 
     const failed: ActionFailure = outcome._tag === 'failed' ? outcome.failure : { code: 'unexpected' };

@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { causeCodes } from '@rondo/core/@generic/util/cause-codes.util';
 import { recipientsOf } from '@rondo/core/access/recipients-of';
 import { ActionSchema } from '@rondo/core/actions/action.model';
 import {
@@ -50,9 +51,13 @@ const yesLabel = ({ action, approver, groups }: ApprovalRequest): string => {
 const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalRequest) {
     const { actionId, approver, groups, requestedBy, summary } = request;
     const { locale } = approver;
-    const names = yield* accountNamesOf([requestedBy]);
+    // Until the send with buttons starts, an interruption leaves nobody able to answer
+    const names = yield* accountNamesOf([requestedBy]).pipe(
+        Effect.tap(() => showPoll(approver.tgUserId, request.action)),
+        Effect.onInterrupt(() => closeUnheard(actionId, 'unexpected').pipe(Effect.orDie))
+    );
     const button = (text: string, answer: 'y' | 'e' | 'n') => ({ text, callback_data: `act:${actionId}:${answer}` });
-    yield* showPoll(approver.tgUserId, request.action);
+
     yield* sendPrivate(
         Number(approver.tgUserId),
         [
@@ -77,27 +82,36 @@ const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalReq
     );
 });
 
-// The words and the button for the one who asked, whether the approver got the request or could not be reached
-export const askApprover = Effect.fn('Bot.askApprover')(function* (request: ApprovalRequest, locale: Locale) {
-    const isHeard = yield* sendRequest(request).pipe(
-        Effect.as(true),
-        Effect.catch(error =>
-            Effect.logWarning('[approval] approver not reached', error).pipe(
-                Effect.as(error._tag === 'TelegramApiError' && error.isUncertain)
-            )
-        )
+export const askApprover = Effect.fn('Bot.askApprover')(function* (request: ApprovalRequest, locale: Locale, isRefresh = false) {
+    const delivery = yield* sendRequest(request).pipe(
+        Effect.as('sent' as const),
+        Effect.catchTags({
+            TelegramApiError: error =>
+                Effect.logWarning('[approval] approver not reached', { isUncertain: error.isUncertain }).pipe(
+                    Effect.as(error.isUncertain ? ('uncertain' as const) : ('approver_unreachable' as const))
+                ),
+            ActionFailedError: error =>
+                Effect.logWarning('[approval] preview refused', error.failure.code).pipe(Effect.as('approver_unreachable' as const)),
+            EffectDrizzleQueryError: error =>
+                Effect.logError('[approval] lookup failed', causeCodes(error)).pipe(Effect.as('unexpected' as const))
+        })
     );
 
-    if (isHeard) {
+    const rows: MenuButton[][] = [];
+    if (delivery === 'sent' || delivery === 'uncertain') {
+        if (isRefresh) {
+            return { text: menuText(locale, delivery === 'sent' ? 'requestRefreshed' : 'uncertainPlain'), rows };
+        }
+
         const withdraw = { text: menuText(locale, 'withdraw'), callback_data: `act:${request.actionId}:n` };
 
         return { text: menuText(locale, 'asked', { name: escapeHtml(request.approver.name) }), rows: [[withdraw]] };
     }
 
-    const failure = yield* closeUnheard(request.actionId);
-    yield* tellNoApprover;
-
-    const rows: MenuButton[][] = [];
+    const failure = yield* closeUnheard(request.actionId, delivery);
+    if (delivery === 'approver_unreachable') {
+        yield* tellNoApprover;
+    }
 
     return { text: failureText(locale, failure).text, rows };
 });

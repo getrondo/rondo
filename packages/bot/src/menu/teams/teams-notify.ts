@@ -29,6 +29,7 @@ import {
 } from '@rondo/core/teams/team-schedule';
 import { escapeHtml } from '@rondo/telegram/format/html';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 
 import { sendPrivate } from '../../context/private-chat';
@@ -40,7 +41,6 @@ import { teamsText } from './teams-text';
 import { loadView } from './teams-view';
 
 import type { MenuUser, Screen } from '../screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
 
 const hourMinutes = 60;
 const hourMs = hourMinutes * 60_000;
@@ -82,7 +82,8 @@ const sendScreen = Effect.fn('Bot.sendTeamsScreen')(function* (user: MenuUser, s
     );
 });
 
-const labelOf = (locale: Locale, game: Parameters<typeof formatSessionLabel>[1]) => escapeHtml(formatSessionLabel(locale, game));
+const labelOf = (locale: MenuUser['locale'], game: Parameters<typeof formatSessionLabel>[1]) =>
+    escapeHtml(formatSessionLabel(locale, game));
 
 export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game: Game, now: Date) {
     const settings = yield* teamSettingsOf(game.communityId);
@@ -122,35 +123,31 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
         return 'skipped';
     }
 
-    const send = Effect.gen(function* () {
-        const reached: boolean[] = [];
-
-        for (const admin of admins) {
-            const isReached = yield* loadView(admin, game.id, { offerLevels: true }).pipe(
-                Effect.flatMap(view => overviewScreen(admin, view)),
-                Effect.flatMap(screen => sendScreen(admin, screen)),
-                Effect.catchCause(cause => Effect.logError('[teams] proposal screen failed', cause).pipe(Effect.as(false)))
-            );
-            if (isReached && !reached.includes(true)) {
-                yield* recordProposalReached(game.communityId, game.id, now).pipe(
-                    Effect.catchCause(cause => Effect.logError('[teams] reached proposal not noted', cause))
-                );
-            }
-
-            reached.push(isReached);
+    let isReached = false;
+    const noteDelivery = Effect.onExit((exit: Exit.Exit<boolean>) => {
+        const heard = Exit.isSuccess(exit) ? exit.value : Exit.hasInterrupts(exit);
+        if (isReached || !heard) {
+            return Effect.void;
         }
 
-        return reached.includes(true);
+        isReached = true;
+        return recordProposalReached(game.communityId, game.id, now).pipe(
+            Effect.catchCause(cause => Effect.logError('[teams] reached proposal not noted', cause))
+        );
     });
-    const isHeard = yield* send.pipe(Effect.onError(() => releaseProposal(game.id).pipe(Effect.ignore)));
+    const send = Effect.gen(function* () {
+        for (const admin of admins) {
+            yield* loadView(admin, game.id, { offerLevels: true }).pipe(
+                Effect.flatMap(view => overviewScreen(admin, view)),
+                Effect.flatMap(screen => sendScreen(admin, screen).pipe(noteDelivery)),
+                Effect.catchCause(cause => Effect.logError('[teams] proposal screen failed', cause))
+            );
+        }
 
-    if (!isHeard) {
-        yield* releaseProposal(game.id);
+        return isReached ? 'proposed' : 'skipped';
+    });
 
-        return 'skipped';
-    }
-
-    return 'proposed';
+    return yield* send.pipe(Effect.onExit(() => (isReached ? Effect.void : releaseProposal(game.id).pipe(Effect.orDie))));
 });
 
 const changesText = (names: (personId: string) => string, joined: readonly string[], left: readonly string[]): string =>

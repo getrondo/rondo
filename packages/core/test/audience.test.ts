@@ -14,8 +14,10 @@ import { createSession } from '../src/sessions/session.service';
 import { audienceOf } from '../src/signups/audience';
 import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
 import { linkGroup } from '../src/testing/link-group';
-import { recordedTelegramDbLayer, recorder } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const main = -7001;
 const second = -7002;

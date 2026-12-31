@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { syncMember } from '@rondo/core/identity/telegram-user';
-import { recordedTelegramDbLayer, recorder } from '@rondo/core/testing/recorded-telegram.layer';
+import { recordedTelegramDb } from '@rondo/core/testing/recorded-telegram.layer';
 import { seedGame as seedBareGame } from '@rondo/core/testing/seed-game';
 import { pendingAction, processedUpdate, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
@@ -11,6 +11,8 @@ import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { runMaintenance } from '../src/jobs/maintenance.job';
+
+const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const afterTheGame = new Date('2026-12-04T22:00:00Z');
 
