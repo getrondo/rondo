@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { ActionSchema, type LocaleEnum } from '@rondo/contracts';
-import { causeCodes } from '@rondo/core/@generic/util/cause-codes.util';
-import { recipientsOf } from '@rondo/core/access/recipients-of';
+import { causeCodes, TelegramAccountService, AccessService } from '@rondo/core';
 import {
     closeUnheard,
     expireStaleActions,
@@ -9,7 +8,6 @@ import {
     type ApprovalRequest,
     type DecisionOutcome
 } from '@rondo/core/actions/pending-action.service';
-import { accountNamesOf } from '@rondo/core/identity/telegram-user';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
@@ -47,10 +45,12 @@ const yesLabel = ({ action, approver, groups }: ApprovalRequest): string => {
 };
 
 const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalRequest) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const { actionId, approver, groups, requestedBy, summary } = request;
     const { locale } = approver;
     // Until the send with buttons starts, an interruption leaves nobody able to answer
-    const names = yield* accountNamesOf([requestedBy]).pipe(
+    const names = yield* telegramAccountService.namesOf([requestedBy]).pipe(
         Effect.tap(() => showPoll(approver.tgUserId, request.action)),
         Effect.onInterrupt(() => closeUnheard(actionId, 'unexpected').pipe(Effect.orDie))
     );
@@ -118,7 +118,9 @@ const tellAbout = Effect.fn('Bot.tellAbout')(function* (
     { requestedBy, summary }: { readonly requestedBy: bigint; readonly summary: string },
     words: (locale: `${LocaleEnum}`) => string
 ) {
-    for (const { tgUserId, locale } of yield* recipientsOf([requestedBy])) {
+    const accessService = yield* AccessService;
+
+    for (const { tgUserId, locale } of yield* accessService.recipientsOf([requestedBy])) {
         yield* sendPrivate(Number(tgUserId), `${headOf(summary)}\n\n${words(locale)}`).pipe(
             Effect.catchTag('TelegramApiError', error => Effect.logWarning('[approval] requester not reached', error))
         );

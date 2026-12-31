@@ -11,14 +11,16 @@ import * as Predicate from 'effect/Predicate';
 
 import { describeAction } from '../src/actions/describe-action';
 import { decideAction, proposeAction } from '../src/actions/pending-action.service';
-import { syncMember } from '../src/identity/telegram-user';
 import { noticeOf } from '../src/notify/notice-preview';
-import { createSession } from '../src/sessions/session.service';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { publishPoll } from '../src/signups/publish-poll';
 import { publishTeamsAction } from '../src/teams/team.service';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 import type { ActionSchema } from '@rondo/contracts';
 
@@ -95,7 +97,7 @@ const record = recordingTest(() => {
     return { recorder, countOfCalls, failing };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
     it.effect('leaves no game when Telegram refuses the poll', () =>
         record(function* ({ failing }) {
             const { communityId, confirm } = yield* publishing('publish-refused-fc', -101);
@@ -129,6 +131,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('closes the poll when a write after the send fails', () =>
         record(function* ({ recorder, failing }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, group } = yield* publishing('publish-write-fc', -103);
             const publish = Effect.flip(
@@ -138,7 +142,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
                     approval: ownerApproval,
                     note: null,
                     approvedSummary: null,
-                    prepare: createSession(gameOf(communityId)),
+                    prepare: sessionService.create(gameOf(communityId)),
                     settle: () => Effect.fail('the result was not written')
                 })
             );
@@ -158,6 +162,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('closes the sent poll after an interruption rolls back its receipt', () =>
         record(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, group } = yield* publishing('publish-interrupted', -104);
             const settling = yield* Deferred.make<number>();
@@ -169,7 +175,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
                     approval: ownerApproval,
                     note: null,
                     approvedSummary: null,
-                    prepare: createSession(gameOf(communityId)),
+                    prepare: sessionService.create(gameOf(communityId)),
                     settle: ({ messageId }) => Deferred.succeed(settling, messageId).pipe(Effect.andThen(Effect.never))
                 })
             );
@@ -192,9 +198,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('refuses a game that is over and a poll that is too long before anything is sent', () =>
         record(function* ({ countOfCalls }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, confirm } = yield* publishing('publish-early-fc', -105);
-            const sessionId = yield* createSession(gameOf(communityId));
+            const sessionId = yield* sessionService.create(gameOf(communityId));
             yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
             const before = countOfCalls('sendPoll');
             const over = yield* confirm({ _tag: 'announce_session', sessionId });
@@ -210,8 +218,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('sends a card notice only to the previewed audience with the previewed text', () =>
         record(function* ({ countOfCalls, recorder }) {
+            const sessionService = yield* SessionService;
+
             const { communityId, group, confirm } = yield* publishing('publish-notice-fc', -106);
-            const sessionId = yield* createSession(gameOf(communityId));
+            const sessionId = yield* sessionService.create(gameOf(communityId));
             const context = {
                 communityId,
                 timezone: 'Europe/Vienna',
@@ -245,6 +255,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('checks the kickoff under the game lock right before the poll is sent', () =>
         record(function* ({ countOfCalls }) {
+            const sessionService = yield* SessionService;
+
             const { communityId, group } = yield* publishing('publish-kickoff-fc', -107);
             const before = countOfCalls('sendPoll');
             const late = yield* publishPoll({
@@ -253,7 +265,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
                 approval: ownerApproval,
                 note: null,
                 approvedSummary: null,
-                prepare: createSession({ ...gameOf(communityId), localDate: '1969-12-30' }),
+                prepare: sessionService.create({ ...gameOf(communityId), localDate: '1969-12-30' }),
                 settle: () => Effect.void
             }).pipe(Effect.flip);
 
@@ -264,9 +276,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('posts one poll per game and only the poll the admin saw', () =>
         record(function* ({ countOfCalls }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, decide, confirm } = yield* publishing('publish-once-fc', -108);
-            const sessionId = yield* createSession(gameOf(communityId));
+            const sessionId = yield* sessionService.create(gameOf(communityId));
             const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
             const summary = yield* describeAction(announce, 'uk', communityId);
             const actionId = yield* proposeAction({ communityId, tgUserId: admin, action: announce, summary });
@@ -295,9 +309,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('keeps the poll open when the lost commit was saved', () =>
         record(function* ({ countOfCalls }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, group, confirm } = yield* publishing('publish-commit-fc', -109);
-            const sessionId = yield* createSession(gameOf(communityId));
+            const sessionId = yield* sessionService.create(gameOf(communityId));
             const before = countOfCalls('stopPoll');
             const last = yield* confirm({ ...createAction, localTime: '11:00' });
             const messageId = Predicate.hasProperty(last.result, 'messageId') ? Number(last.result.messageId) + 3 : 0;
@@ -326,11 +342,17 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
 
     it.effect('edits the posted teams and keeps them when Telegram refuses the edit, never posting a second line-up', () =>
         record(function* ({ countOfCalls, failing }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, group, confirm } = yield* publishing('publish-teams-fc', -110);
-            const sessionId = yield* createSession(gameOf(communityId));
+            const sessionId = yield* sessionService.create(gameOf(communityId));
             const players = yield* Effect.all(
-                [1, 2, 3, 4].map(index => syncMember(communityId, { id: BigInt(7100 + index), firstName: `Team${index}` }, 'active'))
+                [1, 2, 3, 4].map(index =>
+                    telegramAccountService.syncMember(communityId, { id: BigInt(7100 + index), firstName: `Team${index}` }, 'active')
+                )
             );
             yield* db.insert(signup).values(players.map(personId => ({ sessionId, personId, status: 'in' as const })));
             const teamsOf = (order: readonly string[]) =>

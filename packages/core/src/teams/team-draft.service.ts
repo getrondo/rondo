@@ -6,13 +6,18 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { badgeOfRow, paddedColours } from './badges';
+import { badgeOfRow } from '../@generic/util/badge-of-row.util.ts';
+import { paddedColours } from '../@generic/util/padded-colours.util.ts';
+import { arranged } from '../balance/util/arranged.util.ts';
+import { coloursFor } from '../balance/util/colours-for.util.ts';
+import { solveColoured } from '../balance/util/solve-coloured.util.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+
 import { initialState, pickVariant, playersOf, syncRoster, teamIndexOf, withChange } from './draft-state';
-import { arranged, coloursFor, solveColoured } from './home-colours';
-import { squadOf } from './lineup-of-draft';
 import { loadTeamInputs } from './team-inputs';
 
-import type { SolverInput, SolverPlayer } from './interface/solver.interface';
+import type { SolverInputInterface } from '../balance/interface/solver-input.interface.ts';
+import type { SolverPlayerInterface } from '../balance/interface/solver-player.interface.ts';
 import type { TeamInputs } from './interface/team-inputs.interface';
 
 const encodeState = Schema.encodeEffect(DraftStateSchema, { onExcessProperty: 'error' });
@@ -64,13 +69,17 @@ export const loadDraft = Effect.fn('Core.loadDraft')(function* (sessionId: strin
 
 const requireDraft = (sessionId: string) => loadDraft(sessionId).pipe(Effect.flatMap(row => Effect.fromOption(row).pipe(Effect.orDie)));
 
-export const solverInputFor = (inputs: TeamInputs, state: typeof DraftStateSchema.Type, extra: Partial<SolverInput> = {}): SolverInput => {
+export const solverInputFor = (
+    inputs: TeamInputs,
+    state: typeof DraftStateSchema.Type,
+    extra: Partial<SolverInputInterface> = {}
+): SolverInputInterface => {
     const placed = new Set(playersOf(state));
 
     return {
         players: inputs.players
             .filter(player => placed.has(player.id) || !isNotEmptyArray(state.teams))
-            .map((player): SolverPlayer => ({
+            .map((player): SolverPlayerInterface => ({
                 id: player.id,
                 strength: player.strength,
                 uncertainty: player.uncertainty,
@@ -87,7 +96,7 @@ export const solverInputFor = (inputs: TeamInputs, state: typeof DraftStateSchem
     };
 };
 
-const solve = (inputs: TeamInputs, state: typeof DraftStateSchema.Type, extra: Partial<SolverInput> = {}) =>
+const solve = (inputs: TeamInputs, state: typeof DraftStateSchema.Type, extra: Partial<SolverInputInterface> = {}) =>
     solveColoured(solverInputFor(inputs, state, extra), { colours: state.colours, affinities: inputs.affinities });
 
 // The colours of the draft, the admin's among them, stay for the same number of teams
@@ -140,13 +149,15 @@ export const nextVariant = (inputs: TeamInputs, state: typeof DraftStateSchema.T
 export const goalkeepersOf = (inputs: TeamInputs): string[] => inputs.members.flatMap(member => (member.isGk ? [member.personId] : []));
 
 const storedSquad = Effect.fn('Core.storedSquad')(function* (sessionId: string) {
+    const squadService = yield* SquadService;
+
     const db = yield* DbService;
     const teams = yield* db
         .select({ ordinal: team.ordinal, emoji: teamColor.emoji, name: teamColor.name })
         .from(team)
         .leftJoin(teamColor, eq(teamColor.id, team.colorId))
         .where(eq(team.sessionId, sessionId));
-    const members = yield* squadOf(sessionId);
+    const members = yield* squadService.forSession(sessionId);
 
     return [
         ...teams.map((row): StoredRow => ({ ...row, personId: null, isGk: null })),

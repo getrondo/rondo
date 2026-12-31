@@ -15,25 +15,25 @@ import {
     teamMember,
     telegramChat
 } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { Access } from '../src/access/admin-access';
 import { describeAction } from '../src/actions/describe-action';
-import { syncMember } from '../src/identity/telegram-user';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
 import { setColour, swapPlayers } from '../src/teams/draft-state';
 import { planLineup } from '../src/teams/lineup-plan';
 import { publishLineup } from '../src/teams/publish-lineup';
 import { changeDraft, openDraft } from '../src/teams/team-draft.service';
 import { recordResult } from '../src/teams/team-result';
-import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { teamsActionAsOwner } from '../src/testing/util/teams-action-as-owner.util.ts';
 
-import { ownerApproval, publishPlanned, publishWhile, twoGroupGame } from './support/two-group-game';
+import { confirmAsOwner } from './@generic/util/confirm-as-owner.util.ts';
+import { publishPlanned, publishWhile, twoGroupGame } from './support/two-group-game';
 
 const swapFirsts = Effect.fn('test.swapFirsts')(function* (game: { readonly communityId: string; readonly sessionId: string }) {
     const { row } = yield* openDraft(game.communityId, game.sessionId, null);
@@ -59,7 +59,7 @@ const statusesOf = Effect.fn('test.statusesOf')(function* (game: { readonly sess
     return new Map(rows.map(row => [Number(row.chatId), row.status]));
 });
 
-const testLayer = Layer.mergeAll(testDbLayer, Access.layerFor([42n]));
+const testLayer = CoreTestLayer;
 
 const record = recordingTest(() => {
     const blocked = new Map<number, Error>();
@@ -208,14 +208,14 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
         record(function* ({ sendsTo }) {
             const db = yield* DbService;
             const game = yield* twoGroupGame('delivery-assistant', [-7501, -7502], 75_000);
-            const action = yield* teamsActionAsOwner(game.communityId, game.sessionId, null);
+            const action = yield* teamsActionAsOwner({ communityId: game.communityId, sessionId: game.sessionId }, null);
             const [row] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, game.sessionId));
             const [first = '', second = ''] = action.teams.map(entry => entry.players[0]?.personId);
             yield* changeDraft({ sessionId: game.sessionId, version: row?.version ?? 0, key: 'w', actorPersonId: null }, state =>
                 Effect.succeed(swapPlayers(state, first, second))
             );
             const stale = yield* confirmAsOwner(game.communityId, action);
-            const fresh = yield* teamsActionAsOwner(game.communityId, game.sessionId, null);
+            const fresh = yield* teamsActionAsOwner({ communityId: game.communityId, sessionId: game.sessionId }, null);
             const done = yield* confirmAsOwner(game.communityId, fresh);
 
             expect(stale).toMatchObject({ _tag: 'failed' });
@@ -226,10 +226,12 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
 
     it.effect('refuses the assistant post when someone joined after the confirmation was shown', () =>
         record(function* ({ sendsTo }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const game = yield* twoGroupGame('delivery-assistant-joiner', [-7961, -7962], 79_600);
-            const action = yield* teamsActionAsOwner(game.communityId, game.sessionId, null);
-            const newcomer = yield* syncMember(game.communityId, { id: 79_699n, firstName: 'Newcomer' }, 'active');
+            const action = yield* teamsActionAsOwner({ communityId: game.communityId, sessionId: game.sessionId }, null);
+            const newcomer = yield* telegramAccountService.syncMember(game.communityId, { id: 79_699n, firstName: 'Newcomer' }, 'active');
             yield* db.insert(signup).values({ sessionId: game.sessionId, personId: newcomer, status: 'in' });
             const done = yield* confirmAsOwner(game.communityId, action);
 
@@ -531,7 +533,7 @@ layer(testLayer, { timeout: 60_000 })('line-up delivery per destination', it => 
             yield* recordResult({ ...game, winner: 1, actorPersonId: null, now: new Date('2026-12-04T20:30:00Z') });
             const { row } = yield* openDraft(game.communityId, game.sessionId, null);
             const { teams } = row.state;
-            const action = yield* teamsActionAsOwner(game.communityId, game.sessionId, [
+            const action = yield* teamsActionAsOwner({ communityId: game.communityId, sessionId: game.sessionId }, [
                 { ordinal: 1, players: [...(teams[1] ?? [])].map(personId => ({ personId, displayName: '', isGk: false })) },
                 { ordinal: 2, players: [...(teams[0] ?? [])].map(personId => ({ personId, displayName: '', isGk: false })) }
             ]);

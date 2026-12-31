@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { upsertTelegramUser } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { DbService, membership, session, signup, telegramAccount } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -96,11 +96,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('votes thro
 
     it.effect('gives the last place to one of two votes arriving together and counts two accounts of one person once', () =>
         record(function* ({ postedGame }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { pollId, sessionId } = yield* postedGame('votes-race', -6003, 903, '1');
             yield* Effect.all([deliver(answer(pollId, 9601, [0])), deliver(answer(pollId, 9602, [0]))], { concurrency: 2 });
             const raced = yield* statusesOf(sessionId);
-            const personId = yield* upsertTelegramUser({ id: 9603n, firstName: 'Twin' });
+            const personId = yield* telegramAccountService.upsert({ id: 9603n, firstName: 'Twin' });
             yield* db.insert(telegramAccount).values({ tgUserId: 9604n, personId, firstName: 'Twin second' });
             yield* deliver(answer(pollId, 9603, [0]));
             yield* deliver(answer(pollId, 9604, [0]));

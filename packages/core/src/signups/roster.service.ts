@@ -5,12 +5,12 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
-import { arePeopleOf } from '../people/people.service';
-import { markPostStale } from '../record/mark-post-stale';
-import { requireSession } from '../sessions/session.service';
-import { unsignedSquad } from '../teams/team-inputs';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
+import { GamePostService } from '../post/service/game-post.service.ts';
+import { SessionService } from '../session/service/session.service.ts';
 
 import { fillFreeSeats, lockSession, seatsTaken } from './signup.service';
 
@@ -23,7 +23,9 @@ interface RosterChange {
 }
 
 const lockedGame = Effect.fn('Core.lockedGame')(function* (change: RosterChange) {
-    yield* requireSession(change.communityId, change.sessionId);
+    const sessionService = yield* SessionService;
+
+    yield* sessionService.require(change.communityId, change.sessionId);
     const locked = yield* lockSession(change.sessionId);
 
     return Option.isSome(locked) ? locked.value : yield* ActionFailedError.make({ failure: { code: 'game_over' } });
@@ -69,6 +71,10 @@ export const addGuests = Effect.fn('Core.addGuests')(function* (
 
     return yield* db.transaction(() =>
         Effect.gen(function* () {
+            const squadService = yield* SquadService;
+
+            const auditService = yield* AuditService;
+
             const game = yield* lockedGame(change);
 
             if (isDefined(guest.hostPersonId)) {
@@ -83,7 +89,7 @@ export const addGuests = Effect.fn('Core.addGuests')(function* (
                       .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, guest.hostPersonId), eq(signup.status, 'in')))
                 : [];
 
-            const squad = isDefined(guest.hostPersonId) && !isDefined(host) ? yield* unsignedSquad(change.sessionId) : [];
+            const squad = isDefined(guest.hostPersonId) && !isDefined(host) ? yield* squadService.unsigned(change.sessionId) : [];
             const squadHost = squad.find(member => member.personId === guest.hostPersonId);
 
             if (isDefined(guest.hostPersonId) && !isDefined(host) && !isDefined(squadHost)) {
@@ -120,7 +126,7 @@ export const addGuests = Effect.fn('Core.addGuests')(function* (
             }
 
             yield* fillFreeSeats(change.sessionId, game.capacityMax);
-            yield* recordAudit({
+            yield* auditService.record({
                 communityId: change.communityId,
                 actorPersonId: change.actorPersonId,
                 action: 'signup.guest',
@@ -154,6 +160,8 @@ export const markedNoShows = Effect.fn('Core.markedNoShows')(function* (sessionI
 
 // After the game a no-show is attendance only: the sign-up stays and nobody moves up
 export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: RosterChange, personId: string) {
+    const gamePostService = yield* GamePostService;
+
     const db = yield* DbService;
 
     if ((yield* markedNoShows(change.sessionId)).has(personId)) {
@@ -171,7 +179,7 @@ export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: Ro
         yield* markNoShow(change, personId);
     }
 
-    yield* markPostStale(change.sessionId, 'both');
+    yield* gamePostService.markStale(change.sessionId, 'both');
 });
 
 export const guestsOf = Effect.fn('Core.guestsOf')(function* (sessionId: string, hostPersonId: string) {
@@ -198,6 +206,8 @@ export const removeFromGame = Effect.fn('Core.removeFromGame')(function* (
 
     return yield* db.transaction(() =>
         Effect.gen(function* () {
+            const auditService = yield* AuditService;
+
             const game = yield* lockedGame(change);
             const guests = removal.withGuests ? yield* guestsOf(change.sessionId, removal.personId) : [];
             const removed = [removal.personId, ...guests.map(({ personId }) => personId)];
@@ -211,7 +221,7 @@ export const removeFromGame = Effect.fn('Core.removeFromGame')(function* (
             }
 
             const promoted = yield* fillFreeSeats(change.sessionId, game.capacityMax);
-            yield* recordAudit({
+            yield* auditService.record({
                 communityId: change.communityId,
                 actorPersonId: change.actorPersonId,
                 action: removal.isNoShow ? 'signup.no_show' : 'signup.remove',
@@ -234,6 +244,10 @@ export const joinGame = Effect.fn('Core.joinGame')(function* (change: RosterChan
 
     return yield* db.transaction(() =>
         Effect.gen(function* () {
+            const personService = yield* PersonService;
+
+            const auditService = yield* AuditService;
+
             const game = yield* lockedGame(change);
             const known = yield* db
                 .select({ personId: signup.personId, status: signup.status })
@@ -241,7 +255,7 @@ export const joinGame = Effect.fn('Core.joinGame')(function* (change: RosterChan
                 .where(and(eq(signup.sessionId, change.sessionId), inArray(signup.personId, [...personIds])));
             const coming = personIds.filter(personId => known.find(row => row.personId === personId)?.status !== 'in');
 
-            if (!(yield* arePeopleOf(change.communityId, coming))) {
+            if (!(yield* personService.belongTo(change.communityId, coming))) {
                 return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
             }
             const free = isDefined(game.capacityMax) ? game.capacityMax - (yield* seatsTaken(change.sessionId)) : coming.length;
@@ -271,7 +285,7 @@ export const joinGame = Effect.fn('Core.joinGame')(function* (change: RosterChan
 
             yield* fillFreeSeats(change.sessionId, game.capacityMax);
 
-            yield* recordAudit({
+            yield* auditService.record({
                 communityId: change.communityId,
                 actorPersonId: change.actorPersonId,
                 action: 'signup.join',

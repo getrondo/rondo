@@ -1,9 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { extractLineup } from '@rondo/core/extract/extract-lineup';
-import { extractPoll, makeVenueMatcher } from '@rondo/core/extract/extract-poll';
-import { extractCancellation } from '@rondo/core/extract/extract-signals';
-import { answerChoice } from '@rondo/core/extract/poll-answers';
+import { extractLineup, extractPoll, makeVenueMatcher, extractCancellation, answerChoice, type TelegramMessageType } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { assemblePlan } from '../src/extract/assemble-plan';
@@ -11,17 +8,16 @@ import { extractAll } from '../src/extract/extract-all';
 
 import { message, testConfig } from './fixture';
 
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-
 const venueOf = makeVenueMatcher(testConfig);
 const squad = (text: string) => extractLineup(message(1, '2025-05-05T15:00:00Z', text), testConfig, venueOf);
 const namesOf = (text: string) => squad(text)?.teams.map(team => team.members.map(({ alias }) => alias)) ?? null;
-const cancel = (text: string) => extractCancellation(message(1, '2025-05-05T10:00:00Z', text), testConfig, new Set(['Org']), venueOf);
+const cancel = (text: string) =>
+    extractCancellation(message(1, '2025-05-05T10:00:00Z', text), testConfig, { organizers: new Set(['Org']), venueOf });
 const pollMessage = (id: number, sentAt: string, question: string, answers: readonly string[] = ['+', '-']) =>
     message(id, sentAt, '', { text: undefined, poll: { question, answers } });
-const planOf = (messages: readonly TelegramMessage[], isGamePost?: (messageId: number) => boolean) =>
+const planOf = (messages: readonly TelegramMessageType[], isGamePost?: (messageId: number) => boolean) =>
     assemblePlan(extractAll(messages, testConfig, isDefined(isGamePost) ? { isGamePost } : {}), '2025-06-30');
-const sessionsOf = (messages: readonly TelegramMessage[]) =>
+const sessionsOf = (messages: readonly TelegramMessageType[]) =>
     planOf(messages).sessions.map(({ localDate, status, reviewReason, lineup }) => [
         localDate,
         status,

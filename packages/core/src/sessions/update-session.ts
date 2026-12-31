@@ -4,17 +4,20 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
 
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
-import { markPostStale } from '../record/mark-post-stale';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
+import { GamePostService } from '../post/service/game-post.service.ts';
+import { gameDurationMinutes } from '../session/constant/game-duration-minutes.constant.ts';
+import { changedCapacity } from '../session/util/changed-capacity.util.ts';
+import { instantOf } from '../session/util/instant-of.util.ts';
+import { isClosed } from '../session/util/is-closed.util.ts';
 import { fillFreeSeats } from '../signups/signup.service';
-import { addMillis } from '../utils/add-millis.util';
 
-import { changedCapacity } from './capacity';
-import { gameDurationMinutes, instantOf } from './local-time';
-import { isClosed, type SessionPatch, type SessionView } from './session.model';
+import type { SessionPatchInterface } from '../session/interface/session-patch.interface.ts';
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 
-const requireChangeable = (game: SessionView, patch: SessionPatch) => {
+const requireChangeable = (game: SessionViewInterface, patch: SessionPatchInterface) => {
     if (game.status === 'cancelled' || game.status === 'moved') {
         return ActionFailedError.make({ failure: { code: 'game_over' } });
     }
@@ -25,14 +28,18 @@ const requireChangeable = (game: SessionView, patch: SessionPatch) => {
 };
 
 export const updateSession = Effect.fn('Core.updateSession')(function* (
-    before: SessionView,
-    patch: SessionPatch,
+    before: SessionViewInterface,
+    patch: SessionPatchInterface,
     timezone: string,
     actorPersonId: string | null
 ) {
     const db = yield* DbService;
     yield* db.transaction(() =>
         Effect.gen(function* () {
+            const gamePostService = yield* GamePostService;
+
+            const auditService = yield* AuditService;
+
             const [current] = yield* db
                 .select({ status: session.status, capacityMin: session.capacityMin, capacityMax: session.capacityMax })
                 .from(session)
@@ -59,10 +66,10 @@ export const updateSession = Effect.fn('Core.updateSession')(function* (
             if (changed && !isClosed(current?.status ?? before.status)) {
                 yield* fillFreeSeats(before.id, capacity.capacityMax);
             } else {
-                yield* markPostStale(before.id, 'list');
+                yield* gamePostService.markStale(before.id, 'list');
             }
             yield* db.insert(sessionChange).values({ sessionId: before.id, actorPersonId, diff: { before, patch } });
-            yield* recordAudit({
+            yield* auditService.record({
                 communityId: before.communityId,
                 actorPersonId,
                 action: 'session.update',

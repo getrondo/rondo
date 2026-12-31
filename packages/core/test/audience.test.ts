@@ -5,15 +5,18 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { linkedChatsOf, mainGroupOf } from '../src/community/community.repository';
-import { syncMember } from '../src/identity/telegram-user';
-import { footballHistory, plannedFootball } from '../src/menu/game-history.repository';
-import { createSession } from '../src/sessions/session.service';
+import { CommunityService } from '../src/community/service/community.service.ts';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { audienceOf } from '../src/signups/audience';
-import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
-import { linkGroup } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { GameHistoryService } from '../src/suggestion/service/game-history.service.ts';
+import { CoreTestLayer } from '../src/testing.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
+import { teamsActionAsOwner } from '../src/testing/util/teams-action-as-owner.util.ts';
+
+import { confirmAsOwner } from './@generic/util/confirm-as-owner.util.ts';
 
 const main = -7001;
 const second = -7002;
@@ -28,15 +31,17 @@ const record = recordingTest(() => {
     return { recorder, callsTo };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several chats', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', it => {
     it.effect('adds a second chat on /link and keeps the first as the default', () =>
         record(function* () {
+            const communityService = yield* CommunityService;
+
             const { communityId } = yield* seedCommunity(seedConfig('audience-link'));
             yield* link(communityId, main, 'Main');
             yield* link(communityId, second, 'Second');
             yield* link(communityId, main, 'Main', 9);
-            const chats = yield* linkedChatsOf(communityId);
-            const fallback = yield* mainGroupOf(communityId);
+            const chats = yield* communityService.linkedChatsOf(communityId);
+            const fallback = yield* communityService.mainGroupOf(communityId);
 
             expect(chats.map(chat => [chat.chatId, chat.topicId, chat.title])).toEqual([
                 [BigInt(main), 9, 'Main'],
@@ -48,6 +53,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('posts the poll to the chosen chat, forwards it to another and sends notices where the poll is', () =>
         record(function* ({ recorder, callsTo }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('audience-forward'));
             yield* link(communityId, main, 'Main');
@@ -71,11 +78,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
             const forwarded = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: String(main) });
             const again = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: String(main) });
             const audience = yield* audienceOf(sessionId);
-            const personId = yield* syncMember(communityId, { id: 8101n, firstName: 'Voter' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 8101n, firstName: 'Voter' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId, role: 'field', status: 'in' });
             const beforeNotice = recorder.calls.length;
             yield* confirmAsOwner(communityId, { _tag: 'update_session', sessionId, localTime: '20:00', notify: true });
-            yield* confirmAsOwner(communityId, yield* teamsActionAsOwner(communityId, sessionId, null));
+            yield* confirmAsOwner(communityId, yield* teamsActionAsOwner({ communityId, sessionId }, null));
 
             expect(created._tag).toBe('done');
             expect(
@@ -99,10 +106,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('reports a refused forward and never sends a second poll', () =>
         record(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const { communityId } = yield* seedCommunity(seedConfig('audience-refused'));
             yield* link(communityId, main, 'Main');
             yield* link(communityId, second, 'Second');
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-03',
@@ -131,6 +140,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('sends notices only to chats still linked to the game community or the admin chat, and never to a stand-in', () =>
         record(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('audience-filter'));
             const { communityId: other } = yield* seedCommunity(seedConfig('audience-filter-other'));
@@ -145,8 +156,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
                 title: null,
                 actorPersonId: null
             };
-            const mixed = yield* createSession({ ...base, localDate: '2026-12-03' });
-            const foreignOnly = yield* createSession({ ...base, localDate: '2026-12-04' });
+            const mixed = yield* sessionService.create({ ...base, localDate: '2026-12-03' });
+            const foreignOnly = yield* sessionService.create({ ...base, localDate: '2026-12-04' });
             const ref = (chatId: bigint, messageId: number, entityId: string) =>
                 ({ chatId, messageId, entityId, purpose: 'poll', entityType: 'session' }) as const;
             yield* db
@@ -169,6 +180,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('knows the chats in which the poll of an imported game was posted', () =>
         record(function* () {
+            const gameHistoryService = yield* GameHistoryService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('audience-import'));
             const venueId = venueIdByName.get('Park Field') ?? null;
@@ -182,7 +197,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
                 actorPersonId: null
             };
             const sessionIds = yield* Effect.all(
-                ['2026-11-16', '2026-11-18', '2026-11-20'].map(localDate => createSession({ ...game, localDate }))
+                ['2026-11-16', '2026-11-18', '2026-11-20'].map(localDate => sessionService.create({ ...game, localDate }))
             );
             const [run] = yield* db
                 .insert(ingestRun)
@@ -215,11 +230,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
                 }))
             );
             const chatsOf = () =>
-                footballHistory(communityId, '2026-11-01', ['training']).pipe(
-                    Effect.map(history =>
-                        history.toSorted((left, right) => left.localDate.localeCompare(right.localDate)).map(past => past.chatIds)
-                    )
-                );
+                gameHistoryService
+                    .football(communityId, '2026-11-01', ['training'])
+                    .pipe(
+                        Effect.map(history =>
+                            history.toSorted((left, right) => left.localDate.localeCompare(right.localDate)).map(past => past.chatIds)
+                        )
+                    );
             const unlinked = yield* chatsOf();
             yield* link(communityId, main - 20, 'Main');
             yield* link(communityId, second - 10, 'Second');
@@ -232,6 +249,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
 
     it.effect('does not offer to post an imported game that already has an organizer poll', () =>
         record(function* () {
+            const gameHistoryService = yield* GameHistoryService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('audience-planned'));
             const game = {
@@ -244,14 +265,14 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
                 actorPersonId: null
             };
             const sessionIds = yield* Effect.all(
-                ['2026-12-02', '2026-12-04', '2026-12-07'].map(localDate => createSession({ ...game, localDate }))
+                ['2026-12-02', '2026-12-04', '2026-12-07'].map(localDate => sessionService.create({ ...game, localDate }))
             );
             const poll = { communityId, messageId: 1, postedAt: new Date('2026-12-01T10:00:00Z'), answers: 2 };
             yield* db.insert(importedPoll).values([
                 { ...poll, pollId: 'planned-1', sessionId: sessionIds[0] ?? '', kind: 'participation' },
                 { ...poll, pollId: 'planned-2', sessionId: sessionIds[1] ?? '', kind: 'reserve' }
             ]);
-            const planned = yield* plannedFootball(communityId, '2026-12-01');
+            const planned = yield* gameHistoryService.planned(communityId, '2026-12-01');
 
             expect(planned.map(({ localDate, hasPoll }) => [localDate, hasPoll])).toEqual([
                 ['2026-12-02', true],

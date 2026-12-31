@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
-import { syncMember } from '@rondo/core/identity/telegram-user';
-import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
-import { seedGame as seedBareGame } from '@rondo/core/testing/seed-game';
+import { TelegramAccountService } from '@rondo/core';
+import { CoreTestLayer, seedGame as seedBareGame } from '@rondo/core/testing';
 import {
     DbService,
     attendance,
@@ -23,9 +22,13 @@ import { runMaintenance } from '../src/jobs/maintenance.job';
 const afterTheGame = new Date('2026-12-04T22:00:00Z');
 
 const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedBareGame(slug);
-    const people = yield* Effect.all([1n, 2n, 3n].map(id => syncMember(communityId, { id, firstName: `P${id}` }, 'active')));
+    const people = yield* Effect.all(
+        [1n, 2n, 3n].map(id => telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, 'active'))
+    );
     const [first = '', second = '', third = ''] = people;
     yield* db.insert(signup).values([
         { sessionId, personId: first, status: 'in' },
@@ -63,7 +66,7 @@ const record = recordingTest(() => {
     return { recorder, stopsOf };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('nightly maintenance', it => {
     it.effect('fills sign-ups player by player when there is no line-up, and a manual outcome wins', () =>
         record(function* () {
             const db = yield* DbService;

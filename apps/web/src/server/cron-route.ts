@@ -6,12 +6,12 @@ import * as Effect from 'effect/Effect';
 import { hasBearerSecret } from './bearer-secret';
 import { serverRuntime } from './server.runtime';
 
-import type { Access } from '@rondo/core/access/admin-access';
+import type { CoreServicesType } from '@rondo/core';
 import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
 export const cronRoute =
-    <Value, Failure>(name: string, job: (now: Date) => Effect.Effect<Value, Failure, DbService | TelegramService | Access>) =>
+    <Value, Failure>(name: string, job: (now: Date) => Effect.Effect<Value, Failure, DbService | CoreServicesType | TelegramService>) =>
     async (request: Request): Promise<Response> => {
         const run = Effect.gen(function* () {
             const secret = yield* Config.option(Config.Redacted('CRON_SECRET'));

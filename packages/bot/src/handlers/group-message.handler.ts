@@ -1,12 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
 import { resolveLocale } from '@rondo/contracts';
-import { isAdminOf } from '@rondo/core/access/admin-access';
-import { communityProfile, findLinkedChat, moveChat } from '@rondo/core/community/community.repository';
-import { displayNameOf, syncMember } from '@rondo/core/identity/telegram-user';
+import { displayNameOf, VenueService, TelegramAccountService, CommunityService, AccessService } from '@rondo/core';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
 import { recordPollCopy } from '@rondo/core/signups/record-poll-copy';
 import { recordLineupCopy } from '@rondo/core/teams/record-lineup-copy';
-import { learnVenuePin } from '@rondo/core/venues/venue.service';
 import { TelegramService, type MessageType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -43,11 +40,18 @@ const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: str
 });
 
 export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* (message: MessageType) {
+    const communityService = yield* CommunityService;
+    const accessService = yield* AccessService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const venueService = yield* VenueService;
+
     const sender = message.from;
     const body = message.text ?? message.caption;
 
     if (isDefined(message.migrate_to_chat_id)) {
-        yield* moveChat(BigInt(message.chat.id), BigInt(message.migrate_to_chat_id));
+        yield* communityService.moveChat(BigInt(message.chat.id), BigInt(message.migrate_to_chat_id));
         yield* tellMoved(message.migrate_to_chat_id);
 
         return noFollowUp;
@@ -61,7 +65,7 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
         yield* bindTopic(sender.id, message.chat, topicOf(message));
     }
 
-    const chat = yield* findLinkedChat(BigInt(message.chat.id));
+    const chat = yield* communityService.findLinkedChat(BigInt(message.chat.id));
 
     if (Option.isNone(chat)) {
         return noFollowUp;
@@ -69,14 +73,14 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
 
     const { communityId, topicId, purpose, title: groupTitle } = chat.value;
     const user = toTelegramUser(sender);
-    const personId = yield* syncMember(communityId, user, 'active');
-    const isTrusted = topicOf(message) === topicId && (yield* isAdminOf(user.id, communityId));
+    const personId = yield* telegramAccountService.syncMember(communityId, user, 'active');
+    const isTrusted = topicOf(message) === topicId && (yield* accessService.isAdminOf(user.id, communityId));
     yield* syncGroupUsers(communityId, message.new_chat_members ?? [], 'active');
     yield* syncGroupUsers(communityId, isDefined(message.left_chat_member) ? [message.left_chat_member] : [], 'left');
 
     if (isDefined(message.venue) && isTrusted) {
         const { title, address, location } = message.venue;
-        yield* learnVenuePin({
+        yield* venueService.learnPin({
             communityId,
             actorPersonId: personId,
             title,
@@ -90,7 +94,7 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
         return noFollowUp;
     }
 
-    const profile = yield* communityProfile(communityId);
+    const profile = yield* communityService.profile(communityId);
     const config = profile.pipe(Option.flatMap(value => value.config));
 
     if (Option.isNone(config)) {

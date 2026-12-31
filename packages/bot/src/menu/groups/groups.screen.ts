@@ -1,6 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { linkedChatsOf } from '@rondo/core/community/community.repository';
-import { knownChatsOf } from '@rondo/core/community/group-settings';
+import { CommunityService, GroupSettingsService } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
@@ -13,7 +12,7 @@ import type { GroupsFileSchema, LocaleEnum } from '@rondo/contracts';
 
 type KnownChat = (typeof GroupsFileSchema.Type)['chats'][number];
 
-type LinkedChat = Effect.Success<ReturnType<typeof linkedChatsOf>>[number];
+type LinkedChat = Effect.Success<ReturnType<CommunityService['Service']['linkedChatsOf']>>[number];
 
 export const askScreen = (locale: `${LocaleEnum}`, { chatId, title: known, purpose }: KnownChat, title: string): Screen => ({
     text: [
@@ -62,8 +61,11 @@ export const groupScreen = (locale: `${LocaleEnum}`, chat: LinkedChat, header: s
 };
 
 export const groupsScreen = Effect.fn('Bot.groupsScreen')(function* (user: MenuUser) {
-    const chats = yield* linkedChatsOf(user.communityId);
-    const known = yield* knownChatsOf(user.communityId);
+    const communityService = yield* CommunityService;
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const chats = yield* communityService.linkedChatsOf(user.communityId);
+    const known = yield* groupSettingsService.knownChatsOf(user.communityId);
     const waiting = known.filter(({ chatId }) => !chats.some(chat => chat.chatId === BigInt(chatId)));
 
     return {

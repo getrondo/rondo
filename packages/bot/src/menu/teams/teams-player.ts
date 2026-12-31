@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { badges } from '@rondo/core/teams/badges';
+import { badges } from '@rondo/core';
 import { playersOf } from '@rondo/core/teams/draft-state';
 import { setHomeColour, setTier } from '@rondo/core/teams/team.service';
 import * as Effect from 'effect/Effect';

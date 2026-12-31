@@ -1,9 +1,6 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
-import { requireSession } from '@rondo/core/sessions/session.service';
+import { refusedAsNone, addMillis, SessionService, SquadService } from '@rondo/core';
 import { playerList } from '@rondo/core/signups/player-list';
-import { storedTeams } from '@rondo/core/teams/lineup-of-draft';
-import { addMillis } from '@rondo/core/utils/add-millis.util';
 import { DbService, gamePost, session, telegramChat } from '@rondo/db';
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -17,17 +14,21 @@ import { postScreenIn } from '../menu/record/record.screens';
 const askForMs = 6 * 60 * 60_000;
 
 const offerPost = Effect.fn('Bot.offerPost')(function* (game: { readonly id: string; readonly communityId: string }) {
+    const squadService = yield* SquadService;
+
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
     const target = yield* postTargetOf(game.communityId, game.id).pipe(refusedAsNone);
 
-    if (Option.isNone(target) || (yield* storedTeams(game.id)).length < 2) {
+    if (Option.isNone(target) || (yield* squadService.storedTeams(game.id)).length < 2) {
         return;
     }
 
     const asked = yield* db.insert(gamePost).values({ sessionId: game.id }).onConflictDoNothing().returning();
 
     if (isNotEmptyArray(asked)) {
-        const shown = yield* requireSession(game.communityId, game.id);
+        const shown = yield* sessionService.require(game.communityId, game.id);
         yield* tellApprover(game.communityId, locale => postScreenIn({ locale }, shown, target.value, 'none'));
     }
 });

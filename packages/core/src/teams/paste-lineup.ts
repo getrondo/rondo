@@ -3,12 +3,11 @@ import { DbService, membership, person, personAlias, signup, telegramAccount } f
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { extractLineup } from '../extract/extract-lineup';
-import { makeVenueMatcher } from '../extract/extract-poll';
-import { normalizeAlias } from '../extract/normalize';
+import { badgeOfEmoji } from '../@generic/util/badge-of-emoji.util.ts';
+import { normalizeAlias } from '../@generic/util/normalize-alias.util.ts';
+import { extractLineup } from '../message/util/extract-lineup.util.ts';
+import { makeVenueMatcher } from '../message/util/make-venue-matcher.util.ts';
 import { addGuests, guestsOf, joinGame } from '../signups/roster.service';
-
-import { badgeOfEmoji } from './badges';
 
 import type { PasteSchema } from '@rondo/contracts';
 

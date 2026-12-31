@@ -4,41 +4,47 @@ import { DbService, community, pendingAction, telegramChat, telegramPoll } from 
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
 import * as Random from 'effect/Random';
 
-import { Access, grantAdmin } from '../src/access/admin-access';
 import { linkChat, setChatSwitch } from '../src/community/chat-links';
-import { loadGroups } from '../src/community/group-settings';
-import { syncMember } from '../src/identity/telegram-user';
-import { createSession } from '../src/sessions/session.service';
-import { decideAs, proposeAs, withdrawAs } from '../src/testing/confirm-action';
-import { linkGroup } from '../src/testing/link-group';
-import { localPostgresLayer, raceDatabaseUrl } from '../src/testing/local-postgres.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { AccessService } from '../src/community/service/access.service.ts';
+import { GroupSettingsService } from '../src/community/service/group-settings.service.ts';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
+import { proposeAs, linkGroup, LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig } from '../src/testing.ts';
+
+import { decideAs } from './@generic/util/decide-as.util.ts';
+import { withdrawAs } from './@generic/util/withdraw-as.util.ts';
 
 const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
+const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 
 const gameOf = (communityId: string) =>
-    createSession({
-        communityId,
-        timezone: 'Europe/Vienna',
-        localDate: '2030-12-04',
-        localTime: '19:00',
-        venueId: null,
-        capacityMax: null,
-        title: null,
-        actorPersonId: null
+    Effect.gen(function* () {
+        const sessionService = yield* SessionService;
+        return yield* sessionService.create({
+            communityId,
+            timezone: 'Europe/Vienna',
+            localDate: '2030-12-04',
+            localTime: '19:00',
+            venueId: null,
+            capacityMax: null,
+            title: null,
+            actorPersonId: null
+        });
     });
 
 const requested = Effect.fn('test.helperAndGroup')(function* (slug: string, base: number) {
+    const accessService = yield* AccessService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
     const chatId = -94_000_000 - base;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* linkGroup(communityId, { chatId });
-    const personId = yield* syncMember(communityId, { id: BigInt(base), firstName: 'Helper' }, 'active');
-    yield* grantAdmin({ communityId, personId, grantedBy: null });
+    const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(base), firstName: 'Helper' }, 'active');
+    yield* accessService.grant({ communityId, personId, grantedBy: null });
 
     return { communityId, chatId, sessionId: yield* gameOf(communityId) };
 });
@@ -86,24 +92,37 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
 
     it.effect.skipIf(withoutPostgres)('links one main group, whatever is linked at the same time, and drops every open proposal', () =>
         recordTelegram(function* () {
+            const accessService = yield* AccessService;
+            const groupSettingsService = yield* GroupSettingsService;
+
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const slug = `race-link-${base}`;
             const { communityId } = yield* seedCommunity(seedConfig(slug));
-            const personId = yield* syncMember(communityId, { id: BigInt(base), firstName: 'Approver' }, 'active');
-            yield* grantAdmin({ communityId, personId, grantedBy: null });
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(base), firstName: 'Approver' }, 'active');
+            yield* accessService.grant({ communityId, personId, grantedBy: null });
             const ids = Array.from({ length: racers }, (_, index) => -95_000_000 - base * 10 - index);
             yield* atOnce(index =>
-                loadGroups({
-                    slug,
-                    approverTgUserId: base,
-                    chats: [{ chatId: ids[index] ?? 0, title: `Group ${index}`, purpose: 'main', weekdays: [] }]
-                }).pipe(
-                    Effect.andThen(
-                        linkChat({ communityId, chatId: BigInt(ids[index] ?? 0), title: 'Main', type: 'supergroup', actorPersonId: null })
-                    ),
-                    Effect.ignore
-                )
+                groupSettingsService
+                    .load({
+                        slug,
+                        approverTgUserId: base,
+                        chats: [{ chatId: ids[index] ?? 0, title: `Group ${index}`, purpose: 'main', weekdays: [] }]
+                    })
+                    .pipe(
+                        Effect.andThen(
+                            linkChat({
+                                communityId,
+                                chatId: BigInt(ids[index] ?? 0),
+                                title: 'Main',
+                                type: 'supergroup',
+                                actorPersonId: null
+                            })
+                        ),
+                        Effect.ignore
+                    )
             );
             const linked = yield* db.select().from(telegramChat).where(eq(telegramChat.communityId, communityId));
             const mains = linked.filter(chat => chat.purpose === 'main');

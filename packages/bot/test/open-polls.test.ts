@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
 import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
-import { seedGame } from '@rondo/core/testing/seed-game';
+import { seedGame } from '@rondo/core/testing';
 import { DbService, community, messageRef, pendingAction, session, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';

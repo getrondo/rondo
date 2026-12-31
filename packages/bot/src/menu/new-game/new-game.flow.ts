@@ -1,16 +1,11 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, type DraftSchema } from '@rondo/contracts';
-import { isUsualDay } from '@rondo/core/community/group-settings';
-import { minimumAt, predictGames, sizeAt, sizeOfPlace } from '@rondo/core/menu/game-suggestions';
-import { minimumOf } from '@rondo/core/sessions/session.model';
-import { weekdayOf } from '@rondo/core/utils/weekday-of.util';
+import { isUsualDay, minimumAt, predictGames, sizeAt, sizeOfPlace, minimumOf, weekdayOf, type GameCandidateType } from '@rondo/core';
 
 import { fromShortId } from '../../utils/from-short-id.util';
 
 import { destinationChoices } from './audience';
 import { emptyDraft, type DraftView, type NewGameData } from './draft';
-
-import type { GameCandidate } from '@rondo/core/menu/past-game.interface';
 
 const awaitingByView: Partial<Record<DraftView, AwaitingEnum>> = {
     main: AwaitingEnum.PREVIEW,
@@ -25,10 +20,10 @@ const awaitingByView: Partial<Record<DraftView, AwaitingEnum>> = {
 
 export const awaitingOf = (draft: typeof DraftSchema.cases.new.Type): AwaitingEnum | null => awaitingByView[draft.view] ?? null;
 
-export const candidatesOf = (data: NewGameData): GameCandidate[] => predictGames(data.history, data.planned, data.today);
+export const candidatesOf = (data: NewGameData): GameCandidateType[] => predictGames(data.history, data.planned, data.today);
 
 const fromCandidate = (
-    candidate: GameCandidate,
+    candidate: GameCandidateType,
     data: NewGameData,
     kept: typeof DraftSchema.cases.new.Type | null
 ): typeof DraftSchema.cases.new.Type => {

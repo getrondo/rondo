@@ -1,10 +1,10 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 
-import { extractLineup } from '../src/extract/extract-lineup';
-import { makeVenueMatcher } from '../src/extract/extract-poll';
+import { extractLineup } from '../src/message/util/extract-lineup.util.ts';
+import { makeVenueMatcher } from '../src/message/util/make-venue-matcher.util.ts';
 import { lineupDiff, lineupPostHtml } from '../src/teams/lineup-post';
-import { seedConfig } from '../src/testing/seed-community';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 import type { PostMember, PostTeam } from '../src/teams/interface/lineup-post.interface';
 

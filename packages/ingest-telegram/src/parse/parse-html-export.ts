@@ -1,9 +1,7 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { zonedToInstant } from '@rondo/core/extract/zoned-time';
+import { zonedToInstant, type TelegramMessageType } from '@rondo/core';
 import * as Option from 'effect/Option';
 import { parse, type HTMLElement } from 'node-html-parser';
-
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
 
 const mediaSelectors = [
     ['photo', '.photo_wrap'],
@@ -76,7 +74,7 @@ const parseDateTitle = (title: string | undefined, timeZone: string): Date | und
         Option.getOrUndefined
     );
 
-const parsePoll = (body: HTMLElement): TelegramMessage['poll'] =>
+const parsePoll = (body: HTMLElement): TelegramMessageType['poll'] =>
     Option.fromNullishOr(body.querySelector('.media_poll')).pipe(
         Option.map(poll => ({
             question: textOf(poll.querySelector('.question')) ?? '',
@@ -92,7 +90,7 @@ const parseReplyTo = (body: HTMLElement): number | undefined =>
         Option.getOrUndefined
     );
 
-const parseUserMessage = (id: number, body: HTMLElement, author: string | undefined, timeZone: string): TelegramMessage => ({
+const parseUserMessage = (id: number, body: HTMLElement, author: string | undefined, timeZone: string): TelegramMessageType => ({
     id,
     kind: 'message',
     sentAt: parseDateTitle(body.querySelector('.date')?.getAttribute('title'), timeZone),
@@ -108,8 +106,8 @@ export const parseHtmlPage = (
     html: string,
     previousAuthor: string | undefined,
     timeZone: string
-): { messages: TelegramMessage[]; lastAuthor: string | undefined } => {
-    const messages: TelegramMessage[] = [];
+): { messages: TelegramMessageType[]; lastAuthor: string | undefined } => {
+    const messages: TelegramMessageType[] = [];
     let author = previousAuthor;
 
     for (const element of parse(html).querySelectorAll('div.message')) {

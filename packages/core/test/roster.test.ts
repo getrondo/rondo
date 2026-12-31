@@ -5,21 +5,23 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
-import { syncMember } from '../src/identity/telegram-user';
-import { arePeopleOf } from '../src/people/people.service';
-import { requireSession } from '../src/sessions/session.service';
+import { PersonService } from '../src/person/service/person.service.ts';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { updateSession } from '../src/sessions/update-session';
 import { addGuests, joinGame, removeFromGame } from '../src/signups/roster.service';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedGame } from '../src/testing/seed-game';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedGame } from '../src/testing/util/seed-game.util.ts';
 
 const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax: number, players: number) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(slug, capacityMax);
     const people: string[] = [];
 
     for (let index = 0; index < players; index += 1) {
-        const personId = yield* syncMember(
+        const personId = yield* telegramAccountService.syncMember(
             communityId,
             { id: BigInt(70_000 + index + capacityMax * 100), firstName: `Roster ${index}` },
             'active'
@@ -41,9 +43,11 @@ const statusOf = Effect.fn('test.statusOf')(function* (sessionId: string) {
         .orderBy(asc(signup.createdAt));
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('roster changes by an admin', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
     it.effect('adds guests of a host into the limit as one-game people without Telegram, waitlisting over it', () =>
         recordTelegram(function* () {
+            const personService = yield* PersonService;
+
             const db = yield* DbService;
             const { communityId, sessionId, people, change } = yield* gameWith('roster-guests', 4, 2);
             const [host = ''] = people;
@@ -73,7 +77,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('roster changes by an admin'
             expect(accounts).toEqual([]);
             expect(Exit.isFailure(outsider)).toBe(true);
             expect(
-                yield* arePeopleOf(
+                yield* personService.belongTo(
                     communityId,
                     added.map(({ personId }) => personId)
                 )
@@ -83,12 +87,16 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('roster changes by an admin'
 
     it.effect('queues admin signups with guests and promotes everyone when the limit is removed', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
+            const sessionService = yield* SessionService;
+
             const { communityId, sessionId, people, change } = yield* gameWith('roster-unlimited', 1, 1);
-            const player = yield* syncMember(communityId, { id: 88_001n, firstName: 'North' }, 'active');
+            const player = yield* telegramAccountService.syncMember(communityId, { id: 88_001n, firstName: 'North' }, 'active');
             const joined = yield* joinGame(change, [player]);
             expect(joined).toEqual({ joined: [], waiting: [player] });
             yield* addGuests(change, { hostPersonId: people[0] ?? '', count: 1, name: null });
-            const game = yield* requireSession(communityId, sessionId);
+            const game = yield* sessionService.require(communityId, sessionId);
             yield* updateSession(game, { capacityMax: null }, 'Europe/Vienna', null);
             expect((yield* statusOf(sessionId)).map(row => row.status)).toEqual(['in', 'in', 'in']);
         })

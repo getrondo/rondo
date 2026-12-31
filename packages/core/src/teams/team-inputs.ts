@@ -12,8 +12,7 @@ import {
     team,
     teamColor,
     teamMember,
-    telegramAccount,
-    telegramPoll
+    telegramAccount
 } from '@rondo/db';
 import { and, asc, eq, inArray, lt, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -21,17 +20,18 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 
-import { primaryAccount } from '../identity/primary-account';
-import { requireSession } from '../sessions/session.service';
+import { badgeOfColour } from '../@generic/util/badge-of-colour.util.ts';
+import { badgeOfRow } from '../@generic/util/badge-of-row.util.ts';
+import { affinitiesOf } from '../balance/util/affinities-of.util.ts';
+import { habitsOf } from '../balance/util/habits-of.util.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+import { primaryAccount } from '../person/util/primary-account.util.ts';
+import { SessionService } from '../session/service/session.service.ts';
 
-import { badgeOfColour, badgeOfRow } from './badges';
-import { habitsOf } from './habits';
-import { affinitiesOf } from './home-colours';
-import { outAfterSquad, squadOf } from './lineup-of-draft';
 import { unknownRating } from './rate-result';
 
-import type { ColouredRow } from './interface/home-colour.interface';
-import type { SolverPlayer } from './interface/solver.interface';
+import type { ColouredRowInterface } from '../balance/interface/coloured-row.interface.ts';
+import type { SolverPlayerInterface } from '../balance/interface/solver-player.interface.ts';
 import type { TeamInputs, TeamMember, TeamSettings, Tier } from './interface/team-inputs.interface';
 
 const seededSigma = 5;
@@ -84,60 +84,9 @@ export const ratingsOf = Effect.fn('Core.ratingsOf')(function* (activityId: stri
     return { seedOf, strengthOf, hasLevels: seedOf.size + learned.size > 0 };
 });
 
-// Squad members without a «yes» who still play: no sign-up in a game without a bot poll, or a «no» older than the squad
-export const unsignedSquad = Effect.fn('Core.unsignedSquad')(function* (sessionId: string) {
-    const db = yield* DbService;
-    const polls = yield* db
-        .select({ pollId: telegramPoll.pollId })
-        .from(telegramPoll)
-        .where(eq(telegramPoll.sessionId, sessionId))
-        .limit(1);
-    const signed = yield* db
-        .select({ personId: signup.personId, status: signup.status })
-        .from(signup)
-        .where(eq(signup.sessionId, sessionId));
-    const later = yield* outAfterSquad(sessionId);
-    const isUnsigned = (personId: string): boolean => {
-        const found = signed.find(row => row.personId === personId);
-
-        return isDefined(found) ? found.status === 'out' && !later.has(personId) : !isNotEmptyArray(polls);
-    };
-    const squad = (yield* squadOf(sessionId)).filter(
-        (member, index, list) =>
-            !member.isGuest && isUnsigned(member.personId) && list.findIndex(entry => entry.personId === member.personId) === index
-    );
-    const account = primaryAccount(db, sessionId);
-    const rows = isNotEmptyArray(squad)
-        ? yield* db
-              .select({
-                  personId: person.id,
-                  displayName: person.displayName,
-                  tgUserId: account.tgUserId,
-                  username: telegramAccount.username
-              })
-              .from(person)
-              .leftJoin(account, eq(account.personId, person.id))
-              .leftJoin(telegramAccount, eq(telegramAccount.tgUserId, account.tgUserId))
-              .where(
-                  inArray(
-                      person.id,
-                      squad.map(member => member.personId)
-                  )
-              )
-        : [];
-
-    return rows.map(row => ({
-        personId: row.personId,
-        displayName: row.displayName,
-        tgUserId: row.tgUserId,
-        username: row.username,
-        isGuest: false,
-        hostId: null,
-        role: squad.some(member => member.personId === row.personId && member.isGk) ? ('gk' as const) : ('field' as const)
-    }));
-});
-
 export const membersOf = Effect.fn('Core.membersOf')(function* (sessionId: string, activityId: string) {
+    const squadService = yield* SquadService;
+
     const db = yield* DbService;
     const account = primaryAccount(db, sessionId);
     const rows = yield* db
@@ -156,7 +105,7 @@ export const membersOf = Effect.fn('Core.membersOf')(function* (sessionId: strin
         .leftJoin(telegramAccount, eq(telegramAccount.tgUserId, account.tgUserId))
         .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'in')))
         .orderBy(asc(signup.createdAt), asc(signup.personId));
-    const unsigned = yield* unsignedSquad(sessionId);
+    const unsigned = yield* squadService.unsigned(sessionId);
     const all = [...rows, ...unsigned];
     const { seedOf, strengthOf, hasLevels } = yield* ratingsOf(
         activityId,
@@ -196,7 +145,7 @@ const historyRows = Effect.fn('Core.historyRows')(function* (communityId: string
         .innerJoin(session, eq(session.id, teamMember.sessionId))
         .where(and(eq(session.communityId, communityId), lt(session.localDate, before), ne(session.status, 'cancelled')));
 
-    return rows.map((row): ColouredRow => ({
+    return rows.map((row): ColouredRowInterface => ({
         game: row.game,
         date: row.date,
         team: row.team,
@@ -206,8 +155,10 @@ const historyRows = Effect.fn('Core.historyRows')(function* (communityId: string
 });
 
 export const loadTeamInputs = Effect.fn('Core.loadTeamInputs')(function* (communityId: string, sessionId: string) {
+    const sessionService = yield* SessionService;
+
     const db = yield* DbService;
-    const game = yield* requireSession(communityId, sessionId);
+    const game = yield* sessionService.require(communityId, sessionId);
     const [activity] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, sessionId));
     const activityId = activity?.activityId ?? '';
     const { members, strengthOf, hasLevels } = yield* membersOf(sessionId, activityId);
@@ -223,7 +174,7 @@ export const loadTeamInputs = Effect.fn('Core.loadTeamInputs')(function* (commun
         : [];
     const history = yield* historyRows(communityId, game.localDate);
     const { habits, recent, short } = habitsOf(history, game.localDate, among);
-    const players = members.map((member): SolverPlayer => {
+    const players = members.map((member): SolverPlayerInterface => {
         const { mu, sigma } = strengthOf(member.personId);
         const positions = profiles.find(row => row.personId === member.personId)?.positions ?? [];
 
@@ -264,16 +215,4 @@ export const loadTeamInputs = Effect.fn('Core.loadTeamInputs')(function* (commun
         affinities,
         settings
     } satisfies TeamInputs;
-});
-
-export const personNames = Effect.fn('Core.personNames')(function* (personIds: readonly string[]) {
-    const db = yield* DbService;
-    const rows = isNotEmptyArray(personIds)
-        ? yield* db
-              .select({ personId: person.id, name: person.displayName })
-              .from(person)
-              .where(inArray(person.id, [...personIds]))
-        : [];
-
-    return new Map(rows.map(row => [row.personId, row.name]));
 });

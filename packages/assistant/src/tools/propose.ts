@@ -1,8 +1,9 @@
+import { CommunityService, SessionService, TelegramAccountService } from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { requireActionScope } from '@rondo/core/actions/execute-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
-import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
 import { withNotice } from '@rondo/core/notify/notice-preview';
+import { publishTeamsAction } from '@rondo/core/teams/team.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -17,11 +18,13 @@ export interface ToolScope {
 
 // The group of now is the one that is shown and approved, so it is stored with the proposal
 const withPlace = Effect.fn('Assistant.withPlace')(function* (action: typeof ActionSchema.Type, { communityId, tgUserId }: ToolScope) {
+    const communityService = yield* CommunityService;
+
     const isPoll = action._tag === 'announce_session' || (action._tag === 'create_session' && action.announce);
     if (!isPoll) {
         return action;
     }
-    const main = yield* mainGroupOf(communityId);
+    const main = yield* communityService.mainGroupOf(communityId);
 
     // Without a group now, a group switched on before the ✅ must not receive it
     return Option.isSome(main)
@@ -31,12 +34,14 @@ const withPlace = Effect.fn('Assistant.withPlace')(function* (action: typeof Act
 
 export const propose = (scope: ToolScope, requested: typeof ActionSchema.Type) =>
     Effect.gen(function* () {
+        const communityService = yield* CommunityService;
+
         yield* requireActionScope(requested, scope.communityId);
         const placed = yield* withPlace(requested, scope);
         const action = yield* withNotice(placed, {
             communityId: scope.communityId,
-            group: yield* mainGroupOf(scope.communityId),
-            groupLocale: yield* groupLocaleOf(scope.communityId),
+            group: yield* communityService.mainGroupOf(scope.communityId),
+            groupLocale: yield* communityService.groupLocaleOf(scope.communityId),
             requester: scope.tgUserId
         });
         const summary = yield* describeAction(action, scope.locale, scope.communityId);
@@ -45,3 +50,25 @@ export const propose = (scope: ToolScope, requested: typeof ActionSchema.Type) =
 
         return { status: 'awaiting_admin_confirmation', summary };
     });
+
+export const proposeTeams = Effect.fn('Assistant.proposeTeams')(function* (
+    scope: ToolScope,
+    input: { readonly sessionId: string; readonly teamCount: number }
+) {
+    const communityService = yield* CommunityService;
+    const telegramAccountService = yield* TelegramAccountService;
+    const sessionService = yield* SessionService;
+
+    yield* sessionService.require(scope.communityId, input.sessionId);
+    const action = yield* publishTeamsAction({
+        ...input,
+        communityId: scope.communityId,
+        teams: null,
+        locale: yield* communityService.groupLocaleOf(scope.communityId),
+        privateChatId: Number(scope.tgUserId),
+        fallback: yield* communityService.mainGroupOf(scope.communityId),
+        actorPersonId: yield* telegramAccountService.personIdOf(scope.tgUserId)
+    });
+
+    return yield* propose(scope, action);
+});

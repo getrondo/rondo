@@ -4,9 +4,8 @@ import { DbService, auditLog, roleGrant, session, team, teamDraft, telegramAccou
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { Access } from '../access/admin-access';
-import { recipientsOf } from '../access/recipients-of';
-import { addMillis } from '../utils/add-millis.util';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { AccessService } from '../community/service/access.service.ts';
 
 const minute = 60_000;
 const longestLeadMs = 6 * 60 * minute;
@@ -148,8 +147,10 @@ export const pendingNotices = Effect.fn('Core.pendingNotices')(function* (sessio
 });
 
 export const communityAdmins = Effect.fn('Core.communityAdmins')(function* (communityId: string) {
+    const accessService = yield* AccessService;
+
     const db = yield* DbService;
-    const access = yield* Access;
+
     const granted = yield* db
         .selectDistinctOn([telegramAccount.personId], { tgUserId: telegramAccount.tgUserId, languageCode: telegramAccount.languageCode })
         .from(roleGrant)
@@ -159,10 +160,10 @@ export const communityAdmins = Effect.fn('Core.communityAdmins')(function* (comm
         )
         .orderBy(telegramAccount.personId, desc(telegramAccount.lastSeenAt));
 
-    const ownerIds = [...access.ownerTgUserIds].filter(tgUserId => !granted.some(row => row.tgUserId === tgUserId));
+    const ownerIds = [...accessService.ownerTgUserIds].filter(tgUserId => !granted.some(row => row.tgUserId === tgUserId));
     const admins = granted.map(row => ({ tgUserId: row.tgUserId, locale: resolveLocale(row.languageCode) }));
 
-    return [...admins, ...(yield* recipientsOf(ownerIds))];
+    return [...admins, ...(yield* accessService.recipientsOf(ownerIds))];
 });
 
 const offerPauseMs = 30 * 24 * 60 * minute;

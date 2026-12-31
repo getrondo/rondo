@@ -1,9 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
+import { formatSessionLabel, minimumOf, type SessionViewInterface, PollPostService, SessionService } from '@rondo/core';
 import { isNoticeAction, noticeOf } from '@rondo/core/notify/notice-preview';
-import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model';
-import { requireSession } from '@rondo/core/sessions/session.service';
-import { closureOutlook } from '@rondo/core/signups/poll-chats';
 import { pollFor } from '@rondo/core/signups/poll-for';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -25,7 +22,7 @@ import type { ActionSchema } from '@rondo/contracts';
 
 const full = buttonBudget(1);
 
-const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: SessionView, action: typeof ActionSchema.Type) {
+const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: SessionViewInterface, action: typeof ActionSchema.Type) {
     if (action._tag === 'forward_poll') {
         return menuText(user.locale, 'forwardBelow');
     }
@@ -113,8 +110,12 @@ export const confirmScreen = Effect.fn('Bot.confirmScreen')(function* (
     revision: number,
     notice: string | null
 ) {
+    const sessionService = yield* SessionService;
+
+    const pollPostService = yield* PollPostService;
+
     const sessionId = sessionOf(action);
-    const game = yield* requireSession(user.communityId, sessionId);
+    const game = yield* sessionService.require(user.communityId, sessionId);
     const target = yield* targetOfAction(user, action, sessionId);
     const ok = (loud: boolean): MenuButton => ({
         text: okLabel(user, action, target, loud),
@@ -122,7 +123,7 @@ export const confirmScreen = Effect.fn('Bot.confirmScreen')(function* (
     });
     const nav = [{ text: menuText(user.locale, 'back'), callback_data: `m:g:${toShortId(sessionId)}` }];
 
-    const outlook = yield* closureOutlook('closes' in action ? (action.closes ?? null) : null);
+    const outlook = yield* pollPostService.closureOutlook('closes' in action ? (action.closes ?? null) : null);
     const where = escapeHtml(outlook.where);
     const closedIn = isNotEmptyString(where) ? [menuText(user.locale, 'closesIn', { where })] : [];
     const closes = outlook.isBlocked

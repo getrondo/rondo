@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { syncMember } from '@rondo/core/identity/telegram-user';
-import { erasePerson } from '@rondo/core/people/erase-person';
-import { createPerson, mergePeople } from '@rondo/core/people/people.service';
+import { PersonService, PersonMergeService, ErasureService, TelegramAccountService } from '@rondo/core';
 import { loadGame } from '@rondo/core/record/game-record.service';
 import { recordResult } from '@rondo/core/teams/team-result';
 import { DbService, attendance, gamePost } from '@rondo/db';
@@ -64,14 +62,23 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('keeps the goals of a player whose two profiles are merged', () =>
         recordTelegram(function* ({ recorder }) {
+            const personService = yield* PersonService;
+            const personMergeService = yield* PersonMergeService;
+
             const { group, playerNumbered, people, communityId, sessionId } = yield* postedNight(recorder, 'record-merge', {
                 adminId: 513,
                 teams: 3
             });
             yield* group.tap(playerNumbered(0), 'Мої голи');
             yield* group.tapCard(playerNumbered(0), '3');
-            const intoPersonId = yield* createPerson({ communityId, displayName: 'Bruno', actorPersonId: null });
-            yield* mergePeople({ communityId, fromPersonId: people[0] ?? '', intoPersonId, actorPersonId: null, decidedBy: 513n });
+            const intoPersonId = yield* personService.create({ communityId, displayName: 'Bruno', actorPersonId: null });
+            yield* personMergeService.merge({
+                communityId,
+                fromPersonId: people[0] ?? '',
+                intoPersonId,
+                actorPersonId: null,
+                decidedBy: 513n
+            });
             const { record, players } = yield* loadGame(sessionId);
 
             expect(record.totals).toStrictEqual(new Map([[intoPersonId, 3]]));
@@ -81,6 +88,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('takes the name of an erased player off the post', () =>
         recordTelegram(function* ({ recorder }) {
+            const erasureService = yield* ErasureService;
+
             const { group, playerNumbered, people, communityId, sessionId } = yield* postedNight(recorder, 'record-erase', {
                 adminId: 512,
                 teams: 3
@@ -88,7 +97,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             yield* group.tap(playerNumbered(0), 'Мої голи');
             yield* group.tapCard(playerNumbered(0), '3');
             expect(group.post().text).toContain('Andriy 3');
-            yield* erasePerson({ communityId, personId: people[0] ?? '' });
+            yield* erasureService.erase({ communityId, personId: people[0] ?? '' });
             yield* repairStalePost(sessionId, 90 * 24 * 60);
 
             expect(group.post().text).not.toContain('Andriy');
@@ -164,8 +173,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
     it.effect('refuses somebody who did not play', () =>
         recordTelegram(function* ({ recorder }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const { group, communityId, sessionId } = yield* postedNight(recorder, 'record-stranger', { adminId: 505, teams: 3 });
-            yield* syncMember(communityId, { id: 99_505n, firstName: 'Stranger' }, 'active');
+            yield* telegramAccountService.syncMember(communityId, { id: 99_505n, firstName: 'Stranger' }, 'active');
             yield* group.tap(99_505, 'Сині');
             yield* group.tap(99_506, 'Сині');
             expect(group.toast()).toContain('ті, хто грав');

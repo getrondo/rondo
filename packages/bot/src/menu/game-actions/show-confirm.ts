@@ -1,11 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
 import { ActionSchema, type DraftSchema } from '@rondo/contracts';
+import { ActionFailedError, failureOf, type SessionViewInterface, PollPostService, CommunityService } from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
-import { postingChatsOf } from '@rondo/core/community/community.repository';
-import { ActionFailedError, failureOf } from '@rondo/core/error/action-failed.error';
 import { moveAdminMessage } from '@rondo/core/menu/admin-state.repository';
 import { withNotice } from '@rondo/core/notify/notice-preview';
-import { openPollOf } from '@rondo/core/signups/poll-chats';
 import { writeToChat } from '@rondo/core/telegram/write-to-chat';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -23,7 +21,6 @@ import { gameListScreen } from './game-lists';
 import type { MenuKey } from '../menu-text';
 import type { NewGameData } from '../new-game/draft';
 import type { MenuUser } from '../screen.interface';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const encodeAction = Schema.encodeEffect(ActionSchema, { onExcessProperty: 'error' });
 
@@ -49,13 +46,17 @@ const withDestination = Effect.fn('Bot.withDestination')(function* (
     user: MenuUser,
     action: Extract<typeof ActionSchema.Type, { _tag: 'announce_session' | 'forward_poll' }>
 ) {
+    const communityService = yield* CommunityService;
+
+    const pollPostService = yield* PollPostService;
+
     const self = String(user.tgUserId);
 
     if (action.chatId === self) {
         return action;
     }
 
-    const chats = yield* postingChatsOf(user.communityId);
+    const chats = yield* communityService.postingChatsOf(user.communityId);
     const chat = isDefined(action.chatId) ? chats.find(entry => String(entry.chatId) === action.chatId) : chats[0];
 
     // Without a group now, a group switched on before the tap must not receive what was shown as private
@@ -73,7 +74,7 @@ const withDestination = Effect.fn('Bot.withDestination')(function* (
         return placed;
     }
 
-    const poll = yield* openPollOf(placed.sessionId);
+    const poll = yield* pollPostService.openOf(placed.sessionId);
 
     return { ...placed, ...Option.match(poll, { onNone: () => ({}), onSome: ({ pollId }) => ({ pollId }) }) };
 });
@@ -90,7 +91,9 @@ const withPreview = Effect.fn('Bot.withPreview')(function* (user: MenuUser, acti
 
 // The poll itself is the preview of a forward: the text of the game may have changed since it was sent
 export const showPoll = Effect.fn('Bot.showPoll')(function* (tgUserId: bigint, action: typeof ActionSchema.Type) {
-    const poll = action._tag === 'forward_poll' ? yield* openPollOf(action.sessionId) : Option.none();
+    const pollPostService = yield* PollPostService;
+
+    const poll = action._tag === 'forward_poll' ? yield* pollPostService.openOf(action.sessionId) : Option.none();
 
     if (Option.isSome(poll)) {
         const { chatId: fromChatId, messageId, sessionId } = poll.value;
@@ -132,7 +135,7 @@ export const showConfirm = Effect.fn('Bot.showGameConfirm')(function* (
 
 export const showGameList = Effect.fn('Bot.showGameList')(function* (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     data: NewGameData,
     list: { readonly view: GameListView; readonly page: number; readonly notice: MenuKey | null; readonly at: ScreenAt }
 ) {

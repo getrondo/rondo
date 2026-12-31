@@ -3,11 +3,13 @@ import { DbService, lineupEntry, personAlias } from '@rondo/db';
 import { and, count, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { syncSessionRoster } from '../roster/sync-session-roster';
+import { RosterService } from '../lineup/service/roster.service.ts';
 
 const minRepeats = 2;
 
 export const markShared = Effect.fn('Core.markShared')(function* (communityId: string) {
+    const rosterService = yield* RosterService;
+
     const db = yield* DbService;
     const repeated = db
         .select({ aliasId: lineupEntry.aliasId, sessionId: lineupEntry.sessionId })
@@ -44,5 +46,5 @@ export const markShared = Effect.fn('Core.markShared')(function* (communityId: s
         .set({ personId: null, resolvedBy: 'guest' })
         .where(and(inArray(lineupEntry.aliasId, aliasIds), ne(lineupEntry.resolvedBy, 'manual')))
         .returning({ sessionId: lineupEntry.sessionId });
-    yield* syncSessionRoster([...new Set(entries.map(({ sessionId }) => sessionId))]);
+    yield* rosterService.sync([...new Set(entries.map(({ sessionId }) => sessionId))]);
 });

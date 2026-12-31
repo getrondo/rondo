@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { loadEvidence } from '@rondo/core/identity/load-evidence';
+import { CoreTestLayer } from '@rondo/core/testing';
 import {
     DbService,
     aliasLink,
@@ -17,7 +18,6 @@ import {
     telegramChat,
     telegramPoll
 } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -29,7 +29,7 @@ import { importMessages } from '../src/ingest.effect';
 
 import { accountPerson, message, testConfig } from './fixture';
 
-import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
+import type { TelegramSnapshotInterface } from '@rondo/core';
 
 type Message = ReturnType<typeof message>;
 
@@ -56,7 +56,7 @@ const snapshotOf = (
     prefix: string,
     pollIds: ReadonlyMap<number, string>,
     votersOf: (index: number) => readonly number[]
-): TelegramSnapshot => ({
+): TelegramSnapshotInterface => ({
     users: new Map(Object.values(ids).map(id => [id, userOf(id)])),
     pollIdByMessage: pollIds,
     votes: [...pollIds.values()]
@@ -159,7 +159,7 @@ const approve = Effect.fn('test.approve')(function* (slug: string, dates: readon
     return rows;
 });
 
-layer(testDbLayer, { timeout: 60_000 })('a community with two chats', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('a community with two chats', it => {
     it.effect('adds the games of the second chat, keeps equal message ids apart and changes nothing in the first', () =>
         Effect.gen(function* () {
             const db = yield* DbService;

@@ -5,14 +5,14 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { ActionFailedError } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
 import { audienceOf } from './audience';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 
-const claimForward = Effect.fn('Core.claimForward')(function* (pollId: string, target: GroupTarget, resend: string | null) {
+const claimForward = Effect.fn('Core.claimForward')(function* (pollId: string, target: GroupTargetInterface, resend: string | null) {
     const db = yield* DbService;
     const claimedAt = yield* DateTime.nowAsDate;
 
@@ -77,7 +77,7 @@ export const unknownForwardsOf = Effect.fn('Core.unknownForwardsOf')(function* (
 
 export const forwardPoll = Effect.fn('Core.forwardPoll')(function* (
     sessionId: string,
-    target: GroupTarget,
+    target: GroupTargetInterface,
     { resend, pollId, approval }: { readonly resend: string | null; readonly pollId?: string | undefined; readonly approval: Approval }
 ) {
     const db = yield* DbService;

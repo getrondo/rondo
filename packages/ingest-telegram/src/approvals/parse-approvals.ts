@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { ApprovalRowSchema, type CommunitySettingsSchema } from '@rondo/contracts';
-import { nicknameOf } from '@rondo/core/extract/extract-lineup';
+import { nicknameOf } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 

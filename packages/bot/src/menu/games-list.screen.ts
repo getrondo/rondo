@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
-import { listSessions } from '@rondo/core/sessions/session.service';
-import { addDays } from '@rondo/core/utils/add-days.util';
+import { formatSessionLabel, addDays, type SessionViewInterface, SessionService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { buttonBudget } from '../utils/button-budget.util';
@@ -13,12 +11,11 @@ import { menuText } from './menu-text';
 
 import type { MenuButton, MenuUser, Screen } from './screen.interface';
 import type { LocaleEnum } from '@rondo/contracts';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const pastShown = 5;
 const full = buttonBudget(1);
 
-const gameButton = (locale: `${LocaleEnum}`, game: SessionView): MenuButton[] => [
+const gameButton = (locale: `${LocaleEnum}`, game: SessionViewInterface): MenuButton[] => [
     {
         text: fitLabel(`${game.status === 'cancelled' ? '✖️ ' : ''}${formatSessionLabel(locale, game)}`, full),
         callback_data: `m:g:${toShortId(game.id)}`
@@ -26,7 +23,9 @@ const gameButton = (locale: `${LocaleEnum}`, game: SessionView): MenuButton[] =>
 ];
 
 const pastGames = Effect.fn('Bot.pastGames')(function* (user: MenuUser) {
-    const recent = yield* listSessions(user.communityId, { from: addDays(user.today, -180), to: addDays(user.today, -1) });
+    const sessionService = yield* SessionService;
+
+    const recent = yield* sessionService.list(user.communityId, { from: addDays(user.today, -180), to: addDays(user.today, -1) });
 
     return recent
         .filter(game => isDefined(game.venueName))

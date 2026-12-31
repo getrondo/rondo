@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { badges } from '@rondo/core';
 import { addGuests, joinGame, removeFromGame, toggleNoShow } from '@rondo/core/signups/roster.service';
-import { badges } from '@rondo/core/teams/badges';
 import {
     movePlayers,
     playersOf,

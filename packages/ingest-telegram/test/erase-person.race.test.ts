@@ -1,12 +1,9 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { syncMember, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
+import { type CoreServicesType, TelegramAccountService, ErasureService } from '@rondo/core';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
-import { erasePerson } from '@rondo/core/people/erase-person';
 import { addGuests } from '@rondo/core/signups/roster.service';
-import { localPostgresLayer, raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { seedGame } from '@rondo/core/testing/seed-game';
+import { LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import { DbService, person, signup, telegramAccount, telegramAuthor } from '@rondo/db';
 import { eq, sql } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
@@ -21,9 +18,11 @@ const oldName = 'Old Secret';
 const newName = 'New Secret';
 
 const prepare = Effect.fn('test.prepare')(function* (id: bigint) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const slug = `erase-race-${performance.now()}`;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
-    const personId = yield* syncMember(communityId, { id, firstName: oldName }, 'active');
+    const personId = yield* telegramAccountService.syncMember(communityId, { id, firstName: oldName }, 'active');
     const message = ingestGroupMessage(communityId, seedConfig(slug), {
         chatId: -1n,
         isMain: true,
@@ -36,7 +35,7 @@ const prepare = Effect.fn('test.prepare')(function* (id: bigint) {
         text: 'hello'
     });
 
-    return { slug, communityId, personId, message, rename: upsertTelegramUser({ id, firstName: newName }) };
+    return { slug, communityId, personId, message, rename: telegramAccountService.upsert({ id, firstName: newName }) };
 });
 
 // Waits until another session waits for this one
@@ -51,9 +50,9 @@ const othersWait = Effect.gen(function* () {
 
 // Runs the blocker, starts the rival while its locks are held, then lets it finish
 const whileHeld = Effect.fn('test.whileHeld')(function* <First, FirstError, Second, SecondError>(
-    first: Effect.Effect<First, FirstError, DbService>,
-    second: Effect.Effect<Second, SecondError, DbService>,
-    last: Effect.Effect<unknown, FirstError, DbService> = Effect.void
+    first: Effect.Effect<First, FirstError, DbService | CoreServicesType>,
+    second: Effect.Effect<Second, SecondError, DbService | CoreServicesType>,
+    last: Effect.Effect<unknown, FirstError, DbService | CoreServicesType> = Effect.void
 ) {
     const db = yield* DbService;
     const held = yield* Deferred.make<boolean>();
@@ -87,16 +86,18 @@ const isClean = (names: readonly unknown[]): boolean =>
 
 const uniqueId = () => BigInt(Math.floor(performance.timeOrigin * 1000 + performance.now() * 1000));
 
-layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestServices: true })('erasing a person, on a real Postgres', it => {
+layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestServices: true })('erasing a person, on a real Postgres', it => {
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))(
         'waits for a message that holds the account and renames the person, without a deadlock',
         () =>
             Effect.gen(function* () {
+                const erasureService = yield* ErasureService;
+
                 const db = yield* DbService;
                 const id = uniqueId();
                 const { communityId, personId, rename, message } = yield* prepare(id);
                 const lockAccount = db.select().from(telegramAccount).where(eq(telegramAccount.tgUserId, id)).for('update');
-                yield* whileHeld(lockAccount, erasePerson({ communityId, personId }), rename.pipe(Effect.andThen(message)));
+                yield* whileHeld(lockAccount, erasureService.erase({ communityId, personId }), rename.pipe(Effect.andThen(message)));
 
                 expect(isClean(yield* namesOf(id, communityId))).toBe(true);
             })
@@ -106,11 +107,13 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
         'makes an account update and an author record that started meanwhile write nothing',
         () =>
             Effect.gen(function* () {
+                const erasureService = yield* ErasureService;
+
                 for (const part of ['rename', 'message'] as const) {
                     const id = uniqueId();
                     const { communityId, personId, rename, message } = yield* prepare(id);
                     yield* whileHeld(
-                        erasePerson({ communityId, personId }),
+                        erasureService.erase({ communityId, personId }),
                         part === 'rename' ? rename.pipe(Effect.asVoid) : message.pipe(Effect.asVoid)
                     );
 
@@ -121,6 +124,8 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('takes turns with an import, whichever comes first', () =>
         Effect.gen(function* () {
+            const erasureService = yield* ErasureService;
+
             for (const isImportFirst of [true, false]) {
                 const id = uniqueId();
                 const { slug, communityId, personId } = yield* prepare(id);
@@ -149,7 +154,7 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
                         votes: []
                     })
                 }).pipe(Effect.asVoid);
-                const erasing = erasePerson({ communityId, personId }).pipe(Effect.asVoid);
+                const erasing = erasureService.erase({ communityId, personId }).pipe(Effect.asVoid);
                 yield* isImportFirst ? whileHeld(importing, erasing) : whileHeld(erasing, importing);
 
                 expect(isClean(yield* namesOf(id, communityId))).toBe(true);
@@ -159,17 +164,20 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('scrubs guests that are added meanwhile, whichever comes first', () =>
         Effect.gen(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const erasureService = yield* ErasureService;
+
             const db = yield* DbService;
 
             for (const isGuestFirst of [true, false]) {
                 const { communityId, sessionId } = yield* seedGame(`erase-race-guests-${performance.now()}`);
-                const personId = yield* syncMember(communityId, { id: uniqueId(), firstName: oldName }, 'active');
+                const personId = yield* telegramAccountService.syncMember(communityId, { id: uniqueId(), firstName: oldName }, 'active');
                 yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
                 const adding = addGuests(
                     { communityId, sessionId, actorPersonId: null },
                     { hostPersonId: personId, count: 1, name: null }
                 ).pipe(Effect.asVoid);
-                const erasing = erasePerson({ communityId, personId }).pipe(Effect.asVoid);
+                const erasing = erasureService.erase({ communityId, personId }).pipe(Effect.asVoid);
                 yield* isGuestFirst ? whileHeld(adding, erasing) : whileHeld(erasing, adding);
                 const guests = yield* db
                     .select({ name: person.displayName })

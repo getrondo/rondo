@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { type SessionViewInterface, SessionService, TelegramAccountService } from '@rondo/core';
 import { takeAwaiting } from '@rondo/core/menu/admin-state.repository';
-import { findSession } from '@rondo/core/sessions/session.service';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -19,7 +18,6 @@ import type { NewGameData } from '../new-game/draft';
 import type { MenuUser } from '../screen.interface';
 import type { ActionSchema, DraftSchema } from '@rondo/contracts';
 import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 type Typed =
     | { readonly _tag: 'change'; readonly change: Partial<typeof ActionSchema.cases.update_session.Type> }
@@ -28,7 +26,7 @@ type Typed =
 
 const isPast = (data: NewGameData, localDate: string, localTime: string): boolean => localDate === data.today && localTime <= data.nowTime;
 
-const typedDay = (game: SessionView, text: string, data: NewGameData): Typed => {
+const typedDay = (game: SessionViewInterface, text: string, data: NewGameData): Typed => {
     const parsed = parseDate(text, data.today);
     const notices: Readonly<Record<string, MenuKey>> = { past: 'pastDate', bad: 'badDate' };
 
@@ -43,7 +41,7 @@ const typedDay = (game: SessionView, text: string, data: NewGameData): Typed => 
         : { _tag: 'change', change: { localDate: parsed.value } };
 };
 
-const typedTime = (game: SessionView, text: string, data: NewGameData): Typed => {
+const typedTime = (game: SessionViewInterface, text: string, data: NewGameData): Typed => {
     const parsed = parseTime(text);
 
     if (parsed._tag === 'other') {
@@ -69,7 +67,7 @@ const typedSize = (text: string): Typed => {
     return places >= 1 && places <= 99 ? { _tag: 'change', change: { capacityMax: places } } : { _tag: 'notice', notice: 'badPlaces' };
 };
 
-const typedOf = (draft: typeof DraftSchema.cases.game.Type, game: SessionView, text: string, data: NewGameData): Typed => {
+const typedOf = (draft: typeof DraftSchema.cases.game.Type, game: SessionViewInterface, text: string, data: NewGameData): Typed => {
     switch (draft.view) {
         case 'day': {
             return typedDay(game, text, data);
@@ -94,7 +92,9 @@ const typedOf = (draft: typeof DraftSchema.cases.game.Type, game: SessionView, t
 };
 
 const newPlace = Effect.fn('Bot.cardNewPlace')(function* (user: MenuUser, name: string) {
-    const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
 
     return yield* placeOfName(user, name, actorPersonId).pipe(
         Effect.map((venueId): Typed => ({ _tag: 'change', change: { venueId } })),
@@ -103,6 +103,8 @@ const newPlace = Effect.fn('Bot.cardNewPlace')(function* (user: MenuUser, name: 
 });
 
 export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (user: MenuUser, row: AdminStateRow, text: string) {
+    const sessionService = yield* SessionService;
+
     if (yield* handleTeamsInput(user, row, text)) {
         return true;
     }
@@ -113,7 +115,7 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (user:
         return false;
     }
 
-    const game = yield* findSession(user.communityId, draft.value.sessionId);
+    const game = yield* sessionService.findInCommunity(user.communityId, draft.value.sessionId);
 
     if (Option.isNone(game)) {
         return false;

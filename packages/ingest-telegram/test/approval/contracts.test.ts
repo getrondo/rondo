@@ -1,6 +1,6 @@
 import { expect, it } from '@effect/vitest';
 import { ApprovalRowSchema, GameDecisionRowSchema } from '@rondo/contracts';
-import { seedConfig } from '@rondo/core/testing/seed-community';
+import { seedConfig } from '@rondo/core/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 

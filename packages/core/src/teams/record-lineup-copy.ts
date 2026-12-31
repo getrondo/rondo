@@ -3,7 +3,7 @@ import { DbService, lineupDelivery, messageRef, session } from '@rondo/db';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { plainText } from '../utils/plain-text.util';
+import { plainText } from '../@generic/util/plain-text.util.ts';
 
 export const recordLineupCopy = Effect.fn('Core.recordLineupCopy')(function* (input: {
     readonly communityId: string;

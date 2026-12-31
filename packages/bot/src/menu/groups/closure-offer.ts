@@ -1,14 +1,16 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    formatSessionLabel,
+    instantOf,
+    addDays,
+    PollPostService,
+    SessionService,
+    CommunityService,
+    GroupSettingsService
+} from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { closeUnheard, proposeAction } from '@rondo/core/actions/pending-action.service';
-import { linkedChatsOf } from '@rondo/core/community/community.repository';
-import { approverOf } from '@rondo/core/community/group-settings';
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
-import { instantOf } from '@rondo/core/sessions/local-time';
-import { getSession } from '@rondo/core/sessions/session.service';
 import { claimOpenPollNotice } from '@rondo/core/signups/claim-open-poll-notice';
-import { closureOf, titlesOfChats } from '@rondo/core/signups/poll-chats';
-import { addDays } from '@rondo/core/utils/add-days.util';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { and, eq, gte, sql } from 'drizzle-orm';
@@ -46,8 +48,15 @@ const hasOffer = Effect.fn('Bot.hasClosureOffer')(function* (action: typeof Acti
 
 // The gate kept the poll of a game open: the approver gets one button that closes it, and nothing more is written
 export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: string, deletes: boolean) {
-    const game = yield* getSession(sessionId);
-    const closes = yield* closureOf(sessionId);
+    const communityService = yield* CommunityService;
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const sessionService = yield* SessionService;
+
+    const pollPostService = yield* PollPostService;
+
+    const game = yield* sessionService.get(sessionId);
+    const closes = yield* pollPostService.closureOf(sessionId);
 
     if (Option.isNone(game) || !isNotEmptyArray(closes.pollIds)) {
         return;
@@ -58,10 +67,10 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
     const now = yield* DateTime.nowAsDate;
     const deletableMs = instantOf(addDays(localDate, 1), '00:00', timezone).getTime() - now.getTime();
     const isDeletion = deletes && deletableMs > 0;
-    const where = yield* titlesOfChats(closes.chatIds).pipe(Effect.map(titles => escapeHtml(titles)));
-    const linked = yield* linkedChatsOf(communityId);
+    const where = yield* pollPostService.titlesOfChats(closes.chatIds).pipe(Effect.map(titles => escapeHtml(titles)));
+    const linked = yield* communityService.linkedChatsOf(communityId);
     const isClosable = closes.chatIds.every(chatId => linked.some(chat => String(chat.chatId) === chatId));
-    const approver = yield* approverOf(communityId).pipe(Effect.map(found => Option.getOrNull(found)));
+    const approver = yield* groupSettingsService.approverOf(communityId).pipe(Effect.map(found => Option.getOrNull(found)));
     const textIn = (locale: `${LocaleEnum}`) =>
         menuText(locale, 'openPollLeft', { label: escapeHtml(formatSessionLabel(locale, game.value)), where });
 

@@ -3,26 +3,31 @@ import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { grantAdmin } from '../../src/access/admin-access';
-import { syncMember } from '../../src/identity/telegram-user';
-import { createSession } from '../../src/sessions/session.service';
-import { decideAs, proposeAs } from '../../src/testing/confirm-action';
-import { linkGroup } from '../../src/testing/link-group';
-import { seedCommunity, seedConfig } from '../../src/testing/seed-community';
+import { AccessService } from '../../src/community/service/access.service.ts';
+import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../../src/session/service/session.service.ts';
+import { linkGroup } from '../../src/testing/util/link-group.util.ts';
+import { proposeAs } from '../../src/testing/util/propose-as.util.ts';
+import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
+import { decideAs } from '../@generic/util/decide-as.util.ts';
 
 import type { ActionSchema } from '@rondo/contracts';
-
-export { confirmAsOwner, proposeAs } from '../../src/testing/confirm-action';
-export { linkGroup, ownerApproval } from '../../src/testing/link-group';
 
 export const decide = (actionId: string, tgUserId: bigint, now = new Date('2026-12-01T10:00:00Z')) => decideAs(actionId, tgUserId, now);
 
 export const helped = Effect.fn('test.helped')(function* (slug: string, chatId: number, helper: number) {
+    const accessService = yield* AccessService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const sessionService = yield* SessionService;
+
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* linkGroup(communityId, { chatId });
-    const personId = yield* syncMember(communityId, { id: BigInt(helper), firstName: 'Helper' }, 'active');
-    yield* grantAdmin({ communityId, personId, grantedBy: null });
-    const sessionId = yield* createSession({
+    const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(helper), firstName: 'Helper' }, 'active');
+    yield* accessService.grant({ communityId, personId, grantedBy: null });
+    const sessionId = yield* sessionService.create({
         communityId,
         timezone: 'Europe/Vienna',
         localDate: '2026-12-04',

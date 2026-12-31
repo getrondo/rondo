@@ -4,14 +4,14 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { groupLocaleOf } from '../community/community.repository';
-import { ActionFailedError } from '../error/action-failed.error';
-import { formatSessionLabel } from '../i18n/messages';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { formatSessionLabel } from '../@generic/util/format-session-label.util.ts';
+import { CommunityService } from '../community/service/community.service.ts';
+import { SquadService } from '../lineup/service/squad.service.ts';
+import { ChangedLists } from '../post/constant/changed-lists.constant.ts';
 import { gamePosts } from '../record/deliver-post';
-import { ChangedLists } from '../record/mark-post-stale';
-import { getSession } from '../sessions/session.service';
-import { unsignedSquad } from '../teams/team-inputs';
-import { addMillis } from '../utils/add-millis.util';
+import { SessionService } from '../session/service/session.service.ts';
 
 import { listHeadline } from './list-headline';
 import { markedNoShows } from './roster.service';
@@ -20,15 +20,21 @@ import { rosterOf, queueOf } from './signup.service';
 const safeName = (name: string) => escapeHtml(name.replaceAll('@', '＠').replaceAll(/\s+/gu, ' ').trim());
 
 export const renderList = Effect.fn('Core.renderList')(function* (sessionId: string, now: Date, closing?: 'cancelled') {
-    const found = yield* getSession(sessionId);
+    const squadService = yield* SquadService;
+
+    const communityService = yield* CommunityService;
+
+    const sessionService = yield* SessionService;
+
+    const found = yield* sessionService.get(sessionId);
     if (Option.isNone(found)) {
         return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
     }
     const game = { ...found.value, status: closing ?? found.value.status };
     const { communityId } = game;
-    const locale = yield* groupLocaleOf(communityId);
+    const locale = yield* communityService.groupLocaleOf(communityId);
     const signed = yield* rosterOf(sessionId);
-    const squad = yield* unsignedSquad(sessionId);
+    const squad = yield* squadService.unsigned(sessionId);
     const absent = yield* markedNoShows(sessionId);
     const seated = [...signed.filter(entry => entry.status === 'in'), ...squad].filter(entry => !absent.has(entry.personId));
     const waiting = queueOf(signed);

@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
+import { raceDatabaseUrl } from '@rondo/core/testing';
 import { DbService, adminState } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';

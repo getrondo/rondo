@@ -3,21 +3,23 @@ import { DbService, lineupEntry, person, personAlias } from '@rondo/db';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { alignGuests } from '../roster/align-guests';
-import { syncSessionRoster } from '../roster/sync-session-roster';
+import { RosterService } from '../lineup/service/roster.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
 
-import { refreshNames } from './refresh-names';
-
-import type { Alias } from '../interface/directory.interface';
+import type { AliasType } from '../person/type/alias.type.ts';
 
 interface AliasAssignment {
-    readonly alias: Alias;
+    readonly alias: AliasType;
     readonly personId: string | null;
-    readonly resolution: Alias['resolution'];
+    readonly resolution: AliasType['resolution'];
     readonly resolvedBy: 'alias' | 'vote' | 'guest';
 }
 
 export const assignAlias = Effect.fn('Core.assignAlias')(function* ({ alias, personId, resolution, resolvedBy }: AliasAssignment) {
+    const rosterService = yield* RosterService;
+
+    const personService = yield* PersonService;
+
     const db = yield* DbService;
     const placed = [
         ...(alias.kind === 'placeholder' ? [] : [isNotNull(lineupEntry.personId)]),
@@ -33,12 +35,12 @@ export const assignAlias = Effect.fn('Core.assignAlias')(function* ({ alias, per
         .set({ personId, resolvedBy })
         .where(and(eq(lineupEntry.aliasId, alias.id), eq(lineupEntry.isGuest, false), ne(lineupEntry.resolvedBy, 'manual'), ...placed))
         .returning({ sessionId: lineupEntry.sessionId });
-    yield* alignGuests(alias.communityId);
-    yield* syncSessionRoster([...new Set(entries.map(entry => entry.sessionId))]);
-    yield* refreshNames([...formerPersonIds, personId].filter(id => isDefined(id)));
+    yield* rosterService.alignGuests(alias.communityId);
+    yield* rosterService.sync([...new Set(entries.map(entry => entry.sessionId))]);
+    yield* personService.refreshNames([...formerPersonIds, personId].filter(id => isDefined(id)));
 });
 
-export const guestPersonOf = Effect.fn('Core.guestPersonOf')(function* (alias: Alias) {
+export const guestPersonOf = Effect.fn('Core.guestPersonOf')(function* (alias: AliasType) {
     const db = yield* DbService;
 
     if (isDefined(alias.guestPersonId)) {

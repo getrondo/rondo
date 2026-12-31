@@ -1,8 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { addMillis, GroupSettingsService, CommunityService } from '@rondo/core';
 import { setChatSwitch } from '@rondo/core/community/chat-links';
-import { findLinkedChat } from '@rondo/core/community/community.repository';
-import { findKnownChat, isUpgrading } from '@rondo/core/community/group-settings';
-import { addMillis } from '@rondo/core/utils/add-millis.util';
 import { DbService } from '@rondo/db';
 import { escapeHtml, type ChatMemberType, type ChatMemberUpdatedType } from '@rondo/telegram';
 import { sql } from 'drizzle-orm';
@@ -58,7 +56,9 @@ const claimUnknown = Effect.fn('Bot.claimUnknownGroup')(function* (chatId: numbe
 });
 
 const tellUnknown = Effect.fn('Bot.tellUnknownGroup')(function* (chatId: number, title: string) {
-    if (!(yield* isUpgrading(title)) && (yield* claimUnknown(chatId))) {
+    const groupSettingsService = yield* GroupSettingsService;
+
+    if (!(yield* groupSettingsService.isUpgrading(title)) && (yield* claimUnknown(chatId))) {
         yield* tellOwners(locale => leaveScreen(locale, chatId, menuText(locale, 'groupUnknown', { title: escapeHtml(title) })));
     }
 });
@@ -88,8 +88,11 @@ const tellLinked = Effect.fn('Bot.tellLinkedGroup')(function* (
 
 // A group that became a supergroup keeps its settings, and one that was never linked is asked about again
 export const tellMoved = Effect.fn('Bot.tellMoved')(function* (chatId: number) {
-    const linked = yield* findLinkedChat(BigInt(chatId));
-    const known = yield* findKnownChat(chatId);
+    const communityService = yield* CommunityService;
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const linked = yield* communityService.findLinkedChat(BigInt(chatId));
+    const known = yield* groupSettingsService.findKnownChat(chatId);
 
     if (Option.isSome(known)) {
         yield* tellApprover(known.value.communityId, locale =>
@@ -105,14 +108,17 @@ export const tellMoved = Effect.fn('Bot.tellMoved')(function* (chatId: number) {
 });
 
 export const handleBotMembership = Effect.fn('Bot.handleBotMembership')(function* (update: ChatMemberUpdatedType) {
+    const communityService = yield* CommunityService;
+    const groupSettingsService = yield* GroupSettingsService;
+
     const { chat, new_chat_member: member, old_chat_member: before } = update;
 
     if (chat.type === 'private') {
         return;
     }
 
-    const linked = yield* findLinkedChat(BigInt(chat.id));
-    const known = yield* findKnownChat(chat.id);
+    const linked = yield* communityService.findLinkedChat(BigInt(chat.id));
+    const known = yield* groupSettingsService.findKnownChat(chat.id);
 
     if (Option.isSome(linked)) {
         yield* tellLinked(linked.value, update);

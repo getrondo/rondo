@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
+import type { TelegramMessageType } from '@rondo/core';
 
 const TextPartSchema = Schema.Struct({ type: Schema.String, text: Schema.String, user_id: Schema.optional(Schema.Int) });
 const TextSchema = Schema.Union([Schema.String, Schema.Array(Schema.Union([Schema.String, TextPartSchema]))]);
@@ -31,7 +31,7 @@ const ExportSchema = Schema.Struct({ messages: Schema.Array(ExportMessageSchema)
 const plainText = (value: typeof TextSchema.Type): string =>
     isString(value) ? value : value.map(part => (isString(part) ? part : part.text)).join('');
 
-const mentionsOf = (value: typeof TextSchema.Type): NonNullable<TelegramMessage['mentions']> => {
+const mentionsOf = (value: typeof TextSchema.Type): NonNullable<TelegramMessageType['mentions']> => {
     if (isString(value)) {
         return [];
     }
@@ -54,7 +54,7 @@ const mentionsOf = (value: typeof TextSchema.Type): NonNullable<TelegramMessage[
 const userIdOf = (fromId: string | null | undefined): Option.Option<number> =>
     Option.fromNullishOr(/^user(\d+)$/u.exec(fromId ?? '')?.[1]).pipe(Option.map(Number));
 
-const toMessage = (raw: typeof ExportMessageSchema.Type): TelegramMessage => {
+const toMessage = (raw: typeof ExportMessageSchema.Type): TelegramMessageType => {
     const authorId = Option.getOrNull(userIdOf(raw.from_id));
     const forwardedFromId = Option.getOrNull(userIdOf(raw.forwarded_from_id));
 

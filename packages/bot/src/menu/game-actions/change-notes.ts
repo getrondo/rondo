@@ -1,20 +1,20 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { hasOpenPoll } from '@rondo/core/menu/game-history.repository';
+import { changedCapacity, type SessionViewInterface, PollPostService } from '@rondo/core';
 import { postRowOf } from '@rondo/core/record/deliver-post';
-import { changedCapacity } from '@rondo/core/sessions/capacity';
 import * as Effect from 'effect/Effect';
 
 import { menuText, type MenuKey } from '../menu-text';
 
 import type { MenuUser } from '../screen.interface';
 import type { ActionSchema } from '@rondo/contracts';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 export const changeNotes = Effect.fn('Bot.changeNotes')(function* (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     action: typeof ActionSchema.cases.update_session.Type
 ) {
+    const pollPostService = yield* PollPostService;
+
     const changedPlaces = changedCapacity(game, action).capacityMax !== game.capacityMax;
     const changes: [boolean, MenuKey][] = [
         [isDefined(action.localTime) && action.localTime !== game.localTime, 'oldTime'],
@@ -23,7 +23,7 @@ export const changeNotes = Effect.fn('Bot.changeNotes')(function* (
         [changedPlaces, 'oldPlaces']
     ];
     const stale = changes.filter(([changed]) => changed).map(([, key]) => menuText(user.locale, key));
-    const hasPoll = yield* hasOpenPoll(game.id);
+    const hasPoll = yield* pollPostService.hasOpenPoll(game.id);
 
     const list = yield* postRowOf(game.id, 'list');
     const follows = list?.status === 'sent' ? [menuText(user.locale, 'listFollows')] : [];

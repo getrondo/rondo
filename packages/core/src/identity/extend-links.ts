@@ -4,14 +4,18 @@ import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { syncSessionRoster } from '../roster/sync-session-roster';
+import { RosterService } from '../lineup/service/roster.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
 
 import { maxGapDays } from './match-votes';
-import { refreshNames } from './refresh-names';
 
 const ExtendedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: Schema.String, person_id: Schema.String })) });
 
 export const extendLinks = Effect.fn('Core.extendLinks')(function* (communityId: string) {
+    const rosterService = yield* RosterService;
+
+    const personService = yield* PersonService;
+
     const db = yield* DbService;
     const result = yield* db.execute(sql`
         with linked as (
@@ -49,8 +53,8 @@ export const extendLinks = Effect.fn('Core.extendLinks')(function* (communityId:
     `);
     const { rows } = yield* Schema.decodeUnknownEffect(ExtendedSchema)(result);
 
-    yield* syncSessionRoster([...new Set(rows.map(row => row.session_id))]);
-    yield* refreshNames(rows.map(row => row.person_id));
+    yield* rosterService.sync([...new Set(rows.map(row => row.session_id))]);
+    yield* personService.refreshNames(rows.map(row => row.person_id));
 
     return rows.length;
 });

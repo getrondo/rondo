@@ -1,12 +1,12 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { escapeHtml, mentionHtml } from '@rondo/telegram';
+import { mentionHtml, escapeHtml } from '@rondo/telegram';
 
-import { plainText } from '../utils/plain-text.util';
+import { badgeOfEmoji } from '../@generic/util/badge-of-emoji.util.ts';
+import { plainText } from '../@generic/util/plain-text.util.ts';
 
-import { badgeOfEmoji } from './badges';
-
-import type { LineupPost, PostMember, PostTeam } from './interface/lineup-post.interface';
-import type { BadgeColourEnum, LocaleEnum } from '@rondo/contracts';
+import type { TeamPlacementInterface } from '../lineup/interface/team-placement.interface.ts';
+import type { LineupPost, PostMember, PostTeam } from './interface/lineup-post.interface.ts';
+import type { LocaleEnum, BadgeColourEnum } from '@rondo/contracts';
 
 const telegramLimit = 4096;
 const shortName = 24;
@@ -103,15 +103,12 @@ export const lineupPostHtml = (post: LineupPost): string => {
     return visibleLength(full) <= telegramLimit ? full : render(shortName);
 };
 
-export interface TeamPlacement {
-    readonly personId: string;
-    readonly name: string;
-    readonly badge: string;
-    readonly team: number;
-}
-
 // «Name → 🔴 Червоні» per move, «+ Name → 🔴 Червоні» for a newcomer, «− Name» for who left
-export const lineupDiff = (before: readonly TeamPlacement[], after: readonly TeamPlacement[], locale: `${LocaleEnum}`): string[] => {
+export const lineupDiff = (
+    before: readonly TeamPlacementInterface[],
+    after: readonly TeamPlacementInterface[],
+    locale: `${LocaleEnum}`
+): string[] => {
     const placed = new Map(before.map(entry => [entry.personId, entry]));
     const kept = new Set(after.map(entry => entry.personId));
     const moved = after.flatMap(entry => {

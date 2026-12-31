@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
 import { addEntries, loadGame, type NewEntry } from '@rondo/core/record/game-record.service';
-import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
+import { raceDatabaseUrl } from '@rondo/core/testing';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';

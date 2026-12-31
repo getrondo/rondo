@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { createSession } from '@rondo/core/sessions/session.service';
+import { SessionService } from '@rondo/core';
 import { DbService, venue } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -102,8 +102,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
 
     it.effect('answers a repeated ✅ for an existing game without claiming it was created', () =>
         recordTelegram(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const { communityId, north } = yield* seedSeason('r2-existing', { groupChatId: -19_004, adminId: 1904 });
-            yield* createSession({
+            yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-11-27',

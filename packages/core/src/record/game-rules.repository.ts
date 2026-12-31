@@ -3,7 +3,7 @@ import { DbService, gameRules } from '@rondo/db';
 import { and, desc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import type { SessionView } from '../sessions/session.model';
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 import type { GameRulesType } from '@rondo/board';
 
 const defaults = { minutes: 7, goalLimit: 2, drawRule: 'players_decide' } as const satisfies Omit<GameRulesType, 'fieldCount'>;
@@ -17,7 +17,7 @@ const rulesIn = ({ minutes, goalLimit, drawRule, fieldCount }: typeof gameRules.
 
 // Without rules of its own a game takes those last chosen for as many teams on as many pitches
 export const rulesOf = Effect.fn('Core.rulesOf')(function* (
-    game: Pick<SessionView, 'id' | 'communityId' | 'fieldsPlanned'>,
+    game: Pick<SessionViewInterface, 'id' | 'communityId' | 'fieldsPlanned'>,
     teamCount: number
 ) {
     const db = yield* DbService;
@@ -39,7 +39,7 @@ export const rulesOf = Effect.fn('Core.rulesOf')(function* (
 });
 
 export const setRules = Effect.fn('Core.setRules')(function* (input: {
-    readonly game: Pick<SessionView, 'id' | 'communityId'>;
+    readonly game: Pick<SessionViewInterface, 'id' | 'communityId'>;
     readonly teamCount: number;
     readonly rules: GameRulesType;
     readonly actorPersonId: string | null;

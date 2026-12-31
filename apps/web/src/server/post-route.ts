@@ -6,11 +6,11 @@ import { after } from 'next/server';
 import { serverRuntime } from './server.runtime';
 
 import type { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
-import type { Access } from '@rondo/core/access/admin-access';
+import type { CoreServicesType } from '@rondo/core';
 import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
-type Services = DbService | TelegramService | Access | AiGateway;
+type Services = DbService | CoreServicesType | TelegramService | AiGateway;
 
 type RunAfterwards = <Value, Failure>(work: Effect.Effect<Value, Failure, Services>) => Effect.Effect<void>;
 

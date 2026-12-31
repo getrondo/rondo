@@ -1,14 +1,18 @@
 import { isDefined } from '@rnw-community/shared';
 import { DrawRuleEnum, type LocaleEnum } from '@rondo/contracts';
-import { approverOf } from '@rondo/core/community/group-settings';
-import { ActionFailedError } from '@rondo/core/error/action-failed.error';
-import { countOf, formatSessionLabel } from '@rondo/core/i18n/messages';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import {
+    ActionFailedError,
+    countOf,
+    formatSessionLabel,
+    chunks,
+    type SessionViewInterface,
+    SessionService,
+    TelegramAccountService,
+    GroupSettingsService
+} from '@rondo/core';
 import { postRowOf, postStateOf, type PostState } from '@rondo/core/record/deliver-post';
 import { loadGame } from '@rondo/core/record/game-record.service';
 import { setRules } from '@rondo/core/record/game-rules.repository';
-import { requireSession } from '@rondo/core/sessions/session.service';
-import { chunks } from '@rondo/core/utils/chunks.util';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -25,7 +29,6 @@ import { drawRuleName, recordText, type RecordKey } from './record-text';
 
 import type { MenuButton, MenuUser, Screen, ScreenButton } from '../screen.interface';
 import type { GameRulesType } from '@rondo/board';
-import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const minuteSteps = [5, 6, 7, 8, 10, 12, 15];
 const goalSteps = [1, 2, 3, 5, null];
@@ -55,7 +58,7 @@ export const recordRows = Effect.fn('Bot.recordRows')(function* (user: MenuUser,
 // The approval counts for the group and topic on the button
 const placeOf = ({ chatId, topicId }: PostTarget): string => `${chatId}_${topicId ?? 0}`;
 
-export const postScreenIn = (user: Pick<MenuUser, 'locale'>, game: SessionView, target: PostTarget, state: PostState): Screen => {
+export const postScreenIn = (user: Pick<MenuUser, 'locale'>, game: SessionViewInterface, target: PostTarget, state: PostState): Screen => {
     const sessionId = game.id;
     const where = target.title;
     const send = (key: 'postSend' | 'postAgain' | 'postCheck', op: string): MenuButton[] => [
@@ -81,9 +84,13 @@ export const postScreenIn = (user: Pick<MenuUser, 'locale'>, game: SessionView, 
 };
 
 export const postScreen = Effect.fn('Bot.postScreen')(function* (user: MenuUser, sessionId: string, op: string, place?: string) {
-    const game = yield* requireSession(user.communityId, sessionId);
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const sessionService = yield* SessionService;
+
+    const game = yield* sessionService.require(user.communityId, sessionId);
     const target = yield* postTargetOf(user.communityId, sessionId);
-    const approver = yield* approverOf(user.communityId);
+    const approver = yield* groupSettingsService.approverOf(user.communityId);
 
     if (!Option.exists(approver, ({ tgUserId }) => tgUserId === user.tgUserId)) {
         const name = Option.match(approver, { onNone: () => '…', onSome: found => found.name });
@@ -163,7 +170,11 @@ const choiceOf = (locale: `${LocaleEnum}`, kind: string, rules: GameRulesType, t
 };
 
 export const rulesScreen = Effect.fn('Bot.rulesScreen')(function* (user: MenuUser, sessionId: string, [kind, index]: readonly string[]) {
-    yield* requireSession(user.communityId, sessionId);
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const sessionService = yield* SessionService;
+
+    yield* sessionService.require(user.communityId, sessionId);
     const { game, teams, rules: before } = yield* loadGame(sessionId);
     const { locale } = user;
     const data = (...parts: readonly (string | number)[]) => ['m', 'rr', toShortId(sessionId), ...parts].join(':');
@@ -184,7 +195,7 @@ export const rulesScreen = Effect.fn('Bot.rulesScreen')(function* (user: MenuUse
     const next = choice?.options[Number(index)]?.rules ?? twoFields;
 
     if (isDefined(next)) {
-        const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
+        const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
         yield* setRules({ game, teamCount: teams.length, rules: next, actorPersonId });
     }
 

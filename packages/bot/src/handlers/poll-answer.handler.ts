@@ -1,7 +1,6 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
+import { SessionService, CommunityService } from '@rondo/core';
 import { notifyPromoted } from '@rondo/core/notify/notifier';
-import { getSession } from '@rondo/core/sessions/session.service';
 import { noticeTargets } from '@rondo/core/signups/audience';
 import { applyPollAnswer } from '@rondo/core/signups/signup.service';
 import * as DateTime from 'effect/DateTime';
@@ -16,6 +15,10 @@ import type { TelegramUpdateType } from '@rondo/telegram';
 type PollAnswer = Extract<TelegramUpdateType, { readonly poll_answer: unknown }>['poll_answer'];
 
 export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (answer: PollAnswer) {
+    const communityService = yield* CommunityService;
+
+    const sessionService = yield* SessionService;
+
     if (!isDefined(answer.user)) {
         return;
     }
@@ -33,15 +36,15 @@ export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (ans
         return;
     }
 
-    const target = yield* getSession(outcome.value.sessionId);
+    const target = yield* sessionService.get(outcome.value.sessionId);
 
     if (Option.isNone(target)) {
         return;
     }
 
-    const fallback = yield* mainGroupOf(target.value.communityId);
+    const fallback = yield* communityService.mainGroupOf(target.value.communityId);
     const groups = yield* noticeTargets(target.value.id, Option.toArray(fallback), []);
-    const locale = yield* groupLocaleOf(target.value.communityId);
+    const locale = yield* communityService.groupLocaleOf(target.value.communityId);
 
     for (const group of groups) {
         yield* notifyPromoted({ target: target.value, promoted: outcome.value.promoted, group, locale }).pipe(

@@ -5,24 +5,28 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { createSession } from '../src/sessions/session.service';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { publishPoll } from '../src/signups/publish-poll';
 import { joinGame } from '../src/signups/roster.service';
 import { applyPollAnswer, queueOf, rosterOf } from '../src/signups/signup.service';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
-import { seedGame } from '../src/testing/seed-game';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
+import { seedGame } from '../src/testing/util/seed-game.util.ts';
 
 const user = (id: number) => ({ id: BigInt(id), firstName: `Player${id}` });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot poll', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('sign-ups through the bot poll', it => {
     it.effect('waitlists over capacity and promotes the first waiting player when a seat frees up', () =>
         recordTelegram(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('signup-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-04',
@@ -125,10 +129,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
 
     it.effect('gives the last seat to one of two votes and refuses votes after the game', () =>
         recordTelegram(function* () {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('signup-race-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-05',
@@ -152,21 +158,25 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('sign-ups through the bot po
 
     it.effect('rolls back every domain write of a failed transaction', () =>
         recordTelegram(function* () {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('rollback-fc'));
             yield* linkGroup(communityId, { chatId: -100_123 });
             yield* Effect.exit(
                 db.transaction(() =>
-                    createSession({
-                        communityId,
-                        timezone: 'Europe/Vienna',
-                        localDate: '2026-12-06',
-                        localTime: '19:30',
-                        venueId: null,
-                        capacityMax: null,
-                        title: null,
-                        actorPersonId: null
-                    }).pipe(Effect.andThen(Effect.fail('boom')))
+                    sessionService
+                        .create({
+                            communityId,
+                            timezone: 'Europe/Vienna',
+                            localDate: '2026-12-06',
+                            localTime: '19:30',
+                            venueId: null,
+                            capacityMax: null,
+                            title: null,
+                            actorPersonId: null
+                        })
+                        .pipe(Effect.andThen(Effect.fail('boom')))
                 )
             );
             const rows = yield* db.select().from(session).where(eq(session.communityId, communityId));

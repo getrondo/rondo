@@ -7,9 +7,10 @@ import * as Effect from 'effect/Effect';
 import { describeAction } from '../src/actions/describe-action';
 import { placeHtml } from '../src/signups/place-block';
 import { pollFor, previewOf } from '../src/signups/poll-for';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
-import { updateVenue } from '../src/venues/venue.service';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
+import { VenueService } from '../src/venue/service/venue.service.ts';
 
 import type { ActionSchema } from '@rondo/contracts';
 
@@ -36,7 +37,7 @@ const seed = Effect.fn('test.seed')(function* (slug: string, defaultLocale: 'uk'
     return communityId;
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of the organizer', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organizer', it => {
     it.effect('fills the template of the community', () =>
         recordTelegram(function* () {
             const communityId = yield* seed('poll-ru-fc', 'ru', template);
@@ -141,11 +142,13 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
 
     it.effect('shows the admin the poll of a new game, with the venue as it is displayed', () =>
         recordTelegram(function* () {
+            const venueService = yield* VenueService;
+
             const db = yield* DbService;
             const communityId = yield* seed('poll-preview-fc', 'ru', template);
             const [park] = yield* db.select().from(venue).where(eq(venue.communityId, communityId)).orderBy(venue.name).offset(1);
             const venueId = park?.id ?? '';
-            yield* updateVenue({ communityId, venueId, patch: { shortName: 'Park', station: 'U9 Park' }, actorPersonId: null });
+            yield* venueService.update({ communityId, venueId, patch: { shortName: 'Park', station: 'U9 Park' }, actorPersonId: null });
             const create: typeof ActionSchema.Type = {
                 _tag: 'create_session',
                 localDate: '2026-11-20',

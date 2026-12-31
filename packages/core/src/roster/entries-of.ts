@@ -1,13 +1,14 @@
 import { isDefined } from '@rnw-community/shared';
 import * as Option from 'effect/Option';
 
-import { normalizeAlias } from '../extract/normalize';
+import { normalizeAlias } from '../@generic/util/normalize-alias.util.ts';
 import { resolveAccount, resolveAlias } from '../identity/resolve-member';
+import { hostOf } from '../message/util/host-of.util.ts';
 
-import { hostOf } from './host-of';
-
-import type { LineupFact, LineupMember } from '../extract/fact.model';
-import type { Directory, EntryRow, ResolvedMember } from '../interface/directory.interface';
+import type { Directory, ResolvedMember } from '../interface/directory.interface';
+import type { EntryRowType } from '../lineup/type/entry-row.type.ts';
+import type { LineupFactInterface } from '../message/interface/lineup-fact.interface.ts';
+import type { LineupMemberInterface } from '../message/interface/lineup-member.interface.ts';
 
 type Player = Pick<ResolvedMember, 'personId' | 'aliasId'>;
 
@@ -20,17 +21,17 @@ const guestRows = (host: Player, count: number, raw?: string) =>
         raw: index === 0 ? raw : null
     }));
 
-const applyManual = (rows: readonly EntryRow[], manual: readonly EntryRow[]): EntryRow[] => {
-    const overrides = new Map<EntryRow, EntryRow>();
-    const place = (entry: EntryRow, isTarget: (row: EntryRow) => boolean): void => {
+const applyManual = (rows: readonly EntryRowType[], manual: readonly EntryRowType[]): EntryRowType[] => {
+    const overrides = new Map<EntryRowType, EntryRowType>();
+    const place = (entry: EntryRowType, isTarget: (row: EntryRowType) => boolean): void => {
         const row = rows.find(candidate => isTarget(candidate) && !overrides.has(candidate));
 
         if (isDefined(row)) {
             overrides.set(row, entry);
         }
     };
-    const isPlayer = (row: EntryRow, entry: EntryRow): boolean => row.isGuest !== true && row.raw === entry.raw;
-    const isSamePlace = (row: EntryRow, entry: EntryRow): boolean =>
+    const isPlayer = (row: EntryRowType, entry: EntryRowType): boolean => row.isGuest !== true && row.raw === entry.raw;
+    const isSamePlace = (row: EntryRowType, entry: EntryRowType): boolean =>
         row.teamOrdinal === entry.teamOrdinal && row.position === entry.position;
 
     for (const entry of manual) {
@@ -60,12 +61,17 @@ const applyManual = (rows: readonly EntryRow[], manual: readonly EntryRow[]): En
     return resolved;
 };
 
-export const entriesOf = (sessionId: string, lineup: LineupFact, directory: Directory, manual: readonly EntryRow[] = []): EntryRow[] => {
+export const entriesOf = (
+    sessionId: string,
+    lineup: LineupFactInterface,
+    directory: Directory,
+    manual: readonly EntryRowType[] = []
+): EntryRowType[] => {
     const members = lineup.teams.flatMap(team => team.members);
     const listedAlone = new Set(members.filter(({ guests }) => guests === 0).map(({ aliasNorm }) => aliasNorm));
     const placed = new Set<string>();
 
-    const resolve = (member: LineupMember): Option.Option<ResolvedMember> =>
+    const resolve = (member: LineupMemberInterface): Option.Option<ResolvedMember> =>
         resolveAccount(member, lineup.authorId, directory).pipe(Option.orElse(() => resolveAlias(member.aliasNorm, directory)));
 
     const resolveHost = (host: string): Option.Option<ResolvedMember> =>
@@ -74,7 +80,7 @@ export const entriesOf = (sessionId: string, lineup: LineupFact, directory: Dire
             Option.orElse(() => resolveAlias(normalizeAlias(host), directory))
         );
 
-    const playerRow = (member: LineupMember, player: ResolvedMember) => {
+    const playerRow = (member: LineupMemberInterface, player: ResolvedMember) => {
         const isRepeated = isDefined(player.personId) && placed.has(player.personId);
 
         if (isDefined(player.personId)) {
@@ -90,7 +96,7 @@ export const entriesOf = (sessionId: string, lineup: LineupFact, directory: Dire
         };
     };
 
-    const rowsOf = (member: LineupMember) => {
+    const rowsOf = (member: LineupMemberInterface) => {
         const { guest } = member;
 
         if (isDefined(guest)) {
@@ -114,7 +120,7 @@ export const entriesOf = (sessionId: string, lineup: LineupFact, directory: Dire
     const rows = lineup.teams.flatMap(({ ordinal, members: teamMembers }) =>
         teamMembers
             .flatMap(member => rowsOf(member))
-            .map((row, index): EntryRow =>
+            .map((row, index): EntryRowType =>
                 Object.assign(row, {
                     sessionId,
                     messageId: lineup.messageId,

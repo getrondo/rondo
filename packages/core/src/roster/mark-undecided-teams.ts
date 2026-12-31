@@ -3,11 +3,13 @@ import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { syncSessionRoster } from './sync-session-roster';
+import { RosterService } from '../lineup/service/roster.service.ts';
 
 const ChangedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: Schema.String })) });
 
 export const markUndecidedTeams = Effect.fn('Core.markUndecidedTeams')(function* (communityId: string) {
+    const rosterService = yield* RosterService;
+
     const db = yield* DbService;
     const result = yield* db.execute(sql`
         update play.lineup_entry entry set is_team_undecided = not entry.is_team_undecided
@@ -23,5 +25,5 @@ export const markUndecidedTeams = Effect.fn('Core.markUndecidedTeams')(function*
     `);
     const { rows } = yield* Schema.decodeUnknownEffect(ChangedSchema)(result);
 
-    yield* syncSessionRoster([...new Set(rows.map(row => row.session_id))]);
+    yield* rosterService.sync([...new Set(rows.map(row => row.session_id))]);
 });

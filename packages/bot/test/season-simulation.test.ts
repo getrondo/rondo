@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { addDays } from '@rondo/core/utils/add-days.util';
+import { addDays } from '@rondo/core';
 
 import { applyOp, startDraft, withVenue } from '../src/menu/new-game/new-game.flow';
 import { newGameKeyboard } from '../src/menu/new-game/new-game.keyboard';

@@ -1,14 +1,20 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { postingChatsOf } from '@rondo/core/community/community.repository';
-import { countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
-import { hasOpenPoll } from '@rondo/core/menu/game-history.repository';
+import {
+    countOf,
+    formatSessionLabel,
+    text as message,
+    minimumOf,
+    isClosed,
+    type SessionViewInterface,
+    PollPostService,
+    SessionService,
+    CommunityService,
+    SquadService
+} from '@rondo/core';
 import { hasOnlyAdminVotes, isDeletableSession } from '@rondo/core/sessions/delete-session';
-import { minimumOf, isClosed, type SessionView } from '@rondo/core/sessions/session.model';
-import { requireSession } from '@rondo/core/sessions/session.service';
 import { audienceOf } from '@rondo/core/signups/audience';
 import { unknownForwardsOf } from '@rondo/core/signups/forward-poll';
 import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
-import { squadFingerprint, storedTeams } from '@rondo/core/teams/lineup-of-draft';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -64,7 +70,7 @@ export const retryLabel = (user: MenuUser, title: string | null): string =>
         ? menuText(user.locale, 'retryCard', { where: `«${fitLabel(title, retryRoom(user))}»` })
         : menuText(user.locale, 'retryCardMe');
 
-const actionRows = (user: MenuUser, game: SessionView, state: CardState): MenuButton[][] => {
+const actionRows = (user: MenuUser, game: SessionViewInterface, state: CardState): MenuButton[][] => {
     const id = toShortId(game.id);
     const button = (key: MenuKey, op: string): MenuButton => ({ text: menuText(user.locale, key), callback_data: `c:${op}:${id}` });
     const [firstChat] = state.chats;
@@ -160,7 +166,7 @@ export interface CardHeader {
     readonly retry?: RetryTarget;
 }
 
-const countLine = (user: MenuUser, game: SessionView, signedLine: string, signed: number): string => {
+const countLine = (user: MenuUser, game: SessionViewInterface, signedLine: string, signed: number): string => {
     if (signed === 0) {
         const places = isDefined(game.capacityMax) ? [countOf(user.locale, 'place', game.capacityMax)] : [];
 
@@ -179,7 +185,7 @@ const countLine = (user: MenuUser, game: SessionView, signedLine: string, signed
 
 const resultOf = (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     result: {
         readonly teams: readonly { readonly ordinal: number; readonly rank: number | null; readonly badge: string }[];
         readonly squad: string;
@@ -229,19 +235,27 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
     header: CardHeader | null,
     card: { readonly page: number; readonly isChoosing?: boolean }
 ) {
+    const squadService = yield* SquadService;
+
+    const communityService = yield* CommunityService;
+
+    const sessionService = yield* SessionService;
+
+    const pollPostService = yield* PollPostService;
+
     const { page } = card;
-    const game = yield* requireSession(user.communityId, sessionId);
+    const game = yield* sessionService.require(user.communityId, sessionId);
     const roster = yield* rosterOf(sessionId);
     const signed = roster.filter(entry => entry.status === 'in' && entry.role === 'field');
     const isUpcoming = game.localDate >= user.today && ['open', 'full', 'locked', 'draft'].includes(game.status);
-    const chats = yield* postingChatsOf(user.communityId);
+    const chats = yield* communityService.postingChatsOf(user.communityId);
     const audience = (yield* audienceOf(sessionId)).map(target => target.chatId);
-    const isOpen = yield* hasOpenPoll(sessionId);
+    const isOpen = yield* pollPostService.hasOpenPoll(sessionId);
     const onlyAdmins = yield* hasOnlyAdminVotes(user.communityId, sessionId);
     const canDelete = yield* isDeletableSession(user.communityId, sessionId, user.today);
     const unknown = yield* unknownForwardsOf(sessionId);
-    const stored = yield* storedTeams(sessionId);
-    const result = resultOf(user, game, { teams: stored, squad: yield* squadFingerprint(sessionId) }, card.isChoosing === true);
+    const stored = yield* squadService.storedTeams(sessionId);
+    const result = resultOf(user, game, { teams: stored, squad: yield* squadService.fingerprint(sessionId) }, card.isChoosing === true);
     const state: CardState = {
         hasPoll: isNotEmptyArray(audience) || isOpen,
         canDelete,

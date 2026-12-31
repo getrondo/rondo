@@ -1,12 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
-import { chatRules } from '@rondo/core/extract/chat-rules';
+import { chatRules, type ExtractedFactsInterface, type TelegramMessageType } from '@rondo/core';
 
 import { extractAll } from './extract-all';
 
 import type { ImportPlan } from './assemble-plan';
 import type { CommunitySettingsSchema } from '@rondo/contracts';
-import type { ExtractedFacts } from '@rondo/core/extract/fact.model';
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
 
 type OtherChatConfig = NonNullable<(typeof CommunitySettingsSchema.fields.ingest.schema.Type)['otherChats']>[number];
 
@@ -26,7 +24,7 @@ export interface ForwardedPost extends ForwardedGame {
 }
 
 export const extractOtherChat = (
-    messages: readonly TelegramMessage[],
+    messages: readonly TelegramMessageType[],
     config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     { chat, pollIdByMessage, gameOfPoll }: OtherChat
 ) => {
@@ -58,7 +56,7 @@ export const extractOtherChat = (
             prices: [],
             fixtures: [],
             authors: []
-        } satisfies ExtractedFacts,
+        } satisfies ExtractedFactsInterface,
         forwarded,
         review: [...own.filter(({ isGame }) => isGame), ...facts.lineups]
             .filter(fact => kindOf(fact) === 'unclear')

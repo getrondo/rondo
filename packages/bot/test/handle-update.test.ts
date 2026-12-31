@@ -1,12 +1,9 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { AiGateway } from '@rondo/assistant/service/ai-gateway.service';
-import { Access } from '@rondo/core/access/admin-access';
-import { createSession } from '@rondo/core/sessions/session.service';
-import { proposeAs, teamsActionAsOwner } from '@rondo/core/testing/confirm-action';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
+import { SessionService } from '@rondo/core';
+import { proposeAs, teamsActionAsOwner, seedCommunity, seedConfig, CoreTestLayer } from '@rondo/core/testing';
 import { DbService, community, membership, processedUpdate, session, signup, telegramAccount, telegramPoll, venue } from '@rondo/db';
-import { testDbLayer } from '@rondo/db/testing';
 import { TelegramService } from '@rondo/telegram';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -131,7 +128,7 @@ const promoteIn = Effect.fn('test.promoteIn')(function* (chatId: number, communi
     return sessionId;
 });
 
-const testLayer = Layer.mergeAll(testDbLayer, AiGateway.layerFor(model), Access.layerFor([BigInt(owner.id)]));
+const testLayer = Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model));
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();
@@ -241,10 +238,12 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
     it.effect('asks the admin privately before a cancellation written in the group is applied', () =>
         record(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const group = { id: -100_700, type: 'supergroup' as const, title: 'Third' };
             const { communityId } = yield* seedCommunity(seedConfig('cancel-fc'));
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2025-11-30',
@@ -379,7 +378,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
             const sessionId = yield* promoteIn(chatId, communityId, venueIdByName.get('Park Field') ?? null);
             yield* confirmAction(communityId, { _tag: 'update_session', sessionId, localTime: '20:00', notify: true });
-            yield* confirmAction(communityId, yield* teamsActionAsOwner(communityId, sessionId, null));
+            yield* confirmAction(communityId, yield* teamsActionAsOwner({ communityId, sessionId }, null));
             yield* confirmAction(communityId, { _tag: 'cancel_session', sessionId, reason: 'weather', notify: true });
             const posts = callsTo(chatId).filter(call => call.method.startsWith('send'));
 

@@ -2,9 +2,7 @@ import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/sha
 import { clearHistory } from '@rondo/assistant/history/conversation.repository';
 import { runAssistant } from '@rondo/assistant/run-assistant';
 import { DraftSchema, resolveLocale } from '@rondo/contracts';
-import { communityProfile } from '@rondo/core/community/community.repository';
-import { text } from '@rondo/core/i18n/messages';
-import { displayNameOf, ensureMembership, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
+import { text, displayNameOf, TelegramAccountService, CommunityService } from '@rondo/core';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { TelegramService, adminCommands, type MessageType } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -78,12 +76,16 @@ const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUser, messag
 });
 
 const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser, message: MessageType, body: string) {
+    const communityService = yield* CommunityService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
     const telegram = yield* TelegramService;
     const sender = toTelegramUser(message.from ?? { id: 0, is_bot: false, first_name: '' });
     const send = (reply: string) => sendPrivate(user.chatId, reply.slice(0, telegramMessageLimit));
-    const personId = yield* upsertTelegramUser(sender);
-    yield* ensureMembership(user.communityId, personId);
-    const profile = yield* communityProfile(user.communityId);
+    const personId = yield* telegramAccountService.upsert(sender);
+    yield* telegramAccountService.ensureMembership(user.communityId, personId);
+    const profile = yield* communityService.profile(user.communityId);
     yield* telegram.call('sendChatAction', api => api.sendChatAction(user.chatId, 'typing')).pipe(Effect.ignore);
 
     const reply = yield* runAssistant({
@@ -121,6 +123,8 @@ const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser
 });
 
 export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(function* (message: MessageType) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const sender = message.from;
     const body = message.text?.trim() ?? '';
 
@@ -128,7 +132,7 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
         return noFollowUp;
     }
 
-    yield* upsertTelegramUser(toTelegramUser(sender));
+    yield* telegramAccountService.upsert(toTelegramUser(sender));
     const user = yield* menuUserOf(sender);
 
     if (Option.isNone(user)) {

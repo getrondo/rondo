@@ -1,7 +1,7 @@
+import { addMillis } from '@rondo/core';
 import { removeActionTexts } from '@rondo/core/actions/remove-action-texts';
 import { finishPastSessions } from '@rondo/core/sessions/finish-session';
 import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
-import { addMillis } from '@rondo/core/utils/add-millis.util';
 import { DbService, assistantMessage, processedUpdate } from '@rondo/db';
 import { and, count, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';

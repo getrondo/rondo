@@ -3,18 +3,15 @@ import { DbService, lineupEntry, personAlias, session } from '@rondo/db';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
 import { assignAlias, guestPersonOf } from '../identity/assign-alias';
-import { refreshNames } from '../identity/refresh-names';
 import { aliasResolution } from '../identity/resolve-member';
 import { rankedLinks } from '../identity/vote-links';
-import { alignGuests } from '../roster/align-guests';
-import { syncSessionRoster } from '../roster/sync-session-roster';
-import { latestVotes } from '../signups/latest-votes';
-
-import { linkedPersonsOf, recordDecision, requireNoOtherPeriod } from './alias-decisions';
-import { arePeopleOf } from './people.service';
+import { RosterService } from '../lineup/service/roster.service.ts';
+import { AliasDecisionService } from '../person/service/alias-decision.service.ts';
+import { PersonService } from '../person/service/person.service.ts';
+import { latestVotes } from '../post/util/latest-votes.util.ts';
 
 type LineupEntry = typeof lineupEntry.$inferSelect;
 
@@ -41,7 +38,9 @@ export const requireAlias = Effect.fn('Core.requireAlias')(function* (communityI
 });
 
 const requirePerson = Effect.fn('Core.requirePerson')(function* (communityId: string, personId: string) {
-    if (!(yield* arePeopleOf(communityId, [personId]))) {
+    const personService = yield* PersonService;
+
+    if (!(yield* personService.belongTo(communityId, [personId]))) {
         return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
     }
 
@@ -50,6 +49,9 @@ const requirePerson = Effect.fn('Core.requirePerson')(function* (communityId: st
 
 export const linkAlias = Effect.fn('Core.linkAlias')(function* (input: AliasTarget & { readonly personId: string }) {
     const db = yield* DbService;
+    const aliasDecisionService = yield* AliasDecisionService;
+    const auditService = yield* AuditService;
+
     return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
@@ -76,11 +78,11 @@ export const linkAlias = Effect.fn('Core.linkAlias')(function* (input: AliasTarg
                 return yield* ActionFailedError.make({ failure: { code: 'same_lineup' } });
             }
 
-            yield* requireNoOtherPeriod(alias, input.personId);
+            yield* aliasDecisionService.requireNoOtherPeriod(alias, input.personId);
             yield* guestPersonOf(alias);
-            yield* recordDecision({ alias, personId: input.personId, status: 'approved', actorPersonId: input.actorPersonId });
+            yield* aliasDecisionService.record({ alias, personId: input.personId, status: 'approved', actorPersonId: input.actorPersonId });
             yield* assignAlias({ alias, personId: input.personId, resolution: 'confirmed', resolvedBy: 'alias' });
-            yield* recordAudit({
+            yield* auditService.record({
                 ...input,
                 action: 'alias.link',
                 entityType: 'alias',
@@ -98,8 +100,12 @@ export const unlinkAlias = Effect.fn('Core.unlinkAlias')(function* (input: Alias
     return yield* db.withCommunityLock(
         { id: input.communityId },
         Effect.gen(function* () {
+            const aliasDecisionService = yield* AliasDecisionService;
+
+            const auditService = yield* AuditService;
+
             const alias = yield* requireAlias(input.communityId, input.aliasId);
-            const linked = yield* linkedPersonsOf(alias);
+            const linked = yield* aliasDecisionService.linkedPersonsOf(alias);
             const [only, ...others] = linked;
 
             if (isNotEmptyArray(others)) {
@@ -107,12 +113,12 @@ export const unlinkAlias = Effect.fn('Core.unlinkAlias')(function* (input: Alias
             }
 
             if (isDefined(only)) {
-                yield* recordDecision({ alias, personId: only, status: 'rejected', actorPersonId: input.actorPersonId });
+                yield* aliasDecisionService.record({ alias, personId: only, status: 'rejected', actorPersonId: input.actorPersonId });
             }
 
             const personId = alias.kind === 'placeholder' ? null : yield* guestPersonOf(alias);
             yield* assignAlias({ alias, personId, resolution: 'guest', resolvedBy: 'guest' });
-            yield* recordAudit({
+            yield* auditService.record({
                 ...input,
                 action: 'alias.unlink',
                 entityType: 'alias',
@@ -156,14 +162,20 @@ const assignEntry = Effect.fn('Core.assignEntry')(function* (
         readonly action: 'entry.link' | 'entry.unlink';
     }
 ) {
+    const rosterService = yield* RosterService;
+
+    const personService = yield* PersonService;
+
+    const auditService = yield* AuditService;
+
     const db = yield* DbService;
     const { action, ...values } = change;
 
     yield* db.update(lineupEntry).set(values).where(eq(lineupEntry.id, entry.id));
-    yield* alignGuests(target.communityId);
-    yield* syncSessionRoster([entry.sessionId]);
-    yield* refreshNames([entry.personId, change.personId].filter(personId => isDefined(personId)));
-    yield* recordAudit({
+    yield* rosterService.alignGuests(target.communityId);
+    yield* rosterService.sync([entry.sessionId]);
+    yield* personService.refreshNames([entry.personId, change.personId].filter(personId => isDefined(personId)));
+    yield* auditService.record({
         ...target,
         action,
         entityType: 'lineup_entry',

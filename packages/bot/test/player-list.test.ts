@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { erasePerson } from '@rondo/core/people/erase-person';
-import { createPerson, mergePeople } from '@rondo/core/people/people.service';
+import { PersonService, PersonMergeService, ErasureService } from '@rondo/core';
 import { postRowOf } from '@rondo/core/record/deliver-post';
 import { deleteSession } from '@rondo/core/sessions/delete-session';
 import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
@@ -177,6 +176,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('shows keepers outside the limit, replaces merged names and scrubs an erased player', () =>
         recordTelegram(function* ({ recorder }) {
+            const personService = yield* PersonService;
+            const personMergeService = yield* PersonMergeService;
+            const erasureService = yield* ErasureService;
+
             const db = yield* DbService;
             const { group, vote, sessionId, communityId } = yield* listGame(recorder, 7105, 2);
             yield* db
@@ -188,15 +191,15 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             expect(group.post().text).toContain('Хто грає · 1 з 2</p><p>Field<br>🧤 Keeper</p>');
             expect(group.post().text).toContain('🧤 Keeper');
             const personId = (yield* rosterOf(sessionId))[1]?.personId ?? '';
-            const intoPersonId = yield* createPerson({ communityId, displayName: 'Merged', actorPersonId: null });
+            const intoPersonId = yield* personService.create({ communityId, displayName: 'Merged', actorPersonId: null });
             yield* advanceNow(3000);
             const merge = yield* collectListUpdates(
-                mergePeople({ communityId, fromPersonId: personId, intoPersonId, actorPersonId: null })
+                personMergeService.merge({ communityId, fromPersonId: personId, intoPersonId, actorPersonId: null })
             );
             yield* refreshLists(merge.lists);
             expect(group.post().text).toContain('Merged');
             yield* advanceNow(3000);
-            const erased = yield* collectListUpdates(erasePerson({ communityId, personId: intoPersonId }));
+            const erased = yield* collectListUpdates(erasureService.erase({ communityId, personId: intoPersonId }));
             yield* refreshLists(erased.lists);
             expect(group.post().text).not.toContain('Merged');
         })

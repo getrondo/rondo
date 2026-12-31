@@ -1,4 +1,4 @@
-import { text } from '@rondo/core/i18n/messages';
+import { text } from '@rondo/core';
 import { TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 

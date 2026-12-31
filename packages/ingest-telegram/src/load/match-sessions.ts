@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { separateGamesMinutes } from '@rondo/core/sessions/local-time';
+import { separateGamesMinutes } from '@rondo/core';
 import { extraction, session, sessionChange, sourceRef } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';

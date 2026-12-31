@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import type { CommunitySettingsSchema } from '@rondo/contracts';
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
+import type { TelegramMessageType } from '@rondo/core';
 
 export const testConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Type = {
     slug: 'test-fc',
@@ -26,7 +26,7 @@ export const testConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Typ
     ]
 };
 
-export const message = (id: number, sentAt: string, text: string, overrides: Partial<TelegramMessage> = {}): TelegramMessage => ({
+export const message = (id: number, sentAt: string, text: string, overrides: Partial<TelegramMessageType> = {}): TelegramMessageType => ({
     id,
     kind: 'message',
     sentAt: new Date(sentAt),

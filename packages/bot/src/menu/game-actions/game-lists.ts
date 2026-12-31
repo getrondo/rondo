@@ -1,8 +1,17 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { CancelReasonEnum } from '@rondo/contracts';
-import { cancelReasonText, countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
-import { dayChoices, placeSizes, rankVenues, timeChoices } from '@rondo/core/menu/game-suggestions';
-import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model';
+import {
+    cancelReasonText,
+    countOf,
+    formatSessionLabel,
+    text as message,
+    dayChoices,
+    placeSizes,
+    rankVenues,
+    timeChoices,
+    minimumOf,
+    type SessionViewInterface
+} from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../utils/button-budget.util';
@@ -21,7 +30,7 @@ type ButtonOf = (text: string, choice: string, arg: string) => MenuButton;
 
 interface ListContext {
     readonly user: MenuUser;
-    readonly game: SessionView;
+    readonly game: SessionViewInterface;
     readonly data: NewGameData;
     readonly page: number;
     readonly button: ButtonOf;
@@ -37,7 +46,7 @@ const chunk = (buttons: readonly MenuButton[], size: number): MenuButton[][] =>
 const capitalized = (value: string): string => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
 const timeRows = ({ user, game, data, button }: ListContext) => {
-    const times = timeChoices(data.history, game.venueId, game.localDate, game.localTime).filter(
+    const times = timeChoices(data.history, game.venueId, { localDate: game.localDate, current: game.localTime }).filter(
         time => time !== game.localTime && (game.localDate !== data.today || time > data.nowTime)
     );
 
@@ -143,7 +152,7 @@ const prompts: Readonly<Record<GameListView, MenuKey>> = {
 
 export const gameListScreen = (
     user: MenuUser,
-    game: SessionView,
+    game: SessionViewInterface,
     data: NewGameData,
     list: { readonly view: GameListView; readonly page: number; readonly notice: MenuKey | null }
 ): Screen => {

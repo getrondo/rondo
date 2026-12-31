@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { cancelSession, getSession } from '@rondo/core/sessions/session.service';
+import { SessionService } from '@rondo/core';
 import { DbService, adminState, rating, session, team, teamMember, telegramPoll } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -45,14 +45,16 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams before the game', it => {
     it.effect('proposes once an hour before the start, also when the trigger is late, and not for cancelled, made or small games', () =>
         record(function* ({ privateTo }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-auto', { groupChatId: -3301, adminId: 331, players: 12 });
             yield* teamsGame('teams-auto-few', { groupChatId: -3302, adminId: 332, players: 6 });
             const made = yield* teamsGame('teams-auto-made', { groupChatId: -3303, adminId: 333, players: 12 });
             const gone = yield* teamsGame('teams-auto-gone', { groupChatId: -3304, adminId: 334, players: 12 });
             yield* db.insert(team).values({ sessionId: made.sessionId, ordinal: 1 });
-            const target = yield* getSession(gone.sessionId);
-            yield* Option.match(target, { onNone: () => Effect.void, onSome: game => cancelSession(game, 'weather', null) });
+            const target = yield* sessionService.get(gone.sessionId);
+            yield* Option.match(target, { onNone: () => Effect.void, onSome: game => sessionService.cancel(game, 'weather', null) });
             const early = yield* runTeamsTick(at('09:00'));
             const before = privateTo(331).length;
             const first = yield* runTeamsTick(at('17:05'));

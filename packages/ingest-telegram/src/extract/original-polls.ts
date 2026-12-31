@@ -1,15 +1,13 @@
 import { isDefined } from '@rnw-community/shared';
-import { chatRules } from '@rondo/core/extract/chat-rules';
-import { extractPoll, makeVenueMatcher } from '@rondo/core/extract/extract-poll';
+import { chatRules, extractPoll, makeVenueMatcher, type PollFactInterface } from '@rondo/core';
 import * as Option from 'effect/Option';
 
 import type { ChatContent } from '../interface/chat-content.interface';
 import type { CommunitySettingsSchema } from '@rondo/contracts';
-import type { PollFact } from '@rondo/core/extract/fact.model';
 
 interface OriginalPoll {
     readonly place: number;
-    readonly fact: Option.Option<PollFact>;
+    readonly fact: Option.Option<PollFactInterface>;
 }
 
 // Polls first posted in another chat: its post and rules decide the day and whether it is a game, also for later copies

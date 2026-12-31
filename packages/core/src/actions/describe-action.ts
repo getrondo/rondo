@@ -5,12 +5,14 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { ActionFailedError } from '../error/action-failed.error';
-import { cancelReasonText, countOf, formatSessionLabel } from '../i18n/messages';
-import { getSession, requireSession } from '../sessions/session.service';
-import { closureOutlook } from '../signups/poll-chats';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { cancelReasonText } from '../@generic/util/cancel-reason-text.util.ts';
+import { countOf } from '../@generic/util/count-of.util.ts';
+import { formatSessionLabel } from '../@generic/util/format-session-label.util.ts';
+import { plainText } from '../@generic/util/plain-text.util.ts';
+import { PollPostService } from '../post/service/poll-post.service.ts';
+import { SessionService } from '../session/service/session.service.ts';
 import { pollFor, previewOf } from '../signups/poll-for';
-import { plainText } from '../utils/plain-text.util';
 
 import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
 
@@ -74,7 +76,9 @@ const requireDisplay = Effect.fn('Core.requireDisplay')(function* (venueId: stri
 });
 
 const sessionLabel = Effect.fn('Core.sessionLabel')(function* (locale: `${LocaleEnum}`, sessionId: string) {
-    const found = yield* getSession(sessionId);
+    const sessionService = yield* SessionService;
+
+    const found = yield* sessionService.get(sessionId);
 
     return Option.match(found, { onNone: () => sessionId, onSome: value => formatSessionLabel(locale, value) });
 });
@@ -216,7 +220,9 @@ const describeCreate = Effect.fn('Core.describeCreate')(function* (
 type ClosingAction = Extract<typeof ActionSchema.Type, { _tag: 'cancel_session' | 'delete_session' | 'close_poll' }>;
 
 const closureText = Effect.fn('Core.closureText')(function* (action: ClosingAction, locale: `${LocaleEnum}`) {
-    const { hasPoll, isBlocked, where } = yield* closureOutlook(action.closes);
+    const pollPostService = yield* PollPostService;
+
+    const { hasPoll, isBlocked, where } = yield* pollPostService.closureOutlook(action.closes);
     const isForced = action._tag === 'close_poll' || (action._tag === 'delete_session' && action.isClosure === true);
 
     return hasPoll
@@ -235,6 +241,8 @@ export const describeAction = Effect.fn('Core.describeAction')(function* (
     locale: `${LocaleEnum}`,
     communityId: string
 ) {
+    const sessionService = yield* SessionService;
+
     const word = words[locale];
 
     switch (action._tag) {
@@ -242,7 +250,7 @@ export const describeAction = Effect.fn('Core.describeAction')(function* (
             return yield* describeCreate(action, locale, communityId);
         }
         case 'update_session': {
-            const before = yield* getSession(action.sessionId);
+            const before = yield* sessionService.get(action.sessionId);
             const venueName = Predicate.isUndefined(action.venueId)
                 ? before.pipe(
                       Option.map(value => value.venueName),
@@ -266,7 +274,7 @@ export const describeAction = Effect.fn('Core.describeAction')(function* (
             return `${word.cancel}: ${yield* sessionLabel(locale, action.sessionId)} — ${cancelReasonText(locale, action.reason)}${yield* closureText(action, locale)}${noticeText(action, word.notify)}`;
         }
         case 'announce_session': {
-            const target = yield* requireSession(communityId, action.sessionId);
+            const target = yield* sessionService.require(communityId, action.sessionId);
             const poll = yield* pollFor(communityId, target, action.note);
 
             return `${word.publishPoll}${yield* placeOfPoll(action, locale)}: ${formatSessionLabel(locale, target)}\n\n${previewOf(poll)}`;

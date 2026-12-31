@@ -1,19 +1,22 @@
-import { communityProfile, groupLocaleOf, mainGroupOf } from '@rondo/core/community/community.repository';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService, CommunityService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import type { ActionContext } from '@rondo/core/actions/action.model';
 
 export const actionContextFor = Effect.fn('Bot.actionContext')(function* (communityId: string, requester: bigint) {
-    const profile = yield* communityProfile(communityId);
+    const communityService = yield* CommunityService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const profile = yield* communityService.profile(communityId);
 
     return {
         communityId,
         timezone: Option.match(profile, { onNone: () => 'Europe/Vienna', onSome: value => value.timezone }),
-        group: yield* mainGroupOf(communityId),
-        groupLocale: yield* groupLocaleOf(communityId),
-        actorPersonId: yield* personIdOfTelegramUser(requester),
+        group: yield* communityService.mainGroupOf(communityId),
+        groupLocale: yield* communityService.groupLocaleOf(communityId),
+        actorPersonId: yield* telegramAccountService.personIdOf(requester),
         requester
     } satisfies ActionContext;
 }, Effect.orDie);

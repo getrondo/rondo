@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { TelegramAccountService } from '@rondo/core';
 import { DbService, attendance, person, rating, signup } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -62,10 +62,12 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('asks about guests when a host leaves or moves, gives the seat to the first waiting and places a late joiner', () =>
         recordTelegram(function* ({ recorder }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { sessionId, communityId } = yield* teamsGame('teams-remove', { groupChatId: -3102, adminId: 312, players: 12 });
             const admin = conversation(recorder, adminNumbered(312));
-            const waiting = yield* syncMember(communityId, { id: 31_299n, firstName: 'Waiting' }, 'active');
+            const waiting = yield* telegramAccountService.syncMember(communityId, { id: 31_299n, firstName: 'Waiting' }, 'active');
             yield* openEditor(admin);
             const host = (yield* draftTeams(sessionId)).teams[1]?.[0] ?? '';
             yield* admin.type(`${host} +1`);
@@ -137,9 +139,11 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
         'takes an edited list pasted in the usual format, asks once about an unknown name and offers buttons for an ambiguous one',
         () =>
             recordTelegram(function* ({ recorder }) {
+                const telegramAccountService = yield* TelegramAccountService;
+
                 const { sessionId, communityId } = yield* teamsGame('teams-paste', { groupChatId: -3104, adminId: 314, players: 8 });
-                yield* syncMember(communityId, { id: 31_490n, firstName: 'Lev' }, 'active');
-                const chosen = yield* syncMember(communityId, { id: 31_491n, firstName: 'Lev' }, 'active');
+                yield* telegramAccountService.syncMember(communityId, { id: 31_490n, firstName: 'Lev' }, 'active');
+                const chosen = yield* telegramAccountService.syncMember(communityId, { id: 31_491n, firstName: 'Lev' }, 'active');
                 const admin = conversation(recorder, adminNumbered(314));
                 yield* openEditor(admin);
                 yield* admin.type('🔵 Andriy, Bohdan +1, Vasyl, Hryhoriy, Nobody\n🔴 Dmytro, Yevhen, Zakhar, Ivan, Lev');
@@ -163,11 +167,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('asks before a late joiner goes over the limit of a full game and otherwise puts him in the queue', () =>
         recordTelegram(function* ({ recorder }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-seats-full', { groupChatId: -3601, adminId: 361, players: 22 });
-            const waiting = yield* syncMember(communityId, { id: 936_101n, firstName: 'Queued' }, 'active');
+            const waiting = yield* telegramAccountService.syncMember(communityId, { id: 936_101n, firstName: 'Queued' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: waiting, status: 'waitlisted' });
-            const late = yield* syncMember(communityId, { id: 936_102n, firstName: 'Latecomer' }, 'active');
+            const late = yield* telegramAccountService.syncMember(communityId, { id: 936_102n, firstName: 'Latecomer' }, 'active');
             const admin = conversation(recorder, adminNumbered(361));
             yield* setNow(Date.parse('2026-11-27T17:00:00Z'));
             yield* openEditor(admin);
@@ -217,8 +223,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('puts a pasted player of a full game in the queue and says so instead of seating him', () =>
         recordTelegram(function* ({ recorder }) {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const { communityId, sessionId } = yield* teamsGame('teams-seats-paste', { groupChatId: -3603, adminId: 363, players: 22 });
-            const late = yield* syncMember(communityId, { id: 936_301n, firstName: 'Pasted' }, 'active');
+            const late = yield* telegramAccountService.syncMember(communityId, { id: 936_301n, firstName: 'Pasted' }, 'active');
             const admin = conversation(recorder, adminNumbered(363));
             yield* openEditor(admin);
             yield* admin.type('🔴 Bohdan, Vasyl, Hryhoriy, Pasted\n🔵 Dmytro, Yevhen, Zakhar, Ivan');
@@ -255,10 +263,16 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
         'looks a typed name up like a paste: one match joins, several ask, a player already in is not added again, none is a guest',
         () =>
             recordTelegram(function* ({ recorder }) {
+                const telegramAccountService = yield* TelegramAccountService;
+
                 const { sessionId, communityId } = yield* teamsGame('teams-typed-name', { groupChatId: -3604, adminId: 364, players: 8 });
-                const known = yield* syncMember(communityId, { id: 3_640_001n, firstName: 'Volodymyr', lastName: 'Kostenko' }, 'active');
-                yield* syncMember(communityId, { id: 3_640_002n, firstName: 'Oleh' }, 'active');
-                yield* syncMember(communityId, { id: 3_640_003n, firstName: 'Oleh' }, 'active');
+                const known = yield* telegramAccountService.syncMember(
+                    communityId,
+                    { id: 3_640_001n, firstName: 'Volodymyr', lastName: 'Kostenko' },
+                    'active'
+                );
+                yield* telegramAccountService.syncMember(communityId, { id: 3_640_002n, firstName: 'Oleh' }, 'active');
+                yield* telegramAccountService.syncMember(communityId, { id: 3_640_003n, firstName: 'Oleh' }, 'active');
                 const admin = conversation(recorder, adminNumbered(364));
                 const typeName = (name: string) =>
                     Effect.gen(function* () {

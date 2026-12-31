@@ -1,10 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { AwaitingEnum } from '@rondo/contracts';
-import { Access } from '@rondo/core/access/admin-access';
+import { TelegramAccountService, AccessService, CommunityService, GroupSettingsService } from '@rondo/core';
 import { linkChat, setChatSwitch, unlinkChat } from '@rondo/core/community/chat-links';
-import { findLinkedChat, linkedChatsOf } from '@rondo/core/community/community.repository';
-import { findKnownChat, isApproverOf } from '@rondo/core/community/group-settings';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
 import { escapeHtml, TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -23,7 +20,9 @@ interface GroupTap {
 }
 
 const showGroup = Effect.fn('Bot.showGroup')(function* (user: MenuUser, { chatId, messageId }: GroupTap, header: string) {
-    const chats = yield* linkedChatsOf(user.communityId);
+    const communityService = yield* CommunityService;
+
+    const chats = yield* communityService.linkedChatsOf(user.communityId);
     const chat = chats.find(entry => entry.chatId === BigInt(chatId));
     const screen = isDefined(chat) ? groupScreen(user.locale, chat, header) : yield* groupsScreen(user);
     yield* showScreen(user.chatId, messageId, screen);
@@ -44,13 +43,22 @@ const liveChat = Effect.fn('Bot.liveChat')(function* (chatId: number) {
 });
 
 const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: string, tap: GroupTap) {
+    const groupSettingsService = yield* GroupSettingsService;
+    const communityService = yield* CommunityService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
     const { chatId, messageId } = tap;
-    const known = yield* findKnownChat(chatId);
-    const linked = yield* findLinkedChat(BigInt(chatId));
+    const known = yield* groupSettingsService.findKnownChat(chatId);
+    const linked = yield* communityService.findLinkedChat(BigInt(chatId));
     const live = op === 'q' || op === 'y' ? yield* liveChat(chatId) : linked.pipe(Option.map(found => ({ title: found.title, type: '' })));
     const named = Option.orElse(live, () => known.pipe(Option.map(found => found.chat)));
     const title = escapeHtml(Option.getOrNull(named)?.title ?? '');
-    const chat = { communityId: user.communityId, chatId: BigInt(chatId), actorPersonId: yield* personIdOfTelegramUser(user.tgUserId) };
+    const chat = {
+        communityId: user.communityId,
+        chatId: BigInt(chatId),
+        actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
+    };
 
     switch (op) {
         case 'q':
@@ -134,6 +142,10 @@ const leave = Effect.fn('Bot.leaveGroup')(function* (user: MenuUser, { chatId, m
 
 // Anyone may look and stop the bot, only the approver may let it into a group
 export const handleGroupTap = Effect.fn('Bot.handleGroupTap')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
+    const groupSettingsService = yield* GroupSettingsService;
+
+    const telegramAccountService = yield* TelegramAccountService;
+
     const [, op = '', ...args] = parts;
     const chatId = Number(args.at(-1));
     const tap = { chatId, messageId };
@@ -151,12 +163,16 @@ export const handleGroupTap = Effect.fn('Bot.handleGroupTap')(function* (user: M
         return Option.none<string>();
     }
 
-    const isApprover = yield* isApproverOf(user.tgUserId, user.communityId);
-    const { ownerTgUserIds } = yield* Access;
+    const isApprover = yield* groupSettingsService.isApproverOf(user.tgUserId, user.communityId);
+    const { ownerTgUserIds } = yield* AccessService;
 
     if (op === 'p' && args[0] === '0') {
         yield* setChatSwitch(
-            { communityId: user.communityId, chatId: BigInt(chatId), actorPersonId: yield* personIdOfTelegramUser(user.tgUserId) },
+            {
+                communityId: user.communityId,
+                chatId: BigInt(chatId),
+                actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
+            },
             { isPosting: false }
         );
         yield* showGroup(user, tap, '');

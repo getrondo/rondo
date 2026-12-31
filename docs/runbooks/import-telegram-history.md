@@ -13,11 +13,11 @@ them outside the repository (e.g. `~/getrondo/rondo-data/`); `.gitignore` blocks
 Telegram Desktop → group → ⋮ → **Export chat history**. Untick photos, videos, voice and files
 (they aren't used). Choose **JSON** (`result.json`): it carries author ids. HTML still works, without ids.
 
-Optional snapshot files in the same folder, read from the owner's account, add accounts, polls and voters: `messages.jsonl` (polls with `poll.id` and answers), `votes*.jsonl` and `users*.json` (schemas in `packages/core/src/model/telegram-snapshot.model.ts`). Without `messages.jsonl` the import runs without them.
+Optional snapshot files in the same folder, read from the owner's account, add accounts, polls and voters: `messages.jsonl` (polls with `poll.id` and answers), `votes*.jsonl` and `users*.json` (schemas in `packages/contracts/src/snapshot/schema/`). Without `messages.jsonl` the import runs without them.
 
 ## 2. Write the community config
 
-A JSON file validated by `CommunityConfigSchema` (`packages/core/src/config/community-config.ts`):
+The importer validates the JSON file against `CommunitySettingsSchema.fields.ingest.schema` in `packages/contracts/src/community/schema/community-settings.schema.ts`. It also checks that each additional chat has a distinct export directory.
 
 ```json
 {
@@ -39,7 +39,7 @@ A JSON file validated by `CommunityConfigSchema` (`packages/core/src/config/comm
 - `selfAliases`: how the organizer lists himself in line-ups ("Я" = "me").
 - `venues[].patterns` and `squads[].patterns`: case-insensitive regexes, tried in order.
 - `gamesTopicId` (optional): the forum topic that games are posted in; without it only posts outside any topic (General) count. Needs the snapshot, which carries the topics.
-- `guestPatterns` (optional): case-insensitive regexes for tokens that describe a one-game guest instead of naming a player; the named groups `host` and `count` are read. It replaces the generic default in `community-config.ts`.
+- `guestPatterns` (optional): case-insensitive regexes for tokens that describe a one-game guest instead of naming a player; the named groups `host` and `count` are read. It replaces the defaults in `packages/core/src/message/constant/default-guest-patterns.constant.ts`.
 - `otherChats` (optional): more chats of the same community, each with its Telegram `chatId`, its `exportDir` relative to `RONDO_EXPORT_DIR` and `matchPatterns`, words of polls that are matches, cups or friendlies, `matchDates` (optional), days without weekly games, and `ownGameDates` (optional), days on which a game of this chat stays apart from the main game when their times differ or one is missing. A chat id or directory may be listed once and never be the main chat's. The bot follows the same rules when it is linked to that chat. When a group becomes a supergroup, the bot moves the stored chat id; change `chatId` in the private config too. The directory holds a Telethon dump: `messages.jsonl` (`to_json`, one message per line), `users*.json` and `votes*.jsonl`. Only weekday games that are no matches become sessions; the import logs how many polls and squads need a review and writes their chat id, message id and date to `RONDO_REVIEW_FILE` (optional, outside the repository, readable by its owner only). A missing or empty `messages.jsonl`, or stored posts of a chat that is neither linked as the main one nor listed here, stops the import before it changes anything. Link the main group to the bot before the others: an imported poll of the main chat counts as posted to the first linked group.
 - `squads[].contextPatterns`: message-level hints (league level) that pick the squad.
 

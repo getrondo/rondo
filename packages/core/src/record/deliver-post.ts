@@ -6,20 +6,19 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
 import { requestLeaseMs } from '../@generic/constant/request-lease-ms.constant';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { digestOf } from '../@generic/util/digest-of.util.ts';
+import { ChangedLists } from '../post/constant/changed-lists.constant.ts';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
-import { addMillis } from '../utils/add-millis.util';
-import { digestOf } from '../utils/digest-of.util';
 
-import { ChangedLists } from './mark-post-stale';
-
-import type { ChatButton } from '../interface/chat-button.interface';
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
+import type { ChatButtonType } from '../@generic/type/chat-button.type.ts';
 
 type Kind = (typeof gamePost.$inferSelect)['kind'];
 
 interface Rendered {
     readonly communityId: string;
-    readonly content: { readonly html: string; readonly keyboard: readonly (readonly ChatButton[])[] };
+    readonly content: { readonly html: string; readonly keyboard: readonly (readonly ChatButtonType[])[] };
     readonly refreshAt: Date | null;
 }
 
@@ -66,7 +65,7 @@ export const adoptPost = Effect.fn('Core.adoptPost')(function* (sessionId: strin
 
 interface Publication {
     readonly sessionId: string;
-    readonly target: GroupTarget;
+    readonly target: GroupTargetInterface;
     readonly approval: Approval;
     readonly isAgain: boolean;
     readonly now: Date;

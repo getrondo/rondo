@@ -1,9 +1,8 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { syncMember } from '@rondo/core/identity/telegram-user';
+import { type TelegramMessageType, type CoreServicesType, TelegramAccountService } from '@rondo/core';
 import { linkAlias, unlinkAlias } from '@rondo/core/people/alias-links.service';
-import { localPostgresLayer, raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
+import { LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, personAlias } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
@@ -15,12 +14,10 @@ import * as Schedule from 'effect/Schedule';
 
 import { importMessages } from '../src/ingest.effect';
 
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-
 const days = Array.from({ length: 12 }, (_, index) => `2025-05-${String(index + 1).padStart(2, '0')}`);
 const striker = 7_000_001;
 
-const messages = days.flatMap((day, index): TelegramMessage[] => [
+const messages = days.flatMap((day, index): TelegramMessageType[] => [
     {
         id: index * 10 + 1,
         kind: 'message',
@@ -66,7 +63,7 @@ const waitFor = (lockType: 'advisory' | 'relation') =>
 
 const duringImport = Effect.fn('test.duringImport')(function* <Value, Failure>(
     slug: string,
-    change: Effect.Effect<Value, Failure, DbService>
+    change: Effect.Effect<Value, Failure, DbService | CoreServicesType>
 ) {
     const db = yield* DbService;
     const held = yield* Deferred.make<boolean>();
@@ -100,7 +97,7 @@ const aliasNamed = Effect.fn('test.aliasNamed')(function* (communityId: string, 
     return alias;
 });
 
-layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestServices: true })(
+layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestServices: true })(
     'admin work during an import, on a real Postgres',
     it => {
         it.effect.skipIf(isEmptyString(raceDatabaseUrl))('lets an undo wait for the import and win', () =>
@@ -124,11 +121,13 @@ layer(localPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
         it.effect.skipIf(isEmptyString(raceDatabaseUrl))('refuses a link to a nickname the import has just removed', () =>
             Effect.gen(function* () {
+                const telegramAccountService = yield* TelegramAccountService;
+
                 const db = yield* DbService;
                 const slug = `lock-gone-${performance.now()}`;
                 const { communityId } = yield* seedCommunity(seedConfig(slug));
                 yield* importGames(slug);
-                const personId = yield* syncMember(communityId, { id: 7_000_002n, firstName: 'Tele' }, 'active');
+                const personId = yield* telegramAccountService.syncMember(communityId, { id: 7_000_002n, firstName: 'Tele' }, 'active');
                 const [unused] = yield* db.insert(personAlias).values({ communityId, alias: 'Лишний', aliasNorm: 'лишний' }).returning();
                 const outcome = yield* duringImport(
                     slug,

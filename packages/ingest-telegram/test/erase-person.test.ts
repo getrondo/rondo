@@ -1,15 +1,10 @@
 import { expect, layer } from '@effect/vitest';
-import { refreshNames } from '@rondo/core/identity/refresh-names';
-import { personIdOfTelegramUser, syncMember, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
+import { type TelegramMessageType, TelegramAccountService, ErasureService, PersonService, PersonMergeService } from '@rondo/core';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
 import { linkAlias, linkEntry } from '@rondo/core/people/alias-links.service';
-import { erasePerson, previewErasure } from '@rondo/core/people/erase-person';
-import { mergePeople, renamePerson } from '@rondo/core/people/people.service';
 import { addGuests } from '@rondo/core/signups/roster.service';
 import { setHomeColour } from '@rondo/core/teams/team.service';
-import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
-import { seedGame } from '@rondo/core/testing/seed-game';
+import { CoreTestLayer, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import {
     DbService,
     adminState,
@@ -35,15 +30,13 @@ import * as Option from 'effect/Option';
 import { loadApprovals } from '../src/approvals/load-approvals';
 import { importMessages } from '../src/ingest.effect';
 
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-
 const goneId = 7_700_001;
 const otherId = 7_700_002;
 const days = Array.from({ length: 12 }, (_, index) => `2025-05-${String(index + 1).padStart(2, '0')}`);
 const secrets = ['Зорро', 'zorro', 'Секрет', 'Дон Диего'];
 
 const messagesOf = (author: { readonly author: string; readonly authorId?: number }) =>
-    days.flatMap((day, index): TelegramMessage[] => {
+    days.flatMap((day, index): TelegramMessageType[] => {
         const base = { kind: 'message' as const, media: [], author: 'Org' };
 
         return [
@@ -143,11 +136,13 @@ const rawsOf = (communityId: string) =>
     });
 
 const prepare = Effect.fn('test.prepare')(function* (slug: string) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     yield* importAll(slug);
     const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
     const communityId = home?.id ?? '';
-    const personId = (yield* personIdOfTelegramUser(BigInt(goneId))) ?? '';
+    const personId = (yield* telegramAccountService.personIdOf(BigInt(goneId))) ?? '';
     const [alias] = yield* db
         .select()
         .from(personAlias)
@@ -177,9 +172,12 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
     return { communityId, personId };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
     it.effect('scrubs every stored name, keeps the counts, and neither an import nor the group brings them back', () =>
         Effect.gen(function* () {
+            const erasureService = yield* ErasureService;
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const slug = 'erase-fc';
             const { communityId, personId } = yield* prepare(slug);
@@ -187,9 +185,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
             expect(before).toMatchObject({ games: 12, attended: 12, votes: 12, guests: 2 });
 
             const leaked = yield* leaks;
-            const preview = yield* previewErasure({ communityId, personId });
+            const preview = yield* erasureService.preview({ communityId, personId });
             expect(yield* leaks).toEqual(leaked);
-            const erased = yield* erasePerson({ communityId, personId });
+            const erased = yield* erasureService.erase({ communityId, personId });
 
             expect(preview).toEqual(erased);
             expect(erased).toEqual({
@@ -234,7 +232,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
             expect(yield* countsOf(communityId, personId)).toEqual(before);
 
             const sender = { id: BigInt(goneId), firstName: 'Секрет', lastName: 'Дон Диего', username: 'zorro_tg' };
-            expect(yield* upsertTelegramUser(sender)).toBe(personId);
+            expect(yield* telegramAccountService.upsert(sender)).toBe(personId);
             const post = {
                 chatId: -100n,
                 sentAt: new Date('2025-05-20T12:00:00Z'),
@@ -256,13 +254,17 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('keeps a nickname of another player and that player, and scrubs only the entries of the erased one', () =>
         Effect.gen(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const erasureService = yield* ErasureService;
+            const personService = yield* PersonService;
+
             const db = yield* DbService;
             const slug = 'erase-shared-fc';
             yield* importAll(slug);
             const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
             const communityId = home?.id ?? '';
-            const personId = yield* syncMember(communityId, { id: 991n, firstName: 'Gone' }, 'active');
-            const otherPersonId = yield* syncMember(communityId, { id: 992n, firstName: 'Stays' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 991n, firstName: 'Gone' }, 'active');
+            const otherPersonId = yield* telegramAccountService.syncMember(communityId, { id: 992n, firstName: 'Stays' }, 'active');
             const [alias] = yield* db
                 .select()
                 .from(personAlias)
@@ -281,10 +283,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
                 .where(eq(lineupEntry.aliasId, alias?.id ?? ''))
                 .orderBy(session.localDate);
 
-            const absentId = yield* syncMember(communityId, { id: 994n, firstName: 'Absent' }, 'active');
+            const absentId = yield* telegramAccountService.syncMember(communityId, { id: 994n, firstName: 'Absent' }, 'active');
             yield* db.insert(personAlias).values({ communityId, personId: absentId, alias: 'Unused', aliasNorm: 'unused' });
-            yield* erasePerson({ communityId, personId: absentId });
-            yield* erasePerson({ communityId, personId });
+            yield* erasureService.erase({ communityId, personId: absentId });
+            yield* erasureService.erase({ communityId, personId });
             const after = yield* entries;
             yield* importAll(slug);
 
@@ -294,7 +296,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
             expect(after[0]).toEqual({ date: '2025-05-01', raw: null, personId });
             expect(after.slice(1).every(entry => entry.raw === 'Шурик' && entry.personId === otherPersonId)).toBe(true);
             expect(yield* entries).toEqual(after);
-            yield* refreshNames([personId]);
+            yield* personService.refreshNames([personId]);
             const [renamed] = yield* db.select().from(person).where(eq(person.id, personId));
             expect(renamed?.displayName).toBe('Former player');
             const [kept] = yield* db.select().from(person).where(eq(person.id, otherPersonId));
@@ -306,19 +308,24 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('refuses to rename or merge an erased person and leaves other people alone', () =>
         Effect.gen(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const erasureService = yield* ErasureService;
+            const personService = yield* PersonService;
+            const personMergeService = yield* PersonMergeService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-rename-fc'));
-            const personId = yield* syncMember(communityId, { id: 981n, firstName: 'Erased' }, 'active');
-            const neighbourId = yield* syncMember(communityId, { id: 982n, firstName: 'Kept' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 981n, firstName: 'Erased' }, 'active');
+            const neighbourId = yield* telegramAccountService.syncMember(communityId, { id: 982n, firstName: 'Kept' }, 'active');
             yield* setHomeColour({ communityId, personId, colour: 'red', actorPersonId: null });
             yield* setHomeColour({ communityId, personId: neighbourId, colour: 'green', actorPersonId: null });
-            yield* erasePerson({ communityId, personId });
+            yield* erasureService.erase({ communityId, personId });
             yield* setHomeColour({ communityId, personId, colour: 'blue', actorPersonId: null });
             const colours = yield* db
                 .select({ personId: homeColour.personId })
                 .from(homeColour)
                 .where(inArray(homeColour.personId, [personId, neighbourId]));
-            const rename = (id: string) => renamePerson({ communityId, personId: id, displayName: 'Again', actorPersonId: null });
+            const rename = (id: string) => personService.rename({ communityId, personId: id, displayName: 'Again', actorPersonId: null });
             const refused = { failure: { code: 'person_not_found' } };
 
             expect(colours).toEqual([{ personId: neighbourId }]);
@@ -327,9 +334,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
                 [personId, neighbourId],
                 [neighbourId, personId]
             ] as const) {
-                expect(yield* Effect.flip(mergePeople({ communityId, fromPersonId, intoPersonId, actorPersonId: null }))).toMatchObject(
-                    refused
-                );
+                expect(
+                    yield* Effect.flip(personMergeService.merge({ communityId, fromPersonId, intoPersonId, actorPersonId: null }))
+                ).toMatchObject(refused);
             }
             yield* rename(neighbourId);
 
@@ -349,6 +356,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('unites the author rows of two erased people with one name', () =>
         Effect.gen(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const erasureService = yield* ErasureService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-authors-fc'));
 
@@ -356,7 +366,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
                 [971n, '2025-01-02'],
                 [972n, '2025-01-01']
             ] as const) {
-                const personId = yield* syncMember(communityId, { id, firstName: 'Same Author' }, 'active');
+                const personId = yield* telegramAccountService.syncMember(communityId, { id, firstName: 'Same Author' }, 'active');
                 yield* db.insert(telegramAuthor).values({
                     communityId,
                     displayName: 'Same Author',
@@ -366,7 +376,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
                     firstSeenAt: new Date(seen),
                     lastSeenAt: new Date(seen)
                 });
-                yield* erasePerson({ communityId, personId });
+                yield* erasureService.erase({ communityId, personId });
             }
 
             const authors = yield* db.select().from(telegramAuthor).where(eq(telegramAuthor.communityId, communityId));
@@ -384,16 +394,20 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('scrubs the guests that carry the name of their host, and keeps typed names and other guests', () =>
         Effect.gen(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const personService = yield* PersonService;
+            const erasureService = yield* ErasureService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('erase-guests-fc');
-            const personId = yield* syncMember(communityId, { id: 961n, firstName: 'Hostess' }, 'active');
-            const neighbourId = yield* syncMember(communityId, { id: 962n, firstName: 'Neighbour' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, { id: 961n, firstName: 'Hostess' }, 'active');
+            const neighbourId = yield* telegramAccountService.syncMember(communityId, { id: 962n, firstName: 'Neighbour' }, 'active');
             yield* db.insert(signup).values([personId, neighbourId].map(id => ({ sessionId, personId: id, status: 'in' as const })));
             const change = { communityId, sessionId, actorPersonId: null };
             yield* addGuests(change, { hostPersonId: personId, count: 1, name: null });
-            yield* renamePerson({ communityId, personId, displayName: 'Interim', actorPersonId: null });
+            yield* personService.rename({ communityId, personId, displayName: 'Interim', actorPersonId: null });
             yield* addGuests(change, { hostPersonId: personId, count: 1, name: null });
-            yield* renamePerson({ communityId, personId, displayName: 'Renamed', actorPersonId: null });
+            yield* personService.rename({ communityId, personId, displayName: 'Renamed', actorPersonId: null });
             yield* addGuests(change, { hostPersonId: personId, count: 1, name: 'Typed' });
             yield* addGuests(change, { hostPersonId: neighbourId, count: 1, name: null });
             yield* db.insert(pendingAction).values({
@@ -405,7 +419,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
                 expiresAt: new Date('2030-01-01T00:00:00Z')
             });
 
-            yield* erasePerson({ communityId, personId });
+            yield* erasureService.erase({ communityId, personId });
 
             const guests = yield* db
                 .select({ name: person.displayName })
@@ -420,9 +434,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('refuses a person of another community', () =>
         Effect.gen(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const erasureService = yield* ErasureService;
+
             const { communityId } = yield* seedCommunity(seedConfig('erase-other-fc'));
-            const personId = yield* upsertTelegramUser({ id: 993n, firstName: 'Nobody' });
-            const failure = yield* Effect.flip(erasePerson({ communityId, personId }));
+            const personId = yield* telegramAccountService.upsert({ id: 993n, firstName: 'Nobody' });
+            const failure = yield* Effect.flip(erasureService.erase({ communityId, personId }));
 
             expect(failure).toMatchObject({ _tag: 'ActionFailedError' });
         })

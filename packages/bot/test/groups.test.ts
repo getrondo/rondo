@@ -1,8 +1,8 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { linkedChatsOf } from '@rondo/core/community/community.repository';
+import { CommunityService } from '@rondo/core';
 import { openDraft } from '@rondo/core/teams/team-draft.service';
-import { linkGroup } from '@rondo/core/testing/link-group';
+import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, membership, processedUpdate, teamDraft, telegramChat } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -223,6 +223,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
 
     it.effect('lets only the approver open a group, lets every admin close it, and unlinks a wrong group with one tap', () =>
         record(function* ({ season, titles, recorder, sentTo }) {
+            const communityService = yield* CommunityService;
+
             const [chatId, second] = [-41_051, -41_052];
             const { communityId, admin } = yield* season('groups-switch', 4151, [
                 knownChat(chatId),
@@ -244,7 +246,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
             yield* admin.tap('👥 Групи');
             yield* admin.tap('Games');
             yield* admin.tap('📣 Писати в групу після мого ✅');
-            const opened = yield* linkedChatsOf(communityId);
+            const opened = yield* communityService.linkedChatsOf(communityId);
             yield* other.type('/menu');
             yield* other.tap('👥 Групи');
             yield* other.tap('Games');

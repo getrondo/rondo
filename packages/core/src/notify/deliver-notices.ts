@@ -1,13 +1,13 @@
 import { isEmptyArray, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { causeCodes } from '../@generic/util/cause-codes.util.ts';
-import { ActionFailedError } from '../error/action-failed.error';
-import { titlesOfChats } from '../signups/poll-chats';
+import { PollPostService } from '../post/service/poll-post.service.ts';
 
 import { postHtml } from './notifier';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 import type { Approval } from '../telegram/write-to-chat';
 import type { LocaleEnum } from '@rondo/contracts';
 
@@ -15,13 +15,15 @@ interface Notice {
     readonly approval: Approval;
     readonly locale: `${LocaleEnum}`;
     readonly html: string;
-    readonly targets: readonly GroupTarget[];
+    readonly targets: readonly GroupTargetInterface[];
 }
 
 const privately = '👤';
 
 const titlesOf = Effect.fn('Core.titlesOf')(function* (chatIds: readonly bigint[]) {
-    const groups = yield* titlesOfChats(chatIds.filter(chatId => chatId < 0n).map(chatId => `${chatId}`));
+    const pollPostService = yield* PollPostService;
+
+    const groups = yield* pollPostService.titlesOfChats(chatIds.filter(chatId => chatId < 0n).map(chatId => `${chatId}`));
 
     return [groups, chatIds.some(chatId => chatId > 0n) ? privately : ''].filter(part => isNotEmptyString(part)).join(', ');
 });

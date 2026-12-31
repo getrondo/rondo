@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { formatSessionLabel } from '@rondo/core/i18n/messages';
-import { badges } from '@rondo/core/teams/badges';
+import { formatSessionLabel, badges } from '@rondo/core';
 import { playersOf } from '@rondo/core/teams/draft-state';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { usualTeamCount } from '@rondo/core/teams/team-draft.service';

@@ -20,20 +20,22 @@ import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Tracer from 'effect/Tracer';
 
-import { syncMember, upsertTelegramUser } from '../src/identity/telegram-user';
 import { ingestGroupMessage } from '../src/live/live-ingest';
 import { linkAlias, linkEntry, reviewEntries, suggestAliasLinks, unlinkAlias, unlinkEntry } from '../src/people/alias-links.service';
-import { mergePeople, renamePerson, searchPeople } from '../src/people/people.service';
-import { createSession, requireSession } from '../src/sessions/session.service';
+import { PersonMergeService } from '../src/person/service/person-merge.service.ts';
+import { PersonService } from '../src/person/service/person.service.ts';
+import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { updateSession } from '../src/sessions/update-session';
 import { signedUpByVotes } from '../src/signups/signed-up-by-votes';
 import { applyPollAnswer, rosterOf } from '../src/signups/signup.service';
-import { personStatistics, topPlayers } from '../src/stats/participation.service';
-import { inactivePlayers } from '../src/stats/stats.service';
+import { ParticipationService } from '../src/statistic/service/participation.service.ts';
+import { StatisticService } from '../src/statistic/service/statistic.service.ts';
 import { publishLineup } from '../src/teams/publish-lineup';
 import { setHomeColour } from '../src/teams/team.service';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { CoreTestLayer } from '../src/testing.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 const linkColumns = {
     status: aliasLink.status,
@@ -47,10 +49,12 @@ const linkColumns = {
 const range = { from: '2026-01-01', to: '2026-12-31' };
 
 const seeded = Effect.fn('test.seeded')(function* (slug: string, orgId: bigint, lineup: string) {
+    const telegramAccountService = yield* TelegramAccountService;
+
     const db = yield* DbService;
     const config = seedConfig(slug);
     const { communityId } = yield* seedCommunity(config);
-    const organizer = yield* upsertTelegramUser({ id: orgId, firstName: 'Org' });
+    const organizer = yield* telegramAccountService.upsert({ id: orgId, firstName: 'Org' });
     yield* ingestGroupMessage(communityId, config, {
         chatId: -orgId,
         isMain: true,
@@ -65,7 +69,11 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, orgId: bigint, 
     yield* db.update(session).set({ status: 'played' }).where(eq(session.communityId, communityId));
     const [game] = yield* db.select().from(session).where(eq(session.communityId, communityId));
     const aliases = yield* db.select().from(personAlias).where(eq(personAlias.communityId, communityId));
-    const account = yield* syncMember(communityId, { id: orgId + 1n, firstName: 'Tele', lastName: 'Gram' }, 'active');
+    const account = yield* telegramAccountService.syncMember(
+        communityId,
+        { id: orgId + 1n, firstName: 'Tele', lastName: 'Gram' },
+        'active'
+    );
 
     return {
         communityId,
@@ -77,8 +85,13 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, orgId: bigint, 
 });
 
 const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: string) {
+    const participationService = yield* ParticipationService;
+
     return Object.fromEntries(
-        (yield* topPlayers(communityId, range, { by: 'attendance', limit: 50 })).map(({ name, games }) => [name, games])
+        (yield* participationService.topPlayers(communityId, range, { by: 'attendance', limit: 50 })).map(({ name, games }) => [
+            name,
+            games
+        ])
     );
 });
 
@@ -130,7 +143,9 @@ const underLockGuard = <Value, Failure, Requirements>(slug: string, table: SQL, 
     });
 
 const recordedOf = Effect.fn('test.recordedOf')(function* (communityId: string, personId: string) {
-    const { total } = yield* personStatistics(communityId, personId);
+    const participationService = yield* ParticipationService;
+
+    const { total } = yield* participationService.statistics(communityId, personId);
 
     return { games: total.games.attendanceRecorded };
 });
@@ -142,9 +157,11 @@ const nameOf = Effect.fn('test.nameOf')(function* (personId: string) {
     return row?.name;
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
     it.effect('links and unlinks a nickname, restores the counts and keeps names out of the audit log', () =>
         recordTelegram(function* () {
+            const personService = yield* PersonService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId } = yield* seeded('link-fc', 100n, '🟢Я, Гонзо +1\n🔵Олег, Семён');
             const before = yield* gamesOf(communityId);
@@ -154,7 +171,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
             const linkedName = yield* nameOf(account);
             const linkedGames = yield* recordedOf(communityId, account);
             const [guest] = yield* db.select().from(lineupEntry).where(eq(lineupEntry.guestOfPersonId, account));
-            yield* renamePerson({ communityId, personId: account, displayName: 'Chosen', actorPersonId: null });
+            yield* personService.rename({ communityId, personId: account, displayName: 'Chosen', actorPersonId: null });
             yield* unlinkAlias(target);
             const renamed = yield* nameOf(account);
             const audit = yield* db
@@ -252,22 +269,26 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('merges two accounts of one player and refuses when both are in one game', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const personMergeService = yield* PersonMergeService;
+            const personService = yield* PersonService;
+
             const db = yield* DbService;
             const { communityId, account, organizer, sessionId } = yield* seeded('two-accounts-fc', 130n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* syncMember(communityId, { id: 139n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(communityId, { id: 139n, firstName: 'Second' }, 'active');
             const [inGame] = yield* db
                 .select()
                 .from(lineupEntry)
                 .where(and(eq(lineupEntry.raw, 'Гонзо'), eq(lineupEntry.sessionId, sessionId)));
             const merge = (fromPersonId: string, intoPersonId: string) =>
-                mergePeople({ communityId, fromPersonId, intoPersonId, actorPersonId: null });
+                personMergeService.merge({ communityId, fromPersonId, intoPersonId, actorPersonId: null });
 
             yield* setHomeColour({ communityId, personId: second, colour: 'red', actorPersonId: null });
             yield* setHomeColour({ communityId, personId: account, colour: 'green', actorPersonId: null });
             yield* merge(second, account);
-            const third = yield* syncMember(communityId, { id: 138n, firstName: 'Third' }, 'active');
+            const third = yield* telegramAccountService.syncMember(communityId, { id: 138n, firstName: 'Third' }, 'active');
             yield* setHomeColour({ communityId, personId: third, colour: 'blue', actorPersonId: null });
-            const fourth = yield* syncMember(communityId, { id: 137n, firstName: 'Fourth' }, 'active');
+            const fourth = yield* telegramAccountService.syncMember(communityId, { id: 137n, firstName: 'Fourth' }, 'active');
             yield* merge(third, fourth);
             const colours = yield* db
                 .select({ personId: homeColour.personId, colour: homeColour.colour })
@@ -275,7 +296,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
                 .where(inArray(homeColour.personId, [second, account, third, fourth]))
                 .orderBy(homeColour.colour);
             const accounts = yield* db.select().from(telegramAccount).where(eq(telegramAccount.personId, account));
-            const found = yield* searchPeople(communityId, 'Tele', 10);
+            const found = yield* personService.search(communityId, 'Tele', 10);
             const conflict = yield* Effect.flip(merge(inGame?.personId ?? '', organizer));
 
             expect(colours).toEqual([
@@ -290,11 +311,16 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('promotes a player with two accounts once and does not waste a seat', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const personMergeService = yield* PersonMergeService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId, account } = yield* seeded('promote-fc', 140n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* syncMember(communityId, { id: 149n, firstName: 'Second' }, 'active');
-            yield* mergePeople({ communityId, fromPersonId: second, intoPersonId: account, actorPersonId: null });
-            const sessionId = yield* createSession({
+            const second = yield* telegramAccountService.syncMember(communityId, { id: 149n, firstName: 'Second' }, 'active');
+            yield* personMergeService.merge({ communityId, fromPersonId: second, intoPersonId: account, actorPersonId: null });
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-01',
@@ -304,7 +330,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
                 title: null,
                 actorPersonId: null
             });
-            const others = yield* Effect.all([150n, 151n].map(id => syncMember(communityId, { id, firstName: `P${id}` }, 'active')));
+            const others = yield* Effect.all(
+                [150n, 151n].map(id => telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, 'active'))
+            );
             yield* db.insert(signup).values([
                 { sessionId, personId: others[0] ?? '', status: 'in' },
                 { sessionId, personId: account, status: 'waitlisted', updatedAt: new Date('2026-11-01T00:00:00Z') },
@@ -313,7 +341,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
             yield* db.execute(
                 `insert into comms.telegram_poll (poll_id, chat_id, message_id, session_id, options) values ('promote', -1, 1, '${sessionId}', '["in","gk","out"]')`
             );
-            const target = yield* requireSession(communityId, sessionId);
+            const target = yield* sessionService.require(communityId, sessionId);
             yield* updateSession(target, { capacityMax: 2 }, 'Europe/Vienna', null);
             const afterIncrease = yield* rosterOf(sessionId);
             expect(afterIncrease.filter(player => player.personId === account).map(player => player.status)).toEqual(['in']);
@@ -326,9 +354,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('moves a username to the account that shows it last', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
-            yield* upsertTelegramUser({ id: 160n, firstName: 'Old', username: 'Striker' });
-            yield* upsertTelegramUser({ id: 161n, firstName: 'New', username: 'striker' });
+            yield* telegramAccountService.upsert({ id: 160n, firstName: 'Old', username: 'Striker' });
+            yield* telegramAccountService.upsert({ id: 161n, firstName: 'New', username: 'striker' });
             const rows = yield* db.select().from(telegramAccount).where(eq(telegramAccount.tgUserId, 160n));
             const [owner] = yield* db.select().from(telegramAccount).where(eq(telegramAccount.tgUserId, 161n));
 
@@ -354,12 +384,19 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('confirms only the nicknames of the merged person and leaves vote links of the other alone', () =>
         recordTelegram(function* () {
+            const personMergeService = yield* PersonMergeService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId } = yield* seeded('merge-names-fc', 190n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const byId = (norm: string) => eq(personAlias.id, aliasId(norm));
             const [merged] = yield* db.select().from(personAlias).where(byId('олег'));
             yield* db.update(personAlias).set({ personId: account, resolution: 'vote' }).where(byId('гонзо'));
-            yield* mergePeople({ communityId, fromPersonId: merged?.personId ?? '', intoPersonId: account, actorPersonId: null });
+            yield* personMergeService.merge({
+                communityId,
+                fromPersonId: merged?.personId ?? '',
+                intoPersonId: account,
+                actorPersonId: null
+            });
             const [kept] = yield* db.select().from(personAlias).where(byId('гонзо'));
             const [confirmed] = yield* db.select().from(personAlias).where(byId('олег'));
 
@@ -371,6 +408,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('hides persons left behind by a removed nickname from search and rankings', () =>
         recordTelegram(function* () {
+            const personService = yield* PersonService;
+
+            const statisticService = yield* StatisticService;
+
             const db = yield* DbService;
             const { communityId } = yield* seeded('orphan-fc', 200n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const [orphan] = yield* db.insert(person).values({ displayName: 'Сирота', source: 'import' }).returning({ id: person.id });
@@ -383,23 +424,30 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
                 .where(eq(person.id, orphan?.id ?? ''));
 
             expect(stored?.displayName).toBe('Сирота');
-            expect(yield* searchPeople(communityId, 'Сирота', 10)).toEqual([]);
+            expect(yield* personService.search(communityId, 'Сирота', 10)).toEqual([]);
             expect(Object.keys(yield* gamesOf(communityId))).not.toContain('Сирота');
-            expect(yield* inactivePlayers(communityId, { notSince: '2027-01-01', minGames: 0, limit: 50 })).not.toContainEqual(
-                expect.objectContaining({ name: 'Сирота' })
-            );
+            expect(
+                yield* statisticService.inactivePlayers(communityId, { notSince: '2027-01-01', minGames: 0, limit: 50 })
+            ).not.toContainEqual(expect.objectContaining({ name: 'Сирота' }));
         })
     );
 
     it.effect('undoes a link after the guest was merged into the linked player', () =>
         recordTelegram(function* () {
+            const personMergeService = yield* PersonMergeService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId } = yield* seeded('undo-merge-fc', 220n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const target = { communityId, aliasId: aliasId('гонзо'), actorPersonId: null };
             const aliasNow = () => db.select().from(personAlias).where(eq(personAlias.id, target.aliasId));
             const [before] = yield* aliasNow();
             yield* linkAlias({ ...target, personId: account });
-            yield* mergePeople({ communityId, fromPersonId: before?.guestPersonId ?? '', intoPersonId: account, actorPersonId: null });
+            yield* personMergeService.merge({
+                communityId,
+                fromPersonId: before?.guestPersonId ?? '',
+                intoPersonId: account,
+                actorPersonId: null
+            });
             const [merged] = yield* aliasNow();
             yield* unlinkAlias(target);
             const [undone] = yield* aliasNow();
@@ -413,6 +461,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('confirms both nicknames when two players without Telegram are merged', () =>
         recordTelegram(function* () {
+            const personMergeService = yield* PersonMergeService;
+
             const db = yield* DbService;
             const { communityId, aliasId } = yield* seeded('merge-guests-fc', 230n, '🟢Я, Гонзо\n🔵Семён');
             const [olegPerson] = yield* db.insert(person).values({ displayName: 'Олег', source: 'import' }).returning({ id: person.id });
@@ -425,7 +475,12 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
                 .from(personAlias)
                 .where(eq(personAlias.id, aliasId('гонзо')));
             const survivor = gonzo?.personId ?? '';
-            yield* mergePeople({ communityId, fromPersonId: oleg?.personId ?? '', intoPersonId: survivor, actorPersonId: null });
+            yield* personMergeService.merge({
+                communityId,
+                fromPersonId: oleg?.personId ?? '',
+                intoPersonId: survivor,
+                actorPersonId: null
+            });
             const merged = yield* db.select().from(personAlias).where(eq(personAlias.personId, survivor));
 
             expect(merged.map(({ aliasNorm, resolution }) => `${aliasNorm} ${resolution}`).toSorted()).toEqual([
@@ -438,6 +493,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('takes the community lock before it reads, in every change of links, people and teams', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const personMergeService = yield* PersonMergeService;
+
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const slug = 'lock-order-fc';
             const { communityId, account, aliasId, sessionId } = yield* seeded(slug, 240n, '🟢Я, Гонзо\n🔵Олег, Семён');
@@ -447,14 +507,16 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
                 .from(lineupEntry)
                 .where(and(eq(lineupEntry.aliasId, aliasId('олег')), eq(lineupEntry.sessionId, sessionId)));
             const entryTarget = { communityId, entryId: entry?.id ?? '', actorPersonId: null };
-            const other = yield* syncMember(communityId, { id: 249n, firstName: 'Second' }, 'active');
-            const target = yield* requireSession(communityId, sessionId);
+            const other = yield* telegramAccountService.syncMember(communityId, { id: 249n, firstName: 'Second' }, 'active');
+            const target = yield* sessionService.require(communityId, sessionId);
             const firstStatements = [
                 yield* firstStatementOf(linkAlias({ ...alias, personId: account })),
                 yield* firstStatementOf(unlinkAlias(alias)),
                 yield* firstStatementOf(linkEntry({ ...entryTarget, personId: account })),
                 yield* firstStatementOf(unlinkEntry(entryTarget)),
-                yield* firstStatementOf(mergePeople({ communityId, fromPersonId: other, intoPersonId: account, actorPersonId: null })),
+                yield* firstStatementOf(
+                    personMergeService.merge({ communityId, fromPersonId: other, intoPersonId: account, actorPersonId: null })
+                ),
                 yield* firstStatementOf(
                     publishLineup({
                         communityId: target.communityId,
@@ -507,9 +569,11 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('records approvals and rejections and refuses to touch periods of another player', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId, sessionId } = yield* seeded('decide-fc', 270n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* syncMember(communityId, { id: 279n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(communityId, { id: 279n, firstName: 'Second' }, 'active');
             const gonzo = { communityId, aliasId: aliasId('гонзо'), actorPersonId: account };
             const linksOf = (id: string) => db.select(linkColumns).from(aliasLink).where(eq(aliasLink.aliasId, id));
             yield* linkAlias({ ...gonzo, personId: account });
@@ -550,17 +614,21 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('moves decisions in a merge and refuses contradicting ones', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+            const personMergeService = yield* PersonMergeService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId } = yield* seeded('merge-decide-fc', 290n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* syncMember(communityId, { id: 299n, firstName: 'Second' }, 'active');
-            const third = yield* syncMember(communityId, { id: 298n, firstName: 'Third' }, 'active');
+            const second = yield* telegramAccountService.syncMember(communityId, { id: 299n, firstName: 'Second' }, 'active');
+            const third = yield* telegramAccountService.syncMember(communityId, { id: 298n, firstName: 'Third' }, 'active');
             const row = { communityId, aliasId: aliasId('гонзо'), method: 'owner_list' as const, status: 'approved' as const };
             yield* db.insert(aliasLink).values([
                 { ...row, personId: account, during: '[2025-01-01,2025-06-01)' },
                 { ...row, personId: second, during: '[2025-03-01,2025-12-01)' },
                 { ...row, personId: third, during: '[2025-03-01,2025-04-01)', status: 'rejected' }
             ]);
-            const merge = (fromPersonId: string) => mergePeople({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
+            const merge = (fromPersonId: string) =>
+                personMergeService.merge({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
             yield* merge(second);
             const moved = yield* db.select(linkColumns).from(aliasLink).where(eq(aliasLink.personId, account));
             const refused = yield* Effect.flip(merge(third));
@@ -616,13 +684,15 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('refuses to replace a whole link by votes that was approved', () =>
         recordTelegram(function* () {
+            const telegramAccountService = yield* TelegramAccountService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId, organizer, sessionId } = yield* seeded(
                 'approved-whole-fc',
                 310n,
                 '🟢Я, Гонзо\n🔵Олег, Семён'
             );
-            const second = yield* syncMember(communityId, { id: 319n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(communityId, { id: 319n, firstName: 'Second' }, 'active');
             const id = aliasId('гонзо');
             yield* db.update(personAlias).set({ personId: account, resolution: 'vote' }).where(eq(personAlias.id, id));
             yield* db
@@ -646,6 +716,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
 
     it.effect('approves the nickname of a merged player and refuses one that was rejected for the survivor', () =>
         recordTelegram(function* () {
+            const personMergeService = yield* PersonMergeService;
+
             const db = yield* DbService;
             const { communityId, account, aliasId } = yield* seeded('merge-approve-fc', 330n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const personOf = Effect.fn('test.personOf')(function* (norm: string) {
@@ -664,7 +736,8 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
                 method: 'admin',
                 status: 'rejected'
             });
-            const merge = (fromPersonId: string) => mergePeople({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
+            const merge = (fromPersonId: string) =>
+                personMergeService.merge({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
             yield* merge(yield* personOf('гонзо'));
             const refused = yield* Effect.flip(merge(yield* personOf('олег')));
             const links = yield* db

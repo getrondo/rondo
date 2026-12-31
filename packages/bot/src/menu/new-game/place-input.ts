@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
-import { createVenue, findVenueByName, updateVenue } from '@rondo/core/venues/venue.service';
+import { VenueService, TelegramAccountService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { parseMapLink } from '../../utils/parse-map-link.util';
@@ -13,17 +12,19 @@ import type { TypedInput } from './draft';
 import type { DraftSchema } from '@rondo/contracts';
 
 export const placeOfName = Effect.fn('Bot.placeOfName')(function* (user: MenuUser, name: string, actorPersonId: string | null) {
-    const known = yield* findVenueByName(user.communityId, name);
+    const venueService = yield* VenueService;
+
+    const known = yield* venueService.findByName(user.communityId, name);
 
     if (isDefined(known)) {
         if (known.status !== 'active') {
-            yield* updateVenue({ communityId: user.communityId, venueId: known.id, patch: { active: true }, actorPersonId });
+            yield* venueService.update({ communityId: user.communityId, venueId: known.id, patch: { active: true }, actorPersonId });
         }
 
         return known.id;
     }
 
-    return yield* createVenue({ communityId: user.communityId, name, actorPersonId });
+    return yield* venueService.create({ communityId: user.communityId, name, actorPersonId });
 });
 
 const locate = (input: TypedInput) => {
@@ -46,7 +47,11 @@ export const applyPlaceInput = Effect.fn('Bot.applyPlaceInput')(function* (
     draft: typeof DraftSchema.cases.new.Type,
     input: TypedInput
 ) {
-    const actorPersonId = yield* personIdOfTelegramUser(user.tgUserId);
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const venueService = yield* VenueService;
+
+    const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
     const data = yield* loadNewGameData(user);
 
     if (draft.view === 'venue_name') {
@@ -68,7 +73,7 @@ export const applyPlaceInput = Effect.fn('Bot.applyPlaceInput')(function* (
         return { ...draft, notice: 'badLink' };
     }
 
-    yield* updateVenue({ communityId: user.communityId, venueId: draft.venueId, patch, actorPersonId });
+    yield* venueService.update({ communityId: user.communityId, venueId: draft.venueId, patch, actorPersonId });
 
     return applyOp(draft, 'ms', '', data);
 });

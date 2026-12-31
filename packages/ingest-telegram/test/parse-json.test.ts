@@ -1,6 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
-import { extractLineup } from '@rondo/core/extract/extract-lineup';
-import { makeVenueMatcher } from '@rondo/core/extract/extract-poll';
+import { extractLineup, makeVenueMatcher } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { parseJsonExport } from '../src/parse/parse-json-export';

@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { createSession } from '@rondo/core/sessions/session.service';
+import { SessionService } from '@rondo/core';
 import { DbService, lineupEntry } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
@@ -98,8 +98,10 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
 
     it.effect('offers no delete for a game the menu did not create, even after the bot posted its poll', () =>
         record(function* ({ recorder }) {
+            const sessionService = yield* SessionService;
+
             const { communityId, north } = yield* seedSeason('r4-delete-provenance', { groupChatId: -22_005, adminId: 2205 });
-            yield* createSession({
+            yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-11-28',

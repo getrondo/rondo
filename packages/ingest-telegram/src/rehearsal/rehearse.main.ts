@@ -1,7 +1,7 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { isEmptyArray } from '@rnw-community/shared';
-import { assertLocal } from '@rondo/core/testing/assert-local';
+import { assertLocal, CoreLayer } from '@rondo/core';
 import { DbService } from '@rondo/db';
 import { runMigrations } from '@rondo/db/migration';
 import * as Config from 'effect/Config';
@@ -34,4 +34,6 @@ const rehearsal = Effect.gen(function* () {
 
 const guard = Layer.effectDiscard(Config.String('DATABASE_URL').pipe(Effect.flatMap(databaseUrl => assertLocal(databaseUrl))));
 
-NodeRuntime.runMain(rehearsal.pipe(Effect.provide([NodeServices.layer, DbService.layer.pipe(Layer.provide(guard))])));
+NodeRuntime.runMain(
+    rehearsal.pipe(Effect.provide([NodeServices.layer, CoreLayer.pipe(Layer.provideMerge(DbService.layer.pipe(Layer.provide(guard))))]))
+);

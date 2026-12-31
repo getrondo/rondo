@@ -1,11 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
+import { type TelegramSnapshotInterface, PersonService, NicknameMaskService, RosterService } from '@rondo/core';
 import { applyApproved } from '@rondo/core/identity/apply-approved';
 import { countOccurrences } from '@rondo/core/identity/count-occurrences';
 import { loadDirectory } from '@rondo/core/identity/load-directory';
-import { scrubErasedEntries } from '@rondo/core/identity/mask-erased';
-import { refreshNames } from '@rondo/core/identity/refresh-names';
 import { linkByVotes, releaseVoteLinks } from '@rondo/core/identity/vote-links';
-import { alignGuests } from '@rondo/core/roster/align-guests';
 import { markUndecidedTeams } from '@rondo/core/roster/mark-undecided-teams';
 import { DbService } from '@rondo/db';
 import * as Effect from 'effect/Effect';
@@ -23,11 +21,10 @@ import { removeUnusedNicknames } from './remove-unused-nicknames';
 
 import type { ImportPlan } from '../extract/assemble-plan';
 import type { CommunitySettingsSchema } from '@rondo/contracts';
-import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
 
 interface LoadOptions {
     readonly fileSha256: string;
-    readonly snapshot?: TelegramSnapshot | undefined;
+    readonly snapshot?: TelegramSnapshotInterface | undefined;
     readonly allowRemoval?: boolean | undefined;
     readonly acknowledgeLive?: boolean | undefined;
 }
@@ -48,6 +45,11 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
 
     return yield* db.transaction(transaction =>
         Effect.gen(function* () {
+            const rosterService = yield* RosterService;
+
+            const personService = yield* PersonService;
+            const nicknameMaskService = yield* NicknameMaskService;
+
             const communityId = yield* upsertCommunity(transaction, config);
             const { plan, snapshot } = yield* maskErased(communityId, imported, importedSnapshot);
             const context = { transaction, communityId, config, plan, snapshot, allowRemoval };
@@ -64,10 +66,10 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
             const approved = yield* applyApproved(communityId);
             const links = yield* linkByVotes(communityId, isDefined(config.otherChats));
             yield* markUndecidedTeams(communityId);
-            yield* alignGuests(communityId);
+            yield* rosterService.alignGuests(communityId);
             yield* removeUnusedNicknames(context);
-            yield* refreshNames(released);
-            yield* scrubErasedEntries(communityId);
+            yield* personService.refreshNames(released);
+            yield* nicknameMaskService.scrubEntries(communityId);
             const fixtures = yield* insertMoneyAndLeague(context, reference.venueIdByKey);
             const stats = {
                 sessions: plan.sessions.length,

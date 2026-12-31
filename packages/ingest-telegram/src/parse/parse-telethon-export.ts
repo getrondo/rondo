@@ -5,8 +5,7 @@ import * as Schema from 'effect/Schema';
 import { decodeUsers, linesOf, mergeUsers, voteChoice } from './parse-snapshot';
 
 import type { SnapshotUsersSchema } from '@rondo/contracts';
-import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-import type { SnapshotVote, TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
+import type { TelegramMessageType, SnapshotVoteInterface, TelegramSnapshotInterface } from '@rondo/core';
 
 type SnapshotUser = (typeof SnapshotUsersSchema.Type)[number];
 
@@ -62,7 +61,7 @@ const toMessage = (
     raw: Message,
     users: ReadonlyMap<number, SnapshotUser>,
     votersOf: (messageId: number, option: string) => number
-): TelegramMessage => {
+): TelegramMessageType => {
     const text = raw.message ?? '';
     const authorId = raw.from_id?.user_id;
     const forwardedFromId = raw.fwd_from?.from_id?.user_id;
@@ -108,7 +107,7 @@ export const parseTelethonExport = Effect.fn('IngestTelegram.parseTelethonExport
     const votersOf = (messageId: number, option: string): number =>
         (castByMessage.get(messageId) ?? []).filter(({ options }) => options.includes(option)).length;
     const polls = raw.flatMap(({ id, media }) => (isDefined(media?.poll) ? [{ messageId: id, poll: media.poll }] : []));
-    const votes = new Map<string, SnapshotVote>();
+    const votes = new Map<string, SnapshotVoteInterface>();
 
     for (const { messageId, poll } of polls) {
         for (const { peer, options, date } of castByMessage.get(messageId) ?? []) {
@@ -127,6 +126,6 @@ export const parseTelethonExport = Effect.fn('IngestTelegram.parseTelethonExport
             users,
             pollIdByMessage: new Map(polls.map(({ messageId, poll }) => [messageId, poll.id])),
             votes: [...votes.values()]
-        } satisfies TelegramSnapshot
+        } satisfies TelegramSnapshotInterface
     };
 });

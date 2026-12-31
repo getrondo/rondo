@@ -11,7 +11,7 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { ActionFailedError } from '../../src/error/action-failed.error.ts';
+import { ActionFailedError } from '../../src/@generic/error/action-failed.error.ts';
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 
 const sessionId = 'game';

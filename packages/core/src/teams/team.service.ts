@@ -3,19 +3,19 @@ import { DbService, homeColour, person, rating } from '@rondo/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { recordAudit } from '../audit/record-audit';
-import { ActionFailedError } from '../error/action-failed.error';
-import { footballActivity } from '../sessions/session.service';
-import { plainText } from '../utils/plain-text.util';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { plainText } from '../@generic/util/plain-text.util.ts';
+import { AuditService } from '../audit/service/audit.service.ts';
+import { solveColoured } from '../balance/util/solve-coloured.util.ts';
+import { SessionService } from '../session/service/session.service.ts';
 
 import { initialState, syncRoster, withChange } from './draft-state';
-import { solveColoured } from './home-colours';
 import { planLineup } from './lineup-plan';
 import { publishLineup } from './publish-lineup';
 import { changeDraft, coloursOf, openDraft, solverInputFor, usualTeamCount } from './team-draft.service';
 import { loadTeamInputs, tierLevel } from './team-inputs';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 import type { Approval } from '../telegram/write-to-chat';
 import type { TeamInputs, Tier } from './interface/team-inputs.interface';
 import type { ActionSchema, BadgeColourEnum, DraftStateSchema, LocaleEnum } from '@rondo/contracts';
@@ -59,7 +59,7 @@ export const publishTeamsAction = Effect.fn('Core.publishTeamsAction')(function*
     readonly teamCount: number | null;
     readonly locale: `${LocaleEnum}`;
     readonly privateChatId: number | null;
-    readonly fallback: Option.Option<GroupTarget>;
+    readonly fallback: Option.Option<GroupTargetInterface>;
     readonly actorPersonId: string | null;
 }) {
     const opened = yield* openDraft(input.communityId, input.sessionId, input.actorPersonId);
@@ -89,7 +89,7 @@ export const executePublishTeams = Effect.fn('Core.executePublishTeams')(functio
         readonly locale: `${LocaleEnum}`;
         readonly actorPersonId: string | null;
         readonly privateChatId: number | null;
-        readonly fallback: Option.Option<GroupTarget>;
+        readonly fallback: Option.Option<GroupTargetInterface>;
         readonly approval: Approval;
     }
 ) {
@@ -121,8 +121,12 @@ export const setSeedRating = Effect.fn('Core.setSeedRating')(function* (input: {
     readonly level: number;
     readonly actorPersonId: string | null;
 }) {
+    const sessionService = yield* SessionService;
+
+    const auditService = yield* AuditService;
+
     const db = yield* DbService;
-    const activityId = yield* footballActivity(input.communityId);
+    const activityId = yield* sessionService.footballActivity(input.communityId);
 
     yield* db
         .insert(rating)
@@ -131,7 +135,7 @@ export const setSeedRating = Effect.fn('Core.setSeedRating')(function* (input: {
     yield* db
         .delete(rating)
         .where(and(eq(rating.personId, input.personId), eq(rating.activityId, activityId), eq(rating.model, 'openskill_pl')));
-    yield* recordAudit({
+    yield* auditService.record({
         communityId: input.communityId,
         actorPersonId: input.actorPersonId,
         action: 'rating.seed',
@@ -153,9 +157,13 @@ export const setHomeColour = Effect.fn('Core.setHomeColour')(function* (input: {
     readonly colour: `${BadgeColourEnum}` | null;
     readonly actorPersonId: string | null;
 }) {
+    const sessionService = yield* SessionService;
+
+    const auditService = yield* AuditService;
+
     const db = yield* DbService;
     const { personId, colour } = input;
-    const activityId = yield* footballActivity(input.communityId);
+    const activityId = yield* sessionService.footballActivity(input.communityId);
 
     if (isDefined(colour)) {
         yield* db.transaction(() =>
@@ -179,7 +187,7 @@ export const setHomeColour = Effect.fn('Core.setHomeColour')(function* (input: {
         yield* db.delete(homeColour).where(and(eq(homeColour.personId, personId), eq(homeColour.activityId, activityId)));
     }
 
-    yield* recordAudit({
+    yield* auditService.record({
         communityId: input.communityId,
         actorPersonId: input.actorPersonId,
         action: 'player.home_colour',

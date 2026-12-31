@@ -4,11 +4,13 @@ import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { createSession } from '../src/sessions/session.service';
+import { SessionService } from '../src/session/service/session.service.ts';
 import { forwardPoll } from '../src/signups/forward-poll';
-import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
-import { seedCommunity, seedConfig } from '../src/testing/seed-community';
+import { CoreTestLayer } from '../src/testing.ts';
+import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
+import { linkGroup } from '../src/testing/util/link-group.util.ts';
+import { seedCommunity } from '../src/testing/util/seed-community.util.ts';
+import { seedConfig } from '../src/testing/util/seed-config.util.ts';
 
 const second = { chatId: -7301n, topicId: null };
 
@@ -22,13 +24,15 @@ const record = recordingTest(() => {
     return { recorder, forwardsTo };
 });
 
-layer(recordedTelegramDbLayer, { timeout: 60_000 })('forward claims', it => {
+layer(CoreTestLayer, { timeout: 60_000 })('forward claims', it => {
     it.effect('claims a group once, keeps the claim when the result is unknown and frees it after a refusal', () =>
         record(function* ({ recorder, forwardsTo }) {
+            const sessionService = yield* SessionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('forward-claim-fc'));
             yield* linkGroup(communityId, { chatId: Number(second.chatId) });
-            const sessionId = yield* createSession({
+            const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
                 localDate: '2026-12-05',

@@ -1,10 +1,8 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { SnapshotMessageSchema, SnapshotUsersSchema, SnapshotVotesSchema } from '@rondo/contracts';
-import { answerChoice } from '@rondo/core/extract/poll-answers';
+import { answerChoice, type SnapshotVoteInterface, type TelegramSnapshotInterface, type VoteChoiceType } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-
-import type { SnapshotVote, TelegramSnapshot, VoteChoice } from '@rondo/core/model/telegram-snapshot.model';
 
 type SnapshotUser = (typeof SnapshotUsersSchema.Type)[number];
 
@@ -16,7 +14,7 @@ interface SnapshotFiles {
 
 type Answers = NonNullable<(typeof SnapshotMessageSchema.Type)['poll']>['answers'];
 
-export const voteChoice = (answers: Answers, options: readonly string[]): VoteChoice => {
+export const voteChoice = (answers: Answers, options: readonly string[]): VoteChoiceType => {
     const choices = new Set(
         options.map(option =>
             answerChoice(
@@ -69,7 +67,7 @@ export const parseSnapshot = Effect.fn('IngestTelegram.parseSnapshot')(function*
     const messages = yield* Effect.all(linesOf(files.messages).map(line => decodeMessage(quotePollId(line))));
     const ballots = yield* Effect.all(files.votes.flatMap(file => linesOf(file)).map(line => decodeVotes(line)));
     const pollByMessage = new Map(messages.flatMap(({ id, poll }) => (isDefined(poll) ? [[id, poll] as const] : [])));
-    const votes = new Map<string, SnapshotVote>();
+    const votes = new Map<string, SnapshotVoteInterface>();
 
     for (const { message, votes: cast } of ballots) {
         const poll = pollByMessage.get(message);
@@ -91,5 +89,5 @@ export const parseSnapshot = Effect.fn('IngestTelegram.parseSnapshot')(function*
         pollIdByMessage: new Map([...pollByMessage].map(([messageId, poll]) => [messageId, poll.id])),
         topicByMessage: new Map(messages.flatMap(({ id, topic }) => (isDefined(topic) ? [[id, topic] as const] : []))),
         votes: [...votes.values()]
-    } satisfies TelegramSnapshot;
+    } satisfies TelegramSnapshotInterface;
 });

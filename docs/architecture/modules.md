@@ -104,22 +104,29 @@ The package root exports the service and the tables used outside the package. Th
 
 ## packages/core
 
-No root module: `src/index.ts` exports what other workspaces use, and `./testing` the shared test kit. A module imports only from lower layers. This was checked by script against today's imports: no cycle between modules or services.
+The package root exports the cross-workspace API. Layers 1–4 use the module layout. Later layers keep their folder exports until they move. Each domain module imports only from lower layers.
+
+The `core` root module composes `CoreLayer`, its inferred service union and the two database test layers. The web runtime, scripts and tests supply the database at the edge. The `testing` module backs the public `./testing` entry so consumers never import from a test directory. Test helpers specific to core stay under `test`. The erase command lives in `script/erase.ts`.
+
+| Layer | Module | Responsibility |
+| --- | --- | --- |
+| 1 | `@generic` | dates, text, locale, badges, errors, shared targets |
+| 1 | `audit` | write the audit log |
+| 1 | `post` | what the bot has posted: polls, lists, stale marks |
+| 2 | `message` | turn a group message into facts, pure |
+| 2 | `session` | one game: create, read, cancel, times, places |
+| 2 | `venue` | places and their other names |
+| 2 | `balance` | split players into fair teams, pure |
+| 2 | `statistic` | participation and coverage |
+| 3 | `person` | people, accounts, names, merge, erasure |
+| 3 | `suggestion` | the likely next game |
+| 4 | `community` | settings, linked groups, who may decide |
+| 4 | `lineup` | stored squads and attendance |
+
+`post` owns the open-poll query used for suggestions. `person` owns names, and `lineup` owns the unsigned squad query and entry rows. The participation and erasure services each hide their internal SQL behind a private repository. Publishing and delivery claims share the same clock reading.
 
 | Layer | Module | Responsibility | Takes |
 | --- | --- | --- | --- |
-| 1 | `@generic` | dates, text, locale, badges, errors, shared targets | `utils`, `i18n`, `error`, dates and `normalizeAlias` of `extract`, badges, `interface/{chat-button,group-target}` |
-| 1 | `audit` | write the audit log | `audit` |
-| 1 | `post` | what the bot has posted: polls, lists, stale marks | `record/mark-post-stale`, `signups/{poll-chats,latest-votes}` |
-| 2 | `message` | turn a group message into facts, pure | `extract` with its fact types, `model`, `roster/host-of`, the default guest patterns of `config` |
-| 2 | `session` | one game: create, read, cancel, times, places | `sessions` (rest) |
-| 2 | `venue` | places and their other names | `venues` |
-| 2 | `balance` | split players into fair teams, pure | `teams/{solve-teams,solver-*,habits,home-colours}` and their interfaces |
-| 2 | `statistic` | participation and coverage | `stats` |
-| 3 | `person` | people, accounts, names, merge, erasure | `people` (rest), `identity/{telegram-user,refresh-names,primary-account,release-usernames,mask-erased}`, `Alias` of `interface/directory` |
-| 3 | `suggestion` | the likely next game | `menu/{game-history,game-suggestions,past-game}` |
-| 4 | `community` | settings, linked groups, who may decide | `community` (rest), `access`, `config` |
-| 4 | `lineup` | stored squads and attendance | `roster/{sync-session-roster,align-guests}`, squad queries, `publish-claim` and `TeamPlacement` of `teams` |
 | 5 | `alias` | nickname to person | `identity` (rest), `people/alias-links`, `interface/directory` (rest) |
 | 5 | `chat` | the only writer to groups | `telegram`, `record/deliver-post`, `interface/poll` |
 | 6 | `signup` | poll, votes, seats, queue, guests, player list | `signups` (rest) |

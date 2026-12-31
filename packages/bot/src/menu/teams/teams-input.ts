@@ -1,8 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, type DraftStateSchema, type PasteSchema } from '@rondo/contracts';
+import { badgeOfColour } from '@rondo/core';
 import { consumeAdminState, loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
 import { addGuests } from '@rondo/core/signups/roster.service';
-import { badgeOfColour } from '@rondo/core/teams/badges';
 import { playersOf, setColour, teamIndexOf, withChange, movePlayers } from '@rondo/core/teams/draft-state';
 import { applyPaste, choose, isSameName, openQuestion, parsePaste, resolvePaste } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, loadDraft, lockedVersion } from '@rondo/core/teams/team-draft.service';

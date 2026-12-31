@@ -1,6 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { Access } from '@rondo/core/access/admin-access';
-import { recipientsOf } from '@rondo/core/access/recipients-of';
+import { AccessService } from '@rondo/core';
 import { DbService } from '@rondo/db';
 import { sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -25,13 +24,13 @@ const claimNotice = Effect.fn('Bot.claimOwnerNotice')(function* (notice: OwnerNo
 
 // One private message a day about each kind of trouble, a number and never a name or a text
 const notifyOwners = Effect.fn('Bot.notifyOwners')(function* (notice: OwnerNotice, count: number, now: Date) {
-    const access = yield* Access;
+    const accessService = yield* AccessService;
 
     if (count === 0 || !(yield* claimNotice(notice, now))) {
         return;
     }
 
-    for (const owner of yield* recipientsOf([...access.ownerTgUserIds])) {
+    for (const owner of yield* accessService.recipientsOf([...accessService.ownerTgUserIds])) {
         yield* sendPrivate(Number(owner.tgUserId), menuText(owner.locale, notice, { count })).pipe(
             Effect.catchTag('TelegramApiError', error => Effect.logWarning('[owners] not reached', { isUncertain: error.isUncertain }))
         );

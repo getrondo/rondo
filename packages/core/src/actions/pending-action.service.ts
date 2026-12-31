@@ -11,11 +11,12 @@ import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 
 import { requestLeaseMs } from '../@generic/constant/request-lease-ms.constant.ts';
-import { approverOf, isApproverOf } from '../community/group-settings';
-import { ActionFailedError, failureOf } from '../error/action-failed.error';
+import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
+import { addMillis } from '../@generic/util/add-millis.util.ts';
+import { failureOf } from '../@generic/util/failure-of.util.ts';
+import { GroupSettingsService } from '../community/service/group-settings.service.ts';
 import { isStillShown, withNotice } from '../notify/notice-preview';
-import { findSameGame } from '../sessions/session.service';
-import { addMillis } from '../utils/add-millis.util';
+import { SessionService } from '../session/service/session.service.ts';
 
 import { describeAction } from './describe-action';
 import { kickoffOf, runAdminAction } from './execute-action';
@@ -98,15 +99,18 @@ const passOn = Effect.fn('Core.passOn')(function* (
     action: typeof ActionSchema.Type,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
+    const db = yield* DbService;
+    const settings = yield* GroupSettingsService;
+    const sessions = yield* SessionService;
+
     const groups = isDefined(proposed.approverTgUserId) ? [] : yield* groupsTouched(action, context);
 
     if (!isNotEmptyArray(groups)) {
         return null;
     }
 
-    const db = yield* DbService;
     const { id, summary, requestedByTgUserId: requestedBy } = proposed;
-    const approver = yield* approverOf(proposed.communityId).pipe(Effect.map(found => Option.getOrNull(found)));
+    const approver = yield* settings.approverOf(proposed.communityId).pipe(Effect.map(Option.getOrNull));
 
     if (!isDefined(approver)) {
         return yield* ActionFailedError.make({ failure: { code: 'no_approver' } });
@@ -116,7 +120,7 @@ const passOn = Effect.fn('Core.passOn')(function* (
         return null;
     }
 
-    const existing = action._tag === 'create_session' ? yield* findSameGame({ ...action, ...context }) : Option.none();
+    const existing = action._tag === 'create_session' ? yield* sessions.findSameGame({ ...action, ...context }) : Option.none();
 
     if (Option.isSome(existing)) {
         return yield* ActionFailedError.make({ failure: { code: 'game_exists', sessionId: existing.value } });
@@ -144,15 +148,17 @@ const isRequestOver = Effect.fn('Core.isRequestOver')(function* (
     action: typeof ActionSchema.Type,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
+    const settings = yield* GroupSettingsService;
+
     if (!isDefined(row.approverTgUserId)) {
         return false;
     }
 
     const kickoff = yield* kickoffOf(action, context);
 
-    return (
-        (isDefined(kickoff) && row.createdAt < kickoff && kickoff <= now) || !(yield* isApproverOf(row.approverTgUserId, row.communityId))
-    );
+    const started = isDefined(kickoff) && row.createdAt < kickoff && kickoff <= now;
+
+    return started || !(yield* settings.isApproverOf(row.approverTgUserId, row.communityId));
 });
 
 // What the approver saw is out of date: they get it as it is now, with a ✅ of its own
@@ -162,6 +168,8 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
     const db = yield* DbService;
+    const settings = yield* GroupSettingsService;
+
     if (yield* isRequestOver(proposed, action, { context, now })) {
         yield* db
             .update(pendingAction)
@@ -174,12 +182,12 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
         return null;
     }
 
-    const approver = yield* approverOf(proposed.communityId);
+    const approver = yield* settings.approverOf(proposed.communityId);
     if (Option.isNone(approver)) {
         return yield* ActionFailedError.make({ failure: { code: 'no_approver' } });
     }
 
-    const { id, requestedByTgUserId: requestedBy } = proposed;
+    const { id, requestedByTgUserId: requestedBy, approverTgUserId, expiresAt } = proposed;
     const replaced = yield* db
         .update(pendingAction)
         .set({ status: 'expired', result: { told: true } })
@@ -193,7 +201,6 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
     const fresh = yield* withNotice(action, context);
     const summary = yield* describeAction(fresh, approver.value.locale, proposed.communityId);
     const actionId = yield* proposeAction({ communityId: proposed.communityId, tgUserId: requestedBy, action: fresh, summary, now });
-    const { approverTgUserId, expiresAt } = proposed;
     yield* db.update(pendingAction).set({ approverTgUserId, expiresAt }).where(eq(pendingAction.id, actionId));
     const older = sql`${id} in (${pendingAction.id}::text, ${pendingAction.result} ->> 'fresh')`;
     const result = { told: true, fresh: actionId } satisfies typeof ActionResultSchema.Type;
@@ -229,11 +236,11 @@ const reportCutOff = Effect.fn('Core.reportCutOff')(function* (actionId: string,
     return row?.status === 'expired' ? ({ _tag: 'expired' } as const) : ({ _tag: 'missing' } as const);
 });
 
-export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
+export const decideAction = Effect.fn('Core.decideAction')(function* <Requirements>(input: {
     readonly actionId: string;
     readonly tgUserId: bigint;
     readonly confirm: boolean;
-    readonly context: (communityId: string, requester: bigint) => Effect.Effect<ActionContext, never, DbService>;
+    readonly context: (communityId: string, requester: bigint) => Effect.Effect<ActionContext, never, Requirements>;
     readonly now?: Date;
 }) {
     const db = yield* DbService;

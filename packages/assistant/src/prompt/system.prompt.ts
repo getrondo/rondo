@@ -1,4 +1,4 @@
-import { gameDurationMinutes } from '@rondo/core/sessions/local-time';
+import { gameDurationMinutes } from '@rondo/core';
 
 import type { LocaleEnum } from '@rondo/contracts';
 

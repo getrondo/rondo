@@ -4,13 +4,17 @@ import { escapeHtml, mentionHtml } from '@rondo/telegram';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { cancelReasonText, formatSessionLabel, text, type MessageKey } from '../i18n/messages';
-import { primaryAccount } from '../identity/primary-account';
-import { minimumOf, type SessionView } from '../sessions/session.model';
+import { cancelReasonText } from '../@generic/util/cancel-reason-text.util.ts';
+import { formatSessionLabel } from '../@generic/util/format-session-label.util.ts';
+import { text } from '../@generic/util/text.util.ts';
+import { primaryAccount } from '../person/util/primary-account.util.ts';
+import { minimumOf } from '../session/util/minimum-of.util.ts';
 import { addressHtml, placeOf } from '../signups/place-block';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
-import type { GroupTarget } from '../interface/group-target.interface';
+import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
+import type { MessageKeyType } from '../@generic/type/message-key.type.ts';
+import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
 import type { PromotedPlayer } from '../signups/signup.service';
 import type { LocaleEnum } from '@rondo/contracts';
 
@@ -28,7 +32,7 @@ const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
 });
 
 export const postHtml = (
-    target: GroupTarget,
+    target: GroupTargetInterface,
     html: string,
     { locale, approval }: { readonly locale: `${LocaleEnum}`; readonly approval: Approval }
 ) =>
@@ -42,15 +46,15 @@ export const postHtml = (
         }
     });
 
-const dayOf = (locale: `${LocaleEnum}`, game: SessionView): string =>
+const dayOf = (locale: `${LocaleEnum}`, game: SessionViewInterface): string =>
     formatSessionLabel(locale, { localDate: game.localDate, localTime: '' }).trim();
 
-const changeLine = (locale: `${LocaleEnum}`, icon: string, word: MessageKey, [before, after]: readonly [string, string]): string[] =>
+const changeLine = (locale: `${LocaleEnum}`, icon: string, word: MessageKeyType, [before, after]: readonly [string, string]): string[] =>
     before === after ? [] : [`${icon} ${text(locale, word)}: ${escapeHtml(before)} → ${escapeHtml(after)}`];
 
 export const sessionChangedHtml = Effect.fn('Core.sessionChangedHtml')(function* (input: {
-    readonly before: SessionView;
-    readonly after: SessionView;
+    readonly before: SessionViewInterface;
+    readonly after: SessionViewInterface;
     readonly locale: `${LocaleEnum}`;
 }) {
     const { before, after, locale } = input;
@@ -75,7 +79,7 @@ export const sessionChangedHtml = Effect.fn('Core.sessionChangedHtml')(function*
 });
 
 export const sessionCancelledHtml = Effect.fn('Core.sessionCancelledHtml')(function* (input: {
-    readonly target: SessionView;
+    readonly target: SessionViewInterface;
     readonly reason: string;
     readonly locale: `${LocaleEnum}`;
 }) {
@@ -89,9 +93,9 @@ export const sessionCancelledHtml = Effect.fn('Core.sessionCancelledHtml')(funct
 });
 
 export const notifyPromoted = Effect.fn('Core.notifyPromoted')(function* (input: {
-    readonly target: SessionView;
+    readonly target: SessionViewInterface;
     readonly promoted: readonly PromotedPlayer[];
-    readonly group: GroupTarget;
+    readonly group: GroupTargetInterface;
     readonly locale: `${LocaleEnum}`;
 }) {
     if (!isNotEmptyArray(input.promoted)) {

@@ -4,12 +4,26 @@
     "private": true,
     "type": "module",
     "exports": {
-        "./testing/seed-community": "./src/testing/seed-community.ts",
-        "./*": "./src/*.ts"
+        ".": "./src/index.ts",
+        "./testing": "./src/testing.ts",
+        "./actions/*": "./src/actions/*.ts",
+        "./identity/*": "./src/identity/*.ts",
+        "./interface/*": "./src/interface/*.ts",
+        "./live/*": "./src/live/*.ts",
+        "./menu/*": "./src/menu/*.ts",
+        "./notify/*": "./src/notify/*.ts",
+        "./people/*": "./src/people/*.ts",
+        "./record/*": "./src/record/*.ts",
+        "./roster/*": "./src/roster/*.ts",
+        "./sessions/*": "./src/sessions/*.ts",
+        "./signups/*": "./src/signups/*.ts",
+        "./teams/*": "./src/teams/*.ts",
+        "./telegram/*": "./src/telegram/*.ts",
+        "./community/chat-links": "./src/community/chat-links.ts"
     },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
-        "erase": "bun --env-file=../../.env src/people/erase.main.ts",
+        "erase": "bun --env-file=../../.env script/erase.ts",
         "typecheck": "bun check --no-script . test"
     },
     "dependencies": {
