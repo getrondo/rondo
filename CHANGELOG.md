@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/getrondo/rondo/compare/v1.1.0...v1.1.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **assistant:** check tool input and stop at the time limit ([#153](https://github.com/getrondo/rondo/issues/153)) ([d618944](https://github.com/getrondo/rondo/commit/d618944421a594fd30454515b53287a4b8d831b9))
+
 ## [1.1.0](https://github.com/getrondo/rondo/compare/v1.0.0...v1.1.0) (2026-12-31)
 
 
