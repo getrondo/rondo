@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { PostDeliveryService, PollAudienceService, ActionFailedError, CommunityService } from '@rondo/core';
-import { loadGame } from '@rondo/core/record/game-record.service';
+import { PostDeliveryService, PollAudienceService, ActionFailedError, CommunityService, GameRecordService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -35,9 +34,10 @@ export const postTargetOf = Effect.fn('Bot.postTargetOf')(function* (communityId
 export type PostTarget = Effect.Success<ReturnType<typeof postTargetOf>>;
 
 export const renderRecord = Effect.fn('Bot.renderRecord')(function* (sessionId: string) {
+    const gameRecordService = yield* GameRecordService;
     const communityService = yield* CommunityService;
 
-    const view = yield* loadGame(sessionId);
+    const view = yield* gameRecordService.load(sessionId);
     const locale = yield* communityService.groupLocaleOf(view.game.communityId);
     const boardLink = yield* boardLinkOf(sessionId);
 

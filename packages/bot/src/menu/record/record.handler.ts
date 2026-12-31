@@ -2,8 +2,15 @@ import { randomUUID } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { resolveLocale, type EntryBodySchema } from '@rondo/contracts';
-import { PostDeliveryService, plainText, TelegramAccountService, CommunityService } from '@rondo/core';
-import { addEntries, loadGame, requireRecorder, winnerOf, type GameView } from '@rondo/core/record/game-record.service';
+import {
+    PostDeliveryService,
+    plainText,
+    TelegramAccountService,
+    CommunityService,
+    winnerOf,
+    type GameViewInterface,
+    GameRecordService
+} from '@rondo/core';
 import { TelegramService, type CallbackQueryType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -30,11 +37,11 @@ interface Answer {
 }
 
 interface Tap {
-    readonly view: GameView;
+    readonly view: GameViewInterface;
     readonly user: CardUser;
     readonly args: readonly string[];
     readonly id: string;
-    readonly add: (body: typeof EntryBodySchema.Type) => ReturnType<typeof addEntries>;
+    readonly add: (body: typeof EntryBodySchema.Type) => ReturnType<GameRecordService['Service']['addEntries']>;
 }
 
 const notModified = /message is not modified/iu;
@@ -247,6 +254,7 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQue
 });
 
 const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType) {
+    const gameRecordService = yield* GameRecordService;
     const postDeliveryService = yield* PostDeliveryService;
     const communityService = yield* CommunityService;
     const telegramAccountService = yield* TelegramAccountService;
@@ -261,7 +269,7 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
 
     const { sessionId, op, args } = parsed;
     const now = yield* DateTime.nowAsDate;
-    const view = yield* loadGame(sessionId);
+    const view = yield* gameRecordService.load(sessionId);
     const chat = yield* communityService.findLinkedChat(BigInt(chatId));
 
     if (!Option.exists(chat, ({ communityId }) => communityId === view.game.communityId)) {
@@ -269,14 +277,15 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
     }
 
     const tapped = yield* telegramAccountService.personIdOf(BigInt(query.from.id));
-    const personId = yield* requireRecorder(view, tapped);
+    const personId = yield* gameRecordService.requireRecorder(view, tapped);
 
     if (isDefined(query.message) && !isDefined(query.message.ephemeral_message_id)) {
         yield* postDeliveryService.adopt(sessionId, BigInt(chatId), query.message.message_id);
     }
 
     const id = entryIdOf(query.id);
-    const add = (body: typeof EntryBodySchema.Type) => addEntries({ sessionId, personId, now, entries: [{ id, happenedAt: now, body }] });
+    const add = (body: typeof EntryBodySchema.Type) =>
+        gameRecordService.addEntries({ sessionId, personId, now, entries: [{ id, happenedAt: now, body }] });
     const answer: Answer = yield* answerTo(op, { view, user: { locale, personId }, args, id, add });
     const shown = isDefined(answer.screen)
         ? showAnswer(query, answer.screen).pipe(

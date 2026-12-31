@@ -10,23 +10,24 @@ import { instantToLocalDate } from '../@generic/util/instant-to-local-date.util.
 import { AliasLinkService } from '../alias/service/alias-link.service.ts';
 import { AccessService } from '../community/service/access.service.ts';
 import { CommunityService } from '../community/service/community.service.ts';
-import { deliverNotices } from '../notify/deliver-notices';
-import { previewedTargets, requirePreviewed } from '../notify/notice-preview';
+import { previewedTargets, requirePreviewed } from '../notify/notice-preview.ts';
 import { PersonMergeService } from '../person/service/person-merge.service.ts';
 import { PersonService } from '../person/service/person.service.ts';
+import { NoticeService } from '../schedule/service/notice.service.ts';
+import { ScheduleService } from '../schedule/service/schedule.service.ts';
+import { SessionDeletionService } from '../schedule/service/session-deletion.service.ts';
 import { SessionService } from '../session/service/session.service.ts';
 import { instantOf } from '../session/util/instant-of.util.ts';
 import { localTimeOf } from '../session/util/local-time-of.util.ts';
-import { deleteSession } from '../sessions/delete-session';
-import { updateSession } from '../sessions/update-session';
 import { PollAudienceService } from '../signup/service/poll-audience.service.ts';
 import { PollClosureService } from '../signup/service/poll-closure.service.ts';
 import { PollService } from '../signup/service/poll.service.ts';
-import { executePublishTeams, setSeedRating } from '../teams/team.service';
+import { TeamPreferenceService } from '../team/service/team-preference.service.ts';
+import { TeamService } from '../team/service/team.service.ts';
 import { VenueService } from '../venue/service/venue.service.ts';
 
 import type { ApprovalType } from '../chat/type/approval.type.ts';
-import type { ActionContext } from './action.model';
+import type { ActionContext } from './action.model.ts';
 import type { ActionResultSchema, ActionSchema } from '@rondo/contracts';
 
 interface Decision {
@@ -106,21 +107,24 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
     context: ActionContext,
     { approval }: Pick<Decision, 'approval'>
 ) {
+    const { execute } = yield* TeamService;
+    const { setSeedRating } = yield* TeamPreferenceService;
+    const noticeService = yield* NoticeService;
+    const scheduleService = yield* ScheduleService;
+    const { deleteGame } = yield* SessionDeletionService;
     const pollAudienceService = yield* PollAudienceService;
     const pollClosureService = yield* PollClosureService;
-
     const { linkAlias, unlinkAlias } = yield* AliasLinkService;
-
     const accessService = yield* AccessService;
-    const personMerge = yield* PersonMergeService;
-    const personService = yield* PersonService;
+    const { merge } = yield* PersonMergeService;
+    const { rename, create } = yield* PersonService;
     const sessions = yield* SessionService;
     const venueService = yield* VenueService;
 
     const { actorPersonId, communityId, groupLocale: locale } = context;
     const notify = (notice: Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>) =>
         notice.notify && isDefined(notice.preview)
-            ? deliverNotices({ approval, locale, html: notice.preview.html, targets: previewedTargets(notice) })
+            ? noticeService.deliver({ approval, locale, html: notice.preview.html, targets: previewedTargets(notice) })
             : Effect.void;
 
     switch (action._tag) {
@@ -133,7 +137,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             return yield* Effect.gen(function* () {
                 yield* requirePreviewed(action, context);
                 const before = yield* sessions.require(communityId, action.sessionId);
-                yield* updateSession(before, action, context.timezone, actorPersonId);
+                yield* scheduleService.update({ before, patch: action, timezone: context.timezone, actorPersonId });
                 yield* notify(action);
 
                 return { sessionId: action.sessionId };
@@ -151,7 +155,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             }).pipe(asResult);
         }
         case 'publish_teams': {
-            return yield* executePublishTeams(action, {
+            return yield* execute(action, {
                 communityId,
                 locale,
                 actorPersonId,
@@ -163,7 +167,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
         case 'delete_session': {
             const now = yield* DateTime.nowAsDate;
 
-            return yield* deleteSession({
+            return yield* deleteGame({
                 communityId,
                 sessionId: action.sessionId,
                 today: instantToLocalDate(now, context.timezone),
@@ -187,9 +191,10 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             }).pipe(asResult);
         }
         case 'merge_people': {
-            return yield* personMerge
-                .merge({ ...action, communityId, actorPersonId, decidedBy: approval.tgUserId })
-                .pipe(Effect.as({ personId: action.intoPersonId }), asResult);
+            return yield* merge({ ...action, communityId, actorPersonId, decidedBy: approval.tgUserId }).pipe(
+                Effect.as({ personId: action.intoPersonId }),
+                asResult
+            );
         }
         case 'link_alias': {
             return yield* linkAlias({ ...action, communityId, actorPersonId }).pipe(Effect.as({ personId: action.personId }), asResult);
@@ -198,9 +203,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             return yield* unlinkAlias({ ...action, communityId, actorPersonId }).pipe(Effect.as({ aliasId: action.aliasId }), asResult);
         }
         case 'rename_person': {
-            return yield* personService
-                .rename({ ...action, communityId, actorPersonId })
-                .pipe(Effect.as({ personId: action.personId }), asResult);
+            return yield* rename({ ...action, communityId, actorPersonId }).pipe(Effect.as({ personId: action.personId }), asResult);
         }
         case 'grant_admin': {
             return yield* accessService
@@ -211,7 +214,7 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             return yield* setSeedRating({ ...action, communityId, actorPersonId }).pipe(Effect.as({ personId: action.personId }), asResult);
         }
         case 'create_person': {
-            const personId = yield* personService.create({ displayName: action.displayName, communityId, actorPersonId });
+            const personId = yield* create({ displayName: action.displayName, communityId, actorPersonId });
 
             return { personId } satisfies ExecutionResult;
         }
@@ -243,7 +246,6 @@ const peopleIn = (action: typeof ActionSchema.Type): readonly string[] => {
 
 export const requireActionScope = Effect.fn('Core.requireActionScope')(function* (action: typeof ActionSchema.Type, communityId: string) {
     const { requireAlias } = yield* AliasLinkService;
-
     const personService = yield* PersonService;
     const sessions = yield* SessionService;
     const venueService = yield* VenueService;

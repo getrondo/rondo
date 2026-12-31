@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { loadGame, winnerOf } from '@rondo/core/record/game-record.service';
+import { winnerOf, GameRecordService } from '@rondo/core';
 import { DbService, gameEntry } from '@rondo/db';
 import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -43,6 +43,8 @@ const dice = (seed: number) => {
 layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evening from the poll to the record', it => {
     it.effect('plays a whole evening: game, votes, teams, kick-off, record, correction and a late goal', () =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const groupId = -6101;
             const { communityId } = yield* seedSeason('evening-whole', { groupChatId: groupId, adminId: 611 });
             const admin = conversation(recorder, adminNumbered(611));
@@ -94,7 +96,7 @@ layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             yield* setNow(kickOff + 26 * 60 * 60_000);
             yield* group.tap(third, 'Мої голи');
             yield* group.tapCard(third, '1');
-            const view = yield* loadGame(sessionId);
+            const view = yield* gameRecordService.load(sessionId);
             expect(view.players).toHaveLength(12);
             expect([...view.record.totals.values()].toSorted((left, right) => left - right)).toStrictEqual([1, 2]);
             expect(winnerOf(view)).toBe(2);
@@ -102,7 +104,7 @@ layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
 
             yield* setNow(kickOff + 31 * 24 * 60 * 60_000);
             yield* group.tap(first, 'Червоні');
-            expect(winnerOf(yield* loadGame(sessionId))).toBe(2);
+            expect(winnerOf(yield* gameRecordService.load(sessionId))).toBe(2);
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })
     );
@@ -137,6 +139,8 @@ layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
         { seed: 2026, adminId: 614, teams: 2 }
     ])('survives a chaotic evening of random taps and failing edits (seed $seed)', ({ seed, adminId, teams }) =>
         recordTelegram(function* ({ recorder }) {
+            const gameRecordService = yield* GameRecordService;
+
             const groupId = -adminId * 10;
             const { sessionId } = yield* matchNight(`evening-chaos-${seed}`, { adminId, groupChatId: groupId, teams });
             const admin = conversation(recorder, adminNumbered(adminId));
@@ -164,7 +168,7 @@ layer(menuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
 
             yield* runTeamsTick(new Date(kickOff + 60 * 60_000));
 
-            const view = yield* loadGame(sessionId);
+            const view = yield* gameRecordService.load(sessionId);
             const { text } = group.post();
             const calls = recorder.calls.slice(before);
             const data = calls.flatMap(({ payload }) =>

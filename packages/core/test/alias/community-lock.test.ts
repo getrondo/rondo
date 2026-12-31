@@ -11,7 +11,7 @@ import { AliasLinkService } from '../../src/alias/service/alias-link.service.ts'
 import { PersonMergeService } from '../../src/person/service/person-merge.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
-import { publishLineup } from '../../src/teams/publish-lineup.ts';
+import { LineupPublishService } from '../../src/team/service/lineup-publish.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
 
@@ -65,6 +65,7 @@ const underLockGuard = <Value, Failure, Requirements>(slug: string, table: SQL, 
 layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
     it.effect('takes the community lock before it reads, in every change of links, people and teams', () =>
         recordTelegram(function* () {
+            const lineupPublishService = yield* LineupPublishService;
             const aliasLinkService = yield* AliasLinkService;
             const telegramAccountService = yield* TelegramAccountService;
             const personMergeService = yield* PersonMergeService;
@@ -89,17 +90,19 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
                     personMergeService.merge({ communityId, fromPersonId: other, intoPersonId: account, actorPersonId: null })
                 ),
                 yield* firstStatementOf(
-                    publishLineup({
-                        communityId: target.communityId,
-                        sessionId: target.id,
-                        version: 0,
-                        fingerprint: '',
-                        locale: 'uk',
-                        actorPersonId: null,
-                        approval: null,
-                        privateChatId: null,
-                        fallback: Option.none()
-                    }).pipe(Effect.ignore)
+                    lineupPublishService
+                        .publish({
+                            communityId: target.communityId,
+                            sessionId: target.id,
+                            version: 0,
+                            fingerprint: '',
+                            locale: 'uk',
+                            actorPersonId: null,
+                            approval: null,
+                            privateChatId: null,
+                            fallback: Option.none()
+                        })
+                        .pipe(Effect.ignore)
                 )
             ];
 

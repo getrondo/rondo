@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { addEntries, loadGame, type NewEntry } from '@rondo/core/record/game-record.service';
+import { GameRecordService } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
@@ -16,6 +16,8 @@ const withoutPostgres = isEmptyString(raceDatabaseUrl);
 layer(raceMenuLayer, { timeout: 120_000, excludeTestServices: true })('the record on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('keeps every goal once when phones send, and send again, at the same moment', () =>
         recordTelegram(function* () {
+            const gameRecordService = yield* GameRecordService;
+
             const adminId = yield* Random.nextIntBetween(100_000, 900_000);
             const { sessionId, people } = yield* matchNight(`record-race-${performance.now()}`, {
                 groupChatId: -adminId,
@@ -25,15 +27,15 @@ layer(raceMenuLayer, { timeout: 120_000, excludeTestServices: true })('the recor
             const now = new Date(kickOff);
             const phones = people.slice(0, 4).map(personId => ({
                 personId,
-                entries: [0, 1, 2].map((): NewEntry => ({
+                entries: [0, 1, 2].map((): Parameters<typeof gameRecordService.addEntries>[0]['entries'][number] => ({
                     id: randomUUID(),
                     happenedAt: now,
                     body: { kind: 'goal', matchId: sessionId, teams: [1, 2], side: 0, field: 1 }
                 }))
             }));
-            const sends = [...phones, ...phones, ...phones].map(phone => addEntries({ ...phone, sessionId, now }));
+            const sends = [...phones, ...phones, ...phones].map(phone => gameRecordService.addEntries({ ...phone, sessionId, now }));
             yield* Effect.all(sends, { concurrency: 'unbounded' });
-            const { entries, record } = yield* loadGame(sessionId);
+            const { entries, record } = yield* gameRecordService.load(sessionId);
 
             expect(entries).toHaveLength(12);
             expect(record.matches.map(({ score }) => score)).toStrictEqual([[12, 0]]);

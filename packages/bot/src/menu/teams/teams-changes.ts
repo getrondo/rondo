@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { SignupService, badges } from '@rondo/core';
 import {
+    SignupService,
+    badges,
     movePlayers,
     playersOf,
     setColour,
@@ -9,10 +10,16 @@ import {
     teamIndexOf,
     toggleKeeper,
     toggleLock,
-    undo
-} from '@rondo/core/teams/draft-state';
-import { changeDraft, freshState, goalkeepersOf, nextVariant, rebalanced, shuffled } from '@rondo/core/teams/team-draft.service';
-import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
+    undo,
+    freshState,
+    goalkeepersOf,
+    nextVariant,
+    rebalanced,
+    shuffled,
+    type TeamInputsInterface,
+    TeamDraftService,
+    TeamInputService
+} from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { fromShortId } from '../../utils/from-short-id.util';
@@ -20,9 +27,8 @@ import { fromShortId } from '../../utils/from-short-id.util';
 import type { MenuUser } from '../screen.interface';
 import type { TeamsTap } from './teams-callback';
 import type { DraftStateSchema } from '@rondo/contracts';
-import type { TeamInputs } from '@rondo/core/teams/interface/team-inputs.interface';
 
-const guestsWith = (state: typeof DraftStateSchema.Type, inputs: TeamInputs, hostId: string): string[] => {
+const guestsWith = (state: typeof DraftStateSchema.Type, inputs: TeamInputsInterface, hostId: string): string[] => {
     const team = teamIndexOf(state, hostId);
 
     return inputs.members
@@ -35,7 +41,7 @@ export const hostGuestsInTeam = guestsWith;
 interface ChangeContext {
     readonly user: MenuUser;
     readonly tap: TeamsTap;
-    readonly inputs: TeamInputs;
+    readonly inputs: TeamInputsInterface;
     readonly actorPersonId: string | null;
 }
 
@@ -51,12 +57,13 @@ const swapOrPlace = (state: typeof DraftStateSchema.Type, first: string, second:
     return state.pending.includes(second) ? movePlayers(state, [second], teamIndexOf(state, first)) : swapPlayers(state, first, second);
 };
 
-const afterRoster = (
+const afterRoster = Effect.fn('Bot.afterRoster')(function* (
     context: ChangeContext,
     state: typeof DraftStateSchema.Type,
-    place: (synced: typeof DraftStateSchema.Type, inputs: TeamInputs) => typeof DraftStateSchema.Type
-) =>
-    loadTeamInputs(context.user.communityId, context.tap.sessionId).pipe(
+    place: (synced: typeof DraftStateSchema.Type, inputs: TeamInputsInterface) => typeof DraftStateSchema.Type
+) {
+    const teamInputService = yield* TeamInputService;
+    return yield* teamInputService.load(context.user.communityId, context.tap.sessionId).pipe(
         Effect.map(inputs => ({
             ...place(
                 syncByAdmin(
@@ -68,6 +75,7 @@ const afterRoster = (
             )
         }))
     );
+});
 
 const rosterChange = (context: ChangeContext) => ({
     communityId: context.user.communityId,
@@ -191,8 +199,9 @@ const transformOf = (context: ChangeContext, state: typeof DraftStateSchema.Type
     }
 };
 
-export const applyChange = (context: ChangeContext) =>
-    changeDraft(
+export const applyChange = Effect.fn('Bot.applyChange')(function* (context: ChangeContext) {
+    const teamDraftService = yield* TeamDraftService;
+    return yield* teamDraftService.change(
         {
             sessionId: context.tap.sessionId,
             version: context.tap.version,
@@ -201,3 +210,4 @@ export const applyChange = (context: ChangeContext) =>
         },
         state => transformOf(context, state)
     );
+});

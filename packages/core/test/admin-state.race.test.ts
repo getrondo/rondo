@@ -8,11 +8,11 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { describeAction } from '../src/actions/describe-action';
-import { decideAction, proposeAction } from '../src/actions/pending-action.service';
-import { clearAdminState, consumeAdminState, replaceAdminState, saveAdminState, takeAwaiting } from '../src/menu/admin-state.repository';
+import { describeAction } from '../src/actions/describe-action.ts';
+import { decideAction, proposeAction } from '../src/actions/pending-action.service.ts';
+import { clearAdminState, consumeAdminState, replaceAdminState, saveAdminState, takeAwaiting } from '../src/menu/admin-state.repository.ts';
+import { SessionDeletionService } from '../src/schedule/service/session-deletion.service.ts';
 import { SessionService } from '../src/session/service/session.service.ts';
-import { deleteSession } from '../src/sessions/delete-session';
 import { PollAudienceService } from '../src/signup/service/poll-audience.service.ts';
 import { VoteService } from '../src/signup/service/vote.service.ts';
 import { LocalPostgresLayer } from '../src/testing.ts';
@@ -131,6 +131,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('never deletes a game whose player vote was counted at the same time', () =>
         record(function* () {
+            const sessionDeletionService = yield* SessionDeletionService;
             const voteService = yield* VoteService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-${unique()}`));
@@ -150,13 +151,15 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
                                     user: { id: BigInt(9_100_000 + round), firstName: 'Player' },
                                     optionIds: [0]
                                 }),
-                                deleteSession({
-                                    communityId,
-                                    sessionId,
-                                    today: '2030-01-01',
-                                    actorPersonId: null,
-                                    approval: { ...ownerApproval, closes: { pollIds: [pollId], chatIds: ['-1'] } }
-                                }).pipe(Effect.exit)
+                                sessionDeletionService
+                                    .deleteGame({
+                                        communityId,
+                                        sessionId,
+                                        today: '2030-01-01',
+                                        actorPersonId: null,
+                                        approval: { ...ownerApproval, closes: { pollIds: [pollId], chatIds: ['-1'] } }
+                                    })
+                                    .pipe(Effect.exit)
                             ],
                             { concurrency: 'unbounded' }
                         );
@@ -259,6 +262,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('stops the poll once when two deletes of one game run at the same time', () =>
         record(function* ({ recorder }) {
+            const sessionDeletionService = yield* SessionDeletionService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-twice-${unique()}`));
             yield* linkGroup(communityId, { chatId: -2 });
@@ -269,7 +273,9 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
             yield* db.insert(telegramPoll).values({ pollId, chatId: -2n, messageId, sessionId, options: ['in', 'out'] });
             const outcomes = yield* Effect.all(
                 Array.from({ length: 4 }, () =>
-                    deleteSession({ communityId, sessionId, today: '2030-01-01', actorPersonId: null, approval }).pipe(Effect.exit)
+                    sessionDeletionService
+                        .deleteGame({ communityId, sessionId, today: '2030-01-01', actorPersonId: null, approval })
+                        .pipe(Effect.exit)
                 ),
                 { concurrency: 'unbounded' }
             );

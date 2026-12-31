@@ -1,8 +1,14 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { BoardRequestSchema, resolveLocale, type BoardAnswerSchema, type BoardViewSchema, type LocaleEnum } from '@rondo/contracts';
-import { ActionFailedError, formatSessionLabel, digestOf, TelegramAccountService } from '@rondo/core';
-import { addEntries, loadGame, requireRecorder, type GameView } from '@rondo/core/record/game-record.service';
-import { teamName } from '@rondo/core/teams/lineup-post';
+import {
+    ActionFailedError,
+    formatSessionLabel,
+    digestOf,
+    TelegramAccountService,
+    type GameViewInterface,
+    GameRecordService,
+    teamName
+} from '@rondo/core';
 import { verifyInitData } from '@rondo/telegram';
 import * as Config from 'effect/Config';
 import * as DateTime from 'effect/DateTime';
@@ -13,7 +19,7 @@ import { fromShortId } from '../utils/from-short-id.util';
 
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);
 
-const boardOf = (view: GameView, me: string, locale: `${LocaleEnum}`): typeof BoardViewSchema.Type => ({
+const boardOf = (view: GameViewInterface, me: string, locale: `${LocaleEnum}`): typeof BoardViewSchema.Type => ({
     title: formatSessionLabel(locale, view.game),
     me,
     isAdmin: view.admins.has(me),
@@ -25,6 +31,7 @@ const boardOf = (view: GameView, me: string, locale: `${LocaleEnum}`): typeof Bo
 
 // Opens the live board, takes what a phone collected, and tells it what everybody else did
 export const answerBoard = Effect.fn('Bot.answerBoard')(function* (raw: unknown) {
+    const gameRecordService = yield* GameRecordService;
     const telegramAccountService = yield* TelegramAccountService;
 
     const request = yield* decodeRequest(raw);
@@ -39,8 +46,10 @@ export const answerBoard = Effect.fn('Bot.answerBoard')(function* (raw: unknown)
 
     const personId = yield* telegramAccountService.personIdOf(user.tgUserId);
     const entries = request.entries.map(({ id, happenedAt, body }) => ({ id, body, happenedAt: new Date(happenedAt) }));
-    const view = isNotEmptyArray(entries) ? yield* addEntries({ sessionId, personId, now, entries }) : yield* loadGame(sessionId);
-    const me = yield* requireRecorder(view, personId);
+    const view = isNotEmptyArray(entries)
+        ? yield* gameRecordService.addEntries({ sessionId, personId, now, entries })
+        : yield* gameRecordService.load(sessionId);
+    const me = yield* gameRecordService.requireRecorder(view, personId);
     const board = boardOf(view, me, resolveLocale(user.languageCode));
     const mark = digestOf(board);
     const answer: typeof BoardAnswerSchema.Type = { mark, board: mark === request.mark ? null : board };

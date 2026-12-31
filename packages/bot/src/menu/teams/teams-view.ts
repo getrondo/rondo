@@ -1,11 +1,19 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, DraftSchema, PasteSchema } from '@rondo/contracts';
-import { queueOf, SeatService, TelegramAccountService, PersonService, CommunityService } from '@rondo/core';
+import {
+    queueOf,
+    SeatService,
+    TelegramAccountService,
+    PersonService,
+    CommunityService,
+    rebalanced,
+    type DraftRowInterface,
+    LineupPlanService,
+    TeamDraftService,
+    TeamInputService,
+    TeamScheduleService
+} from '@rondo/core';
 import { loadAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
-import { planLineup } from '@rondo/core/teams/lineup-plan';
-import { changeDraft, openDraft, rebalanced, type DraftRow } from '@rondo/core/teams/team-draft.service';
-import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
-import { claimLevelsOffer } from '@rondo/core/teams/team-schedule';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -28,12 +36,13 @@ export const actorOf = (user: MenuUser) =>
 
 export const planOf = Effect.fn('Bot.teamsPlan')(function* (
     user: MenuUser,
-    loaded: { readonly row: DraftRow; readonly inputs: EditorView['inputs'] },
+    loaded: { readonly row: DraftRowInterface; readonly inputs: EditorView['inputs'] },
     retryToken: string | null = null
 ) {
+    const lineupPlanService = yield* LineupPlanService;
     const communityService = yield* CommunityService;
 
-    return yield* planLineup({
+    return yield* lineupPlanService.plan({
         communityId: user.communityId,
         sessionId: loaded.row.sessionId,
         locale: yield* communityService.groupLocaleOf(user.communityId),
@@ -51,21 +60,24 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
         readonly page?: number;
         readonly notes?: readonly string[];
         readonly after?: EditorView['after'];
-        readonly row?: DraftRow;
+        readonly row?: DraftRowInterface;
         readonly offerLevels?: boolean;
         readonly place?: boolean;
     } = {}
 ) {
+    const teamInputService = yield* TeamInputService;
+    const teamDraftService = yield* TeamDraftService;
+    const teamScheduleService = yield* TeamScheduleService;
     const seatService = yield* SeatService;
     const personService = yield* PersonService;
 
     const actor = yield* actorOf(user);
     const loaded = isDefined(options.row)
-        ? { row: options.row, inputs: yield* loadTeamInputs(user.communityId, sessionId) }
-        : yield* openDraft(user.communityId, sessionId, actor);
+        ? { row: options.row, inputs: yield* teamInputService.load(user.communityId, sessionId) }
+        : yield* teamDraftService.open(user.communityId, sessionId, actor);
     const placed =
         options.place === true && isNotEmptyArray(loaded.row.state.pending)
-            ? yield* changeDraft(
+            ? yield* teamDraftService.change(
                   { sessionId, version: loaded.row.version, key: `place:${loaded.row.version}`, actorPersonId: actor },
                   state => Effect.succeed(rebalanced(loaded.inputs, state))
               )
@@ -87,7 +99,7 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
         page: Math.min(options.page ?? 0, pages - 1),
         notes: options.notes ?? [],
         after: options.after ?? null,
-        offerLevels: options.offerLevels === true && (yield* claimLevelsOffer(user.communityId, actor, user.now))
+        offerLevels: options.offerLevels === true && (yield* teamScheduleService.claimLevelsOffer(user.communityId, actor, user.now))
     } satisfies EditorView;
 });
 

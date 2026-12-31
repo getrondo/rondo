@@ -1,7 +1,12 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { GroupSettingsService, CommunityService } from '@rondo/core';
-import { publishLineup } from '@rondo/core/teams/publish-lineup';
-import { publishTeamsAction } from '@rondo/core/teams/team.service';
+import {
+    GroupSettingsService,
+    CommunityService,
+    type DeliveryOutcomeInterface,
+    type PlannedDeliveryInterface,
+    LineupPublishService,
+    TeamService
+} from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -17,12 +22,11 @@ import { actorOf, loadView, planOf, showTeams } from './teams-view';
 
 import type { MenuButton, MenuUser, Screen } from '../screen.interface';
 import type { EditorView } from './teams-view.interface';
-import type { DeliveryOutcome, PlannedDelivery } from '@rondo/core/teams/interface/publish.interface';
 
 // Second argument of a send tap: a ticket of an unknown delivery, or this mark for a new message instead of an edit
 const asNewMessage = 'n';
 
-const sendRows = (user: MenuUser, view: EditorView, due: readonly PlannedDelivery[]): MenuButton[][] => {
+const sendRows = (user: MenuUser, view: EditorView, due: readonly PlannedDeliveryInterface[]): MenuButton[][] => {
     const base = { sessionId: view.row.sessionId, version: view.row.version, page: 0 };
     const { fingerprint } = view.plan;
 
@@ -99,7 +103,7 @@ export const overviewScreen = Effect.fn('Bot.teamsOverview')(function* (user: Me
     } satisfies Screen;
 });
 
-const refusedKey = (outcome: DeliveryOutcome) => {
+const refusedKey = (outcome: DeliveryOutcomeInterface) => {
     if (outcome.failure?.code === 'message_gone') {
         return 'refusedGone' as const;
     }
@@ -107,9 +111,9 @@ const refusedKey = (outcome: DeliveryOutcome) => {
     return outcome.isEdit ? ('refusedEdit' as const) : ('refusedSend' as const);
 };
 
-const outcomeNote = (user: MenuUser, outcome: DeliveryOutcome): string | null => {
+const outcomeNote = (user: MenuUser, outcome: DeliveryOutcomeInterface): string | null => {
     const where = escapeHtml(whereOf(user.locale, [outcome], 'at'));
-    const notes: Readonly<Record<DeliveryOutcome['status'], () => string | null>> = {
+    const notes: Readonly<Record<DeliveryOutcomeInterface['status'], () => string | null>> = {
         sent: () => (outcome.chatId > 0n ? teamsText(user.locale, 'hint') : teamsText(user.locale, 'doneGroup', { where })),
         edited: () => teamsText(user.locale, 'editedGroup', { where }),
         refused: () => teamsText(user.locale, refusedKey(outcome), { where }),
@@ -123,6 +127,7 @@ const outcomeNote = (user: MenuUser, outcome: DeliveryOutcome): string | null =>
 
 // Another admin's line-up for a group goes to the approver as a proposal of exactly this post
 const askForTeams = Effect.fn('Bot.askForTeams')(function* (user: MenuUser, view: EditorView, isRepeat: boolean) {
+    const teamService = yield* TeamService;
     const groupSettingsService = yield* GroupSettingsService;
     const communityService = yield* CommunityService;
 
@@ -135,7 +140,7 @@ const askForTeams = Effect.fn('Bot.askForTeams')(function* (user: MenuUser, view
 
     const { row, inputs } = view;
     const nameOf = new Map(inputs.members.map(member => [member.personId, member.displayName]));
-    const action = yield* publishTeamsAction({
+    const action = yield* teamService.propose({
         communityId: user.communityId,
         sessionId: row.sessionId,
         teams: row.state.teams.map((members, index) => ({
@@ -158,6 +163,7 @@ const askForTeams = Effect.fn('Bot.askForTeams')(function* (user: MenuUser, view
 });
 
 export const publishAndShow = Effect.fn('Bot.publishAndShow')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {
+    const lineupPublishService = yield* LineupPublishService;
     const groupSettingsService = yield* GroupSettingsService;
     const communityService = yield* CommunityService;
 
@@ -181,23 +187,25 @@ export const publishAndShow = Effect.fn('Bot.publishAndShow')(function* (user: M
         });
     }
 
-    const published = yield* publishLineup({
-        communityId: user.communityId,
-        sessionId: tap.sessionId,
-        version: tap.version,
-        fingerprint: fingerprint ?? '',
-        retryToken: isNew ? null : (ticket ?? null),
-        asNewMessage: isNew,
-        locale: yield* communityService.groupLocaleOf(user.communityId),
-        actorPersonId: yield* actorOf(user),
-        approval: { _tag: 'approver', tgUserId: user.tgUserId },
-        privateChatId: user.chatId,
-        fallback: yield* communityService.mainGroupOf(user.communityId)
-    }).pipe(
-        Effect.catchTag('ActionFailedError', failure =>
-            failure.failure.code === 'lineup_changed' ? Effect.succeed(null) : Effect.fail(failure)
-        )
-    );
+    const published = yield* lineupPublishService
+        .publish({
+            communityId: user.communityId,
+            sessionId: tap.sessionId,
+            version: tap.version,
+            fingerprint: fingerprint ?? '',
+            retryToken: isNew ? null : (ticket ?? null),
+            asNewMessage: isNew,
+            locale: yield* communityService.groupLocaleOf(user.communityId),
+            actorPersonId: yield* actorOf(user),
+            approval: { _tag: 'approver', tgUserId: user.tgUserId },
+            privateChatId: user.chatId,
+            fallback: yield* communityService.mainGroupOf(user.communityId)
+        })
+        .pipe(
+            Effect.catchTag('ActionFailedError', failure =>
+                failure.failure.code === 'lineup_changed' ? Effect.succeed(null) : Effect.fail(failure)
+            )
+        );
 
     if (!isDefined(published)) {
         const fresh = yield* loadView(user, tap.sessionId, { place: true });

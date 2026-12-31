@@ -1,9 +1,14 @@
 import { isDefined } from '@rnw-community/shared';
-import { SignupService, SeatService } from '@rondo/core';
-import { syncByAdmin } from '@rondo/core/teams/draft-state';
-import { lookupName } from '@rondo/core/teams/paste-lineup';
-import { changeDraft, goalkeepersOf, rebalanced } from '@rondo/core/teams/team-draft.service';
-import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
+import {
+    SignupService,
+    SeatService,
+    syncByAdmin,
+    goalkeepersOf,
+    rebalanced,
+    LineupPasteService,
+    TeamDraftService,
+    TeamInputService
+} from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
@@ -18,10 +23,13 @@ import type { MenuUser } from '../screen.interface';
 
 // A name typed after «Інший» means a member when it matches one: joined (or asked about a full game), several are offered
 export const joinTyped = Effect.fn('Bot.joinTyped')(function* (user: MenuUser, sessionId: string, name: string) {
+    const lineupPasteService = yield* LineupPasteService;
+    const teamInputService = yield* TeamInputService;
+    const teamDraftService = yield* TeamDraftService;
     const signupService = yield* SignupService;
     const seatService = yield* SeatService;
 
-    const found = yield* lookupName(user.communityId, sessionId, name);
+    const found = yield* lineupPasteService.lookupName(user.communityId, sessionId, name);
     const playing = found.find(entry => entry.isPlaying);
     const [only] = found;
 
@@ -51,10 +59,11 @@ export const joinTyped = Effect.fn('Bot.joinTyped')(function* (user: MenuUser, s
 
     const actorPersonId = yield* actorOf(user);
     yield* signupService.join({ communityId: user.communityId, sessionId, actorPersonId }, [only.personId]);
-    const inputs = yield* loadTeamInputs(user.communityId, sessionId);
+    const inputs = yield* teamInputService.load(user.communityId, sessionId);
     const roster = inputs.members.map(member => member.personId);
-    yield* changeDraft({ sessionId, version: view.row.version, key: `${user.tgUserId}:join:${view.row.version}`, actorPersonId }, state =>
-        Effect.succeed(rebalanced(inputs, syncByAdmin(state, roster, goalkeepersOf(inputs))))
+    yield* teamDraftService.change(
+        { sessionId, version: view.row.version, key: `${user.tgUserId}:join:${view.row.version}`, actorPersonId },
+        state => Effect.succeed(rebalanced(inputs, syncByAdmin(state, roster, goalkeepersOf(inputs))))
     );
     const fresh = yield* loadView(user, sessionId, {
         notes: [teamsText(user.locale, 'guestsAdded', { names: escapeHtml(only.displayName) })]

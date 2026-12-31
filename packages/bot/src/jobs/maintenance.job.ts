@@ -1,6 +1,5 @@
-import { PollClosureService, addMillis } from '@rondo/core';
+import { PollClosureService, addMillis, ScheduleService } from '@rondo/core';
 import { removeActionTexts } from '@rondo/core/actions/remove-action-texts';
-import { finishPastSessions } from '@rondo/core/sessions/finish-session';
 import { DbService, assistantMessage, processedUpdate } from '@rondo/db';
 import { and, count, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -45,14 +44,19 @@ const closePolls = Effect.gen(function* () {
 });
 
 export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Date) {
+    const scheduleService = yield* ScheduleService;
     const db = yield* DbService;
     const before = yield* Effect.all([
         isDone('expiry of proposals', tellExpired(now)),
         isDone('removal of proposal texts', removeActionTexts(addMillis(now, -30 * dayMs)))
     ]);
-    const games = yield* finishPastSessions(addMillis(now, -finishAfterMs)).pipe(
-        Effect.catchCause(cause => Effect.logError('[maintenance] end of games failed', cause).pipe(Effect.as({ finished: 0, failed: 1 })))
-    );
+    const games = yield* scheduleService
+        .finishPast(addMillis(now, -finishAfterMs))
+        .pipe(
+            Effect.catchCause(cause =>
+                Effect.logError('[maintenance] end of games failed', cause).pipe(Effect.as({ finished: 0, failed: 1 }))
+            )
+        );
     const after = yield* Effect.all([
         isDone('close of polls', closePolls),
         isDone(

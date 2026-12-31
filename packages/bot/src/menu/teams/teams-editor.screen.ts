@@ -1,9 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { formatSessionLabel, badgeOfColour } from '@rondo/core';
-import { playersOf } from '@rondo/core/teams/draft-state';
-import { teamName } from '@rondo/core/teams/lineup-post';
-import { solverInputFor } from '@rondo/core/teams/team-draft.service';
-import { balanceOf, bestReturn } from '@rondo/core/teams/team-moves';
+import { formatSessionLabel, badgeOfColour, balanceOf, bestReturn, playersOf, teamName, solverInputFor } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../utils/button-budget.util';
@@ -16,7 +12,8 @@ import { teamOf, teamsText, towardsTeam } from './teams-text';
 import type { MenuButton, MenuUser, Screen, ScreenButton } from '../screen.interface';
 import type { EditorView } from './teams-view.interface';
 import type { LocaleEnum } from '@rondo/contracts';
-import type { PlannedDelivery } from '@rondo/core/teams/interface/publish.interface';
+
+type PlannedDelivery = EditorView['plan']['deliveries'][number];
 
 const pageSize = 2;
 const guestNumber = /^(?<host>.+) (?<number>\+\d+)$/u;

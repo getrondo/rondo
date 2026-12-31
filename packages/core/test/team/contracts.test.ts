@@ -4,7 +4,9 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
 import { teamBadges } from '../../src/@generic/constant/team-badges.constant.ts';
-import { toggleKeeper, undo, withChange } from '../../src/teams/draft-state.ts';
+import { toggleKeeper } from '../../src/team/util/toggle-keeper.util.ts';
+import { undo } from '../../src/team/util/undo.util.ts';
+import { withChange } from '../../src/team/util/with-change.util.ts';
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 
 it.effect('retains the editor history and drafts saved before manual keeper edits', () =>

@@ -1,8 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { TelegramAccountService } from '@rondo/core';
-import { swapPlayers } from '@rondo/core/teams/draft-state';
-import { changeDraft, loadDraft, markRosterChanged, openDraft } from '@rondo/core/teams/team-draft.service';
-import { claimProposal } from '@rondo/core/teams/team-schedule';
+import { TelegramAccountService, swapPlayers, TeamDraftService, TeamScheduleService } from '@rondo/core';
 import { DbService, session, signup } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -18,7 +15,6 @@ const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
 const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: string, sessionId: string, id: number) {
     const telegramAccountService = yield* TelegramAccountService;
-
     const db = yield* DbService;
     const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(id), firstName: `Late${id}` }, 'active');
     yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
@@ -46,14 +42,16 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('when the t
 
     it.effect('sends late notes only after a proposal, five minutes after the later of the proposal and the last note', () =>
         recordTelegram(function* () {
+            const teamDraftService = yield* TeamDraftService;
+
             const { communityId, sessionId } = yield* teamsGame('teams-due-notes', { groupChatId: -3502, adminId: 352, players: 10 });
-            yield* openDraft(communityId, sessionId, null);
+            yield* teamDraftService.open(communityId, sessionId, null);
             yield* lateJoiner(communityId, sessionId, 935_201);
-            yield* markRosterChanged(sessionId, at('16:30'));
+            yield* teamDraftService.markRosterChanged(sessionId, at('16:30'));
             const beforeProposal = yield* notifyRosterChange(sessionId, at('16:31'));
             yield* proposeTeamsFor({ id: sessionId, communityId, startsAt: at('18:00') }, at('17:00'));
             yield* lateJoiner(communityId, sessionId, 935_202);
-            yield* markRosterChanged(sessionId, at('17:02'));
+            yield* teamDraftService.markRosterChanged(sessionId, at('17:02'));
             const tooSoon = yield* notifyRosterChange(sessionId, at('17:03'));
             const afterPause = yield* notifyRosterChange(sessionId, at('17:06'));
 
@@ -65,20 +63,22 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('when the t
 
     it.effect('places players who joined since the draft was made before proposing, rebuilding a draft nobody touched', () =>
         recordTelegram(function* ({ recorder }) {
+            const teamDraftService = yield* TeamDraftService;
+
             const untouched = yield* teamsGame('teams-due-fresh', { groupChatId: -3503, adminId: 353, players: 10 });
-            yield* openDraft(untouched.communityId, untouched.sessionId, null);
+            yield* teamDraftService.open(untouched.communityId, untouched.sessionId, null);
             const fresh = yield* lateJoiner(untouched.communityId, untouched.sessionId, 935_301);
             yield* proposeTeamsFor({ id: untouched.sessionId, communityId: untouched.communityId, startsAt: at('18:00') }, at('17:00'));
-            const rebuilt = yield* loadDraft(untouched.sessionId);
+            const rebuilt = yield* teamDraftService.load(untouched.sessionId);
             const touched = yield* teamsGame('teams-due-touched', { groupChatId: -3504, adminId: 354, players: 10 });
-            const { row } = yield* openDraft(touched.communityId, touched.sessionId, null);
+            const { row } = yield* teamDraftService.open(touched.communityId, touched.sessionId, null);
             const [first = '', second = ''] = [row.state.teams[0]?.[0], row.state.teams[1]?.[0]];
-            yield* changeDraft({ sessionId: touched.sessionId, version: row.version, key: 'w', actorPersonId: null }, state =>
+            yield* teamDraftService.change({ sessionId: touched.sessionId, version: row.version, key: 'w', actorPersonId: null }, state =>
                 Effect.succeed(swapPlayers(state, first, second))
             );
             const joined = yield* lateJoiner(touched.communityId, touched.sessionId, 935_401);
             yield* proposeTeamsFor({ id: touched.sessionId, communityId: touched.communityId, startsAt: at('18:00') }, at('17:00'));
-            const placed = yield* loadDraft(touched.sessionId);
+            const placed = yield* teamDraftService.load(touched.sessionId);
             const text = String(recorder.calls.findLast(call => call.payload.chat_id === 354)?.payload.text);
 
             expect(Option.getOrNull(rebuilt)?.state.pending).toEqual([]);
@@ -92,10 +92,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('when the t
 
     it.effect('takes over a proposal nobody got after 15 minutes, and never one that reached an admin', () =>
         recordTelegram(function* () {
+            const teamDraftService = yield* TeamDraftService;
+            const teamScheduleService = yield* TeamScheduleService;
+
             const cut = yield* teamsGame('teams-due-cut', { groupChatId: -3505, adminId: 355, players: 10 });
             const game = { id: cut.sessionId, communityId: cut.communityId, startsAt: at('18:00') };
-            yield* openDraft(cut.communityId, cut.sessionId, null);
-            const isClaimed = yield* claimProposal(cut.sessionId, at('17:05'));
+            yield* teamDraftService.open(cut.communityId, cut.sessionId, null);
+            const isClaimed = yield* teamScheduleService.claimProposal(cut.sessionId, at('17:05'));
             const fresh = yield* proposeTeamsFor(game, at('17:19'));
             const stale = yield* proposeTeamsFor(game, at('17:20'));
             const reached = yield* proposeTeamsFor(game, at('17:50'));

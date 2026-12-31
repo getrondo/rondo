@@ -10,10 +10,7 @@
         "./live/*": "./src/live/*.ts",
         "./menu/*": "./src/menu/*.ts",
         "./notify/*": "./src/notify/*.ts",
-        "./record/*": "./src/record/*.ts",
         "./roster/*": "./src/roster/*.ts",
-        "./sessions/*": "./src/sessions/*.ts",
-        "./teams/*": "./src/teams/*.ts",
         "./community/chat-links": "./src/community/chat-links.ts"
     },
     "scripts": {

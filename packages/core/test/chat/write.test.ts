@@ -13,8 +13,8 @@ import { decideAction, proposeAction } from '../../src/actions/pending-action.se
 import { ChatService } from '../../src/chat/service/chat.service.ts';
 import { AccessService } from '../../src/community/service/access.service.ts';
 import { GroupSettingsService } from '../../src/community/service/group-settings.service.ts';
-import { deliverNotices } from '../../src/notify/deliver-notices.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
+import { NoticeService } from '../../src/schedule/service/notice.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
 import { CoreTestLayer, ownerApproval, linkGroup, proposeAs, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
@@ -145,13 +145,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
 
     it.effect('reports both deliveries when the second of three notice lookups fails', () =>
         record(function* ({ recorder }) {
+            const noticeService = yield* NoticeService;
+
             const { communityId } = yield* seedCommunity(seedConfig('gate-lookup'));
             yield* linkGroup(communityId, { chatId: -8891, title: 'First' });
             yield* linkGroup(communityId, { chatId: -8893, title: 'Third', purpose: 'other' });
             const outsideBigint = -(2n ** 70n);
             const targets = [-8891n, outsideBigint, -8893n].map(chatId => ({ chatId, topicId: null }));
             const before = recorder.calls.length;
-            const failure = yield* Effect.flip(deliverNotices({ targets, approval: ownerApproval, html: 'Notice', locale: 'uk' }));
+            const failure = yield* Effect.flip(noticeService.deliver({ targets, approval: ownerApproval, html: 'Notice', locale: 'uk' }));
 
             expect(failure).toMatchObject({ failure: { code: 'notice_missed', chats: '❓', sent: '«First», «Third»' } });
             expect(recorder.calls.slice(before).map(call => call.payload.chat_id)).toEqual([-8891, -8893]);

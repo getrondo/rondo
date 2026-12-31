@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { CommunityService } from '@rondo/core';
-import { openDraft } from '@rondo/core/teams/team-draft.service';
+import { CommunityService, TeamDraftService } from '@rondo/core';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, membership, processedUpdate, teamDraft, telegramChat } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -397,10 +396,11 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
 
     it.effect('tells the sender privately when a squad typed in the group is not stored', () =>
         record(function* ({ recorder, sentTo }) {
+            const teamDraftService = yield* TeamDraftService;
             const db = yield* DbService;
             const chatId = -41_091;
             const game = yield* teamsGame('groups-squad', { groupChatId: chatId, adminId: 4191, players: 8 });
-            yield* openDraft(game.communityId, game.sessionId, null);
+            yield* teamDraftService.open(game.communityId, game.sessionId, null);
             yield* db
                 .update(teamDraft)
                 .set({ publishToken: '00000000-0000-7000-8000-000000000000', publishAt: new Date('2026-11-26T09:00:00Z') })

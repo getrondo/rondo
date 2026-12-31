@@ -8,7 +8,8 @@ import * as Effect from 'effect/Effect';
 import * as TestClock from 'effect/testing/TestClock';
 
 import { CoreTestLayer } from '../../src/testing.ts';
-import { publishPlanned, twoGroupGame } from '../support/two-group-game.ts';
+import { publishPlanned } from '../@generic/util/publish-planned.util.ts';
+import { twoGroupGame } from '../@generic/util/two-group-game.util.ts';
 
 layer(CoreTestLayer, { timeout: 60_000 })('line-up claim during a send', it => {
     it.effect('releases the publish claim but never repeats an interrupted line-up send', () =>

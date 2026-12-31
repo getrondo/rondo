@@ -1,7 +1,14 @@
 import { expect, layer } from '@effect/vitest';
-import { PostDeliveryService, PlayerListService, SeatService, PersonService, PersonMergeService, ErasureService } from '@rondo/core';
-import { deleteSession } from '@rondo/core/sessions/delete-session';
-import { setSeedRating } from '@rondo/core/teams/team.service';
+import {
+    PostDeliveryService,
+    PlayerListService,
+    SeatService,
+    PersonService,
+    PersonMergeService,
+    ErasureService,
+    SessionDeletionService,
+    TeamPreferenceService
+} from '@rondo/core';
 import { DbService, gamePost, session, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -214,6 +221,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('follows guests, removals, late arrivals and no-shows without revealing levels', () =>
         recordTelegram(function* ({ recorder }) {
+            const teamPreferenceService = yield* TeamPreferenceService;
             const seatService = yield* SeatService;
 
             const { group, vote, sessionId, communityId, admin } = yield* listGame(recorder, 7106, 15);
@@ -221,7 +229,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
                 yield* vote(index, name);
             }
             const personId = (yield* seatService.roster(sessionId))[0]?.personId ?? '';
-            yield* setSeedRating({ communityId, personId, level: 9, actorPersonId: null });
+            yield* teamPreferenceService.setSeedRating({ communityId, personId, level: 9, actorPersonId: null });
             yield* openEditor(admin);
             yield* advanceNow(3000);
             yield* admin.type('Fox +1');
@@ -344,6 +352,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('keeps a game whose list is still on its way or was rate limited without a time', () =>
         recordTelegram(function* ({ recorder }) {
+            const sessionDeletionService = yield* SessionDeletionService;
             const postDeliveryService = yield* PostDeliveryService;
 
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7116, 10);
@@ -363,13 +372,15 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', { error_code: 429 }));
             yield* db.update(gamePost).set({ shown: null }).where(own);
             yield* advanceNow(3000);
-            const failure = yield* deleteSession({
-                communityId,
-                sessionId,
-                today: '2026-11-26',
-                actorPersonId: null,
-                approval: { _tag: 'mention' }
-            }).pipe(Effect.flip);
+            const failure = yield* sessionDeletionService
+                .deleteGame({
+                    communityId,
+                    sessionId,
+                    today: '2026-11-26',
+                    actorPersonId: null,
+                    approval: { _tag: 'mention' }
+                })
+                .pipe(Effect.flip);
             expect(failure).toMatchObject({ failure: { code: 'poll_not_closed' } });
             recorder.failures.delete('editMessageText');
             expect(yield* gamesOn(communityId, '2026-11-27')).toMatchObject([{ status: 'open' }]);
