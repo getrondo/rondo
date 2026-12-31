@@ -8,7 +8,7 @@ import { displayOfVenue } from '../actions/describe-action';
 import { PollPostService } from '../post/service/poll-post.service.ts';
 import { SessionService } from '../session/service/session.service.ts';
 import { changedCapacity } from '../session/util/changed-capacity.util.ts';
-import { noticeTargets } from '../signups/audience';
+import { PollAudienceService } from '../signup/service/poll-audience.service.ts';
 
 import { sessionCancelledHtml, sessionChangedHtml } from './notifier';
 
@@ -44,9 +44,11 @@ export const previewedTargets = (action: NoticeAction): readonly GroupTargetInte
     action.preview?.targets.map(target => ({ chatId: BigInt(target.chatId), topicId: target.topicId })) ?? [];
 
 const noticeTargetsOf = Effect.fn('Core.noticeTargetsOf')(function* (context: NoticeContext, sessionId: string) {
+    const pollAudienceService = yield* PollAudienceService;
+
     const requester = isDefined(context.requester) ? [{ chatId: context.requester, topicId: null }] : [];
 
-    return yield* noticeTargets(sessionId, Option.isSome(context.group) ? [context.group.value] : requester, requester);
+    return yield* pollAudienceService.noticeTargets(sessionId, Option.isSome(context.group) ? [context.group.value] : requester, requester);
 });
 
 const noticeHtml = Effect.fn('Core.noticeHtml')(function* (action: NoticeAction, game: SessionViewInterface, context: NoticeContext) {

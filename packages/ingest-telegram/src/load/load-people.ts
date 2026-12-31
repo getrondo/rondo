@@ -1,20 +1,19 @@
 import { isDefined } from '@rnw-community/shared';
-import { insertMany } from '@rondo/core';
-import { aliasesIn } from '@rondo/core/identity/aliases-in';
-import { ensureAliases } from '@rondo/core/identity/ensure-aliases';
+import { AliasService, aliasesIn, type DirectoryInterface, insertMany } from '@rondo/core';
 import { personAlias, telegramAuthor } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import type { LoadContext } from '../interface/load-context.interface';
-import type { Directory } from '@rondo/core/interface/directory.interface';
 
-export const insertPeople = Effect.fn('IngestTelegram.insertPeople')(function* (context: LoadContext, directory: Directory) {
+export const insertPeople = Effect.fn('IngestTelegram.insertPeople')(function* (context: LoadContext, directory: DirectoryInterface) {
+    const aliasService = yield* AliasService;
+
     const { transaction, communityId, config, plan } = context;
     const lineups = plan.sessions.map(({ lineup }) => lineup).filter(lineup => isDefined(lineup));
     const aliases = aliasesIn(lineups, directory, config.organizers[0] ?? 'Organizer');
 
-    yield* ensureAliases({ communityId, source: 'import', aliases });
+    yield* aliasService.ensure({ communityId, source: 'import', aliases });
 
     const selfNorm = aliases.find(({ kind }) => kind === 'self')?.aliasNorm ?? '';
     const [self] = yield* transaction

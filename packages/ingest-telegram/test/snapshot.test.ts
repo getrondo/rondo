@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { applyApproved } from '@rondo/core/identity/apply-approved';
-import { loadEvidence } from '@rondo/core/identity/load-evidence';
+import { AliasService, LinkEvidenceService } from '@rondo/core';
 import { CoreTestLayer } from '@rondo/core/testing';
 import {
     DbService,
@@ -499,6 +498,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('counts a person with two accounts as one voter and loads the evidence once', () =>
         Effect.gen(function* () {
+            const linkEvidenceService = yield* LinkEvidenceService;
             const db = yield* DbService;
             const slug = 'two-accounts-fc';
             const { communityId } = yield* load(slug);
@@ -508,7 +508,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .update(telegramAccount)
                 .set({ personId: striker })
                 .where(eq(telegramAccount.tgUserId, BigInt(ids.other)));
-            const { squads } = yield* loadEvidence(communityId);
+            const { squads } = yield* linkEvidenceService.load(communityId);
             const loads: string[] = [];
             const tracer = Tracer.make({
                 span: options => {
@@ -524,7 +524,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .where(eq(telegramAccount.tgUserId, BigInt(ids.other)));
 
             expect(squads.find(({ date }) => date === '2025-05-04')?.yes?.size).toBe(1);
-            expect(loads.filter(name => name === 'Core.loadEvidence')).toHaveLength(1);
+            expect(loads.filter(name => name === 'LinkEvidenceService.load')).toHaveLength(1);
         })
     );
 
@@ -1071,6 +1071,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('does not let an unreadable answer hide a yes vote from the evidence', () =>
         Effect.gen(function* () {
+            const linkEvidenceService = yield* LinkEvidenceService;
             const db = yield* DbService;
             const { communityId, entries } = yield* load('readable-fc');
             const striker = yield* accountPerson(ids.striker);
@@ -1082,7 +1083,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 choice: 'other',
                 votedAt: new Date('2025-06-01T09:00:00Z')
             });
-            const { squads } = yield* loadEvidence(communityId);
+            const { squads } = yield* linkEvidenceService.load(communityId);
 
             expect(squads.find(squad => squad.sessionId === sessionId)?.yes?.has(striker)).toBe(true);
         })
@@ -1090,6 +1091,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('prefers the narrowest approval, changes only what differs and names a player once per game', () =>
         Effect.gen(function* () {
+            const aliasService = yield* AliasService;
             const db = yield* DbService;
             const slug = 'narrow-fc';
             const first = yield* load(slug);
@@ -1110,13 +1112,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                     )
                 );
             const before = yield* namesOn('2025-05-03');
-            const changed = yield* applyApproved(first.communityId);
+            const changed = yield* aliasService.applyApproved(first.communityId);
             const attended = yield* db
                 .select()
                 .from(attendance)
                 .innerJoin(session, eq(session.id, attendance.sessionId))
                 .where(and(eq(session.communityId, first.communityId), eq(attendance.personId, striker)));
-            const again = yield* applyApproved(first.communityId);
+            const again = yield* aliasService.applyApproved(first.communityId);
             const pinned = yield* Effect.all([namesOn('2025-05-01'), namesOn('2025-05-02'), namesOn('2025-05-03')]);
             yield* load(slug);
             const imported = yield* Effect.all([namesOn('2025-05-01'), namesOn('2025-05-02'), namesOn('2025-05-03')]);
@@ -1132,6 +1134,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('keeps account entries ahead of an approval for the same player', () =>
         Effect.gen(function* () {
+            const aliasService = yield* AliasService;
             const db = yield* DbService;
             const slug = 'ahead-fc';
             const mentioned = messages.map(item => (item.id === 12 ? { ...item, text: `${item.text}, @Striker` } : item));
@@ -1149,10 +1152,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 { ...row, personId: other, during: '(,)' },
                 { ...row, aliasId: first.alias('гонзо')?.id ?? '', personId: left, during: '(,)' }
             ]);
-            yield* applyApproved(first.communityId);
+            yield* aliasService.applyApproved(first.communityId);
             const wide = yield* namedOn(first.communityId, '2025-05-02', [other]);
             yield* db.insert(aliasLink).values({ ...row, personId: striker, during: '[2025-05-02,2025-05-03)' });
-            yield* applyApproved(first.communityId);
+            yield* aliasService.applyApproved(first.communityId);
             const listed = yield* namedOn(first.communityId, '2025-05-02', [striker, other]);
 
             expect(wide).toHaveLength(1);
@@ -1162,6 +1165,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
     it.effect('gives the second slot of a nickname to its other approved player', () =>
         Effect.gen(function* () {
+            const aliasService = yield* AliasService;
             const db = yield* DbService;
             const mentioned = messages.map(item => (item.id === 12 ? { ...item, text: `${item.text}, @Striker` } : item));
             const first = yield* load('two-slots-fc', mentioned);
@@ -1177,7 +1181,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 { ...row, personId: striker, during: '[2025-05-02,2025-05-03)' },
                 { ...row, personId: other, during: '(,)' }
             ]);
-            yield* applyApproved(first.communityId);
+            yield* aliasService.applyApproved(first.communityId);
             const listed = yield* namedOn(first.communityId, '2025-05-02', [striker, other]);
 
             expect(new Map(listed.map(({ raw, personId }) => [raw, personId]))).toEqual(

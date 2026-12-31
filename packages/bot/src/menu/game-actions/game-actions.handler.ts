@@ -1,8 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
-import { type SessionViewInterface, SessionService } from '@rondo/core';
+import { PollAudienceService, type SessionViewInterface, SessionService } from '@rondo/core';
 import { consumeAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
-import { claimOfToken } from '@rondo/core/signups/forward-poll';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -218,8 +217,10 @@ const resendForward = Effect.fn('Bot.resendForward')(function* (
     game: SessionViewInterface,
     { arg, messageId }: { readonly arg: string; readonly messageId: number }
 ) {
+    const pollAudienceService = yield* PollAudienceService;
+
     const token = fromShortId(arg);
-    const claim = isDefined(token) ? yield* claimOfToken(game.id, token) : Option.none();
+    const claim = isDefined(token) ? yield* pollAudienceService.claimOfToken(game.id, token) : Option.none();
 
     if (Option.isNone(claim) || !isDefined(token)) {
         return Option.some(menuText(user.locale, 'stale'));

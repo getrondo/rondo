@@ -10,7 +10,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 
 import { TelegramAccountService } from '../src/person/service/telegram-account.service.ts';
-import { removeFromGame } from '../src/signups/roster.service';
+import { SignupService } from '../src/signup/service/signup.service.ts';
 import { swapPlayers } from '../src/teams/draft-state';
 import { planLineup } from '../src/teams/lineup-plan';
 import { publishLineup } from '../src/teams/publish-lineup';
@@ -27,7 +27,6 @@ const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
 const gameWithPlayers = Effect.fn('test.gameWithPlayers')(function* (slug: string, base: number) {
     const telegramAccountService = yield* TelegramAccountService;
-
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(`${slug}-${performance.now()}`);
 
@@ -176,6 +175,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
 
     it.effect.skipIf(withoutPostgres)('commits a roster change only together with the draft change that won', () =>
         recordTelegram(function* () {
+            const signupService = yield* SignupService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* gameWithPlayers('race-roster', Math.floor(performance.now()) * 100 + 70);
             const { row } = yield* openDraft(communityId, sessionId, null);
@@ -183,10 +183,12 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
             const changes = yield* Effect.all(
                 Array.from({ length: racers }, (_entry, admin) =>
                     changeDraft({ sessionId, version: row.version, key: `${admin}:R`, actorPersonId: null }, state =>
-                        removeFromGame(
-                            { communityId, sessionId, actorPersonId: null },
-                            { personId: players[admin] ?? '', withGuests: false, isNoShow: false }
-                        ).pipe(Effect.as({ ...state }))
+                        signupService
+                            .remove(
+                                { communityId, sessionId, actorPersonId: null },
+                                { personId: players[admin] ?? '', withGuests: false, isNoShow: false }
+                            )
+                            .pipe(Effect.as({ ...state }))
                     )
                 ),
                 { concurrency: 'unbounded' }

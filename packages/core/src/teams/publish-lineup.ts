@@ -20,7 +20,7 @@ import { loadDraft } from './team-draft.service';
 import { loadTeamInputs } from './team-inputs';
 import { clearResult, isRevertible, resultMark } from './team-result';
 
-import type { Approval } from '../telegram/write-to-chat';
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 import type { PostTeam } from './interface/lineup-post.interface';
 import type { DeliveryOutcome, LineupPlan, PlannedDelivery, PublishOutcome } from './interface/publish.interface';
 
@@ -183,7 +183,6 @@ const storeApproved = Effect.fn('Core.storeApprovedSquad')(function* (
     { plan, token, before }: Squad
 ) {
     const auditService = yield* AuditService;
-
     const db = yield* DbService;
     const now = yield* DateTime.nowAsDate;
     const [own] = yield* db.select({ sessionId: teamDraft.sessionId }).from(teamDraft).where(ownPublish(input.sessionId, token));
@@ -226,7 +225,7 @@ const releasePublish = Effect.fn('Core.releasePublish')(function* (sessionId: st
 const isPosted = (outcome: DeliveryOutcome): boolean => outcome.status === 'sent' || outcome.status === 'edited';
 
 const deliverAll = Effect.fn('Core.deliverLineups')(function* (
-    input: Parameters<typeof storeApproved>[0] & { readonly approval: Approval | null },
+    input: Parameters<typeof storeApproved>[0] & { readonly approval: ApprovalType | null },
     squad: Squad,
     claims: readonly Claim[]
 ) {
@@ -272,7 +271,7 @@ export const publishLineup = Effect.fn('Core.publishLineup')(function* (
         readonly version: number;
         readonly fingerprint: string;
         readonly actorPersonId: string | null;
-        readonly approval: Approval | null;
+        readonly approval: ApprovalType | null;
     }
 ) {
     const db = yield* DbService;

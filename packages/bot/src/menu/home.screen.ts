@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    SeatService,
     formatSessionLabel,
     addDays,
     type SessionViewInterface,
@@ -7,7 +8,6 @@ import {
     CommunityService,
     GroupSettingsService
 } from '@rondo/core';
-import { rosterOf } from '@rondo/core/signups/signup.service';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -31,7 +31,9 @@ export const upcomingGames = Effect.fn('Bot.upcomingGames')(function* (user: Men
 });
 
 export const signedUpLine = Effect.fn('Bot.signedUpLine')(function* (user: MenuUser, game: SessionViewInterface) {
-    const roster = yield* rosterOf(game.id);
+    const seatService = yield* SeatService;
+
+    const roster = yield* seatService.roster(game.id);
     const count = roster.filter(entry => entry.status === 'in' && entry.role === 'field').length;
 
     return isDefined(game.capacityMax)

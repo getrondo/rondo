@@ -1,7 +1,13 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { formatSessionLabel, minimumOf, type SessionViewInterface, PollPostService, SessionService } from '@rondo/core';
+import {
+    PollTemplateService,
+    formatSessionLabel,
+    minimumOf,
+    type SessionViewInterface,
+    PollPostService,
+    SessionService
+} from '@rondo/core';
 import { isNoticeAction, noticeOf } from '@rondo/core/notify/notice-preview';
-import { pollFor } from '@rondo/core/signups/poll-for';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
@@ -23,12 +29,14 @@ import type { ActionSchema } from '@rondo/contracts';
 const full = buttonBudget(1);
 
 const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: SessionViewInterface, action: typeof ActionSchema.Type) {
+    const pollTemplateService = yield* PollTemplateService;
+
     if (action._tag === 'forward_poll') {
         return menuText(user.locale, 'forwardBelow');
     }
 
     if (action._tag === 'announce_session') {
-        const poll = yield* pollFor(user.communityId, game, null);
+        const poll = yield* pollTemplateService.format(user.communityId, game, null);
 
         return pollHtml(poll);
     }
@@ -111,7 +119,6 @@ export const confirmScreen = Effect.fn('Bot.confirmScreen')(function* (
     notice: string | null
 ) {
     const sessionService = yield* SessionService;
-
     const pollPostService = yield* PollPostService;
 
     const sessionId = sessionOf(action);

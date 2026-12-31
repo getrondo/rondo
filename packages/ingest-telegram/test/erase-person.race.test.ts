@@ -1,8 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { type CoreServicesType, TelegramAccountService, ErasureService } from '@rondo/core';
+import { SignupService, type CoreServicesType, TelegramAccountService, ErasureService } from '@rondo/core';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
-import { addGuests } from '@rondo/core/signups/roster.service';
 import { LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import { DbService, person, signup, telegramAccount, telegramAuthor } from '@rondo/db';
 import { eq, sql } from 'drizzle-orm';
@@ -92,7 +91,6 @@ layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
         () =>
             Effect.gen(function* () {
                 const erasureService = yield* ErasureService;
-
                 const db = yield* DbService;
                 const id = uniqueId();
                 const { communityId, personId, rename, message } = yield* prepare(id);
@@ -164,19 +162,18 @@ layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('scrubs guests that are added meanwhile, whichever comes first', () =>
         Effect.gen(function* () {
+            const signupService = yield* SignupService;
             const telegramAccountService = yield* TelegramAccountService;
             const erasureService = yield* ErasureService;
-
             const db = yield* DbService;
 
             for (const isGuestFirst of [true, false]) {
                 const { communityId, sessionId } = yield* seedGame(`erase-race-guests-${performance.now()}`);
                 const personId = yield* telegramAccountService.syncMember(communityId, { id: uniqueId(), firstName: oldName }, 'active');
                 yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
-                const adding = addGuests(
-                    { communityId, sessionId, actorPersonId: null },
-                    { hostPersonId: personId, count: 1, name: null }
-                ).pipe(Effect.asVoid);
+                const adding = signupService
+                    .addGuests({ communityId, sessionId, actorPersonId: null }, { hostPersonId: personId, count: 1, name: null })
+                    .pipe(Effect.asVoid);
                 const erasing = erasureService.erase({ communityId, personId }).pipe(Effect.asVoid);
                 yield* isGuestFirst ? whileHeld(adding, erasing) : whileHeld(erasing, adding);
                 const guests = yield* db

@@ -12,7 +12,7 @@ import { gameDurationMinutes } from '../session/constant/game-duration-minutes.c
 import { changedCapacity } from '../session/util/changed-capacity.util.ts';
 import { instantOf } from '../session/util/instant-of.util.ts';
 import { isClosed } from '../session/util/is-closed.util.ts';
-import { fillFreeSeats } from '../signups/signup.service';
+import { SeatService } from '../signup/service/seat.service.ts';
 
 import type { SessionPatchInterface } from '../session/interface/session-patch.interface.ts';
 import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
@@ -33,11 +33,11 @@ export const updateSession = Effect.fn('Core.updateSession')(function* (
     timezone: string,
     actorPersonId: string | null
 ) {
+    const seatService = yield* SeatService;
     const db = yield* DbService;
     yield* db.transaction(() =>
         Effect.gen(function* () {
             const gamePostService = yield* GamePostService;
-
             const auditService = yield* AuditService;
 
             const [current] = yield* db
@@ -64,7 +64,7 @@ export const updateSession = Effect.fn('Core.updateSession')(function* (
                 })
                 .where(eq(session.id, before.id));
             if (changed && !isClosed(current?.status ?? before.status)) {
-                yield* fillFreeSeats(before.id, capacity.capacityMax);
+                yield* seatService.fill(before.id, capacity.capacityMax);
             } else {
                 yield* gamePostService.markStale(before.id, 'list');
             }

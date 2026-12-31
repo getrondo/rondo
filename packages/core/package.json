@@ -7,18 +7,13 @@
         ".": "./src/index.ts",
         "./testing": "./src/testing.ts",
         "./actions/*": "./src/actions/*.ts",
-        "./identity/*": "./src/identity/*.ts",
-        "./interface/*": "./src/interface/*.ts",
         "./live/*": "./src/live/*.ts",
         "./menu/*": "./src/menu/*.ts",
         "./notify/*": "./src/notify/*.ts",
-        "./people/*": "./src/people/*.ts",
         "./record/*": "./src/record/*.ts",
         "./roster/*": "./src/roster/*.ts",
         "./sessions/*": "./src/sessions/*.ts",
-        "./signups/*": "./src/signups/*.ts",
         "./teams/*": "./src/teams/*.ts",
-        "./telegram/*": "./src/telegram/*.ts",
         "./community/chat-links": "./src/community/chat-links.ts"
     },
     "scripts": {

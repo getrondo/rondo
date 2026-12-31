@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { TelegramAccountService, CommunityService } from '@rondo/core';
+import { PollAudienceService, TelegramAccountService, CommunityService } from '@rondo/core';
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
-import { audienceOf } from '@rondo/core/signups/audience';
 import * as Effect from 'effect/Effect';
 
 import { menuText } from '../menu-text';
@@ -22,8 +21,8 @@ export const targetOfAction = Effect.fn('Bot.targetOfAction')(function* (
     action: typeof ActionSchema.Type,
     sessionId: string
 ) {
+    const pollAudienceService = yield* PollAudienceService;
     const communityService = yield* CommunityService;
-
     const telegramAccountService = yield* TelegramAccountService;
 
     const chats = yield* communityService.postingChatsOf(user.communityId);
@@ -66,7 +65,7 @@ export const targetOfAction = Effect.fn('Bot.targetOfAction')(function* (
         return action.chatId === String(user.tgUserId) ? me : titled([BigInt(action.chatId)]);
     }
 
-    const audience = yield* audienceOf(sessionId);
+    const audience = yield* pollAudienceService.audience(sessionId);
     const groups = audience.filter(target => target.chatId < 0n).map(target => target.chatId);
 
     if (isNotEmptyArray(groups)) {

@@ -10,7 +10,7 @@ import { countLabel } from '../../src/@generic/util/count-label.util.ts';
 import { ingestGroupMessage } from '../../src/live/live-ingest.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
-import { applyPollAnswer } from '../../src/signups/signup.service.ts';
+import { VoteService } from '../../src/signup/service/vote.service.ts';
 import { ParticipationRepository } from '../../src/statistic/repository/participation.repository.ts';
 import { ParticipationService } from '../../src/statistic/service/participation.service.ts';
 import { StatisticService } from '../../src/statistic/service/statistic.service.ts';
@@ -34,12 +34,13 @@ const fixtureDate = (iso: string) => new Date(iso);
 const range = { from: '2026-01-01', to: '2026-12-31' };
 const player = 500n;
 
-const answer = (pollId: string, optionIds: readonly number[]) =>
-    applyPollAnswer({ pollId, user: { id: player + 6000n, firstName: 'Player' }, optionIds });
+const answer = Effect.fn('test.answer')(function* (pollId: string, optionIds: readonly number[]) {
+    const voteService = yield* VoteService;
+    return yield* voteService.applyAnswer({ pollId, user: { id: player + 6000n, firstName: 'Player' }, optionIds });
+});
 
 const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
     const telegramAccountService = yield* TelegramAccountService;
-
     const db = yield* DbService;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     const organizer = yield* telegramAccountService.upsert({ id: base, firstName: 'Org' });
@@ -277,7 +278,6 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
         it.effect('reads the answers of bot polls poll by poll, and a retracted answer is none', () =>
             recordTelegram(function* () {
                 const participationService = yield* ParticipationService;
-
                 const db = yield* DbService;
                 const { communityId, personId, addGame } = yield* seeded('bot-poll-fc', 6000n);
                 const game = yield* addGame('2026-05-04');
@@ -320,7 +320,6 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
         it.effect('counts late players and those who left early as recorded attendance, like the ranking', () =>
             recordTelegram(function* () {
                 const participationService = yield* ParticipationService;
-
                 const db = yield* DbService;
                 const { communityId, personId, addGame } = yield* seeded('outcomes-fc', 8000n);
                 const sessionIds: string[] = [];
@@ -348,7 +347,6 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
         it.effect('counts a squad with only unidentified players as a posted squad', () =>
             recordTelegram(function* () {
                 const statisticService = yield* StatisticService;
-
                 const db = yield* DbService;
                 const { communityId, addGame } = yield* seeded('unidentified-fc', 7000n);
                 const sessionId = yield* addGame('2026-05-04');

@@ -7,15 +7,17 @@ import * as Effect from 'effect/Effect';
 import { cancelReasonText } from '../@generic/util/cancel-reason-text.util.ts';
 import { formatSessionLabel } from '../@generic/util/format-session-label.util.ts';
 import { text } from '../@generic/util/text.util.ts';
+import { ChatService } from '../chat/service/chat.service.ts';
 import { primaryAccount } from '../person/util/primary-account.util.ts';
 import { minimumOf } from '../session/util/minimum-of.util.ts';
-import { addressHtml, placeOf } from '../signups/place-block';
-import { writeToChat, type Approval } from '../telegram/write-to-chat';
+import { addressHtml } from '../signup/util/address-html.util.ts';
+import { placeOf } from '../signup/util/place-of.util.ts';
 
 import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
 import type { MessageKeyType } from '../@generic/type/message-key.type.ts';
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 import type { SessionViewInterface } from '../session/interface/session-view.interface.ts';
-import type { PromotedPlayer } from '../signups/signup.service';
+import type { PromotedPlayerInterface } from '../signup/interface/promoted-player.interface.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
 const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
@@ -31,12 +33,13 @@ const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
     return rows.map(row => mentionHtml(row.tgUserId, row.name)).join(', ');
 });
 
-export const postHtml = (
+export const postHtml = Effect.fn('Core.postHtml')(function* (
     target: GroupTargetInterface,
     html: string,
-    { locale, approval }: { readonly locale: `${LocaleEnum}`; readonly approval: Approval }
-) =>
-    writeToChat({
+    { locale, approval }: { readonly locale: `${LocaleEnum}`; readonly approval: ApprovalType }
+) {
+    const chatService = yield* ChatService;
+    return yield* chatService.write({
         target,
         approval,
         content: {
@@ -45,6 +48,7 @@ export const postHtml = (
             hasLinkPreview: true
         }
     });
+});
 
 const dayOf = (locale: `${LocaleEnum}`, game: SessionViewInterface): string =>
     formatSessionLabel(locale, { localDate: game.localDate, localTime: '' }).trim();
@@ -94,7 +98,7 @@ export const sessionCancelledHtml = Effect.fn('Core.sessionCancelledHtml')(funct
 
 export const notifyPromoted = Effect.fn('Core.notifyPromoted')(function* (input: {
     readonly target: SessionViewInterface;
-    readonly promoted: readonly PromotedPlayer[];
+    readonly promoted: readonly PromotedPlayerInterface[];
     readonly group: GroupTargetInterface;
     readonly locale: `${LocaleEnum}`;
 }) {

@@ -1,8 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, type DraftStateSchema, type PasteSchema } from '@rondo/contracts';
-import { badgeOfColour } from '@rondo/core';
+import { SignupService, badgeOfColour } from '@rondo/core';
 import { consumeAdminState, loadAdminState, replaceAdminState } from '@rondo/core/menu/admin-state.repository';
-import { addGuests } from '@rondo/core/signups/roster.service';
 import { playersOf, setColour, teamIndexOf, withChange, movePlayers } from '@rondo/core/teams/draft-state';
 import { applyPaste, choose, isSameName, openQuestion, parsePaste, resolvePaste } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, loadDraft, lockedVersion } from '@rondo/core/teams/team-draft.service';
@@ -48,7 +47,9 @@ const showEditor = Effect.fn('Bot.teamsEditorAfterInput')(function* (
 });
 
 const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
-    function* (user: MenuUser, sessionId: string, revision: number, guest: Parameters<typeof addGuests>[1]) {
+    function* (user: MenuUser, sessionId: string, revision: number, guest: Parameters<SignupService['Service']['addGuests']>[1]) {
+        const signupService = yield* SignupService;
+
         const claimed = yield* consumeAdminState(user.tgUserId, revision, user.now);
         if (Option.isNone(claimed)) {
             return false;
@@ -57,7 +58,7 @@ const addTypedGuests = Effect.fn('Bot.addTypedGuests')(
         // Lock the draft before the roster, in the same order as a guest button
         yield* lockedVersion(sessionId);
         const change = { communityId: user.communityId, sessionId, actorPersonId: yield* actorOf(user) };
-        const added = yield* addGuests(change, guest);
+        const added = yield* signupService.addGuests(change, guest);
         const seated = added.filter(entry => entry.status === 'in').map(entry => entry.personId);
         yield* changeLatest(user, sessionId, state => {
             const hostTeam = isDefined(guest.hostPersonId) ? teamIndexOf(state, guest.hostPersonId) : -1;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import {
+    aliasesIn,
     extractLineup,
     makeVenueMatcher,
     makeFixtureExtractor,
@@ -9,7 +10,6 @@ import {
     normalizeAlias,
     zonedToInstant
 } from '@rondo/core';
-import { aliasesIn } from '@rondo/core/identity/aliases-in';
 
 import { assemblePlan, type ImportPlan } from '../src/extract/assemble-plan';
 import { extractAll } from '../src/extract/extract-all';

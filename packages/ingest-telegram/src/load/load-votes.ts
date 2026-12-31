@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { insertMany, type PollPostFactInterface } from '@rondo/core';
+import { type DirectoryInterface, insertMany, type PollPostFactInterface } from '@rondo/core';
 import { importedPoll, pollVote, session, telegramPoll } from '@rondo/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -11,7 +11,6 @@ import { sourceOf } from '../extract/post-id';
 import { maxRemovedShare } from './delete-stale-sessions';
 
 import type { LoadContext } from '../interface/load-context.interface';
-import type { Directory } from '@rondo/core/interface/directory.interface';
 
 const firstPosts = (
     posts: readonly PollPostFactInterface[],
@@ -34,7 +33,7 @@ const firstPosts = (
 
 export const insertVotes = Effect.fn('IngestTelegram.insertVotes')(function* (
     { transaction, communityId, config, plan, snapshot, allowRemoval }: LoadContext,
-    directory: Directory,
+    directory: DirectoryInterface,
     sessionIds: readonly string[]
 ) {
     if (!isDefined(snapshot)) {

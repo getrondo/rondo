@@ -1,9 +1,12 @@
 import { isDefined } from '@rnw-community/shared';
-import { type TelegramSnapshotInterface, PersonService, NicknameMaskService, RosterService } from '@rondo/core';
-import { applyApproved } from '@rondo/core/identity/apply-approved';
-import { countOccurrences } from '@rondo/core/identity/count-occurrences';
-import { loadDirectory } from '@rondo/core/identity/load-directory';
-import { linkByVotes, releaseVoteLinks } from '@rondo/core/identity/vote-links';
+import {
+    AliasService,
+    VoteLinkService,
+    type TelegramSnapshotInterface,
+    PersonService,
+    NicknameMaskService,
+    RosterService
+} from '@rondo/core';
 import { markUndecidedTeams } from '@rondo/core/roster/mark-undecided-teams';
 import { DbService } from '@rondo/db';
 import * as Effect from 'effect/Effect';
@@ -34,6 +37,8 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
     imported: ImportPlan,
     { fileSha256, snapshot: importedSnapshot, allowRemoval, acknowledgeLive }: LoadOptions
 ) {
+    const voteLinkService = yield* VoteLinkService;
+    const aliasService = yield* AliasService;
     const db = yield* DbService;
 
     yield* assertUniqueVenueNames(config);
@@ -46,7 +51,6 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
     return yield* db.transaction(transaction =>
         Effect.gen(function* () {
             const rosterService = yield* RosterService;
-
             const personService = yield* PersonService;
             const nicknameMaskService = yield* NicknameMaskService;
 
@@ -56,15 +60,15 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
             yield* purgePreviousImport(transaction, communityId);
             const reference = yield* upsertReference(context);
             const accounts = yield* loadAccounts(context);
-            const released = yield* releaseVoteLinks(communityId);
-            const known = yield* loadDirectory(communityId);
+            const released = yield* voteLinkService.release(communityId);
+            const known = yield* aliasService.directory(communityId);
             const aliases = yield* insertPeople(context, known);
-            const directory = yield* loadDirectory(communityId);
+            const directory = yield* aliasService.directory(communityId);
             const sessions = yield* loadSessions(context, reference, directory);
             const votes = yield* insertVotes(context, directory, sessions.sessionIds);
-            yield* countOccurrences(communityId);
-            const approved = yield* applyApproved(communityId);
-            const links = yield* linkByVotes(communityId, isDefined(config.otherChats));
+            yield* aliasService.countOccurrences(communityId);
+            const approved = yield* aliasService.applyApproved(communityId);
+            const links = yield* voteLinkService.link(communityId, isDefined(config.otherChats));
             yield* markUndecidedTeams(communityId);
             yield* rosterService.alignGuests(communityId);
             yield* removeUnusedNicknames(context);

@@ -9,11 +9,11 @@ import { AccessService } from '../../src/community/service/access.service.ts';
 import { GroupSettingsService } from '../../src/community/service/group-settings.service.ts';
 import { PersonMergeService } from '../../src/person/service/person-merge.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
-import { CoreTestLayer } from '../../src/testing.ts';
-import { linkGroup } from '../../src/testing/util/link-group.util.ts';
-import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
-import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
-import { actionRow, decide, helped, helpedGroup } from '../support/helped-group.ts';
+import { CoreTestLayer, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { actionRow } from '../@generic/util/action-row.util.ts';
+import { decide } from '../@generic/util/decide.util.ts';
+import { helpedGroup } from '../@generic/util/helped-group.util.ts';
+import { helped } from '../@generic/util/helped.util.ts';
 
 const chat = (chatId: number) => ({ chatId, title: 'G', purpose: 'main' as const, weekdays: [] });
 
@@ -34,10 +34,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
         helpedGroup(function* () {
             const accessService = yield* AccessService;
             const groupSettingsService = yield* GroupSettingsService;
-
             const telegramAccountService = yield* TelegramAccountService;
             const personMergeService = yield* PersonMergeService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('guard-merge'));
             const approver = yield* telegramAccountService.syncMember(communityId, { id: 9001n, firstName: 'Approver' }, 'active');
@@ -61,7 +59,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
     it.effect('who was replaced can no longer decide what was passed on before', () =>
         helpedGroup(function* ({ sentTo }) {
             const groupSettingsService = yield* GroupSettingsService;
-
             const telegramAccountService = yield* TelegramAccountService;
 
             const { communityId, sessionId, ask } = yield* helped('guard-replaced', -9011, 9011);
@@ -89,9 +86,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
         helpedGroup(function* () {
             const accessService = yield* AccessService;
             const groupSettingsService = yield* GroupSettingsService;
-
             const telegramAccountService = yield* TelegramAccountService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('guard-load'));
             const { communityId: foreignId } = yield* seedCommunity(seedConfig('guard-load-other'));

@@ -12,7 +12,8 @@ import { formatSessionLabel } from '../@generic/util/format-session-label.util.t
 import { plainText } from '../@generic/util/plain-text.util.ts';
 import { PollPostService } from '../post/service/poll-post.service.ts';
 import { SessionService } from '../session/service/session.service.ts';
-import { pollFor, previewOf } from '../signups/poll-for';
+import { PollTemplateService } from '../signup/service/poll-template.service.ts';
+import { previewOf } from '../signup/util/preview-of.util.ts';
 
 import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
 
@@ -185,14 +186,9 @@ const placeOfPoll = Effect.fn('Core.placeOfPoll')(function* (
     return isDefined(chatId) ? ` «${yield* chatTitle(chatId, locale)}»${topic}${closes}` : '';
 });
 
-const sizeOf = (
-    locale: `${LocaleEnum}`,
-    {
-        fieldsPlanned,
-        capacityMin,
-        capacityMax
-    }: Pick<typeof ActionSchema.cases.update_session.Type, 'capacityMin' | 'capacityMax' | 'fieldsPlanned'>
-): string[] => [
+type GameSize = Pick<typeof ActionSchema.cases.update_session.Type, 'capacityMin' | 'capacityMax' | 'fieldsPlanned'>;
+
+const sizeOf = (locale: `${LocaleEnum}`, { fieldsPlanned, capacityMin, capacityMax }: GameSize): string[] => [
     ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
     ...(isDefined(capacityMin) ? [`${locale === 'uk' ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),
     ...(isDefined(capacityMax) ? [countOf(locale, 'place', capacityMax)] : [])
@@ -203,6 +199,8 @@ const describeCreate = Effect.fn('Core.describeCreate')(function* (
     locale: `${LocaleEnum}`,
     communityId: string
 ) {
+    const pollTemplateService = yield* PollTemplateService;
+
     const word = words[locale];
     const display = yield* requireDisplay(action.venueId, communityId);
     const summary = `${word.create}: ${[formatSessionLabel(locale, { ...action, ...display }), ...sizeOf(locale, action)].join(', ')}`;
@@ -212,7 +210,7 @@ const describeCreate = Effect.fn('Core.describeCreate')(function* (
     }
 
     const game = { ...action, ...display, fieldsPlanned: action.fieldsPlanned ?? null };
-    const poll = yield* pollFor(communityId, game, action.note);
+    const poll = yield* pollTemplateService.format(communityId, game, action.note);
 
     return `${summary} ${word.announce}${yield* placeOfPoll(action, locale)}:\n\n${previewOf(poll)}`;
 });
@@ -241,6 +239,7 @@ export const describeAction = Effect.fn('Core.describeAction')(function* (
     locale: `${LocaleEnum}`,
     communityId: string
 ) {
+    const pollTemplateService = yield* PollTemplateService;
     const sessionService = yield* SessionService;
 
     const word = words[locale];
@@ -275,7 +274,7 @@ export const describeAction = Effect.fn('Core.describeAction')(function* (
         }
         case 'announce_session': {
             const target = yield* sessionService.require(communityId, action.sessionId);
-            const poll = yield* pollFor(communityId, target, action.note);
+            const poll = yield* pollTemplateService.format(communityId, target, action.note);
 
             return `${word.publishPoll}${yield* placeOfPoll(action, locale)}: ${formatSessionLabel(locale, target)}\n\n${previewOf(poll)}`;
         }

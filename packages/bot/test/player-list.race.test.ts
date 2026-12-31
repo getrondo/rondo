@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { postRowOf } from '@rondo/core/record/deliver-post';
-import { rosterOf } from '@rondo/core/signups/signup.service';
+import { PostDeliveryService, SeatService } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
@@ -16,15 +15,18 @@ const withoutPostgres = isEmptyString(raceDatabaseUrl);
 layer(raceMenuLayer, { timeout: 120_000, excludeTestServices: true })('player list on Postgres', it => {
     it.effect.skipIf(withoutPostgres)('gives concurrent voters one last seat and shows the other in the same list', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
+            const seatService = yield* SeatService;
+
             const adminId = yield* Random.nextIntBetween(100_000, 900_000);
             yield* startUpdatesAt(adminId * 1000);
             const { vote, group, sessionId, refs, chatId } = yield* listGame(recorder, adminId, 2);
             yield* vote(0, 'First');
             yield* Effect.all([vote(1, 'North', [0], 0), vote(2, 'South', [0], 0)], { concurrency: 2 });
-            const rows = yield* rosterOf(sessionId);
+            const rows = yield* seatService.roster(sessionId);
             const seated = rows.find(row => row.status === 'in' && row.displayName !== 'First');
             const waiting = rows.find(row => row.status === 'waitlisted');
-            const row = yield* postRowOf(sessionId, 'list');
+            const row = yield* postDeliveryService.rowOf(sessionId, 'list');
             const edits = recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === 'editMessageText');
 
             expect(rows.map(entry => entry.status).toSorted()).toEqual(['in', 'in', 'waitlisted']);

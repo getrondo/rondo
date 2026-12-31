@@ -1,6 +1,9 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { ActionSchema, PersonIdSchema, SessionIdSchema, VenueIdSchema } from '@rondo/contracts';
 import {
+    VoteService,
+    SeatService,
+    LinkEvidenceService,
     minimumAt,
     sizeAt,
     minimumOf,
@@ -14,9 +17,6 @@ import {
     PersonService,
     GameHistoryService
 } from '@rondo/core';
-import { suggestAliasLinks } from '@rondo/core/people/alias-links.service';
-import { signedUpByVotes } from '@rondo/core/signups/signed-up-by-votes';
-import { rosterOf } from '@rondo/core/signups/signup.service';
 import { tool } from 'ai';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
@@ -42,11 +42,12 @@ const SessionRef = Schema.Struct({ sessionId: SessionIdSchema.annotate({ descrip
 const PollNote = Schema.String.annotate({ description: 'extra last line of the poll, only in the words of the admin' });
 
 const readTools = Effect.fn('Assistant.readTools')(function* (scope: ToolScope, run: ToolRunner) {
+    const seatService = yield* SeatService;
+    const voteService = yield* VoteService;
+    const linkEvidenceService = yield* LinkEvidenceService;
     const personService = yield* PersonService;
-
     const participationService = yield* ParticipationService;
     const statisticService = yield* StatisticService;
-
     const sessionService = yield* SessionService;
     const venueService = yield* VenueService;
     return {
@@ -63,7 +64,11 @@ const readTools = Effect.fn('Assistant.readTools')(function* (scope: ToolScope, 
                 await run(
                     sessionService
                         .require(scope.communityId, input.sessionId)
-                        .pipe(Effect.andThen(Effect.all({ signups: rosterOf(input.sessionId), votes: signedUpByVotes(input.sessionId) })))
+                        .pipe(
+                            Effect.andThen(
+                                Effect.all({ signups: seatService.roster(input.sessionId), votes: voteService.signedUp(input.sessionId) })
+                            )
+                        )
                 )
         }),
         games_to_review: tool({
@@ -129,7 +134,7 @@ const readTools = Effect.fn('Assistant.readTools')(function* (scope: ToolScope, 
         suggest_alias_links: tool({
             description: 'Likely players for unlinked nicknames, from who voted in the same games. Never links anything by itself.',
             inputSchema: toolSchema(Schema.Struct({ limit: Limit })),
-            execute: async input => await run(suggestAliasLinks(scope.communityId, input.limit ?? 20))
+            execute: async input => await run(linkEvidenceService.suggest(scope.communityId, input.limit ?? 20))
         }),
         list_venues: tool({
             description: 'Venues (fields) of the community with ids.',

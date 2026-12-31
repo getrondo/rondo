@@ -9,7 +9,7 @@ export const telegramWriteGateRule: Rule = {
         docs: { description: 'Keep every Telegram write behind the group gate and the private chat helpers.' },
         schema: [],
         messages: {
-            gate: '{{method}} writes to a chat. Use writeToChat (groups, with an approval) or the helpers of private-chat.ts.'
+            gate: '{{method}} writes to a chat. Use ChatService.write (groups, with an approval) or the helpers of private-chat.ts.'
         }
     },
     create(context) {

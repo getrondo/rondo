@@ -13,8 +13,8 @@ import { decideAction, proposeAction } from '../src/actions/pending-action.servi
 import { clearAdminState, consumeAdminState, replaceAdminState, saveAdminState, takeAwaiting } from '../src/menu/admin-state.repository';
 import { SessionService } from '../src/session/service/session.service.ts';
 import { deleteSession } from '../src/sessions/delete-session';
-import { forwardPoll } from '../src/signups/forward-poll';
-import { applyPollAnswer } from '../src/signups/signup.service';
+import { PollAudienceService } from '../src/signup/service/poll-audience.service.ts';
+import { VoteService } from '../src/signup/service/vote.service.ts';
 import { LocalPostgresLayer } from '../src/testing.ts';
 import { ownerApproval } from '../src/testing/constant/owner-approval.constant.ts';
 import { raceDatabaseUrl } from '../src/testing/constant/race-database-url.constant.ts';
@@ -62,8 +62,12 @@ const record = recordingTest(() => {
         target: { readonly chatId: bigint; readonly topicId: null },
         resend: string | null
     ) {
+        const pollAudienceService = yield* PollAudienceService;
+
         const outcomes = yield* Effect.all(
-            Array.from({ length: 8 }, () => forwardPoll(sessionId, target, { resend, approval: ownerApproval }).pipe(Effect.exit)),
+            Array.from({ length: 8 }, () =>
+                pollAudienceService.forward(sessionId, target, { resend, approval: ownerApproval }).pipe(Effect.exit)
+            ),
             { concurrency: 'unbounded' }
         );
         const forwards = recorder.calls.filter(call => call.method === 'forwardMessage' && call.payload.chat_id === Number(target.chatId));
@@ -127,6 +131,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
 
     it.effect.skipIf(withoutPostgres)('never deletes a game whose player vote was counted at the same time', () =>
         record(function* () {
+            const voteService = yield* VoteService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-${unique()}`));
             yield* linkGroup(communityId, { chatId: -1 });
@@ -140,7 +145,11 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
                             .values({ pollId, chatId: -1n, messageId: round + 1, sessionId, options: ['in', 'out'] });
                         const [voted, deleted] = yield* Effect.all(
                             [
-                                applyPollAnswer({ pollId, user: { id: BigInt(9_100_000 + round), firstName: 'Player' }, optionIds: [0] }),
+                                voteService.applyAnswer({
+                                    pollId,
+                                    user: { id: BigInt(9_100_000 + round), firstName: 'Player' },
+                                    optionIds: [0]
+                                }),
                                 deleteSession({
                                     communityId,
                                     sessionId,
@@ -200,7 +209,6 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     it.effect.skipIf(withoutPostgres)('forwards a poll to a group once when it is sent many times at once', () =>
         record(function* ({ forwardRace }) {
             const sessionService = yield* SessionService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig(`race-forward-${unique()}`));
             const sessionId = yield* sessionService.create({

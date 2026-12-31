@@ -1,6 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { refusedAsNone, addMillis, SessionService, SquadService } from '@rondo/core';
-import { playerList } from '@rondo/core/signups/player-list';
+import { PlayerListService, refusedAsNone, addMillis, SessionService, SquadService } from '@rondo/core';
 import { DbService, gamePost, session, telegramChat } from '@rondo/db';
 import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -15,9 +14,7 @@ const askForMs = 6 * 60 * 60_000;
 
 const offerPost = Effect.fn('Bot.offerPost')(function* (game: { readonly id: string; readonly communityId: string }) {
     const squadService = yield* SquadService;
-
     const sessionService = yield* SessionService;
-
     const db = yield* DbService;
     const target = yield* postTargetOf(game.communityId, game.id).pipe(refusedAsNone);
 
@@ -35,6 +32,7 @@ const offerPost = Effect.fn('Bot.offerPost')(function* (game: { readonly id: str
 
 // Repairs a post whose last edit did not reach Telegram
 export const repairPosts = Effect.fn('Bot.repairPosts')(function* (now: Date) {
+    const playerLists = yield* PlayerListService;
     const db = yield* DbService;
     const outdated = yield* db
         .select({ sessionId: gamePost.sessionId, kind: gamePost.kind })
@@ -49,7 +47,7 @@ export const repairPosts = Effect.fn('Bot.repairPosts')(function* (now: Date) {
     const startedAt = yield* DateTime.nowAsDate;
     const deadline = addMillis(startedAt, 20_000);
     for (const { sessionId, kind } of outdated) {
-        const refresh = kind === 'list' ? playerList.refreshPost : refreshPost;
+        const refresh = kind === 'list' ? playerLists.refreshPost : refreshPost;
         yield* refresh(sessionId, deadline).pipe(
             Effect.catchTag('ActionFailedError', error => Effect.logWarning('[record] post not repaired', error.failure))
         );

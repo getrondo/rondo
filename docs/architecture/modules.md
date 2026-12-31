@@ -7,7 +7,7 @@ The target of the move in epic #125. Layout rules, kinds and names are in the ro
 1. **Functions become services by capability, not by file.** An effectful function becomes a method of the `Context.Service` class that owns its module's topic. Pure functions stay functions in `util` or `mapper`.
 2. **A service per topic, a repository per aggregate.** A module gets a repository only when its SQL is not part of what other modules ask for. A thin service that only forwards to a repository is not written.
 3. **`DbService` stays one service.** A transaction lives in the fiber, so nested calls of other services join it. No method keeps a connection in `make`, and nothing forks inside a transaction.
-4. **Generic callbacks stay on methods.** `publish(kind, render, input)` and similar keep `Requirements` on the method, never on the layer.
+4. **Generic callbacks stay on methods.** `PostDeliveryService.posts(kind, render)` and `PollService.publish(input)` keep `Requirements` on the method, never on the layer.
 5. **`ChangedLists` stays a `Context.Reference`** in `post`. It belongs to one request, so it is not service state. List edits are sent only after the outer commit.
 6. **Shared subqueries are utils of the module that owns the table**: `latestVotes` in `post`, `primaryAccount` in `person`. They take `db`, return a builder and run nothing.
 7. **Kinds added to the list:** `table` (one Drizzle table; Postgres schemas and enums are `constant`), `screen` (one bot screen or page body), `store` (browser state), `endpoint`, `group` and `api` (contracts), `script` stays an entry folder. The PR that first needs a kind adds it to `AGENTS.md` and the lint setting.
@@ -104,7 +104,7 @@ The package root exports the service and the tables used outside the package. Th
 
 ## packages/core
 
-The package root exports the cross-workspace API. Layers 1–4 use the module layout. Later layers keep their folder exports until they move. Each domain module imports only from lower layers.
+The package root exports the cross-workspace API. Layers 1–6 use the module layout. Later layers keep their folder exports until they move. Each domain module imports only from lower layers.
 
 The `core` root module composes `CoreLayer`, its inferred service union and the two database test layers. The web runtime, scripts and tests supply the database at the edge. The `testing` module backs the public `./testing` entry so consumers never import from a test directory. Test helpers specific to core stay under `test`. The erase command lives in `script/erase.ts`.
 
@@ -122,14 +122,16 @@ The `core` root module composes `CoreLayer`, its inferred service union and the 
 | 3 | `suggestion` | the likely next game |
 | 4 | `community` | settings, linked groups, who may decide |
 | 4 | `lineup` | stored squads and attendance |
+| 5 | `alias` | nickname directory, link evidence, approved links and vote matching |
+| 5 | `chat` | group write approval, Telegram delivery and game post edits |
+| 6 | `signup` | poll templates, publication, forwarding and closure, votes, seats, guests and player lists |
 
 `post` owns the open-poll query used for suggestions. `person` owns names, and `lineup` owns the unsigned squad query and entry rows. The participation and erasure services each hide their internal SQL behind a private repository. Publishing and delivery claims share the same clock reading.
 
+`AliasLayer` composes the directory and link services. `ChatService.write` checks permission again before each group write. It resolves the client per write because `handleUpdate` replaces it for each update to track sends and prevent a failed update from posting twice on replay. `PostDeliveryService` accepts a renderer for either kind of game post. `SignupLayer` composes the poll, seat, vote, signup and player list services. `PlayerListService.collect` collects list changes for a single request.
+
 | Layer | Module | Responsibility | Takes |
 | --- | --- | --- | --- |
-| 5 | `alias` | nickname to person | `identity` (rest), `people/alias-links`, `interface/directory` (rest) |
-| 5 | `chat` | the only writer to groups | `telegram`, `record/deliver-post`, `interface/poll` |
-| 6 | `signup` | poll, votes, seats, queue, guests, player list | `signups` (rest) |
 | 7 | `record` | what players record, results, ratings, rules | `record` (rest), `teams/{team-result,rate-result}`, `ratingsOf`, `Tier` and its levels of `teams/team-inputs`, `interface/rated` |
 | 7 | `schedule` | change, delete or finish a planned game and tell its groups | `sessions/{update,delete,finish}-session`, `notify` (rest) |
 | 8 | `team` | propose, edit and publish teams | `teams` (rest) |
@@ -137,7 +139,7 @@ The `core` root module composes `CoreLayer`, its inferred service union and the 
 | 9 | `ingest` | live group messages and hand-posted squads | `live`, `roster/{store-lineup,entries-of,mark-undecided-teams}` |
 | 10 | `group` | link, unlink and move a group | `community/chat-links` |
 
-`signup` keeps several services: seats, poll, votes and the player list. `group` stays apart from `community`, because `action` reads the community and `group` needs `action`. The state of an admin's open screen moves to `packages/bot`, its only user.
+`group` stays apart from `community`, because `action` reads the community and `group` needs `action`. The state of an admin's open screen moves to `packages/bot`, its only user.
 
 ## packages/telegram
 

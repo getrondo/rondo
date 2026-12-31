@@ -8,11 +8,11 @@ import { PollPostService } from '../post/service/poll-post.service.ts';
 import { postHtml } from './notifier';
 
 import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
-import type { Approval } from '../telegram/write-to-chat';
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
 interface Notice {
-    readonly approval: Approval;
+    readonly approval: ApprovalType;
     readonly locale: `${LocaleEnum}`;
     readonly html: string;
     readonly targets: readonly GroupTargetInterface[];

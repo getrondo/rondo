@@ -1,6 +1,14 @@
 import { isDefined } from '@rnw-community/shared';
-import { gameDurationMinutes, chunks, insertMany, type LineupFactInterface, type EntryRowType, RosterService } from '@rondo/core';
-import { markShared } from '@rondo/core/identity/mark-shared';
+import {
+    AliasService,
+    type DirectoryInterface,
+    gameDurationMinutes,
+    chunks,
+    insertMany,
+    type LineupFactInterface,
+    type EntryRowType,
+    RosterService
+} from '@rondo/core';
 import { entriesOf } from '@rondo/core/roster/entries-of';
 import { lineupEntry, session, team, teamMember } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -17,7 +25,6 @@ import { existingSessions, matchOf, matchSessions } from './match-sessions';
 import { startOf } from './start-of';
 
 import type { LoadContext, ReferenceIds, SessionLoadResult } from '../interface/load-context.interface';
-import type { Directory } from '@rondo/core/interface/directory.interface';
 
 const unassignedTeam = 0;
 
@@ -137,7 +144,7 @@ const upsertTeams = Effect.fn('IngestTelegram.upsertTeams')(function* (
     return rows.length;
 });
 
-const guestRequestEntries = ({ plan }: LoadContext, directory: Directory, games: readonly SessionLineup[]) => {
+const guestRequestEntries = ({ plan }: LoadContext, directory: DirectoryInterface, games: readonly SessionLineup[]) => {
     const gameByPoll = new Map(games.flatMap(game => game.pollMessageIds.map(messageId => [messageId, game] as const)));
     const positions = new Map<string, number>();
     const entries: EntryRowType[] = [];
@@ -172,9 +179,10 @@ const guestRequestEntries = ({ plan }: LoadContext, directory: Directory, games:
 
 const replaceEntries = Effect.fn('IngestTelegram.replaceEntries')(function* (
     context: LoadContext,
-    directory: Directory,
+    directory: DirectoryInterface,
     games: readonly SessionLineup[]
 ) {
+    const aliasService = yield* AliasService;
     const rosterService = yield* RosterService;
 
     const { transaction } = context;
@@ -221,7 +229,7 @@ const replaceEntries = Effect.fn('IngestTelegram.replaceEntries')(function* (
     const rows = [...entries, ...requests.entries].map(entry => Object.assign(entry, sourceOf(otherChats, entry.messageId)));
 
     yield* insertMany(rows, batch => transaction.insert(lineupEntry).values(batch));
-    yield* markShared(context.communityId);
+    yield* aliasService.markShared(context.communityId);
     yield* rosterService.sync([...new Set([...previous, ...entries].filter(entry => entry.teamOrdinal > 0).map(entry => entry.sessionId))]);
 
     return { entries: entries.length, unassigned: requests.unassigned };
@@ -230,7 +238,7 @@ const replaceEntries = Effect.fn('IngestTelegram.replaceEntries')(function* (
 export const loadSessions = Effect.fn('IngestTelegram.loadSessions')(function* (
     context: LoadContext,
     reference: ReferenceIds,
-    directory: Directory
+    directory: DirectoryInterface
 ) {
     const live = yield* liveMessages(context.config);
     const liveSessionIds = new Set(live.map(({ sessionId }) => sessionId));

@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { TelegramAccountService } from '@rondo/core';
-import { joinGame } from '@rondo/core/signups/roster.service';
+import { SignupService, TelegramAccountService } from '@rondo/core';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
@@ -44,6 +43,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
 
     it.effect('names who takes the seat only when removing really frees one', () =>
         record(function* ({ recorder }) {
+            const signupService = yield* SignupService;
             const telegramAccountService = yield* TelegramAccountService;
 
             const { sessionId, communityId } = yield* teamsGame('design-seat', { groupChatId: -3902, adminId: 392, players: 22 });
@@ -51,7 +51,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             yield* openEditor(admin);
             yield* admin.type('Lev +1');
             const extra = yield* telegramAccountService.syncMember(communityId, { id: 3_920_001n, firstName: 'Extra' }, 'active');
-            yield* joinGame({ communityId, sessionId, actorPersonId: null }, [extra], true);
+            yield* signupService.join({ communityId, sessionId, actorPersonId: null }, [extra], true);
             yield* openEditor(admin);
             yield* admin.press(playerData(admin.screen(), 'Bohdan'));
             yield* admin.press(buttonData(admin.screen(), '🚫 Не грає'));
@@ -130,13 +130,14 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
 
     it.effect('says in one line what changed while the admin was looking, without «nothing sent»', () =>
         record(function* ({ recorder }) {
+            const signupService = yield* SignupService;
             const telegramAccountService = yield* TelegramAccountService;
 
             const { sessionId, communityId } = yield* teamsGame('design-looking', { groupChatId: -3907, adminId: 397, players: 8 });
             const admin = conversation(recorder, adminNumbered(397));
             yield* openOverview(admin);
             const newcomer = yield* telegramAccountService.syncMember(communityId, { id: 3_970_001n, firstName: 'Newcomer' }, 'active');
-            yield* joinGame({ communityId, sessionId, actorPersonId: null }, [newcomer]);
+            yield* signupService.join({ communityId, sessionId, actorPersonId: null }, [newcomer]);
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
 
             expect(admin.screen().text).toContain(

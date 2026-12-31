@@ -10,14 +10,16 @@ import * as Schema from 'effect/Schema';
 
 import { decideAction, proposeAction } from '../../src/actions/pending-action.service.ts';
 import { removeActionTexts } from '../../src/actions/remove-action-texts.ts';
-import { applyPollAnswer } from '../../src/signups/signup.service.ts';
+import { VoteService } from '../../src/signup/service/vote.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedGame } from '../../src/testing/util/seed-game.util.ts';
 
 const cutoff = new Date('2100-01-01');
 
-const answer = (pollId: string, optionIds: readonly number[]) =>
-    applyPollAnswer({ pollId, optionIds, user: { id: 8n, firstName: 'Player' } });
+const answer = Effect.fn('test.answer')(function* (pollId: string, optionIds: readonly number[]) {
+    const voteService = yield* VoteService;
+    return yield* voteService.applyAnswer({ pollId, optionIds, user: { id: 8n, firstName: 'Player' } });
+});
 
 layer(CoreTestLayer, { timeout: 60_000 })('stored actions and ballots', it => {
     it.effect('keeps the original vote positions, unknown fallback and withdrawn vote distinct', () =>

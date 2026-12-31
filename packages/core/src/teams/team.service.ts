@@ -16,7 +16,7 @@ import { changeDraft, coloursOf, openDraft, solverInputFor, usualTeamCount } fro
 import { loadTeamInputs, tierLevel } from './team-inputs';
 
 import type { GroupTargetInterface } from '../@generic/interface/group-target.interface.ts';
-import type { Approval } from '../telegram/write-to-chat';
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 import type { TeamInputs, Tier } from './interface/team-inputs.interface';
 import type { ActionSchema, BadgeColourEnum, DraftStateSchema, LocaleEnum } from '@rondo/contracts';
 import type * as Option from 'effect/Option';
@@ -90,7 +90,7 @@ export const executePublishTeams = Effect.fn('Core.executePublishTeams')(functio
         readonly actorPersonId: string | null;
         readonly privateChatId: number | null;
         readonly fallback: Option.Option<GroupTargetInterface>;
-        readonly approval: Approval;
+        readonly approval: ApprovalType;
     }
 ) {
     const inputs = yield* loadTeamInputs(context.communityId, action.sessionId);
@@ -122,9 +122,7 @@ export const setSeedRating = Effect.fn('Core.setSeedRating')(function* (input: {
     readonly actorPersonId: string | null;
 }) {
     const sessionService = yield* SessionService;
-
     const auditService = yield* AuditService;
-
     const db = yield* DbService;
     const activityId = yield* sessionService.footballActivity(input.communityId);
 
@@ -158,9 +156,7 @@ export const setHomeColour = Effect.fn('Core.setHomeColour')(function* (input: {
     readonly actorPersonId: string | null;
 }) {
     const sessionService = yield* SessionService;
-
     const auditService = yield* AuditService;
-
     const db = yield* DbService;
     const { personId, colour } = input;
     const activityId = yield* sessionService.footballActivity(input.communityId);

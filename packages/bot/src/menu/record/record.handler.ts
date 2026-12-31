@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { resolveLocale, type EntryBodySchema } from '@rondo/contracts';
-import { plainText, TelegramAccountService, CommunityService } from '@rondo/core';
-import { adoptPost } from '@rondo/core/record/deliver-post';
+import { PostDeliveryService, plainText, TelegramAccountService, CommunityService } from '@rondo/core';
 import { addEntries, loadGame, requireRecorder, winnerOf, type GameView } from '@rondo/core/record/game-record.service';
 import { TelegramService, type CallbackQueryType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
@@ -248,8 +247,8 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQue
 });
 
 const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType) {
+    const postDeliveryService = yield* PostDeliveryService;
     const communityService = yield* CommunityService;
-
     const telegramAccountService = yield* TelegramAccountService;
 
     const locale = resolveLocale(query.from.language_code);
@@ -273,7 +272,7 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
     const personId = yield* requireRecorder(view, tapped);
 
     if (isDefined(query.message) && !isDefined(query.message.ephemeral_message_id)) {
-        yield* adoptPost(sessionId, BigInt(chatId), query.message.message_id);
+        yield* postDeliveryService.adopt(sessionId, BigInt(chatId), query.message.message_id);
     }
 
     const id = entryIdOf(query.id);

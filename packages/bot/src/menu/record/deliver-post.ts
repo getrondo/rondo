@@ -1,8 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
-import { ActionFailedError, CommunityService } from '@rondo/core';
-import { gamePosts, postRowOf } from '@rondo/core/record/deliver-post';
+import { PostDeliveryService, PollAudienceService, ActionFailedError, CommunityService } from '@rondo/core';
 import { loadGame } from '@rondo/core/record/game-record.service';
-import { audienceOf } from '@rondo/core/signups/audience';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -12,10 +10,12 @@ import { recordPost } from './record-post';
 
 // The group that has the post or may have it, else the one that got the poll of this game, otherwise the main one
 export const postTargetOf = Effect.fn('Bot.postTargetOf')(function* (communityId: string, sessionId: string) {
+    const postDeliveryService = yield* PostDeliveryService;
+    const pollAudienceService = yield* PollAudienceService;
     const communityService = yield* CommunityService;
 
     const linked = yield* communityService.linkedChatsOf(communityId);
-    const row = yield* postRowOf(sessionId);
+    const row = yield* postDeliveryService.rowOf(sessionId);
     const holder = row?.status === 'refused' ? null : linked.find(({ chatId }) => chatId === row?.chatId);
 
     if (isDefined(row) && isDefined(holder)) {
@@ -23,7 +23,7 @@ export const postTargetOf = Effect.fn('Bot.postTargetOf')(function* (communityId
     }
 
     const chats = linked.filter(({ isPosting }) => isPosting);
-    const polled = yield* audienceOf(sessionId);
+    const polled = yield* pollAudienceService.audience(sessionId);
     const audience = new Set(polled.map(({ chatId }) => chatId));
     const main = yield* communityService.mainGroupOf(communityId);
     const own = chats.find(({ chatId }) => audience.has(chatId));
@@ -34,7 +34,7 @@ export const postTargetOf = Effect.fn('Bot.postTargetOf')(function* (communityId
 
 export type PostTarget = Effect.Success<ReturnType<typeof postTargetOf>>;
 
-const renderRecord = Effect.fn('Bot.renderRecord')(function* (sessionId: string) {
+export const renderRecord = Effect.fn('Bot.renderRecord')(function* (sessionId: string) {
     const communityService = yield* CommunityService;
 
     const view = yield* loadGame(sessionId);
@@ -44,4 +44,7 @@ const renderRecord = Effect.fn('Bot.renderRecord')(function* (sessionId: string)
     return { communityId: view.game.communityId, content: recordPost(locale, view, boardLink), refreshAt: null };
 });
 
-export const { publishPost, refreshPost } = gamePosts('record', renderRecord);
+export const refreshPost = Effect.fn('Bot.refreshPost')(function* (sessionId: string, deadline?: Date) {
+    const delivery = yield* PostDeliveryService;
+    yield* delivery.posts('record', renderRecord).refreshPost(sessionId, deadline);
+});
