@@ -1,9 +1,15 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 
-import { leaderOf, standingsOf } from './standings';
+import { leaderOf } from './leader-of.util.ts';
+import { standingsOf } from './standings-of.util.ts';
 
-import type { Entry, Field, Pair } from './interface/entry-body.interface';
-import type { GameRecord, RecordedGoal, RecordedMatch, Waiting } from './interface/game-record.interface';
+import type { GameRecordInterface } from '../interface/game-record.interface.ts';
+import type { RecordedGoalInterface } from '../interface/recorded-goal.interface.ts';
+import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
+import type { WaitingInterface } from '../interface/waiting.interface.ts';
+import type { EntryType } from '../type/entry.type.ts';
+import type { FieldType } from '../type/field.type.ts';
+import type { PairType } from '../type/pair.type.ts';
 import type { EntryBodySchema } from '@rondo/contracts';
 
 interface Said {
@@ -21,8 +27,8 @@ interface Fold {
     // Goals the board knew of a player when somebody said the total
     readonly liveThen: Map<string, number>;
     readonly goals: Map<string, { readonly matchId: string; readonly by: string; readonly side: 0 | 1 }>;
-    readonly matches: Map<string, { readonly by: string; readonly teams: Pair; readonly field: Field }>;
-    waiting: (Waiting & { readonly key: string; readonly value: string })[];
+    readonly matches: Map<string, { readonly by: string; readonly teams: PairType; readonly field: FieldType }>;
+    waiting: (WaitingInterface & { readonly key: string; readonly value: string })[];
 }
 
 // What an entry says, and about what. Two people who say the same about the same thing agree
@@ -59,15 +65,15 @@ const claimOf = (body: typeof EntryBodySchema.Type): { readonly key: string; rea
     }
 };
 
-const scoreOf = (body: typeof EntryBodySchema.Type | undefined): Pair | null => (body?.kind === 'score' ? body.goals : null);
+const scoreOf = (body: typeof EntryBodySchema.Type | undefined): PairType | null => (body?.kind === 'score' ? body.goals : null);
 
-const matchesOf = (fold: Fold): RecordedMatch[] =>
+const matchesOf = (fold: Fold): RecordedMatchInterface[] =>
     [...fold.matches.entries()].flatMap(([id, match]) => {
         if (fold.removed.has(id)) {
             return [];
         }
 
-        const goals = [...fold.goals.entries()].flatMap(([goalId, goal]): RecordedGoal[] => {
+        const goals = [...fold.goals.entries()].flatMap(([goalId, goal]): RecordedGoalInterface[] => {
             if (goal.matchId !== id || fold.removed.has(goalId)) {
                 return [];
             }
@@ -101,11 +107,11 @@ const matchesOf = (fold: Fold): RecordedMatch[] =>
 // Who did all of it. Nobody owns what several people made
 const onlyOne = (people: readonly string[]): string | null => (new Set(people).size === 1 ? (people[0] ?? null) : null);
 
-const liveGoalsOf = (matches: readonly RecordedMatch[], playerId: string): number =>
+const liveGoalsOf = (matches: readonly RecordedMatchInterface[], playerId: string): number =>
     matches.flatMap(({ goals }) => goals).filter(({ scorerId }) => scorerId === playerId).length;
 
 // Whoever says a total has seen the goals of the board. A phone can deliver more of them later, and then the higher number counts
-const totalOf = (fold: Fold, matches: readonly RecordedMatch[], playerId: string): number | null => {
+const totalOf = (fold: Fold, matches: readonly RecordedMatchInterface[], playerId: string): number | null => {
     const said = fold.owned.get(`total:${playerId}`);
     const live = liveGoalsOf(matches, playerId);
 
@@ -189,7 +195,7 @@ const settle = (fold: Fold, key: string, said: Said) => {
 };
 
 // The match ended before this goal arrived or was taken back, so the change asks for another score
-const lateScoreOf = (fold: Fold, { id, by, isAdmin }: Entry, goalId: string, step: 1 | -1): Entry | null => {
+const lateScoreOf = (fold: Fold, { id, by, isAdmin, body }: EntryType, goalId: string): EntryType | null => {
     const { matchId, side } = fold.goals.get(goalId) ?? { matchId: '', side: 0 };
     const key = `score:${matchId}`;
     const match = fold.matches.get(matchId);
@@ -200,17 +206,18 @@ const lateScoreOf = (fold: Fold, { id, by, isAdmin }: Entry, goalId: string, ste
         return null;
     }
 
+    const step = body.kind === 'remove' ? -1 : 1;
     const [left, right] = seen;
-    const goals: Pair = side === 0 ? [Math.max(0, left + step), right] : [left, Math.max(0, right + step)];
+    const goals: PairType = side === 0 ? [Math.max(0, left + step), right] : [left, Math.max(0, right + step)];
 
     return { id, by, isAdmin, body: { kind: 'score', matchId, teams: match.teams, field: match.field, goals } };
 };
 
 // Everybody knows best what they said themselves and how many goals they scored
-const mayDecide = (current: ReturnType<typeof currentOf>, { by, isAdmin, body }: Entry): boolean =>
+const mayDecide = (current: ReturnType<typeof currentOf>, { by, isAdmin, body }: EntryType): boolean =>
     !isDefined(current) || current.by === by || isAdmin || (body.kind === 'total' && body.playerId === by);
 
-const read = (fold: Fold, entry: Entry) => {
+const read = (fold: Fold, entry: EntryType) => {
     const { id, by, body } = entry;
 
     if ((body.kind === 'goal' || body.kind === 'score') && !fold.matches.has(body.matchId)) {
@@ -219,7 +226,7 @@ const read = (fold: Fold, entry: Entry) => {
 
     if (body.kind === 'goal') {
         fold.goals.set(id, { matchId: body.matchId, by, side: body.side });
-        const late = lateScoreOf(fold, entry, id, 1);
+        const late = lateScoreOf(fold, entry, id);
 
         if (isDefined(late)) {
             read(fold, late);
@@ -256,7 +263,7 @@ const read = (fold: Fold, entry: Entry) => {
         settle(fold, key, { by: agreed?.by ?? by, value, body });
 
         const isCounted = body.kind === 'remove' && fold.goals.has(body.targetId) && !fold.declined.has(body.targetId);
-        const late = isCounted ? lateScoreOf(fold, entry, body.targetId, -1) : null;
+        const late = isCounted ? lateScoreOf(fold, entry, body.targetId) : null;
 
         if (isDefined(late)) {
             read(fold, late);
@@ -266,10 +273,10 @@ const read = (fold: Fold, entry: Entry) => {
     }
 };
 
-const isStillOpen = (fold: Fold, { body }: Waiting): boolean =>
+const isStillOpen = (fold: Fold, { body }: WaitingInterface): boolean =>
     isAboutSomething(fold, body) && !('matchId' in body && fold.removed.has(body.matchId));
 
-export const foldRecord = (entries: readonly Entry[], teams: readonly number[]): GameRecord => {
+export const foldRecord = (entries: readonly EntryType[], teams: readonly number[]): GameRecordInterface => {
     const fold: Fold = {
         teams,
         owned: new Map(),

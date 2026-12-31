@@ -15,6 +15,7 @@
         "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
         "@rondo/bot": "workspace:*",
+        "@rondo/board": "workspace:*",
         "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",

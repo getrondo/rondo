@@ -5,14 +5,13 @@ import { teamOf } from './team-look';
 import { TeamDisc } from './team-mark';
 
 import type { BoardWords } from './board-text';
+import type { PairType, FieldViewInterface } from '@rondo/board';
 import type { BoardViewSchema } from '@rondo/contracts';
-import type { FieldView } from '@rondo/core/board/phone';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 
 interface RestingProps {
     readonly board: typeof BoardViewSchema.Type;
-    readonly view: FieldView;
-    readonly nextPair: Pair | null;
+    readonly view: FieldViewInterface;
+    readonly nextPair: PairType | null;
     readonly words: BoardWords;
     readonly onIncoming: (team: number) => void;
 }

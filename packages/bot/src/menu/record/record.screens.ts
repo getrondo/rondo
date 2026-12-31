@@ -24,7 +24,7 @@ import { choiceButton } from './record-post';
 import { drawRuleName, recordText, type RecordKey } from './record-text';
 
 import type { MenuButton, MenuUser, Screen, ScreenButton } from '../screen.interface';
-import type { GameRules } from '@rondo/core/record/interface/game-rules.interface';
+import type { GameRulesType } from '@rondo/board';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
 const minuteSteps = [5, 6, 7, 8, 10, 12, 15];
@@ -121,10 +121,10 @@ const goalsText = (locale: `${LocaleEnum}`, goals: number | null): string =>
 interface RuleChoice {
     readonly title: RecordKey;
     readonly perRow: number;
-    readonly options: readonly { readonly text: string; readonly isChosen: boolean; readonly rules: GameRules }[];
+    readonly options: readonly { readonly text: string; readonly isChosen: boolean; readonly rules: GameRulesType }[];
 }
 
-const choiceOf = (locale: `${LocaleEnum}`, kind: string, rules: GameRules, teamCount: number): RuleChoice | null => {
+const choiceOf = (locale: `${LocaleEnum}`, kind: string, rules: GameRulesType, teamCount: number): RuleChoice | null => {
     switch (kind) {
         case 'm': {
             const options = minuteSteps.map(minutes => ({

@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { spentOf, type FieldView } from '@rondo/core/board/phone';
+import { spentOf, type FieldViewInterface } from '@rondo/board';
 import { useEffect, useRef, useState } from 'react';
 
 import { feel } from './telegram-bridge';
@@ -28,7 +28,7 @@ const useNow = (isRunning: boolean): number => {
     return now;
 };
 
-export const useMatchClock = ({ clock, isBegun }: Pick<FieldView, 'clock' | 'isBegun'>, minutes: number) => {
+export const useMatchClock = ({ clock, isBegun }: Pick<FieldViewInterface, 'clock' | 'isBegun'>, minutes: number) => {
     const isRunning = isDefined(clock.startedAt);
     const now = useNow(isRunning);
     const leftMs = minutes * 60_000 - spentOf(clock, now);

@@ -25,7 +25,7 @@ import { scoreLabel } from './record-post';
 import { recordText } from './record-text';
 
 import type { Screen } from '../screen.interface';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
+import type { PairType } from '@rondo/board';
 import type { CallbackQuery } from '@rondo/telegram/webhook/telegram-update.model';
 
 interface Answer {
@@ -46,7 +46,7 @@ const notModified = /message is not modified/iu;
 // Telegram may deliver one tap twice, and it must stay one entry
 const entryIdOf = (queryId: string): string => uuidv5(queryId, uuidv5.URL);
 
-const pairOf = (raw: string | undefined): Pair | null => {
+const pairOf = (raw: string | undefined): PairType | null => {
     const [left, right] = (raw ?? '').split('-').map(Number);
 
     return isDefined(left) && isDefined(right) && Number.isInteger(left) && Number.isInteger(right) ? [left, right] : null;
@@ -94,7 +94,7 @@ const saveMatch = Effect.fn('Bot.saveMatch')(function* (tap: Tap) {
     const { user, args } = tap;
     const teams = pairOf(args[0]);
     const matchId = fromShortId(args[3] ?? '');
-    const goals: Pair = [Number(args[1]), Number(args[2])];
+    const goals: PairType = [Number(args[1]), Number(args[2])];
 
     if (!isDefined(teams) || !isDefined(matchId)) {
         return { toast: menuText(user.locale, 'stale') };

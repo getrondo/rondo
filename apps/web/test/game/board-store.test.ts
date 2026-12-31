@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from '@effect/vitest';
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
+import { addGoal, emptyPhone, endMatch } from '@rondo/board';
 import { BoardEndpoint, PhoneSchema, type BoardViewSchema } from '@rondo/contracts';
-import { addGoal, emptyPhone, endMatch } from '@rondo/core/board/phone';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as HttpClient from 'effect/http/HttpClient';
@@ -209,16 +209,7 @@ it.effect('merges taps by id before editing again after a competing write', () =
 
 it.effect.each(['storage', 'memory'])('ends the same match with the goal confirmed in %s after a failed save', newer =>
     Effect.sync(() => {
-        const goal = addGoal(
-            { ...emptyPhone, board, mark: 'start' },
-            board,
-            { now: 1, newId: () => secondTap.id },
-            {
-                goalId: tap.id,
-                field: 1,
-                side: 0
-            }
-        );
+        const goal = addGoal(1, 0, tap.id)({ ...emptyPhone, board, mark: 'start' }, board, { now: 1, newId: () => secondTap.id });
         const entries = goal.pending.map(({ id, body }) => ({ id, by: board.me, isAdmin: false, body }));
         const confirmed = { ...emptyPhone, board: { ...board, entries }, mark: 'scored' };
         const { storage, values } = fakeStorage([[own, JSON.stringify(goal)]]);
@@ -227,9 +218,7 @@ it.effect.each(['storage', 'memory'])('ends the same match with the goal confirm
         store.change(() => (newer === 'memory' ? confirmed : goal));
         storage.full = false;
         values.set(own, JSON.stringify(newer === 'storage' ? confirmed : goal));
-        store.change(phone =>
-            endMatch(phone, phone.board ?? board, { now: 2, newId: () => '00000000-0000-4000-8000-000000000003' }, { field: 1 })
-        );
+        store.change(phone => endMatch(1)(phone, phone.board ?? board, { now: 2, newId: () => '00000000-0000-4000-8000-000000000003' }));
 
         const persisted = Schema.decodeUnknownOption(Schema.fromJsonString(PhoneSchema))(values.get(own));
         expect(Option.getOrNull(persisted)).toMatchObject({

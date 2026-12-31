@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { emptyPhone, mergePhone, receive } from '@rondo/board';
 import { BoardAnswerSchema, BoardRefusalSchema, PhoneSchema, mostEntriesAtOnce, type BoardRequestSchema } from '@rondo/contracts';
-import { emptyPhone, mergePhone, receive } from '@rondo/core/board/phone';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';

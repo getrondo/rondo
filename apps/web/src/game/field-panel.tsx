@@ -5,13 +5,12 @@ import { teamOf } from './team-look';
 import { MatchMark, PairBib, TeamDisc } from './team-mark';
 
 import type { BoardWords } from './board-text';
+import type { PairType, FieldViewInterface } from '@rondo/board';
 import type { BoardViewSchema } from '@rondo/contracts';
-import type { FieldView } from '@rondo/core/board/phone';
-import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 import type { ReactNode } from 'react';
 
 export type Panel =
-    | { readonly kind: 'idle'; readonly recorded: { readonly teams: Pair; readonly score: Pair } | null }
+    | { readonly kind: 'idle'; readonly recorded: { readonly teams: PairType; readonly score: PairType } | null }
     | { readonly kind: 'scorer'; readonly goalId: string; readonly team: number; readonly isEverybody: boolean }
     | { readonly kind: 'assist'; readonly goalId: string; readonly team: number; readonly scorerId: string }
     | { readonly kind: 'leaves' }
@@ -20,7 +19,7 @@ export type Panel =
 interface FieldPanelProps {
     readonly panel: Panel;
     readonly board: typeof BoardViewSchema.Type;
-    readonly view: FieldView;
+    readonly view: FieldViewInterface;
     readonly isOffline: boolean;
     readonly isRematch: boolean;
     // The match has no goal yet, so other teams can still take it over
@@ -29,7 +28,7 @@ interface FieldPanelProps {
     readonly onPanel: (panel: Panel) => void;
     readonly onCredit: (credit: { readonly goalId: string; readonly scorerId: string | null; readonly assistId: string | null }) => void;
     readonly onLeaves: (team: number) => void;
-    readonly onPair: (pair: Pair) => void;
+    readonly onPair: (pair: PairType) => void;
 }
 
 const idle: Panel = { kind: 'idle', recorded: null };
@@ -92,10 +91,10 @@ const Choices = ({
 );
 
 // Teams of the other pitch cannot play here at the same time
-export const freePairs = ({ teams }: typeof BoardViewSchema.Type, busy: readonly number[]): Pair[] => {
+export const freePairs = ({ teams }: typeof BoardViewSchema.Type, busy: readonly number[]): PairType[] => {
     const free = teams.map(({ ordinal }) => ordinal).filter(ordinal => !busy.includes(ordinal));
 
-    return free.flatMap((ordinal, index) => free.slice(index + 1).map((other): Pair => [ordinal, other]));
+    return free.flatMap((ordinal, index) => free.slice(index + 1).map((other): PairType => [ordinal, other]));
 };
 
 export const FieldPanel = ({

@@ -5,13 +5,13 @@ import { teamOf } from './team-look';
 import { clockText } from './utils/clock-text.util';
 
 import type { BoardKey, BoardWords } from './board-text';
+import type { FieldViewInterface } from '@rondo/board';
 import type { BoardViewSchema } from '@rondo/contracts';
-import type { FieldView } from '@rondo/core/board/phone';
 import type { ReactNode } from 'react';
 
 interface PitchProps {
     readonly board: typeof BoardViewSchema.Type;
-    readonly view: FieldView;
+    readonly view: FieldViewInterface;
     readonly clock: { readonly isRunning: boolean; readonly leftMs: number; readonly isOver: boolean };
     readonly words: BoardWords;
     // Whoever recorded one goal knows how
@@ -37,7 +37,7 @@ const clockState = ({ isRunning, isOver }: PitchProps['clock']): string => {
     return isRunning ? 'running' : 'waiting';
 };
 
-const scorersOf = ({ match }: FieldView, board: typeof BoardViewSchema.Type, side: 0 | 1): readonly string[] => {
+const scorersOf = ({ match }: FieldViewInterface, board: typeof BoardViewSchema.Type, side: 0 | 1): readonly string[] => {
     const counts = new Map<string, number>();
 
     for (const goal of match?.goals ?? []) {

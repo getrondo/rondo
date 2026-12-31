@@ -1,4 +1,5 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
+import { foldRecord, standingsOf, type EntryType, type GameRecordInterface, type GameRulesType, type TeamRowInterface } from '@rondo/board';
 import { EntryBodySchema, type BoardViewSchema } from '@rondo/contracts';
 import { person } from '@rondo/db/schema/identity.schema';
 import { gameEntry } from '@rondo/db/schema/play.schema';
@@ -17,15 +18,10 @@ import { squadOf, storedTeams } from '../teams/lineup-of-draft';
 import { absentFrom } from '../teams/team-result';
 import { addMillis } from '../utils/add-millis.util';
 
-import { foldRecord } from './fold-record';
 import { rulesOf } from './game-rules.repository';
 import { markPostStale } from './mark-post-stale';
-import { standingsOf, type TeamRow } from './standings';
 
 import type { SessionView } from '../sessions/session.model';
-import type { Entry } from './interface/entry-body.interface';
-import type { GameRecord } from './interface/game-record.interface';
-import type { GameRules } from './interface/game-rules.interface';
 
 const earlyMs = 30 * 60_000;
 const openMs = 30 * 24 * 60 * 60_000;
@@ -40,10 +36,10 @@ export interface GameView {
     readonly teams: readonly { readonly ordinal: number; readonly badge: string }[];
     readonly players: readonly GamePlayer[];
     readonly admins: ReadonlySet<string>;
-    readonly rules: GameRules;
-    readonly entries: readonly Entry[];
-    readonly record: GameRecord;
-    readonly standings: readonly TeamRow[];
+    readonly rules: GameRulesType;
+    readonly entries: readonly EntryType[];
+    readonly record: GameRecordInterface;
+    readonly standings: readonly TeamRowInterface[];
     // The result an admin recorded for the ratings. It is not changed by taps of players
     readonly official: number | null;
 }
@@ -92,7 +88,7 @@ export const loadGame = Effect.fn('Core.loadGameRecord')(function* (sessionId: s
     const stored = yield* storedTeams(sessionId);
     const rows = yield* db.select().from(gameEntry).where(eq(gameEntry.sessionId, sessionId)).orderBy(asc(gameEntry.sequence));
     const entries = rows.flatMap(({ id, personId, isAdmin, body }) =>
-        Option.match(decodeBody(body), { onNone: () => [], onSome: (value): Entry[] => [{ id, by: personId, isAdmin, body: value }] })
+        Option.match(decodeBody(body), { onNone: () => [], onSome: (value): EntryType[] => [{ id, by: personId, isAdmin, body: value }] })
     );
     const admins = yield* adminPersonIds(game.communityId);
     const teams = stored.map(({ ordinal }) => ordinal);

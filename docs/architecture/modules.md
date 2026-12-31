@@ -77,12 +77,12 @@ Depends on `effect` only, uses no Node or browser feature and sets `"sideEffects
 
 ## packages/board
 
-The rules of a recorded game as pure functions. The phone and the server must agree on them, so both import this package. It depends on `@rondo/contracts`, `effect` and `@rnw-community/shared`, and `packageDirections` keeps SQL and grammY out.
+The rules of a recorded game as pure functions. The phone and the server must agree on them, so both import this package. It depends on `@rondo/contracts` and `@rnw-community/shared`, and `packageDirections` keeps SQL and grammY out.
 
-| Module | Takes |
-| --- | --- |
-| `game` | `foldRecord`, `nextTeams`, `standingsOf`, `newestFirst` and the interfaces of a recorded game, from core `record` and `utils` |
-| `phone` | what a tap does to the saved phone state, from core `board` |
+| Module | Responsibility | May import |
+| --- | --- | --- |
+| `game` | Fold the record, rotate teams, rank standings and list entries newest first | — |
+| `phone` | Apply taps, manage pitch clocks and merge offline entries with the server record | `game` |
 
 ## packages/db
 

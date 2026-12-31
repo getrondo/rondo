@@ -1,7 +1,7 @@
 'use client';
 
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { fieldView } from '@rondo/core/board/phone';
+import { fieldView } from '@rondo/board';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
 import Image from 'next/image';

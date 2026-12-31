@@ -33,6 +33,7 @@
       "dependencies": {
         "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
+        "@rondo/board": "workspace:*",
         "@rondo/bot": "workspace:*",
         "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
@@ -72,12 +73,26 @@
         "@types/node": "catalog:",
       },
     },
+    "packages/board": {
+      "name": "@rondo/board",
+      "version": "0.0.0",
+      "dependencies": {
+        "@rnw-community/shared": "catalog:",
+        "@rondo/contracts": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/bun": "catalog:",
+        "effect": "catalog:",
+      },
+    },
     "packages/bot": {
       "name": "@rondo/bot",
       "version": "0.0.0",
       "dependencies": {
         "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
+        "@rondo/board": "workspace:*",
         "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
@@ -112,6 +127,7 @@
       "dependencies": {
         "@effect/platform-node": "catalog:",
         "@rnw-community/shared": "catalog:",
+        "@rondo/board": "workspace:*",
         "@rondo/contracts": "workspace:*",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",
@@ -549,6 +565,8 @@
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.2", "", {}, "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA=="],
 
     "@rondo/assistant": ["@rondo/assistant@workspace:packages/assistant"],
+
+    "@rondo/board": ["@rondo/board@workspace:packages/board"],
 
     "@rondo/bot": ["@rondo/bot@workspace:packages/bot"],
 

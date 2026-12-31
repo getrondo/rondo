@@ -1,7 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { recordOf } from '@rondo/core/board/phone';
-import { standingsOf } from '@rondo/core/record/standings';
-import { newestFirst } from '@rondo/core/utils/newest-first.util';
+import { standingsOf, newestFirst, recordOf } from '@rondo/board';
 
 import styles from './board.module.css';
 import { teamOf } from './team-look';
