@@ -31,10 +31,10 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const [game] = yield* gamesOn(communityId, '2026-11-27');
 
             expect(stepped.id).toBe(first.id);
-            expect(labelsOf(stepped)).toContain('👥 24');
+            expect(labelsOf(stepped)).toContain('Макс. 24');
             expect(redrawn.id).toBe(first.id);
             expect(redrawn.text).toContain('Опитування буде таким:');
-            expect(labelsOf(redrawn)).toContain('👥 24');
+            expect(labelsOf(redrawn)).toContain('Макс. 24');
             expect(sentEarly).toBe(0);
             expect(pollsIn(-17_001)).toHaveLength(1);
             expect(game).toMatchObject({ capacityMax: 24 });
@@ -129,7 +129,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* uk.tap('Сб 28.11');
             yield* uk.tap('Park Field');
             yield* uk.tap('18:30');
-            yield* uk.tap('👥 18');
+            yield* uk.tap('Макс. 18');
             yield* uk.tap('💾 Зберегти без опитування');
             yield* uk.tap('👤 Надіслати опитування мені');
             yield* uk.tap('✅ Надіслати опитування мені');

@@ -40,6 +40,7 @@ export const footballHistory = Effect.fn('Core.footballHistory')(function* (
             timezone: community.timezone,
             venueId: session.venueId,
             fieldsPlanned: session.fieldsPlanned,
+            capacityMin: session.capacityMin,
             capacityMax: session.capacityMax,
             status: session.status,
             chatIds: sql<
@@ -66,6 +67,7 @@ export const footballHistory = Effect.fn('Core.footballHistory')(function* (
         localTime: localTimeOf(row.startsAt, row.timezone),
         venueId: row.venueId,
         fieldsPlanned: row.fieldsPlanned,
+        capacityMin: row.capacityMin,
         capacityMax: row.capacityMax,
         status: row.status,
         chatIds: [...new Set(row.chatIds)]

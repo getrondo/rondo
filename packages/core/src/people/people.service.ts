@@ -13,7 +13,7 @@ import { ActionFailedError } from '../error/action-failed.error';
 import { normalizeAlias } from '../extract/normalize';
 import { refreshNames } from '../identity/refresh-names';
 import { ensureMembership } from '../identity/telegram-user';
-import { markPostStale } from '../record/mark-post-stale';
+import { invalidateNames, markPostStale } from '../record/mark-post-stale';
 
 import { recordDecision } from './alias-decisions';
 
@@ -207,6 +207,7 @@ export const mergePeople = Effect.fn('Core.mergePeople')((input: MergeInput) =>
                 confirmed.map(({ id }) => id)
             );
             yield* refreshNames([input.intoPersonId]);
+            yield* invalidateNames([input.intoPersonId]);
             yield* recordAudit({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
@@ -259,21 +260,26 @@ export const renamePerson = Effect.fn('Core.renamePerson')(function* (input: {
 }) {
     const db = yield* Db;
 
-    const renamed = yield* db
-        .update(person)
-        .set({ displayName: input.displayName })
-        .where(and(eq(person.id, input.personId), isNull(person.anonymizedAt)))
-        .returning({ id: person.id });
+    return yield* db.transaction(() =>
+        Effect.gen(function* () {
+            const renamed = yield* db
+                .update(person)
+                .set({ displayName: input.displayName })
+                .where(and(eq(person.id, input.personId), isNull(person.anonymizedAt)))
+                .returning({ id: person.id });
 
-    if (!isNotEmptyArray(renamed)) {
-        return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
-    }
+            if (!isNotEmptyArray(renamed)) {
+                return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
+            }
 
-    return yield* recordAudit({
-        communityId: input.communityId,
-        actorPersonId: input.actorPersonId,
-        action: 'person.rename',
-        entityType: 'person',
-        entityId: input.personId
-    });
+            yield* invalidateNames([input.personId]);
+            return yield* recordAudit({
+                communityId: input.communityId,
+                actorPersonId: input.actorPersonId,
+                action: 'person.rename',
+                entityType: 'person',
+                entityId: input.personId
+            });
+        })
+    );
 });

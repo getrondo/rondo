@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { countOf } from '@rondo/core/i18n/messages';
+import { countOf, text as message } from '@rondo/core/i18n/messages';
 import { dayChoices, placeSizes, rankTimes, rankVenues, timeChoices } from '@rondo/core/menu/game-suggestions';
 
 import { buttonBudget } from '../../utils/button-budget.util';
@@ -11,7 +11,7 @@ import { menuText } from '../menu-text';
 import { venuePage } from '../venue-page';
 
 import { audienceOfDraft, destinationChoices, destinationTitles, isSelfAudience, quotedTitles } from './audience';
-import { candidatesOf, placesOf } from './new-game.flow';
+import { candidatesOf, draftMinimum, placesOf } from './new-game.flow';
 
 import type { MenuButton } from '../screen.interface';
 import type { Draft, NewGameData, VenueChoice } from './draft';
@@ -107,7 +107,8 @@ const mainRows = (draft: Draft, data: NewGameData, locale: Locale, button: Butto
 
     return [
         ...first,
-        [button('−1', 'p-'), button(`👥 ${draft.places ?? '♾'}`, 'pz'), button('+1', 'p+')],
+        [button('−1', 'p-'), button(`${message(locale, 'maximumShort')} ${draft.places ?? '♾'}`, 'pz'), button('+1', 'p+')],
+        [button('−1', 'i-'), button(`${message(locale, 'minimumShort')} ${draftMinimum(draft, data)}`, 'i'), button('+1', 'i+')],
         [
             button(`🕖 ${draft.localTime ?? '—'}`, 't'),
             button(`📅 ${isDefined(draft.localDate) ? dayLabel(locale, draft.localDate) : '—'}`, 'd')
@@ -151,7 +152,9 @@ const sizeRows = (draft: Draft, data: NewGameData, locale: Locale, button: Butto
     const sizes = [...new Set([...(isDefined(draft.places) ? [draft.places] : []), ...(isNotEmptyArray(known) ? known : newPlaceSizes)])]
         .filter(size => !draft.manual || size !== current)
         .toSorted((left, right) => left - right);
-    const step = draft.manual ? [[button('−1', 'p-'), button(`👥 ${current}`, 'ps', String(current)), button('+1', 'p+')]] : [];
+    const step = draft.manual
+        ? [[button('−1', 'p-'), button(`${message(locale, 'maximumShort')} ${current}`, 'ps', String(current)), button('+1', 'p+')]]
+        : [];
 
     return [
         ...step,

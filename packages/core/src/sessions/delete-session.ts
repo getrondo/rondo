@@ -1,7 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { telegramAccount } from '@rondo/db/schema/identity.schema';
 import { importedPoll, messageRef, pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
-import { lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
+import { gamePost, lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { maxWaitInTransaction } from '@rondo/telegram/service/telegram.service';
@@ -12,7 +12,9 @@ import * as Effect from 'effect/Effect';
 import { adminPersonIds } from '../access/admin-access';
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
+import { renderList } from '../signups/player-list';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
+import { addMillis } from '../utils/add-millis.util';
 import { isSettledPoll } from '../utils/is-settled-poll.util';
 
 export const hasOnlyAdminVotes = Effect.fn('Core.hasOnlyAdminVotes')(function* (communityId: string, sessionId: string) {
@@ -103,6 +105,50 @@ const stopForDelete = Effect.fn('Core.stopForDelete')(function* (poll: typeof te
     return stopped > (stored?.count ?? 0) ? ('unseen' as const) : ('counted' as const);
 });
 
+const listStillShown = ActionFailedError.make({ failure: { code: 'poll_not_closed' } });
+
+// Checked before the poll is stopped, because a stopped poll cannot be opened again
+const lockList = Effect.fn('Core.lockList')(function* (sessionId: string) {
+    const db = yield* Db;
+    const now = yield* DateTime.nowAsDate;
+    const [list] = yield* db
+        .select()
+        .from(gamePost)
+        .where(and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, 'list'), eq(gamePost.status, 'sent')))
+        .for('update');
+
+    if (isDefined(list) && (isDefined(list.editingAt) || (list.nextEditAt ?? now) > addMillis(now, 3000))) {
+        return yield* listStillShown;
+    }
+
+    return list;
+});
+
+// Nothing can edit the list once the game is gone, so the game stays until Telegram took the last edit
+const retireList = Effect.fn('Core.retireList')(function* (list: typeof gamePost.$inferSelect | undefined) {
+    const db = yield* Db;
+    if (!isDefined(list?.chatId) || !isDefined(list.messageId)) {
+        return;
+    }
+    const { sessionId } = list;
+    yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+    const now = yield* DateTime.nowAsDate;
+    const { content } = yield* renderList(sessionId, now);
+    yield* writeToChat({
+        target: { chatId: list.chatId, topicId: list.topicId },
+        approval: { _tag: 'game_post', sessionId },
+        content: { _tag: 'game_post', ...content, messageId: list.messageId },
+        options: maxWaitInTransaction
+    }).pipe(
+        Effect.catchTags({
+            // Nothing may be written to a group that is switched off, and the deletion does not wait for it
+            ActionFailedError: () => Effect.succeed(null),
+            TelegramApiError: error =>
+                error.isUncertain || isDefined(error.retryAfterSeconds) ? Effect.fail(listStillShown) : Effect.succeed(null)
+        })
+    );
+});
+
 export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
     readonly communityId: string;
     readonly sessionId: string;
@@ -123,6 +169,7 @@ export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
                 return yield* refusedDelete;
             }
 
+            const list = yield* lockList(input.sessionId);
             const polls = yield* db.select().from(telegramPoll).where(eq(telegramPoll.sessionId, input.sessionId));
             const checks: ('counted' | 'unseen' | 'uncounted')[] = [];
 
@@ -137,6 +184,7 @@ export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
                 return kept;
             }
 
+            yield* retireList(list);
             yield* db.delete(pollVote).where(eq(pollVote.sessionId, input.sessionId));
             yield* db.delete(messageRef).where(and(eq(messageRef.entityType, 'session'), eq(messageRef.entityId, input.sessionId)));
             yield* db.delete(session).where(eq(session.id, input.sessionId));

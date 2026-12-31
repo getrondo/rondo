@@ -10,6 +10,7 @@ const gameFields = {
     localTime: Schema.NullOr(Schema.String),
     venueId: Schema.NullOr(Schema.String),
     fields: Schema.NullOr(Schema.Int),
+    minimum: Schema.optional(Schema.NullOr(Schema.Int)),
     places: Schema.NullOr(Schema.Int),
     sized: Schema.Boolean,
     custom: Schema.Boolean,

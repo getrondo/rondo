@@ -167,7 +167,7 @@ export const toggleNoShow = Effect.fn('Core.toggleNoShow')(function* (change: Ro
         yield* markNoShow(change, personId);
     }
 
-    yield* markPostStale(change.sessionId);
+    yield* markPostStale(change.sessionId, 'both');
 });
 
 export const guestsOf = Effect.fn('Core.guestsOf')(function* (sessionId: string, hostPersonId: string) {
@@ -193,7 +193,7 @@ export const waitingOf = Effect.fn('Core.waitingOf')(function* (sessionId: strin
         .from(signup)
         .innerJoin(person, eq(person.id, signup.personId))
         .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'waitlisted')))
-        .orderBy(asc(signup.updatedAt));
+        .orderBy(asc(signup.updatedAt), asc(signup.id));
     const taken = yield* seatsTaken(sessionId);
 
     return { waiting: rows, taken };

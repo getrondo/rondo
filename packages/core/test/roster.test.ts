@@ -9,6 +9,8 @@ import * as Exit from 'effect/Exit';
 
 import { syncMember } from '../src/identity/telegram-user';
 import { arePeopleOf } from '../src/people/people.service';
+import { requireSession } from '../src/sessions/session.service';
+import { updateSession } from '../src/sessions/update-session';
 import { addGuests, joinGame, removeFromGame } from '../src/signups/roster.service';
 import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedGame } from '../src/testing/seed-game';
@@ -78,6 +80,19 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('roster changes by an admin'
                     added.map(({ personId }) => personId)
                 )
             ).toBe(false);
+        })
+    );
+
+    it.effect('queues admin signups with guests and promotes everyone when the limit is removed', () =>
+        Effect.gen(function* () {
+            const { communityId, sessionId, people, change } = yield* gameWith('roster-unlimited', 1, 1);
+            const player = yield* syncMember(communityId, { id: 88_001n, firstName: 'North' }, 'active');
+            const joined = yield* joinGame(change, [player]);
+            expect(joined).toEqual({ joined: [], waiting: [player] });
+            yield* addGuests(change, { hostPersonId: people[0] ?? '', count: 1, name: null });
+            const game = yield* requireSession(communityId, sessionId);
+            yield* updateSession(game, { capacityMax: null }, 'Europe/Vienna', null);
+            expect((yield* statusOf(sessionId)).map(row => row.status)).toEqual(['in', 'in', 'in']);
         })
     );
 

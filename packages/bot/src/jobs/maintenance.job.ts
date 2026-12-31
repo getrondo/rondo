@@ -12,6 +12,7 @@ import { tellExpired } from '../menu/groups/approval';
 import { offerClosure } from '../menu/groups/closure-offer';
 
 import { notifyOwnersOfFailure } from './notify-owners';
+import { repairPosts } from './record-posts';
 
 const dayMs = 24 * 60 * 60_000;
 const closePollsMs = 20_000;
@@ -65,6 +66,7 @@ export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Da
     const failed = games.failed + [...before, ...after].filter(done => !done).length;
 
     yield* notifyOwnersOfFailure('ownerMaintenanceFailed', failed, now);
+    yield* isDone('repair of posts', repairPosts(now));
 
     return { finished: games.finished, failed };
 });

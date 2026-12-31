@@ -44,7 +44,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const [loud] = admin.screen().text.split('\n');
             yield* admin.tap('👥 Ліміт');
             yield* admin.type('20');
-            yield* admin.tap('Змінити, у групу не писати');
+            yield* admin.tap('Змінити без повідомлення');
             const [quiet] = admin.screen().text.split('\n');
             yield* admin.tap('✖️ Скасувати гру');
             yield* admin.tap('Погода');
@@ -134,7 +134,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(where).toContain('📤 Куди надіслати опитування?');
             expect(places).toContain('📍 Адреса для «North Arena»');
             expect(firstStep.at(-1)).toBe('🏠 Меню');
-            expect(size.buttons[0]?.map(button => button.text)).toEqual(['−1', '👥 18', '+1']);
+            expect(size.buttons[0]?.map(button => button.text)).toEqual(['−1', 'Макс. 18', '+1']);
             expect(size.text).not.toContain('Число полів');
             expect(card).toContain('🗑 Видалити гру');
             expect(late.split('\n').at(-1)).toBe('Сьогодні для звичних годин уже пізно.');

@@ -5,7 +5,7 @@ import { team, teamColor } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -16,7 +16,7 @@ import { extractCancellation } from '../extract/extract-signals';
 import { separateGamesMinutes, todayIn } from '../sessions/local-time';
 import { createSession, getSession, listSessions } from '../sessions/session.service';
 import { badgeOfEmoji, badgeOfRow } from '../teams/badges';
-import { findVenueByName, withKnownVenues } from '../venues/venue.service';
+import { attachVenue, findVenueByName, withKnownVenues } from '../venues/venue.service';
 
 import { gamesOfChat } from './games-of-chat';
 import { hasMainRoster } from './has-main-roster';
@@ -125,7 +125,6 @@ const ensureSession = Effect.fn('Core.ensureSession')(function* (
     fact: Pick<PollFact, 'localDate' | 'localTime' | 'venueKey'> & { readonly capacityMax?: number; readonly title?: string },
     { games, canCreate }: { readonly games: readonly SessionView[]; readonly canCreate: boolean }
 ) {
-    const db = yield* Db;
     const venueId = yield* venueIdFor(communityId, config, fact.venueKey);
     const countConflicts = (game: SessionView): number =>
         Number(isDefined(venueId) && isDefined(game.venueId) && venueId !== game.venueId) +
@@ -143,11 +142,8 @@ const ensureSession = Effect.fn('Core.ensureSession')(function* (
     }
 
     if (isDefined(match)) {
-        if (isDefined(venueId)) {
-            yield* db
-                .update(session)
-                .set({ venueId })
-                .where(and(eq(session.id, match.id), isNull(session.venueId)));
+        if (isDefined(venueId) && !isDefined(match.venueId)) {
+            yield* attachVenue(communityId, match.id, venueId);
         }
 
         return Option.fromNullishOr(match.id);

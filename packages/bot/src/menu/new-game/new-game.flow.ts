@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { isUsualDay } from '@rondo/core/community/group-settings';
-import { predictGames, sizeAt, sizeOfPlace } from '@rondo/core/menu/game-suggestions';
+import { minimumAt, predictGames, sizeAt, sizeOfPlace } from '@rondo/core/menu/game-suggestions';
+import { minimumOf } from '@rondo/core/sessions/session.model';
 import { weekdayOf } from '@rondo/core/utils/weekday-of.util';
 
 import { fromShortId } from '../../utils/from-short-id.util';
@@ -31,7 +32,7 @@ const fromCandidate = (candidate: GameCandidate, data: NewGameData, kept: Draft 
     const grouped = isNotEmptyArray(linked) ? linked : usual;
     const remembered = data.lastChatId === data.selfChatId ? [data.selfChatId] : grouped;
     const audience = isDefined(kept) && isNotEmptyArray(kept.audience) ? kept.audience : remembered;
-    const size = isDefined(kept) && kept.custom ? { fields: kept.fields, places: kept.places, custom: true } : {};
+    const size = isDefined(kept) && kept.custom ? { fields: kept.fields, minimum: kept.minimum, places: kept.places, custom: true } : {};
 
     return candidate._tag === 'new'
         ? {
@@ -40,7 +41,7 @@ const fromCandidate = (candidate: GameCandidate, data: NewGameData, kept: Draft 
               localTime: candidate.localTime,
               venueId: candidate.venueId,
               fields: candidate.fields,
-              places: candidate.places,
+              places: candidate.places ?? 15 * (candidate.fields ?? 1),
               sized: true,
               audience,
               ...size
@@ -106,16 +107,27 @@ export const isPastToday = (data: NewGameData, localDate: string | null, localTi
 
 export const withVenue = (draft: Draft, venueId: string, data: NewGameData, view: DraftView | null): Draft => {
     const size = sizeOfPlace(data.history, venueId);
-    const resized = draft.manual || draft.custom ? {} : { fields: size.fields ?? draft.fields, places: size.places ?? draft.places };
+    const fields = size.fields ?? draft.fields;
+    const resized = draft.manual || draft.custom ? {} : { fields, places: size.places ?? draft.places, minimum: null };
     const next = { ...draft, venueId, ...resized };
 
     return isDefined(view) ? { ...next, view, notice: null, summary: null } : advance(next);
 };
 
+export const draftMinimum = (draft: Draft, data: NewGameData) =>
+    minimumOf(draft.minimum ?? minimumAt(data.history, draft.venueId), draft.places, draft.fields);
+
+const stepMinimum = (draft: Draft, data: NewGameData, step: number): Draft => {
+    const minimum = Math.min(99, Math.max(1, draftMinimum(draft, data) + step));
+    const places = isDefined(draft.places) ? Math.max(draft.places, minimum) : null;
+
+    return { ...draft, minimum, places, custom: true, notice: null, summary: null };
+};
+
 export const withPlaces = (draft: Draft, places: number | null): Draft => advance({ ...draft, places, sized: true, custom: true });
 
 export const placesOf = (draft: Draft, data: NewGameData): number =>
-    draft.places ?? sizeAt(data.history, draft.venueId, draft.localDate ?? data.today).places ?? 14;
+    draft.places ?? sizeAt(data.history, draft.venueId, draft.localDate ?? data.today).places ?? 15 * (draft.fields ?? 1);
 
 const stepPlaces = (draft: Draft, data: NewGameData, step: number): Draft => {
     const places = Math.min(99, Math.max(1, placesOf(draft, data) + step));
@@ -130,6 +142,7 @@ const restoreOf = (draft: Draft): Draft['restore'] => ({
     localTime: draft.localTime,
     venueId: draft.venueId,
     fields: draft.fields,
+    minimum: draft.minimum,
     places: draft.places,
     sized: draft.sized,
     custom: draft.custom,
@@ -143,11 +156,19 @@ const ops: Readonly<Record<string, (draft: Draft, arg: string, data: NewGameData
 
         return isDefined(picked) ? fromCandidate(picked, data, draft) : draft;
     },
+    i: draft => ({ ...draft, notice: 'minimumHint' }),
+    'i-': (draft, _arg, data) => stepMinimum(draft, data, -1),
+    'i+': (draft, _arg, data) => stepMinimum(draft, data, 1),
     'p-': (draft, _arg, data) => stepPlaces(draft, data, -1),
     'p+': (draft, _arg, data) => stepPlaces(draft, data, 1),
     pz: draft => ({ ...draft, view: 'size', notice: null }),
     ps: (draft, arg) => withPlaces(draft, arg === '0' ? null : Number(arg)),
-    pf: (draft, arg) => ({ ...draft, fields: Number(arg), custom: true, summary: null }),
+    pf: (draft, arg, data) => {
+        const fields = Number(arg);
+        const suggested = sizeAt(data.history, draft.venueId, draft.localDate ?? data.today).places;
+        const places = !draft.custom && !isDefined(suggested) && isDefined(draft.places) ? fields * 15 : draft.places;
+        return { ...draft, fields, places, minimum: draft.custom ? draft.minimum : null, summary: null };
+    },
     t: draft => ({ ...draft, view: 'time', notice: null }),
     ts: (draft, arg, data) => {
         const localTime = `${arg.slice(0, 2)}:${arg.slice(2, 4)}`;

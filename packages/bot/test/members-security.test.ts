@@ -156,7 +156,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                 .where(eq(venue.id, north));
             const admin = conversation(recorder, adminNumbered(1005));
             yield* admin.type('/newgame');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.type('1');
             yield* admin.tap('✅ Надіслати');
             const pollId = lastPollId(recorder, -8005);

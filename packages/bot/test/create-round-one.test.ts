@@ -25,7 +25,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const [game] = yield* gamesOn(communityId, '2026-12-05');
 
             expect(labelsOf(time)).toContain('🕖 20:00');
-            expect(labelsOf(places)).toContain('👥 18');
+            expect(labelsOf(places)).toContain('Макс. 18');
             expect(labelsOf(weekday)).toEqual(expect.arrayContaining(['🕖 19:30', '📅 Пн 30.11']));
             expect(game).toMatchObject({ capacityMax: 18 });
         })
@@ -41,7 +41,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const scratch = admin.screen();
             yield* admin.tap('⬅️ Назад');
             const restored = admin.screen();
-            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', '👥 18', '🕖 18:30']);
+            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '🕖 18:30']);
             yield* admin.tap('⬅️ Назад');
             const preview = admin.screen();
             yield* admin.tap('📝 Рядок');
@@ -51,7 +51,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const [game] = yield* gamesOn(communityId, '2026-11-28');
 
             expect(labelsOf(scratch)).toContain('⬅️ Назад');
-            expect(labelsOf(restored)).toEqual(expect.arrayContaining(['👥 23', '📅 Пт 27.11']));
+            expect(labelsOf(restored)).toEqual(expect.arrayContaining(['Макс. 23', '📅 Пт 27.11']));
             expect(preview.text).toContain('Опитування буде таким:');
             expect(labelsOf(preview)).toEqual(expect.arrayContaining(['📝 Рядок', '💾 Зберегти без опитування']));
             expect(String(poll?.payload.question)).toContain('М’ячі є\nВоротар потрібен');
@@ -71,7 +71,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('↔️ ');
             const swapped = admin.screen();
 
-            expect(labelsOf(swapped)).toEqual(expect.arrayContaining(['✅ Надіслати опитування мені', '👥 23', '📅 Пн 30.11']));
+            expect(labelsOf(swapped)).toEqual(expect.arrayContaining(['✅ Надіслати опитування мені', 'Макс. 23', '📅 Пн 30.11']));
             expect(swapped.text).toContain('Опитування зʼявиться тут, у групу перешлеш ти.');
         })
     );
@@ -131,7 +131,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.type('Quarry Court');
             const offered = admin.labels();
             yield* admin.tap('⏭ Пропустити');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             const sizes = admin.labels().flat();
 
             expect(days.slice(0, -2)).toEqual(['✓ Пт 27.11', 'Сб 28.11', 'Нд 29.11', 'Пн 30.11', 'Вт 01.12', 'Ср 02.12']);

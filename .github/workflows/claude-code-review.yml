@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
     claude-review:
+        # The action refuses a pull request that a bot opened, and a release only changes the version and the changelog
+        if: github.event.pull_request.user.login != 'github-actions[bot]'
         runs-on: ubuntu-latest
         timeout-minutes: 30
         permissions:

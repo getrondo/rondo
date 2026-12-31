@@ -55,7 +55,8 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             expect(main.text).toContain('1 поле, 22 місця');
             expect(main.buttons.map(row => row.map(button => button.text))).toEqual([
                 ['✅ Надіслати в «Games»'],
-                ['−1', '👥 22', '+1'],
+                ['−1', 'Макс. 22', '+1'],
+                ['−1', 'Мін. 10', '+1'],
                 ['🕖 19:00', '📅 Пт 27.11'],
                 ['📍 North Arena'],
                 ['📝 Рядок'],
@@ -99,7 +100,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             expect(monday.text).toContain('Понеділок, 30 листопада, 18.30 Park Field');
             expect(times.flat()).toEqual(expect.arrayContaining(['18:00', '✓ 18:30', '19:00', '⬅️ Назад']));
             expect(places).toEqual([['✓ Park Field'], ['North Arena'], ['➕ Нове місце'], ['📍 Адреса для «Park Field»'], ['⬅️ Назад']]);
-            expect(ready.buttons[1]?.map(button => button.text)).toEqual(['−1', '👥 21', '+1']);
+            expect(ready.buttons[1]?.map(button => button.text)).toEqual(['−1', 'Макс. 21', '+1']);
             expect(game).toMatchObject({ venueId: park, capacityMax: 21 });
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })

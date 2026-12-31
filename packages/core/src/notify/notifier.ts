@@ -8,12 +8,12 @@ import * as Effect from 'effect/Effect';
 
 import { cancelReasonText, formatSessionLabel, text, type MessageKey } from '../i18n/messages';
 import { primaryAccount } from '../identity/primary-account';
+import { minimumOf, type SessionView } from '../sessions/session.model';
 import { addressHtml, placeOf } from '../signups/place-block';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
 import type { Locale } from '../i18n/locale';
 import type { GroupTarget } from '../interface/group-target.interface';
-import type { SessionView } from '../sessions/session.model';
 import type { PromotedPlayer } from '../signups/signup.service';
 
 const mentionsOf = Effect.fn('Core.mentionsOf')(function* (sessionId: string) {
@@ -66,6 +66,10 @@ export const sessionChangedHtml = Effect.fn('Core.sessionChangedHtml')(function*
         ...changeLine(locale, '🕐', 'timeWord', [before.localTime, after.localTime]),
         ...changeLine(locale, '📅', 'dayWord', [dayOf(locale, before), dayOf(locale, after)]),
         ...changeLine(locale, '📍', 'placeWord', [before.venueName ?? '—', after.venueName ?? '—']),
+        ...changeLine(locale, '🏁', 'playFrom', [
+            String(minimumOf(before.capacityMin, before.capacityMax, before.fieldsPlanned)),
+            String(minimumOf(after.capacityMin, after.capacityMax, after.fieldsPlanned))
+        ]),
         ...changeLine(locale, '👥', 'placesWord', [String(before.capacityMax ?? '♾'), String(after.capacityMax ?? '♾')]),
         ...(isEmptyString(address) ? [] : [address]),
         ...(isEmptyString(mentions) ? [] : [mentions])

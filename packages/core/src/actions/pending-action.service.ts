@@ -16,9 +16,9 @@ import { isStillShown, withNotice } from '../notify/notice-preview';
 import { findSameGame } from '../sessions/session.service';
 import { addMillis } from '../utils/add-millis.util';
 
-import { ActionSchema, type Action } from './action.model';
+import { ActionSchema, type Action, type ActionContext } from './action.model';
 import { describeAction } from './describe-action';
-import { kickoffOf, runAdminAction, type ActionContext } from './execute-action';
+import { kickoffOf, runAdminAction } from './execute-action';
 import { groupsTouched } from './groups-touched';
 
 import type { Locale } from '../i18n/locale';

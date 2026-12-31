@@ -81,7 +81,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('✏️ Змінити');
             const { confirmation, receipt } = yield* changeTimeLoudly(admin);
 
-            expect(confirmation.text.split('\n')[0]).toBe('Так буде в «Copies» і в тебе:');
+            expect(confirmation.text.split('\n')[0]).toBe('Якщо повідомити, так буде в «Copies» і в тебе:');
             expect(receipt).toBe('✅ Змінено, у «Copies» і тобі написано.');
             expect(noticesTo(-29_102).map(call => call.payload.message_thread_id)).toEqual([4]);
             expect(noticesTo(2912)).toHaveLength(1);
@@ -103,7 +103,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('Пт 27.11 19:00');
             const { confirmation, receipt } = yield* changeTimeLoudly(admin);
 
-            expect(confirmation.text.split('\n')[0]).toBe('Так буде у Admin 2914 і в тебе:');
+            expect(confirmation.text.split('\n')[0]).toBe('Якщо повідомити, так буде у Admin 2914 і в тебе:');
             expect(labelsOf(confirmation)[0]?.startsWith('✅ Змінити й написати у Admin')).toBe(true);
             expect(receipt).toBe('✅ Змінено, у Admin 2914 і тобі написано.');
             expect(noticesTo(2914)).toHaveLength(1);

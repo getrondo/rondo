@@ -66,7 +66,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* seedSeason('failure-notice', { groupChatId: -34_101, adminId: 3411 });
             const admin = conversation(recorder, adminNumbered(3411));
             yield* admin.type('/newgame');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.type('14');
             yield* admin.tap('✅ Надіслати');
             yield* admin.type('/games');

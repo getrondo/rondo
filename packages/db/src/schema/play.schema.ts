@@ -250,14 +250,22 @@ export const gameRules = play.table(
     ]
 );
 
-export const gamePost = play.table('game_post', {
-    sessionId: ref('session_id')
-        .primaryKey()
-        .references(() => session.id, { onDelete: 'cascade' }),
-    chatId: bigint('chat_id', { mode: 'bigint' }),
-    topicId: bigint('topic_id', { mode: 'number' }),
-    messageId: bigint('message_id', { mode: 'number' }),
-    status: lineupDeliveryStatusEnum('status'),
-    shown: text('shown'),
-    updatedAt: updatedAt()
-});
+export const gamePostKind = play.enum('game_post_kind', ['record', 'list']);
+
+export const gamePost = play.table(
+    'game_post',
+    {
+        sessionId: requiredRef('session_id', () => session.id),
+        kind: gamePostKind('kind').notNull().default('record'),
+        chatId: bigint('chat_id', { mode: 'bigint' }),
+        topicId: bigint('topic_id', { mode: 'number' }),
+        messageId: bigint('message_id', { mode: 'number' }),
+        status: lineupDeliveryStatusEnum('status'),
+        shown: text('shown'),
+        editingAt: instant('editing_at'),
+        nextEditAt: instant('next_edit_at'),
+        refreshAt: instant('refresh_at'),
+        updatedAt: updatedAt()
+    },
+    t => [primaryKey({ columns: [t.sessionId, t.kind] })]
+);

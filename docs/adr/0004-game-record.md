@@ -23,6 +23,19 @@ tap must never be lost or counted twice.
 | Rotation | The next pair is only a proposal (`next-teams.ts`); a tap on a resting team changes it |
 | Identity on the board | The signed launch data of Telegram, checked on every request, valid for 7 days so that an evening offline still arrives |
 
+## Player list and game record
+
+The original bot poll and its player list share one approval. Forwarding a poll creates no other list. The record
+still has its own approval at kick-off. Each has a separate row in `play.game_post`, and both use the same delivery
+code. The list has no buttons. An uncertain send cannot be recovered by a tap, so the bot never resends it.
+
+A roster or game change clears the list digest inside the transaction. Once it commits, a single worker claims
+the edit, waits for the group's edit interval and renders current names and seats. After Telegram accepts the edit
+the worker locks the row and compares the sent content with a fresh render. A change during delivery leaves the
+digest empty for another edit. The teams job (hourly in the afternoon) and the nightly job take over abandoned edits and removes the headline after kick-off.
+A missing message ends automatic edits. Erasure also invalidates lists of past games; other name changes reach only games that still
+look for players. Deleting a game first marks its list as cancelled.
+
 ## Consequences
 
 - A lost answer, a second phone and a repeated update need no special case.

@@ -1,18 +1,17 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 
 import { displayOfVenue } from '../actions/describe-action';
 import { ActionFailedError } from '../error/action-failed.error';
+import { changedCapacity } from '../sessions/capacity';
 import { requireSession } from '../sessions/session.service';
 import { noticeTargets } from '../signups/audience';
 import { closureOf } from '../signups/poll-chats';
 
 import { sessionCancelledHtml, sessionChangedHtml } from './notifier';
 
-import type { Action } from '../actions/action.model';
-import type { ActionContext } from '../actions/execute-action';
+import type { Action, ActionContext } from '../actions/action.model';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { SessionView } from '../sessions/session.model';
 
@@ -31,7 +30,7 @@ const afterChange = Effect.fn('Core.afterChange')(function* (game: SessionView, 
         ...display,
         localDate: action.localDate ?? game.localDate,
         localTime: action.localTime ?? game.localTime,
-        capacityMax: Predicate.isUndefined(action.capacityMax) ? game.capacityMax : action.capacityMax,
+        ...changedCapacity(game, action),
         venueId: action.venueId ?? game.venueId
     };
 });

@@ -1,5 +1,18 @@
 import * as Schema from 'effect/Schema';
 
+import type { Locale } from '../i18n/locale';
+import type { GroupTarget } from '../interface/group-target.interface';
+import type * as Option from 'effect/Option';
+
+export interface ActionContext {
+    readonly communityId: string;
+    readonly timezone: string;
+    readonly group: Option.Option<GroupTarget>;
+    readonly groupLocale: Locale;
+    readonly actorPersonId: string | null;
+    readonly requester?: bigint;
+}
+
 const LocalDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u));
 const LocalTime = Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u));
 const FieldCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 }));
@@ -26,6 +39,7 @@ const CreateSessionAction = Schema.TaggedStruct('create_session', {
     localDate: LocalDate,
     localTime: LocalTime,
     venueId: Schema.NullOr(Schema.String),
+    capacityMin: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 }))),
     capacityMax: Schema.NullOr(Schema.Int),
     fieldsPlanned: Schema.optional(Schema.NullOr(FieldCount)),
     title: Schema.NullOr(Schema.String),
@@ -40,6 +54,7 @@ const UpdateSessionAction = Schema.TaggedStruct('update_session', {
     localDate: Schema.optional(LocalDate),
     localTime: Schema.optional(LocalTime),
     venueId: Schema.optional(Schema.NullOr(Schema.String)),
+    capacityMin: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 }))),
     capacityMax: Schema.optional(Schema.NullOr(Schema.Int)),
     fieldsPlanned: Schema.optional(Schema.NullOr(FieldCount)),
     notify: Schema.Boolean,

@@ -5,8 +5,7 @@ import * as Option from 'effect/Option';
 import { linkedChatsOf, postingChatsOf } from '../community/community.repository';
 import { closureOf } from '../signups/poll-chats';
 
-import type { Action } from './action.model';
-import type { ActionContext } from './execute-action';
+import type { Action, ActionContext } from './action.model';
 
 type Place = Pick<ActionContext, 'communityId' | 'group'>;
 

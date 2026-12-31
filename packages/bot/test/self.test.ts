@@ -24,7 +24,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const admin = conversation(recorder, adminNumbered(1101));
             yield* admin.type('/newgame');
             const main = admin.screen();
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.type('1');
             yield* admin.tap('✅ Надіслати опитування мені');
             const posted = admin.screen().text;

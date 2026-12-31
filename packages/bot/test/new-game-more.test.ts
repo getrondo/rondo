@@ -26,10 +26,10 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('📅 Пт 27.11');
             const days = admin.labels().flat();
             yield* admin.tap('Сб 28.11');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.tap('♾ Без ліміту');
             const limitless = admin.screen();
-            yield* admin.tap('👥 ♾');
+            yield* admin.tap('Макс. ♾');
             yield* admin.type('25');
             yield* admin.tap('📅 Сб 28.11');
             yield* admin.type('26.11');
@@ -43,7 +43,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(days.slice(0, 3)).toEqual(['✓ Пт 27.11', 'Сб 28.11', 'Нд 29.11']);
             expect(days).toContain('Сьогодні 26.11');
             expect(limitless.text.split('</blockquote>')[0]).not.toContain('місць');
-            expect(limitless.buttons[1]?.map(button => button.text)).toEqual(['−1', '👥 ♾', '+1']);
+            expect(limitless.buttons[1]?.map(button => button.text)).toEqual(['−1', 'Макс. ♾', '+1']);
             expect(refused).toContain('вже минув');
             expect(game).toMatchObject({ capacityMax: 25 });
         })

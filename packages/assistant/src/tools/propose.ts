@@ -17,17 +17,23 @@ export interface ToolScope {
 }
 
 // The group of now is the one that is shown and approved, so it is stored with the proposal
-const withPlace = Effect.fn('Assistant.withPlace')(function* (action: Action, communityId: string) {
+const withPlace = Effect.fn('Assistant.withPlace')(function* (action: Action, { communityId, tgUserId }: ToolScope) {
     const isPoll = action._tag === 'announce_session' || (action._tag === 'create_session' && action.announce);
-    const main = isPoll ? yield* mainGroupOf(communityId) : Option.none();
+    if (!isPoll) {
+        return action;
+    }
+    const main = yield* mainGroupOf(communityId);
 
-    return isPoll && Option.isSome(main) ? { ...action, chatId: String(main.value.chatId), topicId: main.value.topicId } : action;
+    // Without a group now, a group switched on before the ✅ must not receive it
+    return Option.isSome(main)
+        ? { ...action, chatId: String(main.value.chatId), topicId: main.value.topicId }
+        : { ...action, chatId: String(tgUserId) };
 });
 
 export const propose = (scope: ToolScope, requested: Action) =>
     Effect.gen(function* () {
         yield* requireActionScope(requested, scope.communityId);
-        const placed = yield* withPlace(requested, scope.communityId);
+        const placed = yield* withPlace(requested, scope);
         const action = yield* withNotice(placed, {
             communityId: scope.communityId,
             group: yield* mainGroupOf(scope.communityId),

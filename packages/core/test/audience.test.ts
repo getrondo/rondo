@@ -77,9 +77,9 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('one game, one poll, several
             expect(created._tag).toBe('done');
             expect(
                 callsTo(second, start)
-                    .slice(0, 2)
+                    .slice(0, 3)
                     .map(call => call.method)
-            ).toEqual(['sendPoll', 'pinChatMessage']);
+            ).toEqual(['sendPoll', 'sendRichMessage', 'pinChatMessage']);
             expect(forwarded._tag).toBe('done');
             expect(
                 callsTo(main, start)

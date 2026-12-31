@@ -75,6 +75,8 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
 
             expect(main.buttons[0]?.map(button => button.text)).toEqual(['✅ Надіслати в обидві групи']);
             expect(callsTo(-4011, 'sendPoll')).toHaveLength(1);
+            expect(callsTo(-4011, 'sendRichMessage')).toHaveLength(1);
+            expect(callsTo(-4012, 'sendRichMessage')).toHaveLength(0);
             expect(callsTo(-4012, 'forwardMessage')[0]?.payload).toMatchObject({ from_chat_id: -4011 });
             expect(callsTo(-4012, 'sendPoll')).toHaveLength(0);
             expect(signups).toHaveLength(1);
@@ -90,7 +92,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('📤 Куди');
             const choices = admin.labels().flat();
             yield* admin.tap('«Games»');
-            yield* admin.tap('👥 22');
+            yield* admin.tap('Макс. 22');
             yield* admin.type('2');
             yield* admin.tap('✅ Надіслати');
             const pollId = pollIdIn(-4021);

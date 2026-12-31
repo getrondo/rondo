@@ -1,9 +1,9 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { postingChatsOf } from '@rondo/core/community/community.repository';
-import { countOf, formatSessionLabel } from '@rondo/core/i18n/messages';
+import { countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
 import { hasOpenPoll } from '@rondo/core/menu/game-history.repository';
 import { hasOnlyAdminVotes, isDeletableSession } from '@rondo/core/sessions/delete-session';
-import { isClosed, type SessionView } from '@rondo/core/sessions/session.model';
+import { minimumOf, isClosed, type SessionView } from '@rondo/core/sessions/session.model';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { audienceOf } from '@rondo/core/signups/audience';
 import { unknownForwardsOf } from '@rondo/core/signups/forward-poll';
@@ -164,7 +164,9 @@ const countLine = (user: MenuUser, game: SessionView, signedLine: string, signed
     if (signed === 0) {
         const places = isDefined(game.capacityMax) ? [countOf(user.locale, 'place', game.capacityMax)] : [];
 
-        return [menuText(user.locale, 'nobodyYet'), ...places].join(' · ');
+        const minimum = `${message(user.locale, 'minimumWord').toLowerCase()} ${minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)}`;
+
+        return [menuText(user.locale, 'nobodyYet'), ...places, minimum].join(' · ');
     }
 
     const free =

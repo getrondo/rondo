@@ -3,6 +3,7 @@ import { approverOf } from '@rondo/core/community/group-settings';
 import { ActionFailedError } from '@rondo/core/error/action-failed.error';
 import { countOf, formatSessionLabel } from '@rondo/core/i18n/messages';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
+import { postRowOf, postStateOf, type PostState } from '@rondo/core/record/deliver-post';
 import { loadGame } from '@rondo/core/record/game-record.service';
 import { setRules } from '@rondo/core/record/game-rules.repository';
 import { drawRules, type GameRules } from '@rondo/core/record/interface/game-rules.interface';
@@ -18,7 +19,7 @@ import { fitLabel } from '../../utils/fit-label.util';
 import { toShortId } from '../../utils/to-short-id.util';
 import { menuText } from '../menu-text';
 
-import { postRowOf, postStateOf, postTargetOf, publishPost, type PostState, type PostTarget } from './deliver-post';
+import { postTargetOf, publishPost, type PostTarget } from './deliver-post';
 import { choiceButton } from './record-post';
 import { drawRuleName, recordText, type RecordKey } from './record-text';
 
@@ -103,9 +104,13 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* (user: MenuUser,
         return postScreenIn(user, game, target, postStateOf(row, user.now));
     }
 
-    const state = yield* publishPost({ sessionId, target, tgUserId: user.tgUserId, isAgain: op === 'rt', now: user.now }).pipe(
-        Effect.catchTag('TelegramApiError', () => ActionFailedError.make({ failure: { code: 'telegram_refused' } }))
-    );
+    const state = yield* publishPost({
+        sessionId,
+        target,
+        approval: { _tag: 'approver', tgUserId: user.tgUserId },
+        isAgain: op === 'rt',
+        now: user.now
+    }).pipe(Effect.catchTag('TelegramApiError', () => ActionFailedError.make({ failure: { code: 'telegram_refused' } })));
 
     return postScreenIn(user, game, target, state);
 });

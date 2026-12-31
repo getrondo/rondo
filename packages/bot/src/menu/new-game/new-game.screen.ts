@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { describeAction, displayOfVenue } from '@rondo/core/actions/describe-action';
+import { minimumOf } from '@rondo/core/sessions/session.model';
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { pollFor } from '@rondo/core/signups/poll-for';
 import { escapeHtml } from '@rondo/telegram/format/html';
@@ -11,6 +12,7 @@ import { failureText } from '../failure-text';
 import { isMenuKey, menuText, type MenuKey } from '../menu-text';
 
 import { audienceOfDraft, destinationTitles, isSelfAudience, quotedTitles } from './audience';
+import { draftMinimum } from './new-game.flow';
 import { isLateToday, otherGameLabel, venueLabel } from './new-game.keyboard';
 
 import type { MenuUser } from '../screen.interface';
@@ -41,6 +43,7 @@ export const actionOf = (draft: Draft, announce: boolean, data: NewGameData): Ac
               localDate: draft.localDate ?? '',
               localTime: draft.localTime ?? '',
               venueId: draft.venueId,
+              capacityMin: draftMinimum(draft, data),
               capacityMax: draft.places,
               fieldsPlanned: draft.fields,
               title: null,
@@ -102,10 +105,10 @@ const selection = (user: MenuUser, draft: Draft, data: NewGameData): string =>
         ...(draft.sized ? [`👥 ${draft.places ?? '♾'}`] : [])
     ].join(' · ');
 
-const destinationLine = (user: MenuUser, draft: Draft, data: NewGameData): string =>
+const destinationLine = (user: MenuUser, draft: Draft, data: NewGameData, minimum: number): string =>
     isSelfAudience(draft, data)
         ? menuText(user.locale, 'selfLine')
-        : `${menuText(user.locale, 'destLine', { where: escapeHtml(quotedTitles(destinationTitles(draft, data), user.locale)) })}\n${menuText(user.locale, 'closesAfter')}`;
+        : `${menuText(user.locale, 'destLine', { where: escapeHtml(quotedTitles(destinationTitles(draft, data), user.locale)) })}\n${menuText(user.locale, 'closesAfter')}\n${menuText(user.locale, 'listUnderPoll', { count: String(minimum) })}`;
 
 const otherGameLine = (user: MenuUser, draft: Draft, data: NewGameData): string[] => {
     const other = otherGameLabel(data, draft, user.locale);
@@ -121,12 +124,17 @@ const lastLines = (user: MenuUser, draft: Draft): string[] => {
 
 const mainText = Effect.fn('Bot.newGameMainText')(function* (user: MenuUser, draft: Draft, data: NewGameData) {
     const poll = yield* pollOf(user, draft).pipe(Effect.option);
+    const minimum = isDefined(draft.sessionId)
+        ? yield* requireSession(user.communityId, draft.sessionId).pipe(
+              Effect.map(game => minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned))
+          )
+        : draftMinimum(draft, data);
     const duplicate = data.planned.some(game => game.localDate === draft.localDate && game.sessionId !== draft.sessionId);
 
     return [
         menuText(user.locale, isDefined(draft.sessionId) ? 'ngAnnounce' : 'ngTitle'),
         ...Option.match(poll, { onNone: () => [], onSome: value => [pollHtml(value)] }),
-        destinationLine(user, draft, data),
+        destinationLine(user, draft, data, minimum),
         ...(duplicate && isDefined(draft.localDate)
             ? [menuText(user.locale, 'duplicate', { label: dayLabel(user.locale, draft.localDate) })]
             : []),

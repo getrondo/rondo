@@ -13,7 +13,7 @@ const recorder = makeRecorder();
 const postsIn = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('game card after the second design round', it => {
-    it.effect('puts the new limit inside the group notice and says the players learn from it', () =>
+    it.effect('puts the new limit inside the group notice and says that the list follows', () =>
         Effect.gen(function* () {
             const { communityId } = yield* seedSeason('r2-limit', { groupChatId: -18_001, adminId: 1801 });
             const admin = conversation(recorder, adminNumbered(1801));
@@ -28,14 +28,14 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const notice = String(postsIn(-18_001).at(-1)?.payload.text);
             const [game] = yield* gamesOn(communityId, '2026-11-27');
 
-            expect(card.text).toContain('Поки ніхто не записався · 22 місця');
+            expect(card.text).toContain('Поки ніхто не записався · 22 місця · мінімум 10');
             expect(card.text).not.toContain('📣 Опитування:');
-            expect(sizes[0]).toEqual(['−1', '👥 22', '+1']);
+            expect(sizes[0]).toEqual(['−1', 'Макс. 22', '+1']);
             expect(ask.text).toMatch(/<blockquote>[\s\S]*👥 Місць: 22 → 20[\s\S]*<\/blockquote>/u);
             expect(ask.text.split('\n').at(-1)).toBe(
-                'Опитування в чаті не зміниться, там залишиться старе число місць. Гравці дізнаються з цього повідомлення.'
+                'Опитування в чаті не зміниться, там залишиться старе число місць. Список під опитуванням оновиться сам.'
             );
-            expect(labelsOf(ask)).toEqual(['✅ Змінити й написати в «Games»', 'Змінити, у групу не писати', '⬅️ Назад']);
+            expect(labelsOf(ask)).toEqual(['✅ Змінити й написати в «Games»', 'Змінити без повідомлення', '⬅️ Назад']);
             expect(notice).toContain('👥 Місць: 22 → 20');
             expect(notice).not.toContain('<s>');
             expect(game).toMatchObject({ capacityMax: 20 });
@@ -91,7 +91,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const places = admin.labels();
             yield* admin.tap('➕ Нове місце');
             yield* admin.type('Quarry Court');
-            yield* admin.tap('Змінити, у групу не писати');
+            yield* admin.tap('Змінити без повідомлення');
             const [game] = yield* gamesOn(communityId, '2026-11-27');
             const [quarry] = yield* db.select({ id: venue.id }).from(venue).where(eq(venue.name, 'Quarry Court'));
 

@@ -1,4 +1,4 @@
-import { isDefined, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { isDefined, isEmptyArray, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
 import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
 import { membership } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -7,6 +7,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
 import { resolveLocale } from '../i18n/locale';
+import { invalidateNames } from '../record/mark-post-stale';
 
 import { releaseUsernames } from './release-usernames';
 
@@ -66,7 +67,7 @@ export const upsertTelegramUser = Effect.fn('Core.upsertTelegramUser')(function*
             if (isDefined(account?.personId)) {
                 if (isDefined(before)) {
                     const previousName = [before.firstName, before.lastName].filter(part => isNotEmptyString(part)).join(' ');
-                    yield* transaction
+                    const renamed = yield* transaction
                         .update(person)
                         .set({ displayName: displayNameOf(user) })
                         .where(
@@ -75,7 +76,11 @@ export const upsertTelegramUser = Effect.fn('Core.upsertTelegramUser')(function*
                                 eq(person.displayName, previousName),
                                 ne(person.displayName, displayNameOf(user))
                             )
-                        );
+                        )
+                        .returning({ id: person.id });
+                    if (isNotEmptyArray(renamed)) {
+                        yield* invalidateNames([account.personId]);
+                    }
                 }
 
                 return account.personId;

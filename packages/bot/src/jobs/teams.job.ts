@@ -6,7 +6,7 @@ import { tellExpired } from '../menu/groups/approval';
 import { notifyRosterChange, proposeTeamsFor } from '../menu/teams/teams-notify';
 
 import { notifyOwnersOfFailure } from './notify-owners';
-import { keepPosts } from './record-posts';
+import { offerPosts, repairPosts } from './record-posts';
 
 const teamsTick = Effect.fn('Bot.teamsTick')(function* (now: Date) {
     const games = yield* gamesNearStart(now);
@@ -41,8 +41,9 @@ const teamsTick = Effect.fn('Bot.teamsTick')(function* (now: Date) {
 export const runTeamsTick = (now: Date) =>
     tellExpired(now).pipe(
         Effect.catchCause(cause => Effect.logError('[approval] expired requests not told', cause)),
-        Effect.andThen(keepPosts(now).pipe(Effect.catchCause(cause => Effect.logError('[record] posts not kept', cause)))),
+        Effect.andThen(offerPosts(now).pipe(Effect.catchCause(cause => Effect.logError('[record] posts not offered', cause)))),
         Effect.andThen(teamsTick(now)),
         Effect.tap(({ failed }) => notifyOwnersOfFailure('ownerTeamsFailed', failed, now)),
-        Effect.tapCause(() => notifyOwnersOfFailure('ownerTeamsFailed', 1, now))
+        Effect.tapCause(() => notifyOwnersOfFailure('ownerTeamsFailed', 1, now)),
+        Effect.tap(() => repairPosts(now).pipe(Effect.catchCause(cause => Effect.logError('[record] posts not repaired', cause))))
     );

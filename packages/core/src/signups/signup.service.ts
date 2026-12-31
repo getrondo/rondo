@@ -4,6 +4,7 @@ import { pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform
 import { session, signup, signupEvent } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, asc, count, eq, inArray, isNull, ne, notExists, notInArray, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -11,6 +12,7 @@ import * as Option from 'effect/Option';
 import { ActionFailedError } from '../error/action-failed.error';
 import { primaryAccount } from '../identity/primary-account';
 import { syncMember, type TelegramUser } from '../identity/telegram-user';
+import { markPostStale } from '../record/mark-post-stale';
 import { closedStatuses, isClosed } from '../sessions/session.model';
 import { unsignedSquad } from '../teams/team-inputs';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
@@ -86,22 +88,22 @@ const writeSignup = Effect.fn('Core.writeSignup')(function* (input: {
     }
 });
 
-const promoteWaitlisted = Effect.fn('Core.promoteWaitlisted')(function* (sessionId: string, freeSeats: number) {
+const promoteWaitlisted = Effect.fn('Core.promoteWaitlisted')(function* (sessionId: string, freeSeats: number | null) {
     const db = yield* Db;
 
-    if (freeSeats <= 0) {
+    if (isDefined(freeSeats) && freeSeats <= 0) {
         return [];
     }
 
     const account = primaryAccount(db, sessionId);
-    const waiting = yield* db
+    const queue = db
         .select({ id: signup.id, personId: signup.personId, displayName: person.displayName, tgUserId: account.tgUserId })
         .from(signup)
         .innerJoin(person, eq(person.id, signup.personId))
         .leftJoin(account, eq(account.personId, signup.personId))
         .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'waitlisted')))
-        .orderBy(asc(signup.updatedAt))
-        .limit(freeSeats);
+        .orderBy(asc(signup.updatedAt), asc(signup.id));
+    const waiting = yield* isDefined(freeSeats) ? queue.limit(freeSeats) : queue;
 
     for (const entry of waiting) {
         yield* db.update(signup).set({ status: 'in' }).where(eq(signup.id, entry.id));
@@ -114,24 +116,22 @@ const promoteWaitlisted = Effect.fn('Core.promoteWaitlisted')(function* (session
 const refreshFullness = Effect.fn('Core.refreshFullness')(function* (sessionId: string, capacityMax: number | null) {
     const db = yield* Db;
 
-    if (!isDefined(capacityMax)) {
-        return;
-    }
-
-    const taken = yield* seatsTaken(sessionId);
+    const taken = isDefined(capacityMax) ? yield* seatsTaken(sessionId) : 0;
     const [current] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
 
-    if (current?.status === 'open' && taken >= capacityMax) {
+    if (current?.status === 'open' && isDefined(capacityMax) && taken >= capacityMax) {
         yield* db.update(session).set({ status: 'full' }).where(eq(session.id, sessionId));
     }
 
-    if (current?.status === 'full' && taken < capacityMax) {
+    if (current?.status === 'full' && (!isDefined(capacityMax) || taken < capacityMax)) {
         yield* db.update(session).set({ status: 'open' }).where(eq(session.id, sessionId));
     }
 });
 
 export const fillFreeSeats = Effect.fn('Core.fillFreeSeats')(function* (sessionId: string, capacityMax: number | null) {
-    const promoted = isDefined(capacityMax) ? yield* promoteWaitlisted(sessionId, capacityMax - (yield* seatsTaken(sessionId))) : [];
+    const free = isDefined(capacityMax) ? capacityMax - (yield* seatsTaken(sessionId)) : null;
+    const promoted = yield* promoteWaitlisted(sessionId, free);
+    yield* markPostStale(sessionId, 'list');
     yield* refreshFullness(sessionId, capacityMax);
 
     return promoted;
@@ -238,10 +238,13 @@ export const applyPollAnswer = Effect.fn('Core.applyPollAnswer')(function* (inpu
 
 export const rosterOf = Effect.fn('Core.rosterOf')(function* (sessionId: string) {
     const db = yield* Db;
+    const host = alias(person, 'host');
 
     return yield* db
         .select({
             personId: signup.personId,
+            hostName: host.displayName,
+            updatedAt: signup.updatedAt,
             displayName: person.displayName,
             role: signup.role,
             status: signup.status,
@@ -250,8 +253,9 @@ export const rosterOf = Effect.fn('Core.rosterOf')(function* (sessionId: string)
         })
         .from(signup)
         .innerJoin(person, eq(person.id, signup.personId))
+        .leftJoin(host, eq(host.id, signup.guestOfPersonId))
         .where(eq(signup.sessionId, sessionId))
-        .orderBy(asc(signup.createdAt));
+        .orderBy(asc(signup.createdAt), asc(signup.id));
 });
 
 // The groups whose poll could not be closed because nothing may be written there

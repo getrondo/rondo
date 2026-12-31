@@ -64,9 +64,11 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             expect(before).toBe(0);
             expect(request.text).toContain('🙋 <b>Admin 4202</b> хоче написати в «Games»:');
             expect(request.text).toContain('Без твого ✅ у групу нічого не піде.');
+            expect(request.text).toContain('список игроков под опросом');
             expect(labelsOf(request)).toEqual(['✅ Надіслати в «Games»', '✏️ Змінити', '✖️ Не надсилати']);
             expect(request.text).toContain(String(poll?.payload.question).split('\n')[0]);
             expect(pollsTo(recorder, -42_001)).toHaveLength(1);
+            expect(writesTo(-42_001)).toEqual(['sendPoll', 'sendRichMessage', 'pinChatMessage']);
             expect(game?.status).toBe('open');
             expect(helper.screen().text).toContain('✅ Подтверждено и отправлено.');
         })
@@ -145,7 +147,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const change = approver.screen();
             const untouched = yield* gamesOn(communityId, '2026-11-27');
             yield* approver.tap('✅ Надіслати в «Games»');
-            const notice = sentTo(-42_041).at(-1);
+            const notice = sentTo(-42_041).findLast(call => call.method === 'sendMessage');
             yield* openCard('19:30');
             yield* helper.tap('📣 Отправить ещё в «Second»');
             yield* helper.tap('✅ Отправить в «Second»');
@@ -155,13 +157,13 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* openCard('19:30');
             yield* helper.tap('✖️ Отменить игру');
             yield* helper.tap('Погода');
-            yield* helper.tap('Отменить, в группу не писать');
+            yield* helper.tap('Отменить игру без сообщения');
             const quiet = approver.screen();
             const beforeClose = writesTo(-42_041).filter(method => method === 'stopPoll');
             yield* approver.tap('✅ Так');
             const games = yield* gamesOn(communityId, '2026-11-27');
 
-            expect(start).toBe(2);
+            expect(start).toBe(3);
             expect(change.text).toContain('19:00 → 19:30');
             expect(untouched.map(game => game.startsAt.toISOString())).toEqual(['2026-11-27T18:00:00.000Z']);
             expect(notice?.method).toBe('sendMessage');
@@ -245,7 +247,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
 
             expect(labelsOf(hidden).some(label => label.startsWith('✅'))).toBe(false);
             expect(shown).toContain('Надішлю саме це опитування 👇');
-            expect([form, shown].every(text => text.includes('🔒 Після гри опитування закрию без нового ✅.'))).toBe(true);
+            expect([form, shown].every(text => text.includes('📌 Закріплю його, а після гри закрию.'))).toBe(true);
             expect(preview?.payload.message_id).toBe(sent?.payload.message_id);
             expect(forwardsTo(recorder, -44_002)).toHaveLength(1);
         })
@@ -289,7 +291,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* card('19:30');
             yield* approver.tap('✖️ Скасувати гру');
             yield* approver.tap('Погода');
-            yield* approver.tap('Скасувати, у групу не писати');
+            yield* approver.tap('Скасувати гру без повідомлення');
 
             expect(partial).toContain('Надіслано: «&lt;i&gt;Games&lt;/i&gt;». Не дійшло або невідомо: «Second».');
             expect(approver.screen().text).toContain('Опитування ще відкрите в «&lt;i&gt;Games&lt;/i&gt;», «Second»');
@@ -366,7 +368,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const [game] = yield* gamesOn(communityId, '2026-11-27');
             yield* db
                 .update(session)
-                .set({ capacityMax: 1 })
+                .set({ capacityMin: 1, capacityMax: 1 })
                 .where(eq(session.id, game?.id ?? ''));
             const vote = (id: number, optionIds: number[]) =>
                 deliver({
@@ -377,8 +379,11 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                         option_persistent_ids: []
                     }
                 });
+            yield* advanceNow(3000);
             yield* vote(43_011, [0]);
+            yield* advanceNow(3000);
             yield* vote(43_012, [0]);
+            yield* advanceNow(3000);
             yield* vote(43_011, [1]);
             const silent = writesTo(-43_001).filter(method => method === 'sendMessage').length;
             const promoted = yield* db
@@ -390,7 +395,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* approver.tap('Games');
             const screen = approver.screen();
             yield* approver.tap('🔔 Кликати з резерву без мене');
+            yield* advanceNow(3000);
             yield* vote(43_011, [0]);
+            yield* advanceNow(3000);
             yield* vote(43_012, [1]);
             const loud = sentTo(-43_001).filter(call => call.method === 'sendMessage');
 
