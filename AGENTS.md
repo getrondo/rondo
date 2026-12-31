@@ -87,7 +87,7 @@ Use full words and kebab-case paths. Each file has one named export matching its
 - Name reusable effects with `Effect.fn('Service.method')`. Only entry points run effects. No async functions, promises, timers, try/catch or throws in application logic. Wrap foreign calls with typed `Effect.tryPromise` or `Effect.try` at the boundary.
 - Use `Schema.TaggedError` for expected failures and defects for bugs. Refused actions carry `ActionFailedError` codes and parameters, with bot copy in uk and ru. Log once at the edge through Effect, never `console`. Keep personal data out of spans and logs.
 - Decode with `Schema.decodeUnknownEffect`. No Zod. Use branded IDs, `Option` for missing values, `Config` and `Redacted` for configuration. Only Drizzle config and the pre-test race switch read `process.env` directly in application workspaces.
-- Use `Schedule`, `Clock`, `DateTime`, `Semaphore`, scoped fibers and `Effect.acquireRelease`. Never retry Telegram writes of unknown outcome. Use `writeToChat` for group sends and private chat helpers for direct replies.
+- Use `Schedule`, `Clock`, `DateTime`, `Semaphore`, scoped fibers and `Effect.acquireRelease`. Never retry Telegram writes of unknown outcome. Use `ChatService.write` for group sends and private chat helpers for direct replies.
 - Database operations use Drizzle over `drizzle-orm/effect-postgres` and `@effect/sql-pg` and return effects. Generate migrations with `bun run db:generate`, commit SQL and snapshots, then run `bun run db:check`. Never edit a released migration.
 
 ## Tests and checks

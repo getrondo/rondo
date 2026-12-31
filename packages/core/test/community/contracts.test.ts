@@ -17,7 +17,7 @@ import * as Struct from 'effect/Struct';
 
 import { CommunityService } from '../../src/community/service/community.service.ts';
 import { GroupSettingsService } from '../../src/community/service/group-settings.service.ts';
-import { pollFor } from '../../src/signups/poll-for.ts';
+import { PollTemplateService } from '../../src/signup/service/poll-template.service.ts';
 import { teamSettingsOf } from '../../src/teams/team-inputs.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
@@ -74,9 +74,9 @@ it.effect('keeps identifiers opaque until branding and rejects non-string refere
 layer(CoreTestLayer, { timeout: 60_000 })('community settings compatibility', suite => {
     suite.effect('each section survives a bad neighbour and only malformed templates fail', () =>
         recordTelegram(function* () {
+            const pollTemplateService = yield* PollTemplateService;
             const groupSettingsService = yield* GroupSettingsService;
             const communityService = yield* CommunityService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(ingest);
             const game = {
@@ -95,17 +95,17 @@ layer(CoreTestLayer, { timeout: 60_000 })('community settings compatibility', su
             yield* save(stored);
             const restored = yield* Schema.decodeEffect(CommunitySettingsSchema)(stored);
             expect(restored).toStrictEqual(settings);
-            expect((yield* pollFor(communityId, game, null)).answers).toStrictEqual(poll.answers);
+            expect((yield* pollTemplateService.format(communityId, game, null)).answers).toStrictEqual(poll.answers);
             yield* save(section);
-            const standard = yield* pollFor(communityId, game, null);
+            const standard = yield* pollTemplateService.format(communityId, game, null);
             expect((yield* readPoll(section)).poll).toBeUndefined();
             yield* save({ ...section, poll: null });
-            const withNull = yield* pollFor(communityId, game, null);
+            const withNull = yield* pollTemplateService.format(communityId, game, null);
             expect(withNull).toStrictEqual(standard);
             expect((yield* readPoll({ poll: null })).poll).toBeNull();
             const broken = { ...section, poll: { ...poll, question: '{unknown}' } };
             yield* save(broken);
-            const failure = yield* Effect.flip(pollFor(communityId, game, null));
+            const failure = yield* Effect.flip(pollTemplateService.format(communityId, game, null));
             expect(failure).toMatchObject({ failure: { code: 'poll_template_invalid' } });
             const rejected = yield* Effect.isFailure(readPoll(broken));
             expect(rejected).toBe(true);

@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    PollClosureService,
     formatSessionLabel,
     instantOf,
     addDays,
@@ -10,7 +11,6 @@ import {
 } from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { closeUnheard, proposeAction } from '@rondo/core/actions/pending-action.service';
-import { claimOpenPollNotice } from '@rondo/core/signups/claim-open-poll-notice';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { and, eq, gte, sql } from 'drizzle-orm';
@@ -48,11 +48,10 @@ const hasOffer = Effect.fn('Bot.hasClosureOffer')(function* (action: typeof Acti
 
 // The gate kept the poll of a game open: the approver gets one button that closes it, and nothing more is written
 export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: string, deletes: boolean) {
+    const pollClosureService = yield* PollClosureService;
     const communityService = yield* CommunityService;
     const groupSettingsService = yield* GroupSettingsService;
-
     const sessionService = yield* SessionService;
-
     const pollPostService = yield* PollPostService;
 
     const game = yield* sessionService.get(sessionId);
@@ -108,7 +107,7 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
     }
 
     // Without a button it is told once per game, and the job offers it again
-    if (!(yield* claimOpenPollNotice(communityId, sessionId))) {
+    if (!(yield* pollClosureService.claimNotice(communityId, sessionId))) {
         return;
     }
 

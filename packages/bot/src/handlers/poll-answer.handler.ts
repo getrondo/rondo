@@ -1,8 +1,6 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { SessionService, CommunityService } from '@rondo/core';
+import { PollAudienceService, VoteService, SessionService, CommunityService } from '@rondo/core';
 import { notifyPromoted } from '@rondo/core/notify/notifier';
-import { noticeTargets } from '@rondo/core/signups/audience';
-import { applyPollAnswer } from '@rondo/core/signups/signup.service';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -15,15 +13,20 @@ import type { TelegramUpdateType } from '@rondo/telegram';
 type PollAnswer = Extract<TelegramUpdateType, { readonly poll_answer: unknown }>['poll_answer'];
 
 export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (answer: PollAnswer) {
+    const pollAudienceService = yield* PollAudienceService;
+    const voteService = yield* VoteService;
     const communityService = yield* CommunityService;
-
     const sessionService = yield* SessionService;
 
     if (!isDefined(answer.user)) {
         return;
     }
 
-    const outcome = yield* applyPollAnswer({ pollId: answer.poll_id, user: toTelegramUser(answer.user), optionIds: answer.option_ids });
+    const outcome = yield* voteService.applyAnswer({
+        pollId: answer.poll_id,
+        user: toTelegramUser(answer.user),
+        optionIds: answer.option_ids
+    });
 
     if (Option.isSome(outcome)) {
         const now = yield* DateTime.nowAsDate;
@@ -43,7 +46,7 @@ export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (ans
     }
 
     const fallback = yield* communityService.mainGroupOf(target.value.communityId);
-    const groups = yield* noticeTargets(target.value.id, Option.toArray(fallback), []);
+    const groups = yield* pollAudienceService.noticeTargets(target.value.id, Option.toArray(fallback), []);
     const locale = yield* communityService.groupLocaleOf(target.value.communityId);
 
     for (const group of groups) {

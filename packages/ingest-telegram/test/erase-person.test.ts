@@ -1,8 +1,14 @@
 import { expect, layer } from '@effect/vitest';
-import { type TelegramMessageType, TelegramAccountService, ErasureService, PersonService, PersonMergeService } from '@rondo/core';
+import {
+    SignupService,
+    AliasLinkService,
+    type TelegramMessageType,
+    TelegramAccountService,
+    ErasureService,
+    PersonService,
+    PersonMergeService
+} from '@rondo/core';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
-import { linkAlias, linkEntry } from '@rondo/core/people/alias-links.service';
-import { addGuests } from '@rondo/core/signups/roster.service';
 import { setHomeColour } from '@rondo/core/teams/team.service';
 import { CoreTestLayer, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import {
@@ -136,8 +142,8 @@ const rawsOf = (communityId: string) =>
     });
 
 const prepare = Effect.fn('test.prepare')(function* (slug: string) {
+    const aliasLinkService = yield* AliasLinkService;
     const telegramAccountService = yield* TelegramAccountService;
-
     const db = yield* DbService;
     yield* importAll(slug);
     const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
@@ -147,7 +153,7 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
         .select()
         .from(personAlias)
         .where(and(eq(personAlias.communityId, communityId), eq(personAlias.aliasNorm, 'зорро')));
-    yield* linkAlias({ communityId, aliasId: alias?.id ?? '', personId, actorPersonId: null });
+    yield* aliasLinkService.linkAlias({ communityId, aliasId: alias?.id ?? '', personId, actorPersonId: null });
     yield* importAll(slug);
     const [shared] = yield* db
         .select({ id: lineupEntry.id })
@@ -177,7 +183,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
         Effect.gen(function* () {
             const erasureService = yield* ErasureService;
             const telegramAccountService = yield* TelegramAccountService;
-
             const db = yield* DbService;
             const slug = 'erase-fc';
             const { communityId, personId } = yield* prepare(slug);
@@ -254,10 +259,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('keeps a nickname of another player and that player, and scrubs only the entries of the erased one', () =>
         Effect.gen(function* () {
+            const aliasLinkService = yield* AliasLinkService;
             const telegramAccountService = yield* TelegramAccountService;
             const erasureService = yield* ErasureService;
             const personService = yield* PersonService;
-
             const db = yield* DbService;
             const slug = 'erase-shared-fc';
             yield* importAll(slug);
@@ -274,8 +279,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))
                 .where(and(eq(lineupEntry.aliasId, alias?.id ?? ''), eq(session.localDate, '2025-05-01')));
-            yield* linkAlias({ communityId, aliasId: alias?.id ?? '', personId: otherPersonId, actorPersonId: null });
-            yield* linkEntry({ communityId, entryId: first?.id ?? '', personId, actorPersonId: null });
+            yield* aliasLinkService.linkAlias({ communityId, aliasId: alias?.id ?? '', personId: otherPersonId, actorPersonId: null });
+            yield* aliasLinkService.linkEntry({ communityId, entryId: first?.id ?? '', personId, actorPersonId: null });
             const entries = db
                 .select({ date: session.localDate, raw: lineupEntry.raw, personId: lineupEntry.personId })
                 .from(lineupEntry)
@@ -312,7 +317,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
             const erasureService = yield* ErasureService;
             const personService = yield* PersonService;
             const personMergeService = yield* PersonMergeService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-rename-fc'));
             const personId = yield* telegramAccountService.syncMember(communityId, { id: 981n, firstName: 'Erased' }, 'active');
@@ -358,7 +362,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
         Effect.gen(function* () {
             const telegramAccountService = yield* TelegramAccountService;
             const erasureService = yield* ErasureService;
-
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-authors-fc'));
 
@@ -394,22 +397,22 @@ layer(CoreTestLayer, { timeout: 60_000 })('erasing a person', it => {
 
     it.effect('scrubs the guests that carry the name of their host, and keeps typed names and other guests', () =>
         Effect.gen(function* () {
+            const signupService = yield* SignupService;
             const telegramAccountService = yield* TelegramAccountService;
             const personService = yield* PersonService;
             const erasureService = yield* ErasureService;
-
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('erase-guests-fc');
             const personId = yield* telegramAccountService.syncMember(communityId, { id: 961n, firstName: 'Hostess' }, 'active');
             const neighbourId = yield* telegramAccountService.syncMember(communityId, { id: 962n, firstName: 'Neighbour' }, 'active');
             yield* db.insert(signup).values([personId, neighbourId].map(id => ({ sessionId, personId: id, status: 'in' as const })));
             const change = { communityId, sessionId, actorPersonId: null };
-            yield* addGuests(change, { hostPersonId: personId, count: 1, name: null });
+            yield* signupService.addGuests(change, { hostPersonId: personId, count: 1, name: null });
             yield* personService.rename({ communityId, personId, displayName: 'Interim', actorPersonId: null });
-            yield* addGuests(change, { hostPersonId: personId, count: 1, name: null });
+            yield* signupService.addGuests(change, { hostPersonId: personId, count: 1, name: null });
             yield* personService.rename({ communityId, personId, displayName: 'Renamed', actorPersonId: null });
-            yield* addGuests(change, { hostPersonId: personId, count: 1, name: 'Typed' });
-            yield* addGuests(change, { hostPersonId: neighbourId, count: 1, name: null });
+            yield* signupService.addGuests(change, { hostPersonId: personId, count: 1, name: 'Typed' });
+            yield* signupService.addGuests(change, { hostPersonId: neighbourId, count: 1, name: null });
             yield* db.insert(pendingAction).values({
                 communityId,
                 requestedByTgUserId: 5n,

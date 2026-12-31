@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { changedCapacity, type SessionViewInterface, PollPostService } from '@rondo/core';
-import { postRowOf } from '@rondo/core/record/deliver-post';
+import { PostDeliveryService, changedCapacity, type SessionViewInterface, PollPostService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { menuText, type MenuKey } from '../menu-text';
@@ -13,6 +12,7 @@ export const changeNotes = Effect.fn('Bot.changeNotes')(function* (
     game: SessionViewInterface,
     action: typeof ActionSchema.cases.update_session.Type
 ) {
+    const postDeliveryService = yield* PostDeliveryService;
     const pollPostService = yield* PollPostService;
 
     const changedPlaces = changedCapacity(game, action).capacityMax !== game.capacityMax;
@@ -25,7 +25,7 @@ export const changeNotes = Effect.fn('Bot.changeNotes')(function* (
     const stale = changes.filter(([changed]) => changed).map(([, key]) => menuText(user.locale, key));
     const hasPoll = yield* pollPostService.hasOpenPoll(game.id);
 
-    const list = yield* postRowOf(game.id, 'list');
+    const list = yield* postDeliveryService.rowOf(game.id, 'list');
     const follows = list?.status === 'sent' ? [menuText(user.locale, 'listFollows')] : [];
 
     const isStale = hasPoll && isNotEmptyArray(stale);

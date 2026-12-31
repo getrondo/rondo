@@ -13,7 +13,7 @@ import { AccessService } from '../community/service/access.service.ts';
 import { SquadService } from '../lineup/service/squad.service.ts';
 import { GamePostService } from '../post/service/game-post.service.ts';
 import { SessionService } from '../session/service/session.service.ts';
-import { rosterOf } from '../signups/signup.service';
+import { SeatService } from '../signup/service/seat.service.ts';
 import { absentFrom } from '../teams/team-result';
 
 import { rulesOf } from './game-rules.repository';
@@ -52,12 +52,12 @@ const officialOf = (teams: readonly { readonly ordinal: number; readonly rank: n
 };
 
 const playersOf = Effect.fn('Core.playersOfGame')(function* (sessionId: string) {
+    const seatService = yield* SeatService;
     const squadService = yield* SquadService;
-
     const db = yield* DbService;
     const gone = yield* absentFrom(sessionId);
     const squad = (yield* squadService.forSession(sessionId)).filter(({ personId }) => !gone.has(personId));
-    const roster = (yield* rosterOf(sessionId)).filter(({ status, personId }) => status === 'in' && !gone.has(personId));
+    const roster = (yield* seatService.roster(sessionId)).filter(({ status, personId }) => status === 'in' && !gone.has(personId));
     const missing = squad.filter(({ personId }) => !roster.some(entry => entry.personId === personId)).map(({ personId }) => personId);
     const named = isNotEmptyArray(missing)
         ? yield* db.select({ personId: person.id, displayName: person.displayName }).from(person).where(inArray(person.id, missing))
@@ -77,11 +77,8 @@ const playersOf = Effect.fn('Core.playersOfGame')(function* (sessionId: string) 
 
 export const loadGame = Effect.fn('Core.loadGameRecord')(function* (sessionId: string) {
     const squadService = yield* SquadService;
-
     const accessService = yield* AccessService;
-
     const sessionService = yield* SessionService;
-
     const db = yield* DbService;
     const found = yield* sessionService.get(sessionId);
 

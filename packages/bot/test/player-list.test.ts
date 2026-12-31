@@ -1,9 +1,6 @@
 import { expect, layer } from '@effect/vitest';
-import { PersonService, PersonMergeService, ErasureService } from '@rondo/core';
-import { postRowOf } from '@rondo/core/record/deliver-post';
+import { PostDeliveryService, PlayerListService, SeatService, PersonService, PersonMergeService, ErasureService } from '@rondo/core';
 import { deleteSession } from '@rondo/core/sessions/delete-session';
-import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
-import { rosterOf } from '@rondo/core/signups/signup.service';
 import { setSeedRating } from '@rondo/core/teams/team.service';
 import { DbService, gamePost, session, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
@@ -102,12 +99,15 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('keeps votes on a failed edit and repairs it and the kick-off without another send', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
+            const seatService = yield* SeatService;
+
             const { group, vote, sessionId } = yield* listGame(recorder, 7103, 10);
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', { error_code: 429 }));
             yield* vote(1, 'First');
             recorder.failures.delete('editMessageText');
-            expect((yield* rosterOf(sessionId))[0]?.status).toBe('in');
-            expect((yield* postRowOf(sessionId, 'list'))?.shown).toBeNull();
+            expect((yield* seatService.roster(sessionId))[0]?.status).toBe('in');
+            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.shown).toBeNull();
             yield* advanceNow(3000);
             yield* repairPosts(new Date(thursdayMorning + 60_000));
             expect(group.post().text).toContain('Ще 9, і граємо');
@@ -121,9 +121,11 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('releases interrupted edits and keeps an interrupted list send uncertain', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
+
             const { vote, sessionId, group } = yield* listGame(recorder, 7188, 10);
             yield* interruptSend(vote(1, 'First'), 'editMessageText');
-            expect((yield* postRowOf(sessionId, 'list'))?.editingAt).toBeNull();
+            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.editingAt).toBeNull();
             yield* repairPosts(new Date(thursdayMorning + 6000));
             expect(group.post().text).toContain('First');
             expect(group.posts()).toBe(1);
@@ -133,12 +135,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* admin.type('/newgame');
             yield* interruptSend(admin.tap('✅ Надіслати'), 'sendRichMessage');
             const [game] = yield* gamesOn(communityId, '2026-11-27');
-            expect((yield* postRowOf(game?.id ?? '', 'list'))?.status).toBe('uncertain');
+            expect((yield* postDeliveryService.rowOf(game?.id ?? '', 'list'))?.status).toBe('uncertain');
         })
     );
 
     it.effect('recovers a killed edit and leaves a deleted list alone', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
             const db = yield* DbService;
             const { group, vote, sessionId } = yield* listGame(recorder, 7107, 10);
             yield* db
@@ -155,31 +158,35 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             recorder.failures.delete('editMessageText');
             yield* vote(3, 'Third');
             yield* repairPosts(new Date(thursdayMorning + 120_000));
-            expect((yield* postRowOf(sessionId, 'list'))?.status).toBe('refused');
+            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.status).toBe('refused');
             expect(group.posts()).toBe(1);
         })
     );
 
     it.effect('never retries an uncertain list send or rolls back its poll', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
+            const seatService = yield* SeatService;
+
             recorder.failures.set('sendRichMessage', new Error('socket closed'));
             const { vote, sessionId, refs, chatId } = yield* listGame(recorder, 7104, 10);
             recorder.failures.delete('sendRichMessage');
             yield* vote(1, 'Still here');
             yield* repairPosts(new Date(thursdayMorning + 60_000));
             expect(refs.map(ref => ref.purpose)).toEqual(['poll']);
-            expect((yield* postRowOf(sessionId, 'list'))?.status).toBe('uncertain');
-            expect((yield* rosterOf(sessionId))[0]?.displayName).toBe('Still here');
+            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.status).toBe('uncertain');
+            expect((yield* seatService.roster(sessionId))[0]?.displayName).toBe('Still here');
             expect(recorder.calls.filter(call => call.method === 'sendRichMessage' && call.payload.chat_id === chatId)).toHaveLength(1);
         })
     );
 
     it.effect('shows keepers outside the limit, replaces merged names and scrubs an erased player', () =>
         recordTelegram(function* ({ recorder }) {
+            const playerListService = yield* PlayerListService;
+            const seatService = yield* SeatService;
             const personService = yield* PersonService;
             const personMergeService = yield* PersonMergeService;
             const erasureService = yield* ErasureService;
-
             const db = yield* DbService;
             const { group, vote, sessionId, communityId } = yield* listGame(recorder, 7105, 2);
             yield* db
@@ -190,28 +197,30 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* vote(2, 'Field');
             expect(group.post().text).toContain('Хто грає · 1 з 2</p><p>Field<br>🧤 Keeper</p>');
             expect(group.post().text).toContain('🧤 Keeper');
-            const personId = (yield* rosterOf(sessionId))[1]?.personId ?? '';
+            const personId = (yield* seatService.roster(sessionId))[1]?.personId ?? '';
             const intoPersonId = yield* personService.create({ communityId, displayName: 'Merged', actorPersonId: null });
             yield* advanceNow(3000);
-            const merge = yield* collectListUpdates(
+            const merge = yield* playerListService.collect(
                 personMergeService.merge({ communityId, fromPersonId: personId, intoPersonId, actorPersonId: null })
             );
-            yield* refreshLists(merge.lists);
+            yield* playerListService.refreshLists(merge.lists);
             expect(group.post().text).toContain('Merged');
             yield* advanceNow(3000);
-            const erased = yield* collectListUpdates(erasureService.erase({ communityId, personId: intoPersonId }));
-            yield* refreshLists(erased.lists);
+            const erased = yield* playerListService.collect(erasureService.erase({ communityId, personId: intoPersonId }));
+            yield* playerListService.refreshLists(erased.lists);
             expect(group.post().text).not.toContain('Merged');
         })
     );
 
     it.effect('follows guests, removals, late arrivals and no-shows without revealing levels', () =>
         recordTelegram(function* ({ recorder }) {
+            const seatService = yield* SeatService;
+
             const { group, vote, sessionId, communityId, admin } = yield* listGame(recorder, 7106, 15);
             for (const [index, name] of ['Fox', 'Owl', 'Cat', 'Bat', 'Hen', 'Bee'].entries()) {
                 yield* vote(index, name);
             }
-            const personId = (yield* rosterOf(sessionId))[0]?.personId ?? '';
+            const personId = (yield* seatService.roster(sessionId))[0]?.personId ?? '';
             yield* setSeedRating({ communityId, personId, level: 9, actorPersonId: null });
             yield* openEditor(admin);
             yield* advanceNow(3000);
@@ -239,6 +248,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('waits as long as Telegram asks before the next edit', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
+
             const { group, vote, sessionId } = yield* listGame(recorder, 7108, 10);
             recorder.failures.set(
                 'editMessageText',
@@ -248,7 +259,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             recorder.failures.delete('editMessageText');
             yield* vote(2, 'Second');
             expect(group.post().text).not.toContain('First');
-            expect((yield* postRowOf(sessionId, 'list'))?.editingAt).toBeNull();
+            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.editingAt).toBeNull();
             yield* vote(3, 'Third', [0], 120_000);
             expect(group.post().text).toContain('First, Second, Third');
         })
@@ -333,9 +344,11 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
     it.effect('keeps a game whose list is still on its way or was rate limited without a time', () =>
         recordTelegram(function* ({ recorder }) {
+            const postDeliveryService = yield* PostDeliveryService;
+
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7116, 10);
             const db = yield* DbService;
-            const row = yield* postRowOf(sessionId, 'list');
+            const row = yield* postDeliveryService.rowOf(sessionId, 'list');
             const own = eq(gamePost.sessionId, sessionId);
             yield* db
                 .update(gamePost)

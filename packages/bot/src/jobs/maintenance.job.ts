@@ -1,7 +1,6 @@
-import { addMillis } from '@rondo/core';
+import { PollClosureService, addMillis } from '@rondo/core';
 import { removeActionTexts } from '@rondo/core/actions/remove-action-texts';
 import { finishPastSessions } from '@rondo/core/sessions/finish-session';
-import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
 import { DbService, assistantMessage, processedUpdate } from '@rondo/db';
 import { and, count, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -36,7 +35,9 @@ const isDone = <Value, Failure, Requirements>(name: string, step: Effect.Effect<
     );
 
 const closePolls = Effect.gen(function* () {
-    const left = yield* closeFinishedPolls(closePollsMs);
+    const pollClosureService = yield* PollClosureService;
+
+    const left = yield* pollClosureService.closeFinished(closePollsMs);
 
     for (const sessionId of left) {
         yield* offerClosure(sessionId, false);

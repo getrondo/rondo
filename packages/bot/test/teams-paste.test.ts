@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { TelegramAccountService } from '@rondo/core';
-import { addGuests } from '@rondo/core/signups/roster.service';
+import { SignupService, TelegramAccountService } from '@rondo/core';
 import { DbService, session, signup } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -140,7 +139,6 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
     it.effect('never brings back a player who left, never drops one who came and never moves a locked one', () =>
         record(function* ({ recorder }) {
             const telegramAccountService = yield* TelegramAccountService;
-
             const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-undo', { groupChatId: -3701, adminId: 371, players: 12 });
             const admin = conversation(recorder, adminNumbered(371));
@@ -186,12 +184,14 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
 
     it.effect('places a guest named twice, by his host and by his own name, only in the first team', () =>
         record(function* ({ recorder }) {
+            const signupService = yield* SignupService;
+
             const { sessionId, communityId, people } = yield* teamsGame('teams-paste-guest-twice', {
                 groupChatId: -3307,
                 adminId: 337,
                 players: 8
             });
-            yield* addGuests(
+            yield* signupService.addGuests(
                 { communityId, sessionId, actorPersonId: null },
                 { hostPersonId: people[0] ?? '', count: 1, name: 'Friend Mark' }
             );

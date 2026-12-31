@@ -1,10 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
 import { ActionSchema, type DraftSchema } from '@rondo/contracts';
-import { ActionFailedError, failureOf, type SessionViewInterface, PollPostService, CommunityService } from '@rondo/core';
+import { ChatService, ActionFailedError, failureOf, type SessionViewInterface, PollPostService, CommunityService } from '@rondo/core';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { moveAdminMessage } from '@rondo/core/menu/admin-state.repository';
 import { withNotice } from '@rondo/core/notify/notice-preview';
-import { writeToChat } from '@rondo/core/telegram/write-to-chat';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
@@ -47,7 +46,6 @@ const withDestination = Effect.fn('Bot.withDestination')(function* (
     action: Extract<typeof ActionSchema.Type, { _tag: 'announce_session' | 'forward_poll' }>
 ) {
     const communityService = yield* CommunityService;
-
     const pollPostService = yield* PollPostService;
 
     const self = String(user.tgUserId);
@@ -91,6 +89,7 @@ const withPreview = Effect.fn('Bot.withPreview')(function* (user: MenuUser, acti
 
 // The poll itself is the preview of a forward: the text of the game may have changed since it was sent
 export const showPoll = Effect.fn('Bot.showPoll')(function* (tgUserId: bigint, action: typeof ActionSchema.Type) {
+    const chatService = yield* ChatService;
     const pollPostService = yield* PollPostService;
 
     const poll = action._tag === 'forward_poll' ? yield* pollPostService.openOf(action.sessionId) : Option.none();
@@ -98,9 +97,9 @@ export const showPoll = Effect.fn('Bot.showPoll')(function* (tgUserId: bigint, a
     if (Option.isSome(poll)) {
         const { chatId: fromChatId, messageId, sessionId } = poll.value;
         const target = { chatId: tgUserId, topicId: null };
-        yield* writeToChat({ target, approval: null, content: { _tag: 'forward', fromChatId, messageId, sessionId } }).pipe(
-            Effect.catchTag('TelegramApiError', error => ActionFailedError.make({ failure: failureOf(error) }))
-        );
+        yield* chatService
+            .write({ target, approval: null, content: { _tag: 'forward', fromChatId, messageId, sessionId } })
+            .pipe(Effect.catchTag('TelegramApiError', error => ActionFailedError.make({ failure: failureOf(error) })));
     }
 });
 

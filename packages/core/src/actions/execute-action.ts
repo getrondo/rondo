@@ -7,11 +7,11 @@ import * as Predicate from 'effect/Predicate';
 
 import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { instantToLocalDate } from '../@generic/util/instant-to-local-date.util.ts';
+import { AliasLinkService } from '../alias/service/alias-link.service.ts';
 import { AccessService } from '../community/service/access.service.ts';
 import { CommunityService } from '../community/service/community.service.ts';
 import { deliverNotices } from '../notify/deliver-notices';
 import { previewedTargets, requirePreviewed } from '../notify/notice-preview';
-import { linkAlias, requireAlias, unlinkAlias } from '../people/alias-links.service';
 import { PersonMergeService } from '../person/service/person-merge.service.ts';
 import { PersonService } from '../person/service/person.service.ts';
 import { SessionService } from '../session/service/session.service.ts';
@@ -19,18 +19,18 @@ import { instantOf } from '../session/util/instant-of.util.ts';
 import { localTimeOf } from '../session/util/local-time-of.util.ts';
 import { deleteSession } from '../sessions/delete-session';
 import { updateSession } from '../sessions/update-session';
-import { forwardPoll } from '../signups/forward-poll';
-import { publishPoll } from '../signups/publish-poll';
-import { closePollsOf, requirePollClosed } from '../signups/signup.service';
+import { PollAudienceService } from '../signup/service/poll-audience.service.ts';
+import { PollClosureService } from '../signup/service/poll-closure.service.ts';
+import { PollService } from '../signup/service/poll.service.ts';
 import { executePublishTeams, setSeedRating } from '../teams/team.service';
 import { VenueService } from '../venue/service/venue.service.ts';
 
-import type { Approval } from '../telegram/write-to-chat';
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 import type { ActionContext } from './action.model';
 import type { ActionResultSchema, ActionSchema } from '@rondo/contracts';
 
 interface Decision {
-    readonly approval: Extract<Approval, { _tag: 'approver' }>;
+    readonly approval: Extract<ApprovalType, { _tag: 'approver' }>;
     readonly summary: string;
 }
 
@@ -106,6 +106,11 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
     context: ActionContext,
     { approval }: Pick<Decision, 'approval'>
 ) {
+    const pollAudienceService = yield* PollAudienceService;
+    const pollClosureService = yield* PollClosureService;
+
+    const { linkAlias, unlinkAlias } = yield* AliasLinkService;
+
     const accessService = yield* AccessService;
     const personMerge = yield* PersonMergeService;
     const personService = yield* PersonService;
@@ -139,13 +144,10 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
                 yield* requirePreviewed(action, context);
                 const target = yield* sessions.require(communityId, action.sessionId);
                 yield* sessions.cancel(target, action.reason, actorPersonId);
-                const kept = yield* closePollsOf(target.id, { ...approval, closes: action.closes });
+                const kept = yield* pollClosureService.close(target.id, { ...approval, closes: action.closes });
                 yield* notify(action);
 
-                return {
-                    sessionId: action.sessionId,
-                    ...(isNotEmptyString(kept) ? { openIn: kept } : {})
-                };
+                return { sessionId: action.sessionId, ...(isNotEmptyString(kept) ? { openIn: kept } : {}) };
             }).pipe(asResult);
         }
         case 'publish_teams': {
@@ -170,20 +172,18 @@ const executeAction = Effect.fn('Core.executeAction')(function* (
             }).pipe(Effect.as({ sessionId: action.sessionId }), asResult);
         }
         case 'close_poll': {
-            yield* requirePollClosed(action.sessionId, { ...approval, closes: action.closes, isClosure: true });
+            yield* pollClosureService.requireClosed(action.sessionId, { ...approval, closes: action.closes, isClosure: true });
 
             return { sessionId: action.sessionId };
         }
         case 'forward_poll': {
             return yield* Effect.gen(function* () {
                 const target = yield* linkedTarget(context, { chatId: action.chatId, topicId: action.topicId }, context.requester);
-                const forwarded = yield* forwardPoll(action.sessionId, target, {
+                return yield* pollAudienceService.forward(action.sessionId, target, {
                     resend: action.resend ?? null,
                     pollId: action.pollId,
                     approval
                 });
-
-                return forwarded;
             }).pipe(asResult);
         }
         case 'merge_people': {
@@ -242,6 +242,8 @@ const peopleIn = (action: typeof ActionSchema.Type): readonly string[] => {
 };
 
 export const requireActionScope = Effect.fn('Core.requireActionScope')(function* (action: typeof ActionSchema.Type, communityId: string) {
+    const { requireAlias } = yield* AliasLinkService;
+
     const personService = yield* PersonService;
     const sessions = yield* SessionService;
     const venueService = yield* VenueService;
@@ -331,6 +333,7 @@ export const runAdminAction = Effect.fn('Core.runAdminAction')(function* <Failur
     context: ActionContext,
     decision: Decision & { readonly settle: (result: ExecutionResult) => Effect.Effect<void, Failure, Requirements> }
 ) {
+    const pollService = yield* PollService;
     const accessService = yield* AccessService;
 
     const { approval, summary, settle } = decision;
@@ -350,15 +353,8 @@ export const runAdminAction = Effect.fn('Core.runAdminAction')(function* <Failur
         const group = yield* linkedTarget(context, action, tgUserId);
         const prepare = action._tag === 'create_session' ? createFrom(action, context) : Effect.succeed(action.sessionId);
 
-        return yield* publishPoll({
-            communityId: context.communityId,
-            group,
-            approval,
-            note: action.note,
-            approvedSummary: summary,
-            prepare,
-            settle
-        });
+        const { communityId } = context;
+        return yield* pollService.publish({ communityId, group, approval, note: action.note, approvedSummary: summary, prepare, settle });
     }
 
     const result = yield* executeAction(action, context, decision);

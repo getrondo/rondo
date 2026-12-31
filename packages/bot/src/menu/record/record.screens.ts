@@ -1,6 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
 import { DrawRuleEnum, type LocaleEnum } from '@rondo/contracts';
 import {
+    PostDeliveryService,
+    postStateOf,
+    type PostStateType,
     ActionFailedError,
     countOf,
     formatSessionLabel,
@@ -10,7 +13,6 @@ import {
     TelegramAccountService,
     GroupSettingsService
 } from '@rondo/core';
-import { postRowOf, postStateOf, type PostState } from '@rondo/core/record/deliver-post';
 import { loadGame } from '@rondo/core/record/game-record.service';
 import { setRules } from '@rondo/core/record/game-rules.repository';
 import { escapeHtml } from '@rondo/telegram';
@@ -23,7 +25,7 @@ import { fitLabel } from '../../utils/fit-label.util';
 import { toShortId } from '../../utils/to-short-id.util';
 import { menuText } from '../menu-text';
 
-import { postTargetOf, publishPost, type PostTarget } from './deliver-post';
+import { postTargetOf, renderRecord, type PostTarget } from './deliver-post';
 import { choiceButton } from './record-post';
 import { drawRuleName, recordText, type RecordKey } from './record-text';
 
@@ -58,7 +60,12 @@ export const recordRows = Effect.fn('Bot.recordRows')(function* (user: MenuUser,
 // The approval counts for the group and topic on the button
 const placeOf = ({ chatId, topicId }: PostTarget): string => `${chatId}_${topicId ?? 0}`;
 
-export const postScreenIn = (user: Pick<MenuUser, 'locale'>, game: SessionViewInterface, target: PostTarget, state: PostState): Screen => {
+export const postScreenIn = (
+    user: Pick<MenuUser, 'locale'>,
+    game: SessionViewInterface,
+    target: PostTarget,
+    state: PostStateType
+): Screen => {
     const sessionId = game.id;
     const where = target.title;
     const send = (key: 'postSend' | 'postAgain' | 'postCheck', op: string): MenuButton[] => [
@@ -84,8 +91,8 @@ export const postScreenIn = (user: Pick<MenuUser, 'locale'>, game: SessionViewIn
 };
 
 export const postScreen = Effect.fn('Bot.postScreen')(function* (user: MenuUser, sessionId: string, op: string, place?: string) {
+    const postDeliveryService = yield* PostDeliveryService;
     const groupSettingsService = yield* GroupSettingsService;
-
     const sessionService = yield* SessionService;
 
     const game = yield* sessionService.require(user.communityId, sessionId);
@@ -106,18 +113,21 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* (user: MenuUser,
     }
 
     if (op === 'rp' || place !== placeOf(target)) {
-        const row = yield* postRowOf(sessionId);
+        const row = yield* postDeliveryService.rowOf(sessionId);
 
         return postScreenIn(user, game, target, postStateOf(row, user.now));
     }
 
-    const state = yield* publishPost({
-        sessionId,
-        target,
-        approval: { _tag: 'approver', tgUserId: user.tgUserId },
-        isAgain: op === 'rt',
-        now: user.now
-    }).pipe(Effect.catchTag('TelegramApiError', () => ActionFailedError.make({ failure: { code: 'telegram_refused' } })));
+    const state = yield* postDeliveryService
+        .posts('record', renderRecord)
+        .publishPost({
+            sessionId,
+            target,
+            approval: { _tag: 'approver', tgUserId: user.tgUserId },
+            isAgain: op === 'rt',
+            now: user.now
+        })
+        .pipe(Effect.catchTag('TelegramApiError', () => ActionFailedError.make({ failure: { code: 'telegram_refused' } })));
 
     return postScreenIn(user, game, target, state);
 });
@@ -171,7 +181,6 @@ const choiceOf = (locale: `${LocaleEnum}`, kind: string, rules: GameRulesType, t
 
 export const rulesScreen = Effect.fn('Bot.rulesScreen')(function* (user: MenuUser, sessionId: string, [kind, index]: readonly string[]) {
     const telegramAccountService = yield* TelegramAccountService;
-
     const sessionService = yield* SessionService;
 
     yield* sessionService.require(user.communityId, sessionId);

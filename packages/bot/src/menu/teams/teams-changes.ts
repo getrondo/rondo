@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { badges } from '@rondo/core';
-import { addGuests, joinGame, removeFromGame, toggleNoShow } from '@rondo/core/signups/roster.service';
+import { SignupService, badges } from '@rondo/core';
 import {
     movePlayers,
     playersOf,
@@ -77,6 +76,8 @@ const rosterChange = (context: ChangeContext) => ({
 });
 
 const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: ChangeContext, state: typeof DraftStateSchema.Type) {
+    const signupService = yield* SignupService;
+
     const { tap } = context;
     const players = playersOf(state);
     const first = players[Number(tap.args[0])] ?? '';
@@ -84,7 +85,7 @@ const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: C
     switch (tap.op) {
         case 'P': {
             const host = players[Number(tap.args[0])] ?? null;
-            const added = yield* addGuests(rosterChange(context), {
+            const added = yield* signupService.addGuests(rosterChange(context), {
                 hostPersonId: host,
                 count: Number(tap.args[1]),
                 name: null,
@@ -104,14 +105,14 @@ const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: C
         case 'R':
         case 'o': {
             if (tap.op === 'o' && context.inputs.game.status === 'played') {
-                yield* toggleNoShow(rosterChange(context), first);
+                yield* signupService.toggleNoShow(rosterChange(context), first);
 
                 // A new draft records this tap even though only attendance changed
                 return { ...state };
             }
 
             const team = teamIndexOf(state, first);
-            const removed = yield* removeFromGame(rosterChange(context), {
+            const removed = yield* signupService.remove(rosterChange(context), {
                 personId: first,
                 withGuests: tap.args[1] === '1',
                 isNoShow: tap.op === 'o'
@@ -124,7 +125,7 @@ const rosterTransform = Effect.fn('Bot.teamsRosterChange')(function* (context: C
         }
         case 'J': {
             const personId = fromShortId(tap.args[0] ?? '');
-            yield* joinGame(rosterChange(context), isDefined(personId) ? [personId] : [], tap.args[1] === '1');
+            yield* signupService.join(rosterChange(context), isDefined(personId) ? [personId] : [], tap.args[1] === '1');
 
             return yield* afterRoster(context, state, (synced, inputs) => rebalanced(inputs, synced));
         }

@@ -1,8 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { isCertainSet, matchSet } from '@rondo/core/identity/match-set';
-import { indexVotes, matchSegments, type AliasGame, type Squad } from '@rondo/core/identity/match-votes';
-import { suggestLinks } from '@rondo/core/identity/suggest-links';
+import { isCertainSet, matchSet, indexVotes, matchSegments, type AliasGameInterface, type SquadInterface, suggestLinks } from '@rondo/core';
 import * as Option from 'effect/Option';
 
 const accountsOf = (found: ReturnType<typeof matchSet>): readonly string[] =>
@@ -13,13 +11,13 @@ const accountsOf = (found: ReturnType<typeof matchSet>): readonly string[] =>
 
 const dayOf = (day: number): string => new Date(Date.UTC(2025, 0, 1) + day * 24 * 60 * 60_000).toISOString().slice(0, 10);
 
-const squadsOf = (days: readonly number[], yesOn: (day: number) => readonly string[]): Squad[] =>
+const squadsOf = (days: readonly number[], yesOn: (day: number) => readonly string[]): SquadInterface[] =>
     days.map(day => ({ sessionId: `g${day}`, date: dayOf(day), yes: new Set(yesOn(day)) }));
 
 const range = (from: number, count: number): number[] => Array.from({ length: count }, (_, index) => from + index);
 
 const certain = (
-    squads: readonly Squad[],
+    squads: readonly SquadInterface[],
     daysByAlias: Readonly<Record<string, readonly number[]>>,
     otherGames: ReadonlySet<string> = new Set()
 ) => {
@@ -28,7 +26,7 @@ const certain = (
             aliasId,
             squads
                 .filter(({ sessionId }) => days.includes(Number(sessionId.slice(1))))
-                .map((squad): AliasGame => Object.assign(squad, { players: 1 }))
+                .map((squad): AliasGameInterface => Object.assign(squad, { players: 1 }))
         ])
     );
     const evidence = {
@@ -247,7 +245,7 @@ describe('suggestions', () => {
 
 describe('matching a shared nickname to several accounts', () => {
     const playersOn = (day: number): number => (day % 3 === 0 ? 2 : 1);
-    const gamesOf = (yesOn: (day: number) => readonly string[]): AliasGame[] =>
+    const gamesOf = (yesOn: (day: number) => readonly string[]): AliasGameInterface[] =>
         squadsOf(range(0, 20), yesOn).map((squad, day) => Object.assign(squad, { players: playersOn(day) }));
     const pair = (day: number): string[] => (playersOn(day) === 2 ? ['p1', 'p2'] : [day % 2 === 0 ? 'p1' : 'p2']);
 

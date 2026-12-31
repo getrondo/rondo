@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { refusedAsNone, minimumOf, SessionService } from '@rondo/core';
+import { PollTemplateService, type PollTextInterface, refusedAsNone, minimumOf, SessionService } from '@rondo/core';
 import { describeAction, displayOfVenue } from '@rondo/core/actions/describe-action';
-import { pollFor } from '@rondo/core/signups/poll-for';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -17,7 +16,6 @@ import { isLateToday, otherGameLabel, venueLabel } from './new-game.keyboard';
 import type { MenuUser } from '../screen.interface';
 import type { NewGameData } from './draft';
 import type { ActionSchema, DraftSchema } from '@rondo/contracts';
-import type { PollText } from '@rondo/core/interface/poll.interface';
 
 const prompts: Partial<Record<(typeof DraftSchema.cases.new.Type)['view'], MenuKey>> = {
     day: 'pickDay',
@@ -53,12 +51,13 @@ export const actionOf = (draft: typeof DraftSchema.cases.new.Type, announce: boo
 };
 
 const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type) {
+    const pollTemplateService = yield* PollTemplateService;
     const sessionService = yield* SessionService;
 
     if (isDefined(draft.sessionId)) {
         const target = yield* sessionService.require(user.communityId, draft.sessionId);
 
-        return yield* pollFor(user.communityId, target, null);
+        return yield* pollTemplateService.format(user.communityId, target, null);
     }
 
     const display = yield* displayOfVenue(draft.venueId, user.communityId);
@@ -69,10 +68,10 @@ const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: typeof 
         capacityMax: draft.places
     };
 
-    return yield* pollFor(user.communityId, { ...game, ...display }, draft.note);
+    return yield* pollTemplateService.format(user.communityId, { ...game, ...display }, draft.note);
 });
 
-export const pollHtml = (poll: PollText): string => {
+export const pollHtml = (poll: PollTextInterface): string => {
     const answers = poll.answers.map(answer => `▫️ ${escapeHtml(answer)}`).join('\n');
 
     return `<blockquote>${[escapeHtml(poll.question), ...(isDefined(poll.description) ? [poll.description] : []), answers].join('\n\n')}</blockquote>`;

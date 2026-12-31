@@ -8,7 +8,7 @@ import type { Api } from 'grammy';
 type SendOptions = NonNullable<Parameters<Api['sendMessage']>[2]>;
 type EditOptions = NonNullable<Parameters<Api['editMessageText']>[3]>;
 
-// Screens and answers go to one person only. A group is written to through writeToChat, with an approval
+// Screens and answers go to one person only. A group is written to through ChatService.write, with an approval
 const onlyPrivate = (chatId: number) => (chatId > 0 ? Effect.void : Effect.die(new Error('not a private chat')));
 
 export const sendPrivate = Effect.fn('Bot.sendPrivate')(function* (chatId: number, body: string, options: SendOptions = {}) {

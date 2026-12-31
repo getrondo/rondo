@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { type TelegramMessageType, type CoreServicesType, TelegramAccountService } from '@rondo/core';
-import { linkAlias, unlinkAlias } from '@rondo/core/people/alias-links.service';
+import { AliasLinkService, type TelegramMessageType, type CoreServicesType, TelegramAccountService } from '@rondo/core';
 import { LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, personAlias } from '@rondo/db';
 import { and, eq, sql } from 'drizzle-orm';
@@ -102,11 +101,16 @@ layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
     it => {
         it.effect.skipIf(isEmptyString(raceDatabaseUrl))('lets an undo wait for the import and win', () =>
             Effect.gen(function* () {
+                const aliasLinkService = yield* AliasLinkService;
+
                 const slug = `lock-undo-${performance.now()}`;
                 const { communityId } = yield* seedCommunity(seedConfig(slug));
                 yield* importGames(slug);
                 const linked = yield* aliasNamed(communityId, 'гонзо');
-                const outcome = yield* duringImport(slug, unlinkAlias({ communityId, aliasId: linked?.id ?? '', actorPersonId: null }));
+                const outcome = yield* duringImport(
+                    slug,
+                    aliasLinkService.unlinkAlias({ communityId, aliasId: linked?.id ?? '', actorPersonId: null })
+                );
                 const undone = yield* aliasNamed(communityId, 'гонзо');
                 yield* importGames(slug);
                 const later = yield* aliasNamed(communityId, 'гонзо');
@@ -121,8 +125,8 @@ layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
 
         it.effect.skipIf(isEmptyString(raceDatabaseUrl))('refuses a link to a nickname the import has just removed', () =>
             Effect.gen(function* () {
+                const aliasLinkService = yield* AliasLinkService;
                 const telegramAccountService = yield* TelegramAccountService;
-
                 const db = yield* DbService;
                 const slug = `lock-gone-${performance.now()}`;
                 const { communityId } = yield* seedCommunity(seedConfig(slug));
@@ -131,7 +135,7 @@ layer(LocalPostgresLayer(raceDatabaseUrl), { timeout: 60_000, excludeTestService
                 const [unused] = yield* db.insert(personAlias).values({ communityId, alias: 'Лишний', aliasNorm: 'лишний' }).returning();
                 const outcome = yield* duringImport(
                     slug,
-                    linkAlias({ communityId, aliasId: unused?.id ?? '', personId, actorPersonId: null })
+                    aliasLinkService.linkAlias({ communityId, aliasId: unused?.id ?? '', personId, actorPersonId: null })
                 );
 
                 expect(outcome.waited).toBe(true);

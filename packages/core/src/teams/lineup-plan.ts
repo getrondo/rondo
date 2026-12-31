@@ -11,7 +11,7 @@ import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { CommunityService } from '../community/service/community.service.ts';
 import { publishBusyMs } from '../lineup/constant/publish-busy-ms.constant.ts';
 import { SquadService } from '../lineup/service/squad.service.ts';
-import { noticeTargets } from '../signups/audience';
+import { PollAudienceService } from '../signup/service/poll-audience.service.ts';
 
 import { placementOf, postOf, postTeamsOf } from './lineup-of-draft';
 import { lineupDiff, lineupPostHtml } from './lineup-post';
@@ -40,15 +40,15 @@ const audienceForTeams = Effect.fn('Core.audienceForTeams')(function* (
     sessionId: string,
     { fallback, privateChatId }: Pick<PlanInput, 'fallback' | 'privateChatId'>
 ) {
+    const pollAudienceService = yield* PollAudienceService;
     const communityService = yield* CommunityService;
-
     const db = yield* DbService;
     // The chats of the imported polls decide: the groups the bot has, else the admin, never the main group
     const imported = yield* db.select({ chatId: importedPoll.chatId }).from(importedPoll).where(eq(importedPoll.sessionId, sessionId));
     const ownIds = new Set(imported.flatMap(({ chatId }) => (isDefined(chatId) ? [BigInt(chatId)] : [])));
     const own = (yield* communityService.postingChatsOf(communityId)).filter(chat => ownIds.has(chat.chatId));
     const admin = isDefined(privateChatId) ? [{ chatId: BigInt(privateChatId), topicId: null }] : [];
-    const audience = yield* noticeTargets(sessionId, isNotEmptyArray(imported) ? own : Option.toArray(fallback), admin);
+    const audience = yield* pollAudienceService.noticeTargets(sessionId, isNotEmptyArray(imported) ? own : Option.toArray(fallback), admin);
     const isPrivate = audience.some(target => target.chatId > 0n);
     const targets = audience.filter(target => target.chatId < 0n);
     const titles = isNotEmptyArray(targets)
@@ -99,7 +99,6 @@ const fingerprintOf = (deliveries: readonly PlannedDelivery[], clearsResult: boo
 
 export const planLineup = Effect.fn('Core.planLineup')(function* (input: PlanInput) {
     const squadService = yield* SquadService;
-
     const db = yield* DbService;
     const row =
         input.loaded?.row ??

@@ -2,15 +2,17 @@ import { isDefined } from '@rnw-community/shared';
 import * as Option from 'effect/Option';
 
 import { normalizeAlias } from '../@generic/util/normalize-alias.util.ts';
-import { resolveAccount, resolveAlias } from '../identity/resolve-member';
+import { resolveAccount } from '../alias/util/resolve-account.util.ts';
+import { resolveAlias } from '../alias/util/resolve-alias.util.ts';
 import { hostOf } from '../message/util/host-of.util.ts';
 
-import type { Directory, ResolvedMember } from '../interface/directory.interface';
+import type { DirectoryInterface } from '../alias/interface/directory.interface.ts';
+import type { ResolvedMemberInterface } from '../alias/interface/resolved-member.interface.ts';
 import type { EntryRowType } from '../lineup/type/entry-row.type.ts';
 import type { LineupFactInterface } from '../message/interface/lineup-fact.interface.ts';
 import type { LineupMemberInterface } from '../message/interface/lineup-member.interface.ts';
 
-type Player = Pick<ResolvedMember, 'personId' | 'aliasId'>;
+type Player = Pick<ResolvedMemberInterface, 'personId' | 'aliasId'>;
 
 const guestRows = (host: Player, count: number, raw?: string) =>
     Array.from({ length: count }, (_, index) => ({
@@ -64,23 +66,23 @@ const applyManual = (rows: readonly EntryRowType[], manual: readonly EntryRowTyp
 export const entriesOf = (
     sessionId: string,
     lineup: LineupFactInterface,
-    directory: Directory,
+    directory: DirectoryInterface,
     manual: readonly EntryRowType[] = []
 ): EntryRowType[] => {
     const members = lineup.teams.flatMap(team => team.members);
     const listedAlone = new Set(members.filter(({ guests }) => guests === 0).map(({ aliasNorm }) => aliasNorm));
     const placed = new Set<string>();
 
-    const resolve = (member: LineupMemberInterface): Option.Option<ResolvedMember> =>
+    const resolve = (member: LineupMemberInterface): Option.Option<ResolvedMemberInterface> =>
         resolveAccount(member, lineup.authorId, directory).pipe(Option.orElse(() => resolveAlias(member.aliasNorm, directory)));
 
-    const resolveHost = (host: string): Option.Option<ResolvedMember> =>
+    const resolveHost = (host: string): Option.Option<ResolvedMemberInterface> =>
         hostOf(host, lineup).pipe(
             Option.flatMap(member => resolve(member)),
             Option.orElse(() => resolveAlias(normalizeAlias(host), directory))
         );
 
-    const playerRow = (member: LineupMemberInterface, player: ResolvedMember) => {
+    const playerRow = (member: LineupMemberInterface, player: ResolvedMemberInterface) => {
         const isRepeated = isDefined(player.personId) && placed.has(player.personId);
 
         if (isDefined(player.personId)) {

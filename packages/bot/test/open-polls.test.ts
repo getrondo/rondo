@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
+import { PollClosureService } from '@rondo/core';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
-import { closeFinishedPolls } from '@rondo/core/signups/signup.service';
 import { seedGame } from '@rondo/core/testing';
 import { DbService, community, messageRef, pendingAction, session, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -122,6 +122,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll that stays open', it => {
     it.effect('is told to the approver once after the game, and their one tap closes it while the group is off, and nothing else', () =>
         record(function* ({ posted, methodsTo }) {
+            const pollClosureService = yield* PollClosureService;
             const db = yield* DbService;
             const { approver, helper, sessionId, communityId } = yield* posted('open-night', 4501, -45_001);
             yield* switchOff(-45_001);
@@ -134,7 +135,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             yield* runMaintenance(night);
             const count = approver.seen().length - before;
             yield* linkGroup(communityId, { chatId: -45_001, title: 'Games' });
-            const retried = yield* closeFinishedPolls(20_000);
+            const retried = yield* pollClosureService.closeFinished(20_000);
             yield* switchOff(-45_001);
             yield* helper.press(told.buttons[0]?.[0]?.callback_data ?? '');
             const early = methodsTo(-45_001).length;
@@ -340,6 +341,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
 
     it.effect('that was found before the time of the job ran out is still offered', () =>
         record(function* ({ posted, recorder }) {
+            const pollClosureService = yield* PollClosureService;
             const db = yield* DbService;
             const { sessionId } = yield* posted('open-timeout', 4621, -46_021);
             yield* switchOff(-46_021);
@@ -352,7 +354,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
                 'stopPoll',
                 refusal('stopPoll', 'Too Many Requests: retry after 2', { error_code: 429, parameters: { retry_after: 2 } })
             );
-            const left = yield* closeFinishedPolls(1500);
+            const left = yield* pollClosureService.closeFinished(1500);
             recorder.failures.delete('stopPoll');
 
             expect(left).toContain(sessionId);

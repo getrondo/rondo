@@ -21,16 +21,17 @@ import * as Effect from 'effect/Effect';
 import { ActionFailedError } from '../@generic/error/action-failed.error.ts';
 import { addMillis } from '../@generic/util/add-millis.util.ts';
 import { AuditService } from '../audit/service/audit.service.ts';
+import { ChatService } from '../chat/service/chat.service.ts';
+import { postStateOf } from '../chat/util/post-state-of.util.ts';
 import { AccessService } from '../community/service/access.service.ts';
 import { GamePostService } from '../post/service/game-post.service.ts';
 import { isSettledPoll } from '../post/util/is-settled-poll.util.ts';
-import { postStateOf } from '../record/deliver-post';
-import { renderList } from '../signups/player-list';
-import { writeToChat, type Approval } from '../telegram/write-to-chat';
+import { PlayerListService } from '../signup/service/player-list.service.ts';
+
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 
 export const hasOnlyAdminVotes = Effect.fn('Core.hasOnlyAdminVotes')(function* (communityId: string, sessionId: string) {
     const accessService = yield* AccessService;
-
     const db = yield* DbService;
     const admins = yield* accessService.adminPersonIds(communityId);
     const signed = yield* db
@@ -91,22 +92,25 @@ export const isDeletableSession = Effect.fn('Core.isDeletableSession')(function*
 
 const refusedDelete = ActionFailedError.make({ failure: { code: 'not_deletable' } });
 
-const stopForDelete = Effect.fn('Core.stopForDelete')(function* (poll: typeof telegramPoll.$inferSelect, approval: Approval) {
+const stopForDelete = Effect.fn('Core.stopForDelete')(function* (poll: typeof telegramPoll.$inferSelect, approval: ApprovalType) {
+    const chatService = yield* ChatService;
     const db = yield* DbService;
-    const stopped = yield* writeToChat({
-        target: { chatId: poll.chatId, topicId: null },
-        approval,
-        content: { _tag: 'stop_poll', messageId: poll.messageId },
-        options: maxWaitInTransaction
-    }).pipe(
-        Effect.map(({ voters }) => voters),
-        Effect.catchTag('TelegramApiError', error =>
-            isSettledPoll(error.description) ? Effect.succeed(null) : ActionFailedError.make({ failure: { code: 'poll_not_closed' } })
-        ),
-        Effect.catchTag('ActionFailedError', error =>
-            error.failure.code === 'group_off' ? ActionFailedError.make({ failure: { code: 'poll_left_open' } }) : error
-        )
-    );
+    const stopped = yield* chatService
+        .write({
+            target: { chatId: poll.chatId, topicId: null },
+            approval,
+            content: { _tag: 'stop_poll', messageId: poll.messageId },
+            options: maxWaitInTransaction
+        })
+        .pipe(
+            Effect.map(({ voters }) => voters),
+            Effect.catchTag('TelegramApiError', error =>
+                isSettledPoll(error.description) ? Effect.succeed(null) : ActionFailedError.make({ failure: { code: 'poll_not_closed' } })
+            ),
+            Effect.catchTag('ActionFailedError', error =>
+                error.failure.code === 'group_off' ? ActionFailedError.make({ failure: { code: 'poll_left_open' } }) : error
+            )
+        );
     const closedAt = yield* DateTime.nowAsDate;
     yield* db.update(telegramPoll).set({ closedAt }).where(eq(telegramPoll.pollId, poll.pollId));
     const [stored] = yield* db.select({ count: count() }).from(pollVote).where(eq(pollVote.pollId, poll.pollId));
@@ -140,24 +144,29 @@ const lockList = Effect.fn('Core.lockList')(function* (sessionId: string) {
 
 // Nothing can edit the list once the game is gone, so the game stays until Telegram took the last edit
 const retireList = Effect.fn('Core.retireList')(function* (sessionId: string) {
+    const playerListService = yield* PlayerListService;
+    const chatService = yield* ChatService;
+
     const list = yield* lockList(sessionId);
     if (!isDefined(list?.chatId) || !isDefined(list.messageId)) {
         return;
     }
     const now = yield* DateTime.nowAsDate;
-    const { content } = yield* renderList(sessionId, now, 'cancelled');
-    yield* writeToChat({
-        target: { chatId: list.chatId, topicId: list.topicId },
-        approval: { _tag: 'game_post', sessionId },
-        content: { _tag: 'game_post', ...content, messageId: list.messageId },
-        options: maxWaitInTransaction
-    }).pipe(
-        Effect.catchTags({
-            // Nothing may be written to a group that is switched off, and the deletion does not wait for it
-            ActionFailedError: () => Effect.succeed(null),
-            TelegramApiError: error => (error.isUncertain || error.isRateLimited ? Effect.fail(listStillShown) : Effect.succeed(null))
+    const { content } = yield* playerListService.render(sessionId, now, 'cancelled');
+    yield* chatService
+        .write({
+            target: { chatId: list.chatId, topicId: list.topicId },
+            approval: { _tag: 'game_post', sessionId },
+            content: { _tag: 'game_post', ...content, messageId: list.messageId },
+            options: maxWaitInTransaction
         })
-    );
+        .pipe(
+            Effect.catchTags({
+                // Nothing may be written to a group that is switched off, and the deletion does not wait for it
+                ActionFailedError: () => Effect.succeed(null),
+                TelegramApiError: error => (error.isUncertain || error.isRateLimited ? Effect.fail(listStillShown) : Effect.succeed(null))
+            })
+        );
 });
 
 export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
@@ -165,10 +174,9 @@ export const deleteSession = Effect.fn('Core.deleteSession')(function* (input: {
     readonly sessionId: string;
     readonly today: string;
     readonly actorPersonId: string | null;
-    readonly approval: Approval;
+    readonly approval: ApprovalType;
 }) {
     const gamePostService = yield* GamePostService;
-
     const db = yield* DbService;
     // Outside the transaction: the list may already say cancelled when the game has to stay
     yield* gamePostService.markStale(input.sessionId, 'list');

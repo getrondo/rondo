@@ -1,7 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { SessionService, PersonService } from '@rondo/core';
-import { guestsOf, joinCandidates, markedNoShows } from '@rondo/core/signups/roster.service';
-import { seatsTaken } from '@rondo/core/signups/signup.service';
+import { SignupService, SeatService, SessionService, PersonService } from '@rondo/core';
 import { playersOf } from '@rondo/core/teams/draft-state';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -38,6 +36,9 @@ const changingOps = new Set(['w', 'm', 'l', 'k', 'u', 'h', 'V', 'b', 'A', 'f', '
 const overviewOps = new Set(['A', 'V']);
 
 const viewScreen = Effect.fn('Bot.teamsViewScreen')(function* (user: MenuUser, view: EditorView, tap: TeamsTap) {
+    const signupService = yield* SignupService;
+    const seatService = yield* SeatService;
+
     const selected = playersOf(view.row.state)[Number(tap.args[0])] ?? null;
 
     switch (tap.op) {
@@ -60,12 +61,12 @@ const viewScreen = Effect.fn('Bot.teamsViewScreen')(function* (user: MenuUser, v
             return settingsScreen(user, view);
         }
         case 'j': {
-            const candidates = yield* joinCandidates(user.communityId, view.row.sessionId, 12);
+            const candidates = yield* seatService.joinCandidates(user.communityId, view.row.sessionId, 12);
 
             return joinersScreen(user, view, candidates);
         }
         case 'r': {
-            const taken = yield* seatsTaken(view.row.sessionId);
+            const taken = yield* seatService.taken(view.row.sessionId);
             const limit = view.inputs.game.capacityMax;
             const isKeeper = view.inputs.members.some(member => member.personId === selected && member.isGk);
             // The first in the queue is named only when this removal really frees a field seat
@@ -73,10 +74,13 @@ const viewScreen = Effect.fn('Bot.teamsViewScreen')(function* (user: MenuUser, v
 
             return removeScreen(user, view, {
                 personId: selected ?? '',
-                guests: (yield* guestsOf(view.row.sessionId, selected ?? '')).length,
+                guests: (yield* signupService.guestsOf(view.row.sessionId, selected ?? '')).length,
                 waiting: isFreed ? (view.waiting[0] ?? null) : null,
                 hasStarted: user.now.getTime() >= view.inputs.game.startsAt.getTime(),
-                noShow: view.inputs.game.status === 'played' ? (yield* markedNoShows(view.row.sessionId)).has(selected ?? '') : null
+                noShow:
+                    view.inputs.game.status === 'played'
+                        ? (yield* signupService.markedNoShows(view.row.sessionId)).has(selected ?? '')
+                        : null
             });
         }
         case 'O': {
@@ -101,10 +105,11 @@ const isDirectRemoval = (user: MenuUser, view: EditorView, tap: TeamsTap): boole
 };
 
 const fullScreen = Effect.fn('Bot.teamsFull')(function* (user: MenuUser, tap: TeamsTap) {
+    const seatService = yield* SeatService;
     const personService = yield* PersonService;
 
     const view = yield* loadView(user, tap.sessionId, { page: tap.page });
-    const taken = yield* seatsTaken(tap.sessionId);
+    const taken = yield* seatService.taken(tap.sessionId);
     const limit = view.inputs.game.capacityMax;
     const isGuests = tap.op === 'P';
     const coming = isGuests ? Number(tap.args[1]) : 1;

@@ -1,8 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, DraftSchema, PasteSchema } from '@rondo/contracts';
-import { TelegramAccountService, PersonService, CommunityService } from '@rondo/core';
+import { queueOf, SeatService, TelegramAccountService, PersonService, CommunityService } from '@rondo/core';
 import { loadAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
-import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
 import { planLineup } from '@rondo/core/teams/lineup-plan';
 import { changeDraft, openDraft, rebalanced, type DraftRow } from '@rondo/core/teams/team-draft.service';
 import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
@@ -57,6 +56,7 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
         readonly place?: boolean;
     } = {}
 ) {
+    const seatService = yield* SeatService;
     const personService = yield* PersonService;
 
     const actor = yield* actorOf(user);
@@ -73,7 +73,7 @@ export const loadView = Effect.fn('Bot.loadTeamsView')(function* (
     const opened = { row: placed?.row ?? loaded.row, inputs: loaded.inputs };
     const plan = yield* planOf(user, opened);
     const pages = Math.max(1, Math.ceil(opened.row.state.teams.length / 2));
-    const roster = yield* rosterOf(sessionId);
+    const roster = yield* seatService.roster(sessionId);
     const names = yield* personService.namesOf([...opened.row.state.joined, ...opened.row.state.left]);
 
     return {

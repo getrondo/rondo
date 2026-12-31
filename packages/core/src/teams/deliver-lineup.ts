@@ -5,10 +5,11 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
 import { failureOf } from '../@generic/util/failure-of.util.ts';
+import { ChatService } from '../chat/service/chat.service.ts';
 import { ownPublish } from '../lineup/util/own-publish.util.ts';
 import { isClosed } from '../session/util/is-closed.util.ts';
-import { writeToChat, type Approval } from '../telegram/write-to-chat';
 
+import type { ApprovalType } from '../chat/type/approval.type.ts';
 import type { DeliveryOutcome, PlannedDelivery } from './interface/publish.interface';
 import type { ActionFailureSchema } from '@rondo/contracts';
 
@@ -27,16 +28,20 @@ export const isGameOpen = Effect.fn('Core.isGameOpenForLineup')(function* (sessi
     return isDefined(game) && !isClosed(game.status);
 });
 
-const sendOne = (delivery: PlannedDelivery, approval: Approval | null) =>
-    writeToChat({
-        target: delivery,
-        approval,
-        content: isDefined(delivery.messageId)
-            ? { _tag: 'edit', messageId: delivery.messageId, html: delivery.html }
-            : { _tag: 'text', html: delivery.html, hasLinkPreview: false }
-    }).pipe(
-        Effect.map(({ messageId }) => ({ messageId, status: isDefined(delivery.messageId) ? ('edited' as const) : ('sent' as const) }))
-    );
+const sendOne = Effect.fn('Core.sendOne')(function* (delivery: PlannedDelivery, approval: ApprovalType | null) {
+    const chatService = yield* ChatService;
+    return yield* chatService
+        .write({
+            target: delivery,
+            approval,
+            content: isDefined(delivery.messageId)
+                ? { _tag: 'edit', messageId: delivery.messageId, html: delivery.html }
+                : { _tag: 'text', html: delivery.html, hasLinkPreview: false }
+        })
+        .pipe(
+            Effect.map(({ messageId }) => ({ messageId, status: isDefined(delivery.messageId) ? ('edited' as const) : ('sent' as const) }))
+        );
+});
 
 export const deliverOne = Effect.fn('Core.deliverLineup')(function* <Failure, Requirements>({
     communityId,
@@ -50,7 +55,7 @@ export const deliverOne = Effect.fn('Core.deliverLineup')(function* <Failure, Re
     readonly sessionId: string;
     readonly claim: Claim;
     readonly publishToken: string;
-    readonly approval: Approval | null;
+    readonly approval: ApprovalType | null;
     readonly onPosted: Effect.Effect<void, Failure, Requirements>;
 }) {
     const db = yield* DbService;

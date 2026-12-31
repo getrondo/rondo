@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { requestLeaseMs, causeCodes, addMillis } from '@rondo/core';
-import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
+import { PlayerListService, requestLeaseMs, causeCodes, addMillis } from '@rondo/core';
 import { DbService, processedUpdate } from '@rondo/db';
 import { TelegramApiError, TelegramService, TelegramUpdateSchema, type TelegramUpdateType } from '@rondo/telegram';
 import { and, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
@@ -114,6 +113,8 @@ const decodeUpdate = Schema.decodeUnknownEffect(TelegramUpdateSchema);
 const decodeUpdateId = Schema.decodeUnknownOption(Schema.Struct({ update_id: Schema.Int }));
 
 export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: unknown) {
+    const playerListService = yield* PlayerListService;
+
     const decoded = yield* Effect.result(decodeUpdate(payload));
 
     if (Result.isFailure(decoded)) {
@@ -133,7 +134,7 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
     }
 
     const isGroupMessage = 'message' in update && update.message.chat.type !== 'private';
-    const { value: followUp, lists } = yield* collectListUpdates(route(update)).pipe(
+    const { value: followUp, lists } = yield* playerListService.collect(route(update)).pipe(
         settleUpdate(update.update_id),
         Effect.tapCause(cause => Effect.logError(`[update ${update.update_id}] failed`, isGroupMessage ? causeCodes(cause) : cause)),
         Effect.catchCause(cause =>
@@ -145,5 +146,7 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
         )
     );
     // The next vote can commit while the previous update waits for the group's edit interval
-    return lists.size > 0 ? Option.some(refreshLists(lists).pipe(Effect.andThen(Option.getOrElse(followUp, () => Effect.void)))) : followUp;
+    return lists.size > 0
+        ? Option.some(playerListService.refreshLists(lists).pipe(Effect.andThen(Option.getOrElse(followUp, () => Effect.void))))
+        : followUp;
 });

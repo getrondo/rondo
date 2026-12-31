@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { loadEvidence } from '@rondo/core/identity/load-evidence';
+import { LinkEvidenceService, type TelegramSnapshotInterface } from '@rondo/core';
 import { CoreTestLayer } from '@rondo/core/testing';
 import {
     DbService,
@@ -28,8 +28,6 @@ import { parseApprovals } from '../src/approvals/parse-approvals';
 import { importMessages } from '../src/ingest.effect';
 
 import { accountPerson, message, testConfig } from './fixture';
-
-import type { TelegramSnapshotInterface } from '@rondo/core';
 
 type Message = ReturnType<typeof message>;
 
@@ -804,6 +802,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('a community with two chats', it => {
 
     it.effect('keeps votes in a bot poll of the second chat out of the evidence of the first', () =>
         Effect.gen(function* () {
+            const linkEvidenceService = yield* LinkEvidenceService;
             const db = yield* DbService;
             const slug = 'two-evidence-fc';
             const { communityId, games } = yield* load(slug, wednesdayPosts(slug));
@@ -820,9 +819,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('a community with two chats', it => {
                 votedAt: new Date('2025-05-12T10:00:00Z')
             });
             const yesOn = (isMain: boolean) =>
-                loadEvidence(communityId, isMain).pipe(
-                    Effect.map(({ squads }) => squads.find(squad => squad.sessionId === monday)?.yes?.has(late))
-                );
+                linkEvidenceService
+                    .load(communityId, isMain)
+                    .pipe(Effect.map(({ squads }) => squads.find(squad => squad.sessionId === monday)?.yes?.has(late)));
 
             expect(yield* yesOn(true)).toBe(false);
             expect(yield* yesOn(false)).toBe(true);

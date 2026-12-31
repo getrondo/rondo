@@ -7,7 +7,7 @@ import { badgeOfEmoji } from '../@generic/util/badge-of-emoji.util.ts';
 import { normalizeAlias } from '../@generic/util/normalize-alias.util.ts';
 import { extractLineup } from '../message/util/extract-lineup.util.ts';
 import { makeVenueMatcher } from '../message/util/make-venue-matcher.util.ts';
-import { addGuests, guestsOf, joinGame } from '../signups/roster.service';
+import { SignupService } from '../signup/service/signup.service.ts';
 
 import type { PasteSchema } from '@rondo/contracts';
 
@@ -156,9 +156,11 @@ const placeGuests = Effect.fn('Core.placePastedGuests')(function* (
     host: string | null,
     wanted: number
 ) {
-    const existing = isDefined(host) ? yield* guestsOf(change.sessionId, host) : [];
+    const signupService = yield* SignupService;
+
+    const existing = isDefined(host) ? yield* signupService.guestsOf(change.sessionId, host) : [];
     const missing = Math.max(0, wanted - existing.length);
-    const created = missing > 0 ? yield* addGuests(change, { hostPersonId: host, count: missing, name: null }) : [];
+    const created = missing > 0 ? yield* signupService.addGuests(change, { hostPersonId: host, count: missing, name: null }) : [];
 
     return [...existing.map(row => row.personId), ...created.filter(row => row.status === 'in').map(row => row.personId)].slice(0, wanted);
 });
@@ -168,8 +170,10 @@ export const applyPaste = Effect.fn('Core.applyPaste')(function* (
     paste: typeof PasteSchema.Type,
     addUnknown: boolean
 ) {
+    const signupService = yield* SignupService;
+
     const members = paste.teams.flatMap(team => team.members);
-    const { waiting } = yield* joinGame(
+    const { waiting } = yield* signupService.join(
         change,
         members.flatMap(member => (isDefined(member.personId) ? [member.personId] : []))
     );
@@ -205,7 +209,7 @@ export const applyPaste = Effect.fn('Core.applyPaste')(function* (
                 const guests = yield* placeGuests(change, hostOf(member.hostName), member.guests);
                 placed.push(...fresh(guests, index));
             } else if (addUnknown) {
-                const [guest] = yield* addGuests(change, { hostPersonId: null, count: 1, name: member.name });
+                const [guest] = yield* signupService.addGuests(change, { hostPersonId: null, count: 1, name: member.name });
                 placed.push(...fresh(guest?.status === 'in' ? [guest.personId] : [], index));
             }
 
