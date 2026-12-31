@@ -7,19 +7,22 @@
         "./*": "./src/*.ts"
     },
     "scripts": {
-        "test": "CI=false bun test --parallel=4 --timeout=60000 ./test"
+        "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
+        "typecheck": "bun check --no-script . test"
     },
     "dependencies": {
-        "@rnw-community/shared": "3.0.5",
+        "@rnw-community/shared": "catalog:",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",
-        "ai": "7.0.179",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1"
+        "ai": "catalog:",
+        "drizzle-orm": "catalog:",
+        "effect": "catalog:"
     },
     "devDependencies": {
-        "@effect/vitest": "4.2.1",
-        "@electric-sql/pglite": "0.6.0"
+        "@effect/vitest": "catalog:",
+        "@electric-sql/pglite": "catalog:",
+        "@types/node": "catalog:",
+        "@types/bun": "catalog:"
     }
 }

@@ -1,7 +1,7 @@
 # Runbook: deploy and operate the bot
 
 The bot is the Next.js app in `apps/web`, deployed to the Vercel project `rondo`
-(Git-connected to `getrondo/rondo`: `main` → production, pull requests → previews).
+(Git-connected to `getrondo/rondo`: `production` → production, pull requests → previews).
 
 ## Secrets
 
@@ -26,7 +26,27 @@ isec run getrondo prod -- sh -c 'printf %s "$CRON_SECRET" | vercel env add CRON_
 
 ## Deploy
 
-Merging to `main` deploys production. The production build first runs
+The owner starts **Prepare release** from Actions on `main`. Only that opens or refreshes the release PR. Ordinary merges do not deploy. The PR contains only the version, manifest and changelog. Approve its Actions runs if GitHub holds bot PRs for review, or close and reopen the PR. Dispatch again if `main` advances before merge.
+
+Merging the release PR creates the tag and GitHub Release. The workflow **Release** checks out that SHA, runs types, tests, Postgres races and the web build, then uses the workflow token to fast-forward `production`.
+
+The workflow checks the [GitHub deployments API](https://docs.github.com/en/rest/deployments/deployments) for up to ten minutes. The newest deployment by `vercel[bot]` for the release SHA in `Production` must have a successful latest status. A failure or error stops the job immediately. The job checks the branch tip again before accepting success. Preview deployments and commit statuses cannot confirm production. The workflow and its local tests use `jq`.
+
+### Before merging the workflow
+
+1. Create `production` at the currently deployed commit. It must exist and be the Vercel production branch **before merge**. Keep `main` disabled in `apps/web/vercel.json`. Check that the [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-github) publishes deployment records: the project setting `gitProviderOptions.createDeployments` must be `enabled`. If only commit statuses appear, the workflow will time out even after a successful build.
+2. Keep deletion and force pushes blocked on both branches in a ruleset with no bypass. Keep PR and up-to-date check requirements on `main` only. Protect workflow changes because any workflow with write access to contents can act as GitHub Actions.
+3. Do not add an update restriction for `production`. An organization ruleset cannot exempt the built-in GitHub Actions app, so the release could not move the branch. Nobody moves `production` by hand, except in [Recovery](#recovery).
+
+Enable Actions to create pull requests and allow the release workflow to create version tags. Require GitHub Actions checks `lint-title` and `Required CI` after the transition. Then delete the job `legacy-title` in `pr-title.yml`. Use squash merges with the PR title and body.
+
+### Recovery
+
+If GitHub refuses to move `production` because workflow files changed, the owner fast-forwards the branch to the release SHA once and runs the failed job again: `gh api -X PATCH repos/getrondo/rondo/git/refs/heads/production -f sha=<release-sha> -F force=false`.
+
+If a check or deploy fails, use **Re-run failed jobs** on the original release run so the release SHA survives. If the branch already points at the release, check the Vercel deployment and retry it there if necessary. Roll back in Vercel, never by rewriting the branch or tag. After rollback, explicitly promote the next verified deployment in Vercel.
+
+The production build first runs
 `bun run --filter @rondo/db db:migrate` against the unpooled Neon URL, then builds the app.
 The Vercel project must not set `ENABLE_EXPERIMENTAL_COREPACK`: Corepack does not know Bun and stops the build. Going back to pnpm needs it at `1` again.
 

@@ -1,0 +1,27 @@
+name: Prepare release
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release-pr
+    cancel-in-progress: false
+
+jobs:
+    release-pr:
+        name: Open or refresh the release PR
+        if: github.ref == 'refs/heads/main'
+        permissions:
+            contents: write
+            issues: write
+            pull-requests: write
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+              with:
+                  token: ${{ secrets.GITHUB_TOKEN }}
+                  skip-github-release: true

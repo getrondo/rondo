@@ -1,5 +1,5 @@
-import { fontClasses } from '@/game/fonts';
-import { GameBoard } from '@/game/game-board';
+import { fontClasses } from '../../game/fonts.ts';
+import { GameBoard } from '../../game/game-board.tsx';
 
 import type { Viewport } from 'next';
 

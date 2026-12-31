@@ -1,0 +1,16 @@
+{
+    "name": "@rondo/lint",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "exports": "./src/index.ts",
+    "scripts": {
+        "typecheck": "bun check --no-script . test",
+        "test": "bun test --parallel=4 --timeout=60000 ./test"
+    },
+    "devDependencies": {
+        "@oxlint/plugins": "1.98.0",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:"
+    }
+}

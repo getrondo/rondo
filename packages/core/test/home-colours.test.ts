@@ -180,10 +180,7 @@ describe('home colours', () => {
         const homes = ['r1', 'r2', 'r3', 'g1', 'g2', 'g3'];
         const colourOf = (id: string): BadgeColour => (id.startsWith('r') ? 'red' : 'green');
         const others = Array.from({ length: 8 }, (_, index) => `x${index}`);
-        const affinities = regulars([
-            ...homes.map(id => [id, times(colourOf(id), 10)] as const),
-            ...others.map(id => [id, [] as BadgeColour[]] as const)
-        ]);
+        const affinities = regulars([...homes.map(id => [id, times(colourOf(id), 10)] as const), ...others.map(id => [id, []] as const)]);
         const level = [...homes, ...others].map(id => player(id));
         const colours = ['red', 'green'] as const;
         const [easy] = solveColoured(inputOf(level, 2), { colours, affinities });

@@ -27,9 +27,9 @@ import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model
 
 interface LoadOptions {
     readonly fileSha256: string;
-    readonly snapshot?: TelegramSnapshot;
-    readonly allowRemoval?: boolean;
-    readonly acknowledgeLive?: boolean;
+    readonly snapshot?: TelegramSnapshot | undefined;
+    readonly allowRemoval?: boolean | undefined;
+    readonly acknowledgeLive?: boolean | undefined;
 }
 
 export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (

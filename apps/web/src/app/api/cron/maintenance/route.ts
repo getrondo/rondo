@@ -1,5 +1,6 @@
-import { cronRoute } from '@/server/cron-route';
 import { runMaintenance } from '@rondo/bot/jobs/maintenance.job';
+
+import { cronRoute } from '../../../../server/cron-route.ts';
 
 export const maxDuration = 60;
 

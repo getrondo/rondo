@@ -8,15 +8,18 @@
     },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
-        "webhook:set": "bun --no-env-file src/webhook/set-webhook.main.ts"
+        "webhook:set": "bun --no-env-file src/webhook/set-webhook.main.ts",
+        "typecheck": "bun check --no-script . test"
     },
     "dependencies": {
-        "@effect/platform-node": "4.2.1",
-        "@rnw-community/shared": "3.0.5",
-        "effect": "4.2.1",
-        "grammy": "1.48.0"
+        "@effect/platform-node": "catalog:",
+        "@rnw-community/shared": "catalog:",
+        "effect": "catalog:",
+        "grammy": "catalog:"
     },
     "devDependencies": {
-        "@effect/vitest": "4.2.1"
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "@types/bun": "catalog:"
     }
 }

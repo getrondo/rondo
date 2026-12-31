@@ -160,7 +160,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
             const variants = [];
 
-            for (const _turn of [1, 2]) {
+            for (let turn = 0; turn < 2; turn += 1) {
                 const shown = admin.screen();
                 expect(shown.buttons.flat().some(button => button.text.startsWith('🔀 Інший варіант'))).toBe(true);
                 yield* admin.press(buttonData(shown, '🔀 Інший варіант'));

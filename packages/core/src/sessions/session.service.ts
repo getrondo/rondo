@@ -121,9 +121,9 @@ export interface CreateSessionInput {
     readonly localDate: string;
     readonly localTime: string;
     readonly venueId: string | null;
-    readonly capacityMin?: number;
+    readonly capacityMin?: number | undefined;
     readonly capacityMax: number | null;
-    readonly fieldsPlanned?: number | null;
+    readonly fieldsPlanned?: number | null | undefined;
     readonly title: string | null;
     readonly actorPersonId: string | null;
 }

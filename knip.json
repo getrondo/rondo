@@ -2,21 +2,22 @@
     "$schema": "https://unpkg.com/knip@latest/schema.json",
     "workspaces": {
         ".": {
-            "entry": ["lint-rules/**/*.mjs"],
-            "project": ["*.{ts,mjs}", "lint-rules/**/*.mjs"],
+            "entry": ["scripts/test/*.test.mjs"],
+            "project": ["*.ts", "scripts/**/*.{ts,mjs}"],
             "ignoreDependencies": ["@effect/language-service", "@effect/tsgo", "@effect/vitest", "effect"],
-            "ignoreBinaries": ["lint"],
             "oxlint": {
                 "config": [".oxlintrc.json"]
             }
         },
         "packages/*": {
-            "project": ["src/**/*.ts"],
-            "includeEntryExports": true
+            "project": ["src/**/*.ts", "test/**/*.ts"],
+            "includeEntryExports": true,
+            "entry": ["test/**/*.test.ts"]
         },
         "apps/*": {
             "entry": ["src/app/**/{page,layout,route,manifest}.{ts,tsx}"],
             "project": ["src/**/*.{ts,tsx}"]
         }
-    }
+    },
+    "exclude": ["enumMembers"]
 }

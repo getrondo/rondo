@@ -31,14 +31,14 @@ export interface SessionView {
 }
 
 export interface SessionPatch {
-    readonly localDate?: string;
-    readonly localTime?: string;
-    readonly venueId?: string | null;
-    readonly capacityMin?: number;
-    readonly capacityMax?: number | null;
-    readonly fieldsPlanned?: number | null;
+    readonly localDate?: string | undefined;
+    readonly localTime?: string | undefined;
+    readonly venueId?: string | null | undefined;
+    readonly capacityMin?: number | undefined;
+    readonly capacityMax?: number | null | undefined;
+    readonly fieldsPlanned?: number | null | undefined;
     // The limits of the game when the change was confirmed
-    readonly seen?: Pick<SessionView, 'capacityMin' | 'capacityMax'>;
+    readonly seen?: Pick<SessionView, 'capacityMin' | 'capacityMax'> | undefined;
 }
 
 export const minimumOf = (minimum: number | null | undefined, maximum: number | null, fields: number | null | undefined) =>

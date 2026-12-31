@@ -19,7 +19,7 @@ export interface ApprovalRow {
     readonly tgUserId: bigint;
     readonly messageId: number;
     readonly date: string;
-    readonly chatId?: number;
+    readonly chatId?: number | undefined;
 }
 
 const decodeRow = Schema.decodeUnknownEffect(RowSchema);

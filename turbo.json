@@ -1,26 +1,39 @@
 {
-    "$schema": "https://turborepo.dev/schema.json",
-    "globalDependencies": ["tsconfig.base.json", "tsconfig.effect-rules.json"],
+    "$schema": "https://turborepo.org/schema.json",
+    "globalDependencies": ["bunfig.toml", "tsconfig.base.json", "tsconfig.effect-rules.json"],
     "tasks": {
+        "transit": {
+            "dependsOn": ["^transit"],
+            "inputs": ["$TURBO_DEFAULT$", "!**/{AGENTS,CLAUDE,README}.md", "!test/**"]
+        },
+        "typecheck": {
+            "dependsOn": ["^transit"],
+            "inputs": ["$TURBO_DEFAULT$", "!**/{AGENTS,CLAUDE,README}.md"]
+        },
+        "test": {
+            "dependsOn": ["^transit"],
+            "inputs": ["$TURBO_DEFAULT$"],
+            "env": ["CI", "TZ", "LANG", "NODE_ENV"]
+        },
         "build": {
-            "dependsOn": ["^build"],
-            "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-            "inputs": ["$TURBO_DEFAULT$", "!test/**", "!**/*.md"],
-            "env": ["NODE_ENV", "VERCEL_ENV"]
+            "dependsOn": ["^transit"],
+            "inputs": ["$TURBO_DEFAULT$", "!**/{AGENTS,CLAUDE,README}.md", "!test/**"],
+            "env": ["VERCEL", "VERCEL_*", "NODE_ENV"],
+            "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
+        },
+        "//#lint:repo": {
+            "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+        },
+        "//#typecheck:root": {
+            "inputs": ["*.ts", "scripts/**", "tsconfig.json"]
+        },
+        "//#test:root": {
+            "inputs": ["scripts/**", ".github/workflows/release.yml"],
+            "env": ["CI", "TZ"]
         },
         "dev": {
             "cache": false,
             "persistent": true
-        },
-        "transit": {
-            "dependsOn": ["^transit"],
-            "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
-        },
-        "test": {
-            "dependsOn": ["transit"],
-            "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
-            "env": ["NODE_ENV", "TZ", "LANG"],
-            "outputs": []
         }
     },
     "globalPassThroughEnv": ["NODE_OPTIONS"]

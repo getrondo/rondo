@@ -13,20 +13,20 @@ import { markPostStale } from '../record/mark-post-stale';
 import type { CommunityConfig } from '../config/community-config';
 
 export interface VenueDetails {
-    readonly shortName?: string;
-    readonly station?: string;
-    readonly address?: string;
-    readonly district?: number;
-    readonly indoor?: boolean;
-    readonly lat?: number | null;
-    readonly lng?: number | null;
-    readonly mapUrl?: string | null;
+    readonly shortName?: string | undefined;
+    readonly station?: string | undefined;
+    readonly address?: string | undefined;
+    readonly district?: number | undefined;
+    readonly indoor?: boolean | undefined;
+    readonly lat?: number | null | undefined;
+    readonly lng?: number | null | undefined;
+    readonly mapUrl?: string | null | undefined;
 }
 
 export interface VenuePatch extends VenueDetails {
-    readonly name?: string;
-    readonly alias?: string;
-    readonly active?: boolean;
+    readonly name?: string | undefined;
+    readonly alias?: string | undefined;
+    readonly active?: boolean | undefined;
 }
 
 const tidyVenueName = (value: string): string => value.trim().replaceAll(/\s+/gu, ' ');
@@ -95,7 +95,7 @@ export const createVenue = Effect.fn('Core.createVenue')(function* (
         readonly communityId: string;
         readonly name: string;
         readonly actorPersonId: string | null;
-        readonly sessionId?: string | null;
+        readonly sessionId?: string | null | undefined;
     } & VenueDetails
 ) {
     const { communityId, actorPersonId, name, sessionId, ...details } = input;

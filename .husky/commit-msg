@@ -1,1 +1,10 @@
-bunx --no-install commitlint --edit $1
+bun - "$1" <<'JS'
+import { readFileSync } from "node:fs";
+import { rejectSkip } from "./scripts/validate-pr.mjs";
+import { execFileSync } from "node:child_process";
+const input = readFileSync(process.argv[2], "utf8").split(/^. -+ >8 -+\r?$/m, 1)[0];
+const message = execFileSync("git", ["stripspace", "--strip-comments"], { input, encoding: "utf8" });
+if (!message.trim()) throw new Error("Write a Conventional Commit message");
+rejectSkip(message);
+JS
+bunx --bun --no-install commitlint --edit "$1"

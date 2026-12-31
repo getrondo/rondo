@@ -20,7 +20,7 @@ const cancel = (text: string) => extractCancellation(message(1, '2025-05-05T10:0
 const pollMessage = (id: number, sentAt: string, question: string, answers: readonly string[] = ['+', '-']) =>
     message(id, sentAt, '', { text: undefined, poll: { question, answers } });
 const planOf = (messages: readonly TelegramMessage[], isGamePost?: (messageId: number) => boolean) =>
-    assemblePlan(extractAll(messages, testConfig, { isGamePost }), '2025-06-30');
+    assemblePlan(extractAll(messages, testConfig, isDefined(isGamePost) ? { isGamePost } : {}), '2025-06-30');
 const sessionsOf = (messages: readonly TelegramMessage[]) =>
     planOf(messages).sessions.map(({ localDate, status, reviewReason, lineup }) => [
         localDate,

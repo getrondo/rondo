@@ -1,17 +1,16 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
-        "lib": ["esnext", "dom"],
-        "jsx": "preserve",
+        "lib": ["esnext", "dom", "dom.iterable"],
+        "jsx": "react-jsx",
         "allowJs": false,
         "plugins": [
             {
                 "name": "next"
             }
         ],
-        "paths": {
-            "@/*": ["./src/*"]
-        }
+        "types": ["node"],
+        "incremental": true
     },
     "include": ["next-env.d.ts", "next.config.ts", "src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts"],
     "exclude": ["node_modules"]

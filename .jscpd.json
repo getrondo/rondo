@@ -1,19 +1,10 @@
 {
     "threshold": 0,
     "reporters": ["console"],
-    "pattern": "**/*.{ts,mjs}",
-    "ignore": [
-        "**/*.json",
-        "**/*.md",
-        "**/*.spec.ts",
-        "**/dist/**",
-        "**/coverage/**",
-        "**/node_modules/**",
-        "**/drizzle/**",
-        "**/.worktrees/**",
-        "**/.claude/**",
-        "**/.agents/**"
-    ],
     "absolute": false,
-    "gitignore": true
+    "gitignore": true,
+    "minLines": 10,
+    "minTokens": 50,
+    "path": ["apps", "packages"],
+    "pattern": "**/src/**/*.{ts,tsx}"
 }

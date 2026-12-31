@@ -7,23 +7,24 @@
         "dev": "next dev",
         "build": "next build",
         "start": "next start",
-        "typegen": "next typegen"
+        "typegen": "next typegen",
+        "typecheck": "next typegen && bun check --no-script . .next/types"
     },
     "dependencies": {
-        "@rnw-community/shared": "3.0.5",
+        "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
         "@rondo/bot": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",
-        "effect": "4.2.1",
+        "effect": "catalog:",
         "next": "16.4.5",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "server-only": "0.0.1"
     },
     "devDependencies": {
-        "@types/node": "26.6.6",
+        "@types/node": "catalog:",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0"
     }

@@ -8,49 +8,6 @@ Rondo is a Telegram bot for football communities: it records games, rosters, res
 
 Prefer the simplest solution that satisfies the goal and fits the existing code. A class, service, registry or config exists only when it removes real complexity.
 
-## Commands
-
-```bash
-bun install
-bun run db:up                 # Postgres 18 on localhost:54329 (docker compose)
-bun run db:generate           # drizzle-kit generate (packages/db)
-bun run db:migrate            # apply migrations to DATABASE_URL
-bun run db:check              # drizzle-kit check, fails on a drifted migration set
-
-bun run fmt                   # bun fmt, run first, may modify files
-bun run ts                    # bun check, every workspace plus the root
-bun run lint:check            # bun lint with the local lint-rules plugin, then the Effect rules through effect-tsgo
-bun run deadcode              # knip
-bun run cpd                   # jscpd
-bun run test                  # bun test per workspace through turbo, PGlite in-process Postgres (layer in @rondo/db/testing)
-
-bun run check                 # fmt:check, ts, lint:check, deadcode, cpd, test
-```
-
-Run `bun run fmt && bun run ts && bun run lint:check && bun run deadcode && bun run cpd && bun run test` before pushing. Never use `--no-verify`.
-
-## Layout
-
-```
-apps/
-  web/                  Next.js edge on Vercel: webhook, cron, the Effect runtime
-packages/
-  assistant/            AI assistant (Vercel AI SDK) and its tools
-  bot/                  Update handlers, menus and jobs
-  core/                 Domain logic, message extraction, identity, roster and community config
-  db/                   Drizzle schema per bounded context, migrations, DB layer
-  ingest-telegram/      Telegram history importer (parse, load, CLIs); depends on core, never the reverse
-  telegram/             Telegram client layer and webhook
-lint-rules/             Local lint plugin (effect-fn-name, effect-service-id, effect-no-run, ...)
-docs/
-  vision.md             Product vision
-  epics/                Epic and story write-ups
-  architecture/data-model.md   Data model
-  adr/                  Architecture decision records
-```
-
-Links: [vision](docs/vision.md), [epics](docs/epics), [data model](docs/architecture/data-model.md), [ADRs](docs/adr).
-
 ## Load on demand
 
 | When you are working on                                                                                        | Read                                             |
@@ -68,78 +25,85 @@ Links: [vision](docs/vision.md), [epics](docs/epics), [data model](docs/architec
 | migrating leftover Effect v3 code                                                                              | `.agents/skills/effect-v3-to-v4/SKILL.md`        |
 | the schema, a migration, or a new bounded context                                                              | `docs/architecture/data-model.md` and `docs/adr` |
 | a product or scope question                                                                                    | `docs/vision.md` and `docs/epics`                |
+| anything in a workspace | that workspace’s `AGENTS.md` |
+| lint rules or compiler flags | [Lint audit](docs/lint-rejected-rules.md) |
+| workflows and deployment | [Deploy runbook](docs/runbooks/deploy-bot.md) |
 
-## Critical rules
+## Migration
 
-1. **No `any`.** Everything is typed.
-2. **No type assertions**, in tests too. Never `as Type`, `@ts-ignore`, `@ts-expect-error`. `as const` is allowed. Narrow with guards or decode with `Schema`.
-3. **No comments that say what the code does.** Self-documenting names. A single-line comment is allowed when it says why: a rule, an order or a risk the code cannot show.
-4. **Never disable lint rules** without explicit user approval. No `eslint-disable` lines: a real exception is configured in `.oxlintrc.json` (Effect rules: `tsconfig.effect-rules.json`; a project with its own `plugins` list replaces it and needs a `tsconfig.effect.json` like `apps/web`), as narrow as possible.
-5. **No `console`.** Log through Effect (`Effect.logDebug`, `Effect.logError`), once, at the edge.
-6. **Brace every control-flow body.** `if`, `else`, `for`, `while`.
-7. **No abbreviated names.** `transaction` not `tx`, `message` not `msg`.
-8. **Interface fields are `readonly`.** A type used by one file stays in it; a type shared by several files lives in a `*.interface.ts` or `*.model.ts` file.
-9. **No enums.** Closed sets are `Schema.Literals` or tagged unions with `snake_case` values.
-10. **One utility per file** with the `.util.ts` suffix, in the module `utils/` folder. No single-consumer utilities, wrappers or single-field interfaces.
-11. **Never force-add ignored files.** Never commit raw Telegram exports, community configs (organizer names, squad tags) or personal data (`data/`, `exports/`, `ChatExport*/` are ignored); keep them outside the repo. Test fixtures are synthetic.
+**New files follow this standard now.** Migrate existing code one workspace at a time, beginning with contracts. Keep SQL, stored data, wire values and user behaviour intact. Separate moves with import changes from changes to logic. Keep the existing 140-column, four-space formatting until a dedicated formatting change.
 
-## Effect first
+The last two overrides in `.oxlintrc.json` cover old layout and naming by workspace, then old imports by file. Only remove entries. Never extend them, even to cover a new file in an old package. Remove each workspace and its file exceptions when it moves. The [audit](docs/lint-rejected-rules.md) lists the other exceptions to remove. A package-wide exemption makes review responsible for new files in that package.
 
-State-of-the-art Effect v4 is the default for every line of logic, not an option. Use the feature that removes a class of bugs; never a feature for show.
+## Workspaces
 
-| Need | Use |
+| Workspace | Responsibility | Allowed Rondo dependencies |
+| --- | --- | --- |
+| `apps/web` | Next.js routes, game board and runtime | assistant, bot, core, db, telegram |
+| `packages/assistant` | AI Gateway, prompts and tools | core, db, telegram |
+| `packages/bot` | Telegram updates, menus and jobs | assistant, core, db, telegram |
+| `packages/core` | Community rules, sessions, identity, rosters and results | db, telegram |
+| `packages/db` | Drizzle tables, migrations and Postgres layers | none |
+| `packages/ingest-telegram` | History import, rehearsal and approvals | core, db |
+| `packages/telegram` | grammY client and webhook verification | none |
+| `packages/lint` | Architecture and Rondo lint rules | none |
+
+`packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. It is the first planned workspace move. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
+
+Use package names and declared entry points across workspaces. Source imports only runtime dependencies. Replace legacy wildcard exports with explicit exports from `src/index.ts` during migration. Only package entries may re-export, and never with `export *`. New applications have matching `apps/<name>-app` and `@rondo/<name>-app` names. Root scripts live in `scripts/`, CI in `.github/` and decisions in GitHub Issues and [ADRs](docs/adr).
+
+## Layout
+
+- Use `src/<module>/<kind>/<name>.<kind>.ts` and `.tsx` for JSX. Tests mirror that capability as `test/<module>/<name>.test.ts`. Shared test kit belongs under `test/@generic/<kind>/`.
+- Name a module for one capability. Never nest modules. `@generic` is shared by multiple modules and may only import itself and packages. A sibling’s repository is private. Call its service instead.
+- Only entry points and routes import root modules (`server` in web and `plugin` in lint). Next.js routes under `apps/web/src/app`, public assets, configs and package entry files stay thin. Existing CLI mains move with their workspace.
+- Use relative imports with real endings such as `../schema/game.schema.ts`. No aliases. Use literal dynamic imports.
+
+### Names
+
+Use full words and kebab-case paths. Each file has one named export matching its name. Defaults are reserved for framework and loader requirements. The first row’s exports end in the PascalCase kind, e.g. `GameCreateSchema` in `schema/game.create-schema.ts`. Keep related schema variants together. Change this list and `settings.architecture.kinds` together.
+
+| Kinds | Contents |
 | --- | --- |
-| dependencies | `Context.Service` and `Layer`, composed once at the edge; tests swap layers, never mocks |
-| failures | typed errors (`Schema.TaggedError`) visible in the signature; `catchTag`, not `catchCause`, inside services; defects only for bugs |
-| outside data (Telegram updates, JSON columns, model output, env, files) | `Schema.decodeUnknownEffect` at the boundary, `Config` and `Redacted`; never a cast, never `process.env` (except `drizzle.config.ts`, and `raceDatabaseUrl`, which decides which tests are skipped before any effect runs) |
-| ids and units | branded `Schema` types, so ids of different things do not mix |
-| variants | tagged unions with exhaustive handling that fails to compile when a case is missing |
-| missing values | `Option` in domain code |
-| retries, limits, time | `Schedule`, `Effect.timeout`, `Semaphore`, `DateTime`, `Clock`; never retry a Telegram send with an unknown result |
-| resources | `acquireRelease`, `Scope` |
-| observability | `Effect.fn` spans, structured logs and metrics without personal data |
-| tests | `@effect/vitest`, `TestClock`, layers, property tests for pure logic |
+| `schema`, `type`, `interface`, `enum`, `error`, `service`, `repository`, `layer` | Schema, derived type, internal shape, named values, typed failure, business operations, SQL or dependency wiring |
+| `constant`, `util`, `type-guard`, `mapper` | One value, pure helper, guard or conversion |
+| `handler`, `provider`, `runtime`, `task`, `prompt` | Update handler, external adapter, runtime, scheduled job or AI prompt |
+| `hook`, `component`, `rule` | React hook, component or lint rule |
 
-Not wanted without a real need: Stream, STM, Queue, PubSub, RPC, Cluster, Workflow. A change that breaks this table needs the reason in the pull request.
+## Code
+
+- No `any`, non-null assertions, type assertions except `as const`, `@ts-ignore`, `@ts-expect-error` or inline suppressions. Narrow or decode unknown inputs. Never disable a rule without explicit approval. Record approved exceptions narrowly in config and in the audit.
+- Use TypeScript string enums with stable `snake_case` values and `Schema.Enum(GameStatusEnum)` for named sets. No `const enum` or namespaces. Handle tagged unions exhaustively.
+- Interface fields are `readonly`. Keep one-file types private. Use interfaces for internal objects and types for unions and derived shapes. Inline single-consumer utilities, wrappers and single-field options.
+- Brace every control-flow body. Avoid nested ternaries. Comments explain only a rule, order or risk. Keep files under 300 lines and functions under 80. Tests may reach 500 lines. Tests, services, repositories, handlers and layers have no function limit.
 
 ## Effect
 
-All effectful logic runs on Effect v4 (`effect`, pinned exactly). Load the `effect` skill first. Third-party skills are advice: this file, `Critical rules` and the secrets rules win. The installed `node_modules/effect/dist/*.d.ts` is authoritative for API names.
+- Use pinned Effect v4 for application logic, with subpath imports such as `effect/Effect`. Keep pure functions plain. Services and repositories are `Context.Service` classes with `make` and `static readonly layer`. Resolve dependencies at the top of `make`. Use `@rondo/<workspace>/<ClassName>` as the id. Callers `yield*` the tag. Compose layers once at the edge.
+- Name reusable effects with `Effect.fn('Service.method')`. Only entry points run effects. No async functions, promises, timers, try/catch or throws in application logic. Wrap foreign calls with typed `Effect.tryPromise` or `Effect.try` at the boundary.
+- Use `Schema.TaggedError` for expected failures and defects for bugs. Refused actions carry `ActionFailedError` codes and parameters, with bot copy in uk and ru. Log once at the edge through Effect, never `console`. Keep personal data out of spans and logs.
+- Decode with `Schema.decodeUnknownEffect`. No Zod. Use branded IDs, `Option` for missing values, `Config` and `Redacted` for configuration. Only Drizzle config and the pre-test race switch read `process.env` directly in application workspaces.
+- Use `Schedule`, `Clock`, `DateTime`, `Semaphore`, scoped fibers and `Effect.acquireRelease`. Never retry Telegram writes of unknown outcome. Use `writeToChat` for group sends and private chat helpers for direct replies.
+- Database operations use Drizzle over `drizzle-orm/effect-postgres` and `@effect/sql-pg` and return effects. Generate migrations with `bun run db:generate`, commit SQL and snapshots, then run `bun run db:check`. Never edit a released migration.
 
-```ts
-import { isDefined } from '@rnw-community/shared';
-import { person } from '@rondo/db/schema/identity.schema';
-import { Db } from '@rondo/db/service/db.service';
-import { eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
+## Tests and checks
 
-import { ActionFailedError } from '../error/action-failed.error';
+Use `@effect/vitest` and `it.effect`, `it.effect.each`, shared layers and `TestClock` for Effect code. Swap layers, never mock modules or focus tests. Test SQL against PGlite from `@rondo/db/testing/test-db.layer`. Effect test scripts set `CI=false` because Bun rejects the adapter’s access to `it.only` in CI. Plain tooling uses `bun:test`. Use synthetic data and exercise failures and interruptions.
 
-export const requirePerson = Effect.fn('Core.requirePerson')(function* (personId: string) {
-    const db = yield* Db;
-    const [found] = yield* db.select().from(person).where(eq(person.id, personId));
+Use Bun 1.5.0 and the Node version in `.nvmrc`. `bun install` installs the hooks. Run checks only through root scripts and use Turbo filters for one workspace. Before pushing run `bun run format`, `bun run typecheck`, `bun run lint` and the affected tests once. Hooks check staged files and commit messages, then types, `bun run deadcode` and `bun run cpd` on push. CI runs `bun run format:check`, all tests, migrations, `bun run test:race` with Postgres and `bun run build`. Local Postgres starts with `bun run db:up` on port 54329. Run `bun run db:migrate` against the designated local database.
 
-    return isDefined(found) ? found : yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
-});
-```
+## Commits, PRs and releases
 
-- **Functions.** Logic is exported `Effect.fn` functions, grouped by what they work on. What they need (`Db`, `Telegram`) is in their type, so no class or layer holds them.
-- **Services.** A `Context.Service` class exists only for a dependency that is swapped or configured at the edge: `Db`, `Telegram`, `AiGateway`, `Access`. The id is `@rondo/<workspace>/<ClassName>` (lint-enforced), layers are `static readonly`, callers use only the tag (`yield* X`). No constructors, no `this`.
-- **Imports by subpath.** `import * as Effect from 'effect/Effect'`, never the `effect` barrel (lint-enforced).
-- **Errors.** `Schema.TaggedError` classes in `/error/*.error.ts`, created only when a caller branches on them. Everything else is a defect. A refused admin action is an `ActionFailedError` with a code and its parameters, never prose; the bot words every code in uk and ru (`failure-text.ts`). No `throw`, `try`, `new Promise` in `src/`. Wrap foreign Promise APIs with `Effect.tryPromise` at the boundary only.
-- **Tracing.** Every effectful function with more than one step is `Effect.fn('Workspace.name')(function* (...) {...})`; one that only builds or delegates to another effect may be a plain arrow.
-- **Running.** Only edges run effects (`apps/*` entry points, CLI mains, `it.effect` in tests). No `Effect.runPromise` or `runSync` inside services (lint-enforced).
-- **Validation.** Effect `Schema` at boundaries (`Schema.decodeUnknownEffect`). No zod.
-- **Database.** Drizzle over `drizzle-orm/effect-postgres` and `@effect/sql-pg`. Row types come from `typeof table.$inferSelect` and `$inferInsert`. Query functions return Effects, never builders.
-- **Concurrency and time.** `Schedule`, `Effect.retry`, `Effect.timeout`, `Semaphore`, `FiberMap`, `Effect.acquireRelease`. No `setTimeout` loops or `Promise.race`.
-- **Tests.** `@effect/vitest`: every test is `it.effect('...', () => Effect.gen(function* () {...}))`, `it.layer` for shared layers, `it.effect.each` for tables (`it.each` throws under `bun test`). DB tests run on PGlite provided as a layer from `@rondo/db/testing/test-db.layer`. No `async` bodies, no `runPromise`, no `vi.mock` or `mock.module`, no `.only`. The test scripts set `CI=false`, because `@effect/vitest` reads `it.only` when it loads and Bun throws on that in CI. Time-dependent tests use `TestClock`.
+Use a dedicated `type/kebab-slug` branch. Never bypass hooks or push directly to main, production or release tags. Conventional commits and PR titles use a lowercase imperative subject, e.g. `fix(bot): preserve game dates`. Use a workspace scope or omit it across workspaces. Mark breaking changes and document migration. CI validates every commit, the title and the [PR template](.github/pull_request_template.md).
 
-## Git
+- **Linked issues and decisions** needs one standalone `Closes #123` per completed issue. Use `Refs #456` for related work.
+- **Release notes** has one publishable line.
+- **Verification** lists commands, results, tested scope and gaps.
+- **Remaining risks and rollout** covers deployment and rollback.
+- **Council review** records reviewers, findings, fixes and reviewed SHA. Open a draft. Before marking ready, end that section with the actual verdict in the form `Final judge: ship 9.5/10 at abc1234`, at least 8.5 and seven characters of the current head SHA.
 
-- Conventional commits, validated by commitlint: `type(scope): subject`. Types: feat, fix, refactor, perf, docs, style, test, chore, ci, revert. Scope is a workspace name (for example `db`, `bot`, `ingest-telegram`). The PR title follows the same format and is linted.
-- One PR per session, branch `type/kebab-slug`. Release notes are generated by release-please from the squash-merge titles.
-- Migrations: change the Drizzle schema, run `bun run db:generate`, commit the generated SQL and snapshot, and make sure `bun run db:check` passes. Never edit an applied migration.
+Require `lint-title` and `Required CI` before squash merge. The owner dispatches Prepare release and merges the resulting release PR. Only that release can advance production after verification. See the [runbook](docs/runbooks/deploy-bot.md). Never hand-edit generated versions or move a tag. Production writes require explicit approval.
 
 ## Privacy
 
-Rondo handles real people's names and Telegram ids. Never log or commit personal data, never paste a real export into an issue, PR or test fixture, and keep tokens in the environment (`.env` is ignored, `.env.example` documents the names).
+Never log, paste into an issue or commit names, Telegram IDs, raw exports, community configs, squad tags or real fixtures. Keep them outside the repo. `data/`, `exports/` and `ChatExport*/` are ignored. Never force-add ignored files. Keep secrets in Infisical and pass them only through the environment. Never commit scratch files.

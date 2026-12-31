@@ -16,10 +16,15 @@ concurrency:
     group: claude-review-${{ github.event.pull_request.number }}
     cancel-in-progress: true
 
+permissions:
+    contents: read
+
 jobs:
     claude-review:
-        # The action refuses a pull request that a bot opened, and a release only changes the version and the changelog
-        if: github.event.pull_request.user.login != 'github-actions[bot]'
+        if: >-
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login != 'dependabot[bot]' &&
+            github.event.pull_request.user.login != 'github-actions[bot]'
         runs-on: ubuntu-latest
         timeout-minutes: 30
         permissions:

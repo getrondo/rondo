@@ -38,11 +38,11 @@ const PollNote = Schema.String.annotate({ description: 'extra last line of the p
 const CancelReason = Schema.Literals(['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other']);
 
 const knownDetails = (details: {
-    readonly shortName?: string | null;
-    readonly station?: string | null;
-    readonly address?: string | null;
-    readonly district?: number | null;
-    readonly indoor?: boolean | null;
+    readonly shortName?: string | null | undefined;
+    readonly station?: string | null | undefined;
+    readonly address?: string | null | undefined;
+    readonly district?: number | null | undefined;
+    readonly indoor?: boolean | null | undefined;
 }) => ({
     ...(isNotEmptyString(details.shortName) ? { shortName: details.shortName } : {}),
     ...(isNotEmptyString(details.station) ? { station: details.station } : {}),
