@@ -129,13 +129,20 @@ No root module: `src/index.ts` exports what other workspaces use, and `./testing
 
 `signup` keeps several services: seats, poll, votes and the player list. `group` stays apart from `community`, because `action` reads the community and `group` needs `action`. The state of an admin's open screen moves to `packages/bot`, its only user.
 
-## packages/telegram, assistant and ingest-telegram
+## packages/telegram
+
+The three modules are independent. The only Rondo dependency is `@rondo/contracts`. Consumers use the package root and tests use `./testing`. The webhook registration command lives in `script/set-webhook.ts`.
+
+| Module | Responsibility |
+| --- | --- |
+| `client` | grammY requests, retries, API failures, HTML formatting and test recording |
+| `webhook` | Update schema, secret check and bot commands |
+| `mini-app` | Launch data verification |
+
+## packages/assistant and ingest-telegram
 
 | Workspace | Module | Takes |
 | --- | --- | --- |
-| telegram | `client` | client, formatting, API error; `./testing` has the recorder |
-| telegram | `webhook` | update schema, secret check, command lists |
-| telegram | `mini-app` | launch data check |
 | assistant | `@generic` | `AiGateway`, model, tool primitives |
 | assistant | `conversation`, `place`, `proposal` | `history`, `extract-place`, `tools/propose` |
 | assistant | `assistant` (root) | the run, prompt and tool set |

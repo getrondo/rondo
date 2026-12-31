@@ -1,18 +1,16 @@
 import { expect, layer } from '@effect/vitest';
 import { syncMember } from '@rondo/core/identity/telegram-user';
-import { recordedTelegramDb } from '@rondo/core/testing/recorded-telegram.layer';
+import { recordedTelegramDbLayer } from '@rondo/core/testing/recorded-telegram.layer';
 import { seedGame as seedBareGame } from '@rondo/core/testing/seed-game';
 import { pendingAction, processedUpdate, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { runMaintenance } from '../src/jobs/maintenance.job';
-
-const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const afterTheGame = new Date('2026-12-04T22:00:00Z');
 
@@ -49,12 +47,17 @@ const isClosed = Effect.fn('test.isClosed')(function* (pollId: string) {
     return poll?.closedAt instanceof Date;
 });
 
-const stopsOf = (messageId: number) =>
-    recorder.calls.filter(call => call.method === 'stopPoll' && call.payload.message_id === messageId).length;
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const stopsOf = (messageId: number) =>
+        recorder.calls.filter(call => call.method === 'stopPoll' && call.payload.message_id === messageId).length;
+
+    return { recorder, stopsOf };
+});
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it => {
     it.effect('fills sign-ups player by player when there is no line-up, and a manual outcome wins', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { sessionId, first, second } = yield* seedGame('finish-signups-fc');
             yield* db.insert(attendance).values({ sessionId, personId: first, outcome: 'no_show', source: 'manual' });
@@ -74,7 +77,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('lets the line-up decide, also with a player it could not name', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const posted = yield* seedGame('finish-lineup-fc');
             const unnamed = yield* seedGame('finish-unnamed-fc');
@@ -105,7 +108,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('takes the published teams as the line-up and ignores guests counted from chat', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const published = yield* seedGame('finish-teams-fc');
             const guests = yield* seedGame('finish-guests-fc');
@@ -147,7 +150,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('finishes only games that are over, and no cancelled one', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const running = yield* seedGame('finish-running-fc');
             const cancelled = yield* seedGame('finish-cancelled-fc');
@@ -165,7 +168,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('tries again to close the polls of finished and cancelled games', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, stopsOf }) {
             const db = yield* Db;
             const played = yield* seedGame('close-played-fc');
             const cancelled = yield* seedGame('close-cancelled-fc');
@@ -178,7 +181,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
             yield* addPoll(played.sessionId, 'close-played', 901);
             yield* addPoll(cancelled.sessionId, 'close-cancelled', 902);
             yield* addPoll(later.sessionId, 'close-later', 903);
-            recorder.failures.set('stopPoll', refusal('stopPoll', 'Too Many Requests: retry after 5', 429));
+            recorder.failures.set('stopPoll', refusal('stopPoll', 'Too Many Requests: retry after 5', { error_code: 429 }));
             yield* runMaintenance(afterTheGame);
             const afterFailure = yield* isClosed('close-played');
             recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Request: poll has already been closed'));
@@ -199,7 +202,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('removes the text of finished proposals after 30 days and keeps the receipt', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId, sessionId } = yield* seedBareGame('scrub-fc');
             const kept = { _tag: 'create_session', chatId: '-100', topicId: 7 };
@@ -240,7 +243,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('tells the owners once a day how many updates were dropped, and nothing about them', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const ownerNotes = () =>
                 recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === 42).map(call => call.payload.text);
@@ -261,7 +264,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('nightly maintenance', it =>
     );
 
     it.effect('goes on after a failed step and tells the owners once a day', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { sessionId } = yield* seedGame('finish-broken-fc');
             const before = recorder.calls.length;

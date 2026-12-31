@@ -47,7 +47,7 @@ The last two overrides in `.oxlintrc.json` cover old layout and naming by worksp
 | `packages/core` | Community rules, sessions, identity, rosters and results | contracts, board, db, telegram |
 | `packages/db` | Drizzle tables, migrations and Postgres layers | contracts |
 | `packages/ingest-telegram` | History import, rehearsal and approvals | contracts, core, db |
-| `packages/telegram` | grammY client and webhook verification | contracts |
+| `packages/telegram` | grammY client, webhooks and Mini App verification | contracts |
 | `packages/lint` | Architecture and Rondo lint rules | contracts |
 
 The [module plan](docs/architecture/modules.md) names every module, its import order and the steps of the move. `packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
@@ -58,7 +58,7 @@ Use package names and declared entry points across workspaces. Source imports on
 
 - Use `src/<module>/<kind>/<name>.<kind>.ts` and `.tsx` for JSX. Tests mirror that capability as `test/<module>/<name>.test.ts`. Shared test kit belongs under `test/@generic/<kind>/`.
 - Name a module for one capability. Never nest modules. `@generic` is shared by multiple modules and may only import itself and packages. A sibling’s repository is private. Call its service instead.
-- Only entry points and routes import root modules (`server` in web and `plugin` in lint). Next.js routes under `apps/web/src/app`, public assets, configs and package entry files stay thin. Existing CLI mains move with their workspace.
+- Only entry points and routes import root modules (`server` in web and `plugin` in lint). Next.js routes under `apps/web/src/app`, public assets, configs and package entry files stay thin. CLI mains move to the workspace’s `script/` directory. Test helpers use the explicit `./testing` entry in `src/testing.ts`.
 - Use relative imports with real endings such as `../schema/game.schema.ts`. No aliases. Use literal dynamic imports.
 
 ### Names

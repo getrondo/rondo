@@ -1,17 +1,16 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { conversation } from './support/conversation';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const broken = ['editMessageText', 'sendMessage'];
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('receipts after the council', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('receipts after the council', it => {
     it.effect('never says nothing was sent when the screen after a sent poll could not be shown', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r3-receipt', { groupChatId: null, adminId: 2801 });
             const admin = conversation(recorder, adminNumbered(2801));
             yield* admin.type('/newgame');

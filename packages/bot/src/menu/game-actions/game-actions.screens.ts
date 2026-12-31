@@ -5,7 +5,7 @@ import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model'
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { closureOutlook } from '@rondo/core/signups/poll-chats';
 import { pollFor } from '@rondo/core/signups/poll-for';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
 import { actionContextFor } from '../../context/action-context';

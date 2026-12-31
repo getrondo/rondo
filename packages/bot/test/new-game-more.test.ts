@@ -6,20 +6,23 @@ import { linkGroup } from '@rondo/core/testing/link-group';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 
 import { conversation, keyboardOf, labelsOf } from './support/conversation';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const pollTo = (chatId: number) => recorder.calls.findLast(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const pollTo = (chatId: number) => recorder.calls.findLast(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('/newgame, the rest of the paths', it => {
+    return { recorder, pollTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, the rest of the paths', it => {
     it.effect('picks another day from the list, sets no limit, types the size and refuses a time that has passed today', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('more-day', { groupChatId: -5001, adminId: 801 });
             const admin = conversation(recorder, adminNumbered(801));
             yield* admin.type('/newgame');
@@ -50,7 +53,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('creates a new place from a Google Maps link', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollTo }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('more-link', { groupChatId: -5002, adminId: 802 });
             const admin = conversation(recorder, adminNumbered(802));
@@ -78,7 +81,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('adds the missing address from the preview hint and shows it in the poll', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollTo }) {
             yield* seedSeason('more-address', { groupChatId: -5003, adminId: 803 });
             const admin = conversation(recorder, adminNumbered(803));
             yield* admin.type('/newgame');
@@ -96,7 +99,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('warns about a game on the same day and offers the poll of a game without one', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollTo }) {
             const { communityId, north } = yield* seedSeason('more-existing', { groupChatId: -5004, adminId: 804 });
             yield* createSession({
                 communityId,
@@ -133,7 +136,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('starts with the manual steps when there is too little history', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedCommunity(seedConfig('more-empty'));
             yield* linkGroup(communityId, { chatId: -5005, title: 'Games' });
             const personId = yield* upsertTelegramUser({ id: 805n, firstName: 'Admin 805' });
@@ -147,7 +150,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('reports an uncertain poll when Telegram does not answer and keeps the game when pinning is refused', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('more-uncertain', { groupChatId: -5006, adminId: 806 });
             const admin = conversation(recorder, adminNumbered(806));
             yield* admin.type('/newgame');
@@ -171,7 +174,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows the same question, description and route in the preview as in the poll', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollTo }) {
             const db = yield* Db;
             const { north } = yield* seedSeason('more-same', { groupChatId: -5007, adminId: 807 });
             yield* db.update(venue).set({ address: 'Arena Way 2', lat: 48.3, lng: 16.5, station: 'U2 Stadium' }).where(eq(venue.id, north));
@@ -195,7 +198,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('hands text that is not a value to the assistant while a list is open', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('more-text', { groupChatId: -5008, adminId: 808 });
             const admin = conversation(recorder, adminNumbered(808));
             yield* admin.type('/newgame');

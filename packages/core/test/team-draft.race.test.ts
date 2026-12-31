@@ -4,8 +4,8 @@ import { lineupDelivery, teamDraft } from '@rondo/db/schema/play.schema';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
-import { makeRecorder, recordingTelegramLayer } from '@rondo/telegram/testing/recording-telegram.layer';
+import { TelegramService } from '@rondo/telegram';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -27,7 +27,6 @@ import { seedGame } from '../src/testing/seed-game';
 
 const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
-const raceRecorder = makeRecorder();
 
 const gameWithPlayers = Effect.fn('test.gameWithPlayers')(function* (slug: string, base: number) {
     const db = yield* Db;
@@ -59,11 +58,11 @@ const plannedGame = Effect.fn('test.plannedGame')(function* (slug: string, offse
     return { ...game, raceChat, input, publish: publishLineup({ ...input, version: row.version, fingerprint: plan.fingerprint }) };
 });
 
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), recordingTelegramLayer(raceRecorder), Access.layerFor([42n]));
+const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
 
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team drafts on a real Postgres', it => {
     it.effect.skipIf(withoutPostgres)('lets one of two admins win a change of the same version and tells the other', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, sessionId } = yield* gameWithPlayers('race-draft', Math.floor(performance.now()) * 100);
             const opened = yield* Effect.all(
                 Array.from({ length: racers }, () => openDraft(communityId, sessionId, null)),
@@ -89,7 +88,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
     it.effect.skipIf(withoutPostgres)(
         'posts one line-up when ✅ is tapped many times at once and claims each proposal and notice once',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* ({ recorder }) {
                 const db = yield* Db;
                 const { sessionId, raceChat, publish } = yield* plannedGame('race-post', 50);
                 const now = new Date('2026-12-04T17:30:00Z');
@@ -125,7 +124,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
                 ).toEqual([...Array.from({ length: racers - 1 }, () => 'changed'), 'sent']);
                 expect(posts).toHaveLength(1);
                 expect(
-                    raceRecorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === Number(raceChat))
+                    recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === Number(raceChat))
                 ).toHaveLength(1);
                 expect(proposals.filter(Boolean)).toHaveLength(1);
                 expect(notices.filter(Boolean)).toHaveLength(1);
@@ -133,14 +132,14 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
     );
 
     it.effect.skipIf(withoutPostgres)('leaves the community lock free during a send, and the claim alone keeps the line-up single', () =>
-        Effect.gen(function* () {
-            const telegram = yield* Telegram;
+        recordTelegram(function* ({ recorder }) {
+            const telegram = yield* TelegramService;
             const { communityId, raceChat, input, publish } = yield* plannedGame('race-unlocked', 90);
             const started = yield* Deferred.make<boolean>();
             const release = yield* Deferred.make<boolean>();
             const sending = yield* Effect.forkChild(
                 publish.pipe(
-                    Effect.provideService(Telegram, {
+                    Effect.provideService(TelegramService, {
                         ...telegram,
                         call: (method, request) =>
                             Deferred.succeed(started, true).pipe(
@@ -167,12 +166,12 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
             expect(others.every(result => result._tag === 'Failure')).toBe(true);
             expect(late.pipe(Option.map(result => result.deliveries.map(entry => entry.status)))).toEqual(Option.some(['busy']));
             expect(published.deliveries.map(entry => entry.status)).toEqual(['sent']);
-            expect(raceRecorder.calls.filter(call => call.payload.chat_id === Number(raceChat))).toHaveLength(1);
+            expect(recorder.calls.filter(call => call.payload.chat_id === Number(raceChat))).toHaveLength(1);
         })
     );
 
     it.effect.skipIf(withoutPostgres)('commits a roster change only together with the draft change that won', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId } = yield* gameWithPlayers('race-roster', Math.floor(performance.now()) * 100 + 70);
             const { row } = yield* openDraft(communityId, sessionId, null);

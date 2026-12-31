@@ -3,7 +3,7 @@ import { describeAction } from '@rondo/core/actions/describe-action';
 import { decideAction, proposeAction } from '@rondo/core/actions/pending-action.service';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';

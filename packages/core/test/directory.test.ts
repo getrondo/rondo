@@ -6,6 +6,7 @@ import { team, teamMember } from '@rondo/db/schema/play.schema';
 import { attendance, session } from '@rondo/db/schema/scheduling.schema';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -20,7 +21,7 @@ import { createVenue, learnVenuePin, updateVenue } from '../src/venues/venue.ser
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned from activity', it => {
     it.effect('tracks joins, leaves and rejoins, and follows Telegram renames until an admin renames the player', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('members-fc'));
             const user = { id: 501n, firstName: 'Ivan' };
@@ -49,7 +50,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned 
     );
 
     it.effect('adds players without Telegram, even with the same name', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('manual-fc'));
             const first = yield* createPerson({ communityId, displayName: 'Guest One', actorPersonId: null });
@@ -62,7 +63,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned 
     );
 
     it.effect('creates, completes and renames venues, and recognizes them in later polls', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const config = seedConfig('venues-fc');
             const { communityId, venueIdByName } = yield* seedCommunity(config);
@@ -105,7 +106,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('players and venues learned 
     );
 
     it.effect('reports how many played games have known players', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('coverage-fc'));
             const personId = yield* syncMember(communityId, { id: 503n, firstName: 'Solo' }, 'active');

@@ -4,6 +4,7 @@ import { auditLog, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { lineupEntry, rating, ratingEvent, team, teamColor, teamDraft, teamMember } from '@rondo/db/schema/play.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
@@ -73,7 +74,7 @@ const importSquad = Effect.fn('test.importSquad')(function* (sessionId: string, 
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it => {
     it.effect('opens one draft per game, applies a tap once, tells a double tap from another admin and undoes', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, sessionId } = yield* playedGame('draft-taps', 14, 81_000);
             const { row } = yield* openDraft(communityId, sessionId, null);
             const again = yield* openDraft(communityId, sessionId, null);
@@ -96,7 +97,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('drops a player who left, keeps a joiner aside and places him with the fewest moves', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-roster', 12, 82_000);
             const { row } = yield* openDraft(communityId, sessionId, null);
@@ -126,7 +127,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('stores the one-tap result per team, updates strength confidentially and lets the same evening correct it once', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-result', 10, 83_000);
             yield* setTier({ communityId, personId: people[3] ?? '', tier: 'strong', actorPersonId: null });
@@ -178,7 +179,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('starts a new draft from the stored teams, their colours and keepers, and places the rest with the fewest moves', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-seeded', 9, 85_000);
             const [green] = yield* db.insert(teamColor).values({ communityId, name: 'green', emoji: '🟢' }).returning({ id: teamColor.id });
@@ -212,7 +213,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     it.effect(
         'learns home colours from earlier squads, wears the usual colours and lets the colour an admin fixed win, also for a newcomer',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* () {
                 const db = yield* Db;
                 const { communityId, sessionId, people } = yield* playedGame('draft-home-colours', 12, 90_500);
                 const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
@@ -292,7 +293,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('solves and posts the assistant teams in the usual colours of their count', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-assistant-colours', 18, 90_700);
 
@@ -333,7 +334,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('gives every team a colour of its own even when the stored draft has fewer colours than teams', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId } = yield* playedGame('draft-colours', 18, 86_000);
             const { row } = yield* openDraft(communityId, sessionId, null);
@@ -356,7 +357,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     it.effect(
         'rates the posted members, reverts the result even when the teams were stored again, and lets a tier replace a learned rating',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* () {
                 const db = yield* Db;
                 const { communityId, sessionId, people } = yield* playedGame('draft-rated', 10, 87_000);
                 yield* openDraft(communityId, sessionId, null);
@@ -405,7 +406,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('mentions the account seen in the community chat, else the only account, else nobody', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-mentions', 3, 88_000);
             const [game] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, sessionId));
@@ -435,7 +436,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('records the result of an imported line-up from its entries and offers none without a squad', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-imported', 4, 89_000);
             yield* db.insert(team).values([1, 2].map(ordinal => ({ sessionId, ordinal })));
@@ -473,7 +474,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('rebuilds an unreadable draft once from stored teams and invalidates old taps', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-repair', 8, 89_600);
             yield* importSquad(sessionId, people);
@@ -494,7 +495,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('starts the draft of an imported line-up from its entries', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-from-import', 8, 89_500);
             yield* db.insert(team).values([1, 2].map(ordinal => ({ sessionId, ordinal })));
@@ -515,7 +516,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('seeds squad members who never signed up and leaves out those whose sign-up is out', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned', 8, 89_800);
             const loose = yield* syncMember(communityId, { id: 89_810n, firstName: 'Loose' }, 'active');
@@ -532,7 +533,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('seeds a squad member without a sign-up only when the game never had a bot poll', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-poll', 8, 89_950);
             const loose = yield* syncMember(communityId, { id: 89_960n, firstName: 'Loose' }, 'active');
@@ -548,7 +549,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('lets a squad member without a sign-up bring a guest', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-host', 8, 89_970);
             const loose = yield* syncMember(communityId, { id: 89_980n, firstName: 'Loose' }, 'active');
             yield* importSquad(sessionId, [...people, loose]);
@@ -559,7 +560,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('adds a goalkeeper who voted after the draft was made to the keepers', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId } = yield* playedGame('draft-late-keeper', 8, 89_990);
             yield* openDraft(communityId, sessionId, null);
@@ -572,7 +573,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('counts squad members without a sign-up in the seats', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-seats', 8, 90_100);
             const loose = yield* syncMember(communityId, { id: 90_190n, firstName: 'Loose' }, 'active');
@@ -588,7 +589,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('follows a vote to or from goalkeeper and keeps a keeper the admin set by hand', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId, people } = yield* playedGame('draft-keeper-vote', 8, 90_200);
             const [former = '', , changed = ''] = people;
@@ -614,7 +615,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the shared team draft', it 
     );
 
     it.effect('records a result only after the kick-off, for a game that is on and for a team of its squad', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, sessionId } = yield* playedGame('draft-result-checks', 8, 89_700);
             const { row } = yield* openDraft(communityId, sessionId, null);

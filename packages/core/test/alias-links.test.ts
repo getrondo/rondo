@@ -4,6 +4,7 @@ import { auditLog, pollVote } from '@rondo/db/schema/platform.schema';
 import { homeColour, lineupEntry } from '@rondo/db/schema/play.schema';
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -134,7 +135,7 @@ const nameOf = Effect.fn('test.nameOf')(function* (personId: string) {
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     it.effect('links and unlinks a nickname, restores the counts and keeps names out of the audit log', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId } = yield* seeded('link-fc', 100n, '🟢Я, Гонзо +1\n🔵Олег, Семён');
             const before = yield* gamesOf(communityId);
@@ -163,7 +164,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('refuses a link when the player is already in the same line-up', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId, account, aliasId, organizer } = yield* seeded('refuse-fc', 110n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const link = (norm: string, personId: string) =>
                 linkAlias({ communityId, aliasId: aliasId(norm), personId, actorPersonId: null });
@@ -178,7 +179,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('marks a nickname shared after two games, links it per entry and offers it for review', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const lineup = '🟢Я, Зорро\n🔵Олег, Зорро';
             const { communityId, account, aliasId, sessionId, organizer } = yield* seeded('shared-fc', 120n, lineup);
@@ -227,7 +228,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
         { resolvedBy: 'vote' as const, orgId: 180n },
         { resolvedBy: 'alias' as const, orgId: 320n }
     ])('keeps an entry linked by $resolvedBy and undone by an admin as a manual record', ({ resolvedBy, orgId }) =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId, sessionId } = yield* seeded(`${resolvedBy}-undo-fc`, orgId, '🟢Я, Гонзо\n🔵Олег, Семён');
             const ofAlias = and(eq(lineupEntry.aliasId, aliasId('гонзо')), eq(lineupEntry.sessionId, sessionId));
@@ -241,7 +242,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('merges two accounts of one player and refuses when both are in one game', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, organizer, sessionId } = yield* seeded('two-accounts-fc', 130n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const second = yield* syncMember(communityId, { id: 139n, firstName: 'Second' }, 'active');
@@ -279,7 +280,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('promotes a player with two accounts once and does not waste a seat', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account } = yield* seeded('promote-fc', 140n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const second = yield* syncMember(communityId, { id: 149n, firstName: 'Second' }, 'active');
@@ -315,7 +316,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('moves a username to the account that shows it last', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             yield* upsertTelegramUser({ id: 160n, firstName: 'Old', username: 'Striker' });
             yield* upsertTelegramUser({ id: 161n, firstName: 'New', username: 'striker' });
@@ -328,7 +329,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('lists yes voters in time order, separate from attendance', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, organizer, sessionId } = yield* seeded('votes-fc', 170n, '🟢Я, Гонзо\n🔵Олег, Семён');
             yield* db.insert(pollVote).values([
@@ -343,7 +344,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('confirms only the nicknames of the merged person and leaves vote links of the other alone', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId } = yield* seeded('merge-names-fc', 190n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const byId = (norm: string) => eq(personAlias.id, aliasId(norm));
@@ -360,7 +361,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('hides persons left behind by a removed nickname from search and rankings', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seeded('orphan-fc', 200n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const [orphan] = yield* db.insert(person).values({ displayName: 'Сирота', source: 'import' }).returning({ id: person.id });
@@ -382,7 +383,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('undoes a link after the guest was merged into the linked player', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId } = yield* seeded('undo-merge-fc', 220n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const target = { communityId, aliasId: aliasId('гонзо'), actorPersonId: null };
@@ -402,7 +403,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('confirms both nicknames when two players without Telegram are merged', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, aliasId } = yield* seeded('merge-guests-fc', 230n, '🟢Я, Гонзо\n🔵Семён');
             const [olegPerson] = yield* db.insert(person).values({ displayName: 'Олег', source: 'import' }).returning({ id: person.id });
@@ -427,7 +428,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('takes the community lock before it reads, in every change of links, people and teams', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const slug = 'lock-order-fc';
             const { communityId, account, aliasId, sessionId } = yield* seeded(slug, 240n, '🟢Я, Гонзо\n🔵Олег, Семён');
@@ -465,7 +466,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('refuses to link a nickname that an import removed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account } = yield* seeded('gone-alias-fc', 250n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const [unused] = yield* db.insert(personAlias).values({ communityId, alias: 'Лишний', aliasNorm: 'лишний' }).returning();
@@ -478,7 +479,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('stores a live line-up only under the community lock', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const outcome = yield* underLockGuard(
                 'live-lock-fc',
                 sql`play.team`,
@@ -496,7 +497,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('records approvals and rejections and refuses to touch periods of another player', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId, sessionId } = yield* seeded('decide-fc', 270n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const second = yield* syncMember(communityId, { id: 279n, firstName: 'Second' }, 'active');
@@ -524,7 +525,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('refuses to undo a nickname with periods of several players at once', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId, organizer } = yield* seeded('periods-fc', 280n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const row = { communityId, aliasId: aliasId('гонзо'), method: 'owner_list' as const, status: 'approved' as const };
@@ -539,7 +540,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('moves decisions in a merge and refuses contradicting ones', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId } = yield* seeded('merge-decide-fc', 290n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const second = yield* syncMember(communityId, { id: 299n, firstName: 'Second' }, 'active');
@@ -561,7 +562,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('pins an approved nickname in a new live line-up and keeps it when the nickname becomes shared', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const slug = 'pin-live-fc';
             const { communityId, account, aliasId, organizer, sessionId } = yield* seeded(slug, 300n, '🟢Я, Зорро\n🔵Олег, Зорро');
@@ -605,7 +606,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('refuses to replace a whole link by votes that was approved', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId, organizer, sessionId } = yield* seeded(
                 'approved-whole-fc',
@@ -635,7 +636,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('approves the nickname of a merged player and refuses one that was rejected for the survivor', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, account, aliasId } = yield* seeded('merge-approve-fc', 330n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const personOf = Effect.fn('test.personOf')(function* (norm: string) {
@@ -668,7 +669,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect('does not let an unreadable answer hide an earlier yes vote', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { account, sessionId } = yield* seeded('hidden-yes-fc', 340n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const vote = { tgUserId: 341n, sessionId };

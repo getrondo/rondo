@@ -2,7 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -11,28 +11,32 @@ import { advanceNow, setNow } from './support/fixed-clock';
 import { grantOrganizer, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const lastPost = (chatId: number) =>
-    String(recorder.calls.findLast(call => call.method === 'sendMessage' && call.payload.chat_id === chatId)?.payload.text);
 const setAddress = (venueId: string, address: string) =>
     Effect.gen(function* () {
         const db = yield* Db;
         yield* db.update(venue).set({ address }).where(eq(venue.id, venueId));
     });
 
-const voteIn = (chatId: number, id: number) =>
-    deliver({
-        poll_answer: {
-            poll_id: lastPollId(recorder, chatId),
-            user: { id, is_bot: false, first_name: `Player ${id}` },
-            option_ids: [0],
-            option_persistent_ids: []
-        }
-    });
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const lastPost = (chatId: number) =>
+        String(recorder.calls.findLast(call => call.method === 'sendMessage' && call.payload.chat_id === chatId)?.payload.text);
+    const voteIn = (chatId: number, id: number) =>
+        deliver({
+            poll_answer: {
+                poll_id: lastPollId(recorder, chatId),
+                user: { id, is_bot: false, first_name: `Player ${id}` },
+                option_ids: [0],
+                option_persistent_ids: []
+            }
+        });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('design round three', it => {
+    return { recorder, lastPost, voteIn };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('design round three', it => {
     it.effect('says where a change or a cancellation went and puts the receipt under a notice sent to me', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, voteIn }) {
             yield* seedSeason('r3-receipts', { groupChatId: -29_001, adminId: 2901 });
             const admin = conversation(recorder, adminNumbered(2901));
             yield* admin.type('/newgame');
@@ -76,7 +80,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts every change notice in one shape: what changed, from and to, and the address', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, lastPost }) {
             const { park } = yield* seedSeason('r3-notice-shape', { groupChatId: -29_003, adminId: 2903 });
             yield* setAddress(park, 'Park Lane 5');
             const admin = conversation(recorder, adminNumbered(2903));
@@ -97,7 +101,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('labels the preview, the lists, the wizard and the card the way the design council asked', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('r3-labels', { groupChatId: -29_004, adminId: 2904 });
             const admin = conversation(recorder, adminNumbered(2904));
             yield* admin.type('/newgame');
@@ -142,7 +146,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('offers one text and one ✅ button after an unknown poll send on the card', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('r3-unknown-card', { groupChatId: -29_006, adminId: 2906 });
             const admin = conversation(recorder, adminNumbered(2906));
             yield* admin.type('/newgame');

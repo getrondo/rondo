@@ -5,7 +5,7 @@ import { syncByAdmin } from '@rondo/core/teams/draft-state';
 import { lookupName } from '@rondo/core/teams/paste-lineup';
 import { changeDraft, goalkeepersOf, rebalanced } from '@rondo/core/teams/team-draft.service';
 import { loadTeamInputs } from '@rondo/core/teams/team-inputs';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
 import { toShortId } from '../../utils/to-short-id.util';

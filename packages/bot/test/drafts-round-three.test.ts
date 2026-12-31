@@ -1,16 +1,13 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
-import * as Effect from 'effect/Effect';
+import { recordTelegram } from '@rondo/telegram/testing';
 
 import { conversation } from './support/conversation';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('drafts after the council', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('drafts after the council', it => {
     it.effect('keeps a live draft when a menu button on an older message is tapped', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r3-old-menu', { groupChatId: -20_001, adminId: 2001 });
             const admin = conversation(recorder, adminNumbered(2001));
             yield* admin.type('/start');

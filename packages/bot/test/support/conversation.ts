@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 
 import { handleUpdate } from '../../src/handle-update';
 
-import type { TelegramRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import type { TelegramRecorderInterface } from '@rondo/telegram/testing';
 import type { Update } from 'grammy/types';
 
 const Button = Schema.Struct({
@@ -49,7 +49,7 @@ export const deliver = (body: Omit<Update, 'update_id'> & { readonly update_id?:
     return handleUpdate({ update_id: nextUpdateId, ...body }).pipe(Effect.flatMap(Option.getOrElse(() => Effect.void)));
 };
 
-export const conversation = (recorder: TelegramRecorder, user: Person) => {
+export const conversation = (recorder: TelegramRecorderInterface, user: Person) => {
     const chat = { id: user.id, type: 'private' as const, first_name: user.first_name };
     const messages = () => {
         const shown = new Map<number, ShownMessage>();
@@ -132,7 +132,7 @@ export const conversation = (recorder: TelegramRecorder, user: Person) => {
 export const labelsOf = (screen: { readonly buttons: readonly (readonly { readonly text: string }[])[] }) =>
     screen.buttons.flat().map(button => button.text);
 
-export const lastPollId = (recorder: TelegramRecorder, chatId: number) =>
+export const lastPollId = (recorder: TelegramRecorderInterface, chatId: number) =>
     decodeSentPoll(recorder.calls.findLast(call => call.method === 'sendPoll' && call.payload.chat_id === chatId)?.result).pipe(
         Option.map(sent => sent.poll.id),
         Option.getOrElse(() => '')
@@ -144,13 +144,13 @@ export const walkManual = (admin: ReturnType<typeof conversation>, labels: reado
         { concurrency: 1 }
     );
 
-export const pollsTo = (recorder: TelegramRecorder, chatId: number) =>
+export const pollsTo = (recorder: TelegramRecorderInterface, chatId: number) =>
     recorder.calls.filter(call => call.method === 'sendPoll' && call.payload.chat_id === chatId);
 
-export const forwardsTo = (recorder: TelegramRecorder, chatId: number) =>
+export const forwardsTo = (recorder: TelegramRecorderInterface, chatId: number) =>
     recorder.calls.filter(call => call.method === 'forwardMessage' && call.payload.chat_id === chatId);
 
-export const unknownCardPoll = (recorder: TelegramRecorder, admin: ReturnType<typeof conversation>) =>
+export const unknownCardPoll = (recorder: TelegramRecorderInterface, admin: ReturnType<typeof conversation>) =>
     Effect.gen(function* () {
         yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
         yield* admin.tap('📣 Надіслати в «Games»');

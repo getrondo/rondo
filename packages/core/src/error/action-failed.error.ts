@@ -1,5 +1,5 @@
 import { ActionFailureSchema } from '@rondo/contracts';
-import { TelegramApiError } from '@rondo/telegram/error/telegram-api.error';
+import { TelegramApiError } from '@rondo/telegram';
 import * as Schema from 'effect/Schema';
 
 export class ActionFailedError extends Schema.TaggedError<ActionFailedError, { readonly brand: unique symbol }>()('ActionFailedError', {

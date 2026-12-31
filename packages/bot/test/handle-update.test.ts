@@ -12,8 +12,8 @@ import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { testDbLayer } from '@rondo/db/testing/test-db.layer';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
-import { makeRecorder, recordingTelegramLayer, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { TelegramService } from '@rondo/telegram';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { eq } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
@@ -68,8 +68,6 @@ const model = new MockLanguageModelV4({
 });
 
 type Incoming = NonNullable<Update['message']>;
-
-const recorder = makeRecorder();
 let updateId = 1;
 const nextUpdate = (body: Omit<Update, 'update_id'>): Update => {
     updateId += 1;
@@ -137,18 +135,19 @@ const promoteIn = Effect.fn('test.promoteIn')(function* (chatId: number, communi
 
     return sessionId;
 });
-const callsTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
 
-const testLayer = Layer.mergeAll(
-    testDbLayer,
-    recordingTelegramLayer(recorder),
-    AiGateway.layerFor(model),
-    Access.layerFor([BigInt(owner.id)])
-);
+const testLayer = Layer.mergeAll(testDbLayer, AiGateway.layerFor(model), Access.layerFor([BigInt(owner.id)]));
+
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const callsTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
+
+    return { recorder, callsTo };
+});
 
 layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     it.effect('lets the owner create a game through the assistant, confirm it and collect sign-ups', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('e2e-fc'));
 
@@ -193,7 +192,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('answers members who are not admins without calling the model', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const before = modelCalls;
 
             yield* handleUpdate(message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'привет'));
@@ -205,10 +204,10 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('retries a failed update up to three times and ignores confirmations outside a private chat', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const failing = message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'boom');
-            recorder.failures.set('sendMessage', refusal('sendMessage', 'Too many requests', 429));
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Too many requests', { error_code: 429 }));
             const exits = yield* Effect.all(Array.from({ length: 4 }, () => Effect.exit(handleUpdate(failing))));
             recorder.failures.delete('sendMessage');
             const [stored] = yield* db.select().from(processedUpdate).where(eq(processedUpdate.updateId, failing.update_id));
@@ -232,7 +231,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('does not run an update that another attempt is still handling', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const update = message(player, { id: player.id, type: 'private', first_name: player.first_name }, 'привет');
             const at = new Date(0);
@@ -246,7 +245,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('asks the admin privately before a cancellation written in the group is applied', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const group = { id: -100_700, type: 'supergroup' as const, title: 'Third' };
             const { communityId } = yield* seedCommunity(seedConfig('cancel-fc'));
@@ -279,7 +278,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('syncs members and proposes an unknown venue to the admin who posted the poll', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const group = { id: -100_600, type: 'supergroup' as const, title: 'Second' };
             const { communityId } = yield* seedCommunity(seedConfig('directory-fc'));
@@ -333,7 +332,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('follows joins and kicks from member updates and ignores bots', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const group = { id: -100_800, type: 'supergroup' as const, title: 'Fourth' };
             const { communityId } = yield* seedCommunity(seedConfig('presence-fc'));
@@ -365,7 +364,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('reads games only in the topic of a linked group and posts there', () =>
-        Effect.gen(function* () {
+        record(function* ({ callsTo }) {
             const db = yield* Db;
             const chatId = -100_901;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('topic-fc'));
@@ -403,7 +402,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('addresses General, and a group without topics, without a topic id', () =>
-        Effect.gen(function* () {
+        record(function* ({ callsTo }) {
             const db = yield* Db;
             const chatId = -100_902;
             const { communityId } = yield* seedCommunity(seedConfig('general-fc'));
@@ -425,7 +424,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
     );
 
     it.effect('writes to the group in the community language and to a user in theirs', () =>
-        Effect.gen(function* () {
+        record(function* ({ callsTo }) {
             const db = yield* Db;
             const chatId = -100_903;
             const { communityId } = yield* seedCommunity(seedConfig('language-fc'));
@@ -452,7 +451,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
 layer(testLayer, { timeout: 60_000 })('request deadlines', it => {
     it.effect('shares one deadline with follow-up work and runs cleanup before timing out', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const within = yield* requestDeadline;
             yield* TestClock.adjust('49 seconds');
             const cleaned = yield* Deferred.make<boolean>();
@@ -467,15 +466,15 @@ layer(testLayer, { timeout: 60_000 })('request deadlines', it => {
     );
 
     it.effect('releases an interrupted update before a send and suppresses replay during a send', () =>
-        Effect.gen(function* () {
-            const telegram = yield* Telegram;
+        record(function* ({ recorder }) {
+            const telegram = yield* TelegramService;
             const db = yield* Db;
             const interrupt = (update: Update) =>
                 Effect.gen(function* () {
                     const within = yield* requestDeadline;
                     const started = yield* Deferred.make<boolean>();
                     const pending = handleUpdate(update).pipe(
-                        Effect.provideService(Telegram, {
+                        Effect.provideService(TelegramService, {
                             ...telegram,
                             call: () => Deferred.succeed(started, true).pipe(Effect.andThen(Effect.never))
                         })
@@ -502,7 +501,7 @@ layer(testLayer, { timeout: 60_000 })('request deadlines', it => {
     );
 
     it.effect('does not replay a private send after a lost response', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const update = privateMessage();
             const before = recorder.calls.length;
             recorder.failures.set('sendMessage', new Error('socket hang up'));

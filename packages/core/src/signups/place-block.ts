@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 
 import type { PlaceBlock, PollGame, PollRoute } from '../interface/poll.interface';
 

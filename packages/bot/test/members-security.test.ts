@@ -7,7 +7,7 @@ import { membership } from '@rondo/db/schema/org.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -20,7 +20,6 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 import type { ActionSchema } from '@rondo/contracts';
 
-const recorder = makeRecorder();
 const member = { id: 9901, is_bot: false as const, first_name: 'Member', language_code: 'ru' };
 const groupMessage = (
     chatId: number,
@@ -36,11 +35,17 @@ const groupMessage = (
             ...extra
         }
     });
-const lastAnswer = () => recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text;
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('members and security', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const lastAnswer = () => recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text;
+
+    return { recorder, lastAnswer };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members and security', it => {
     it.effect('follows a member who writes, leaves, rejoins, renames and changes the username', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('members-life', { groupChatId: -8001, adminId: 1001 });
             const user = { id: 9801, first_name: 'Anna', username: 'anna_old' };
@@ -71,7 +76,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('rejects, expires and refuses a foreign confirmation button', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('assistant-buttons', { groupChatId: -8002, adminId: 1002 });
             const admin = conversation(recorder, adminNumbered(1002));
@@ -113,7 +118,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('answers members without the menu and refuses a game of another community in callback data', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, lastAnswer }) {
             const { communityId: other } = yield* seedSeason('security-other', { groupChatId: -8004, adminId: 1004 });
             yield* seedSeason('security-own', { groupChatId: -8003, adminId: 1003 });
             const foreignGame = yield* createSession({
@@ -147,7 +152,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('escapes names and places in every text posted to the group', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId, north } = yield* seedSeason('security-html', { groupChatId: -8005, adminId: 1005 });
             yield* db

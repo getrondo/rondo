@@ -4,7 +4,7 @@ import { AwaitingEnum, type ActionSchema } from '@rondo/contracts';
 import { pendingAction, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, recordingTelegramLayer } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -28,7 +28,6 @@ const racers = 8;
 const rounds = 12;
 const retryToken = '00000000-0000-4000-8000-000000000003';
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
-const raceRecorder = makeRecorder();
 const withoutGroup = (id: string) =>
     Effect.succeed({ communityId: id, timezone: 'Europe/Vienna', group: Option.none(), groupLocale: 'uk' as const, actorPersonId: null });
 const confirmAll = (actionIds: readonly string[]) =>
@@ -53,26 +52,32 @@ const menuGame = Effect.fn('test.menuGame')(function* (communityId: string, loca
 
     return Predicate.hasProperty(row?.result, 'sessionId') && Predicate.isString(row.result.sessionId) ? row.result.sessionId : '';
 });
-const forwardRace = Effect.fn('test.forwardRace')(function* (
-    sessionId: string,
-    target: { readonly chatId: bigint; readonly topicId: null },
-    resend: string | null
-) {
-    const outcomes = yield* Effect.all(
-        Array.from({ length: 8 }, () => forwardPoll(sessionId, target, { resend, approval: ownerApproval }).pipe(Effect.exit)),
-        { concurrency: 'unbounded' }
-    );
-    const forwards = raceRecorder.calls.filter(call => call.method === 'forwardMessage' && call.payload.chat_id === Number(target.chatId));
-
-    return { sent: outcomes.filter(outcome => outcome._tag === 'Success').length, forwards: forwards.length };
-});
 const unique = () => `${Math.floor(performance.now() * 1000)}-${Math.random().toString(36).slice(2, 8)}`;
 
-const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), recordingTelegramLayer(raceRecorder), Access.layerFor([42n]));
+const postgresLayer = Layer.mergeAll(localPostgresLayer(raceDatabaseUrl), Access.layerFor([42n]));
+
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const forwardRace = Effect.fn('test.forwardRace')(function* (
+        sessionId: string,
+        target: { readonly chatId: bigint; readonly topicId: null },
+        resend: string | null
+    ) {
+        const outcomes = yield* Effect.all(
+            Array.from({ length: 8 }, () => forwardPoll(sessionId, target, { resend, approval: ownerApproval }).pipe(Effect.exit)),
+            { concurrency: 'unbounded' }
+        );
+        const forwards = recorder.calls.filter(call => call.method === 'forwardMessage' && call.payload.chat_id === Number(target.chatId));
+
+        return { sent: outcomes.filter(outcome => outcome._tag === 'Success').length, forwards: forwards.length };
+    });
+
+    return { recorder, forwardRace };
+});
 
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin state races on a real Postgres', it => {
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('hands typed input and a confirmation to exactly one of many racers', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const { communityId } = yield* seedCommunity(seedConfig(`race-state-${performance.now()}`));
             const tgUserId = BigInt(Math.floor(performance.now()));
             const saved = yield* saveAdminState({
@@ -99,7 +104,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(isEmptyString(raceDatabaseUrl))('creates one game when ✅ is tapped many times at once', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-ok-${performance.now()}`));
             const action: typeof ActionSchema.Type = {
@@ -122,7 +127,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(withoutPostgres)('never deletes a game whose player vote was counted at the same time', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-${unique()}`));
             yield* linkGroup(communityId, { chatId: -1 });
@@ -168,7 +173,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(withoutPostgres)('creates one game when two admins confirm the same game at once', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-same-${unique()}`));
             const action: typeof ActionSchema.Type = {
@@ -194,7 +199,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(withoutPostgres)('forwards a poll to a group once when it is sent many times at once', () =>
-        Effect.gen(function* () {
+        record(function* ({ forwardRace }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-forward-${unique()}`));
             const sessionId = yield* createSession({
@@ -216,7 +221,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(withoutPostgres)('lands one of many writes over the same loaded draft and never hands a revision out twice', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const { communityId } = yield* seedCommunity(seedConfig(`race-draft-${unique()}`));
             const tgUserId = BigInt(Math.floor(performance.now() * 10));
             const state = { tgUserId, communityId, messageId: 1, awaiting: null, now };
@@ -244,7 +249,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(withoutPostgres)('stops the poll once when two deletes of one game run at the same time', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-delete-twice-${unique()}`));
             yield* linkGroup(communityId, { chatId: -2 });
@@ -259,7 +264,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
                 ),
                 { concurrency: 'unbounded' }
             );
-            const stops = raceRecorder.calls.filter(call => call.method === 'stopPoll' && call.payload.message_id === messageId);
+            const stops = recorder.calls.filter(call => call.method === 'stopPoll' && call.payload.message_id === messageId);
 
             expect(outcomes.filter(outcome => outcome._tag === 'Success')).toHaveLength(1);
             expect(stops).toHaveLength(1);
@@ -267,7 +272,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
     );
 
     it.effect.skipIf(withoutPostgres)('sends a retried forward once when its button is tapped many times at once', () =>
-        Effect.gen(function* () {
+        record(function* ({ forwardRace }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-resend-${unique()}`));
             const sessionId = yield* menuGame(communityId, '20:00');

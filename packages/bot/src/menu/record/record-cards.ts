@@ -1,7 +1,7 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { newestFirst, type PairType, type WaitingInterface } from '@rondo/board';
 import { chunks } from '@rondo/core/utils/chunks.util';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../utils/button-budget.util';
 import { fitLabel } from '../../utils/fit-label.util';

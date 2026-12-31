@@ -2,7 +2,7 @@ import { isDefined, isEmptyString, isNotEmptyArray } from '@rnw-community/shared
 import { person } from '@rondo/db/schema/identity.schema';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { escapeHtml, mentionHtml } from '@rondo/telegram/format/html';
+import { escapeHtml, mentionHtml } from '@rondo/telegram';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 

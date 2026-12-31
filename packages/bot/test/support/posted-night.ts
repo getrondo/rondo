@@ -7,11 +7,11 @@ import { gameGroup } from './game-group';
 import { kickOff, matchNight } from './match-night';
 import { adminNumbered } from './test-layer';
 
-import type { TelegramRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import type { TelegramRecorderInterface } from '@rondo/telegram/testing';
 
 // A started game whose post the approver has allowed
 export const postedNight = Effect.fn('test.postedNight')(function* (
-    recorder: TelegramRecorder,
+    recorder: TelegramRecorderInterface,
     slug: string,
     { adminId, teams }: { readonly adminId: number; readonly teams: number }
 ) {

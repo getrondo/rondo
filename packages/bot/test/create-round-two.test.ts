@@ -2,7 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { createSession } from '@rondo/core/sessions/session.service';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -11,12 +11,11 @@ import { advanceNow, setNow } from './support/fixed-clock';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const hint = '💡 Або напиши: пн 19:30, 18 місць';
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('/newgame after the second design round', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame after the second design round', it => {
     it.effect('steps back one step at a time, keeps a typed place name and adds a new place in six taps', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('r2-back', { groupChatId: -19_001, adminId: 1901 });
             const admin = conversation(recorder, adminNumbered(1901));
@@ -53,7 +52,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps a short toast and a reassuring message on an expired screen and offers another day when no time is left today', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r2-late', { groupChatId: -19_002, adminId: 1902 });
             const admin = conversation(recorder, adminNumbered(1902));
             yield* admin.type('/newgame');
@@ -78,7 +77,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names the other likely game in full when its button cannot hold it and adds a poll line from the preview', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { park } = yield* seedSeason('r2-long', { groupChatId: -19_003, adminId: 1903 });
             yield* db.update(venue).set({ name: 'Riverside Community Sports Ground' }).where(eq(venue.id, park));
@@ -103,7 +102,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('answers a repeated ✅ for an existing game without claiming it was created', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId, north } = yield* seedSeason('r2-existing', { groupChatId: -19_004, adminId: 1904 });
             yield* createSession({
                 communityId,
@@ -127,7 +126,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows the typing hint until the admin has created three games', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r2-hint', { groupChatId: -19_005, adminId: 1905 });
             const admin = conversation(recorder, adminNumbered(1905));
             const round = Effect.gen(function* () {

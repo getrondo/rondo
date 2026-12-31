@@ -5,7 +5,7 @@ import { person } from '@rondo/db/schema/identity.schema';
 import { community, membership, telegramChat } from '@rondo/db/schema/org.schema';
 import { pendingAction, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -21,10 +21,8 @@ import { createSession } from '../src/sessions/session.service';
 import { writeToChat, type Approval } from '../src/telegram/write-to-chat';
 import { confirmAsOwner, decideAs, proposeAs } from '../src/testing/confirm-action';
 import { linkGroup, ownerApproval } from '../src/testing/link-group';
-import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
-
-const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const text = { _tag: 'text', html: 'hello', hasLinkPreview: false } as const;
 const contents = [
@@ -39,8 +37,6 @@ const contents = [
         sessionId: randomUUID()
     }
 ] as const;
-
-const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
 
 const write = (chatId: number, approval: Approval | null, content: (typeof contents)[number] = text, topicId: number | null = null) =>
     writeToChat({ target: { chatId: BigInt(chatId), topicId }, approval, content }).pipe(
@@ -60,9 +56,16 @@ const gameOf = (communityId: string, localDate: string) =>
         actorPersonId: null
     });
 
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
+
+    return { recorder, sentTo };
+});
+
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it => {
     it.effect('is refused unless the group is linked, switched on and the approver allowed it', () =>
-        Effect.gen(function* () {
+        record(function* ({ sentTo }) {
             const { communityId } = yield* seedCommunity(seedConfig('gate-fc'));
             const foreign = yield* seedCommunity(seedConfig('gate-foreign-fc'));
             yield* linkGroup(communityId, { chatId: -8801, isPosting: false, isMentioning: false });
@@ -90,7 +93,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
     );
 
     it.effect('needs an approver who is still an admin and was not erased', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('gate-approver-fc'));
             yield* linkGroup(communityId, { chatId: -8811 }, 8811);
@@ -108,7 +111,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
     );
 
     it.effect('reports both deliveries when the second of three notice lookups fails', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedCommunity(seedConfig('gate-lookup'));
             yield* linkGroup(communityId, { chatId: -8891, title: 'First' });
             yield* linkGroup(communityId, { chatId: -8893, title: 'Third', purpose: 'other' });
@@ -123,7 +126,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
     );
 
     it.effect('sends exactly the approved notice once to each destination and names the ones it missed', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('gate-notice-fc'));
             yield* linkGroup(communityId, { chatId: -8821, title: 'First' });
@@ -133,7 +136,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
             yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: '-8822' });
             const actionId = yield* proposeAs(communityId, 42n, { _tag: 'update_session', sessionId, localTime: '20:00', notify: true });
             const [proposed] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
-            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden: bot was kicked', 403));
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden: bot was kicked', { error_code: 403 }));
             const refused = yield* confirmAsOwner(communityId, { _tag: 'update_session', sessionId, localTime: '19:30', notify: true });
             recorder.failures.delete('sendMessage');
             const before = recorder.calls.length;
@@ -166,7 +169,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('every write to a group', it
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request to the approver', it => {
     it.effect('passes a group action to the approver, who alone decides it, and two for one game post one poll', () =>
-        Effect.gen(function* () {
+        record(function* ({ sentTo }) {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('request-fc'));
             yield* linkGroup(communityId, { chatId: -8831 });
@@ -209,7 +212,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a request to the approver',
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('settings of the groups', it => {
     it.effect('are loaded by the owner, link one group without touching the other and name one main group', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const slug = 'settings-fc';
             const { communityId } = yield* seedCommunity(seedConfig(slug));

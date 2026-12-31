@@ -6,8 +6,8 @@ on:
 permissions:
     contents: read
 concurrency:
-    group: pr-title-${{ github.event.pull_request.number }}
-    cancel-in-progress: ${{ github.run_attempt == 1 }}
+    group: pr-title-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+    cancel-in-progress: false
 jobs:
     lint-title:
         permissions:

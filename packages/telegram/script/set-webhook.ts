@@ -3,12 +3,12 @@ import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 
-import { Telegram } from '../service/telegram.service';
+import { adminCommands, memberCommands, TelegramService } from '../src/index.ts';
 
-import { adminCommands, memberCommands } from './bot-commands';
+import type { BotCommandScope } from 'grammy/types';
 
 const program = Effect.gen(function* () {
-    const telegram = yield* Telegram;
+    const telegram = yield* TelegramService;
     const url = yield* Config.String('RONDO_WEBHOOK_URL');
     const secret = yield* Config.Redacted('TELEGRAM_WEBHOOK_SECRET');
 
@@ -27,7 +27,7 @@ const program = Effect.gen(function* () {
     );
 
     for (const owner of owners.split(',').filter(part => /^\d+$/u.test(part.trim()))) {
-        const scope = { type: 'chat' as const, chat_id: Number(owner.trim()) };
+        const scope: BotCommandScope = { type: 'chat', chat_id: Number(owner.trim()) };
         yield* telegram.call('setMyCommands', api => api.setMyCommands([...adminCommands.uk], { scope }));
         yield* telegram.call('setMyCommands', api => api.setMyCommands([...adminCommands.ru], { scope, language_code: 'ru' }));
     }
@@ -35,4 +35,4 @@ const program = Effect.gen(function* () {
     yield* Effect.logInfo(`webhook set: ${info.url} pending=${info.pending_update_count}`);
 });
 
-NodeRuntime.runMain(program.pipe(Effect.provide(Telegram.layer)));
+NodeRuntime.runMain(program.pipe(Effect.provide(TelegramService.layer)));

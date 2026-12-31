@@ -4,7 +4,7 @@ import { telegramAccount } from '@rondo/db/schema/identity.schema';
 import { membership } from '@rondo/db/schema/org.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -14,24 +14,7 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 import type { Update } from 'grammy/types';
 
-const recorder = makeRecorder();
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
-
-const postedGame = Effect.fn('test.postedGame')(function* (slug: string, chatId: number, adminId: number, places: string) {
-    const db = yield* Db;
-    const { communityId } = yield* seedSeason(slug, { groupChatId: chatId, adminId });
-    const admin = conversation(recorder, adminNumbered(adminId));
-    yield* admin.type('/newgame');
-    yield* admin.tap('Макс. 22');
-    yield* admin.type(places);
-    yield* admin.tap('✅ Надіслати');
-    const [game] = yield* db
-        .select()
-        .from(session)
-        .where(and(eq(session.communityId, communityId), eq(session.localDate, '2026-11-27')));
-
-    return { communityId, admin, pollId: lastPollId(recorder, chatId), sessionId: game?.id ?? '' };
-});
 
 const statusesOf = Effect.fn('test.statusesOf')(function* (sessionId: string) {
     const db = yield* Db;
@@ -49,9 +32,30 @@ const answer = (pollId: string, id: number, optionIds: number[]): Omit<Update, '
     poll_answer: { poll_id: pollId, user: voter(id), option_ids: optionIds, option_persistent_ids: [] }
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('votes through poll answers', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const postedGame = Effect.fn('test.postedGame')(function* (slug: string, chatId: number, adminId: number, places: string) {
+        const db = yield* Db;
+        const { communityId } = yield* seedSeason(slug, { groupChatId: chatId, adminId });
+        const admin = conversation(recorder, adminNumbered(adminId));
+        yield* admin.type('/newgame');
+        yield* admin.tap('Макс. 22');
+        yield* admin.type(places);
+        yield* admin.tap('✅ Надіслати');
+        const [game] = yield* db
+            .select()
+            .from(session)
+            .where(and(eq(session.communityId, communityId), eq(session.localDate, '2026-11-27')));
+
+        return { communityId, admin, pollId: lastPollId(recorder, chatId), sessionId: game?.id ?? '' };
+    });
+
+    return { recorder, postedGame };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('votes through poll answers', it => {
     it.effect('counts poll answers: yes, no, change, withdraw, a new person and the waiting list with its mention', () =>
-        Effect.gen(function* () {
+        record(function* ({ postedGame, recorder }) {
             const db = yield* Db;
             const { communityId, pollId, sessionId } = yield* postedGame('votes-basic', -6001, 901, '2');
             yield* deliver(answer(pollId, 9401, [0]));
@@ -76,7 +80,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('ignores an unknown poll, a repeated update and votes after the game is cancelled', () =>
-        Effect.gen(function* () {
+        record(function* ({ postedGame }) {
             const db = yield* Db;
             const { pollId, sessionId } = yield* postedGame('votes-ignored', -6002, 902, '5');
             yield* deliver(answer('unknown-poll', 9501, [0]));
@@ -94,7 +98,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('gives the last place to one of two votes arriving together and counts two accounts of one person once', () =>
-        Effect.gen(function* () {
+        record(function* ({ postedGame }) {
             const db = yield* Db;
             const { pollId, sessionId } = yield* postedGame('votes-race', -6003, 903, '1');
             yield* Effect.all([deliver(answer(pollId, 9601, [0])), deliver(answer(pollId, 9602, [0]))], { concurrency: 2 });
@@ -114,7 +118,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('applies poll answers in the order Telegram delivers them', () =>
-        Effect.gen(function* () {
+        record(function* ({ postedGame }) {
             const { pollId, sessionId } = yield* postedGame('votes-order', -6004, 904, '5');
             yield* deliver(answer(pollId, 9701, [0]));
             yield* deliver(answer(pollId, 9701, []));

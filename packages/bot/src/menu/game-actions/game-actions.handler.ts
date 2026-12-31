@@ -3,7 +3,7 @@ import { consumeAdminState, loadAdminState } from '@rondo/core/menu/admin-state.
 import { isNoticeAction } from '@rondo/core/notify/notice-preview';
 import { findSession } from '@rondo/core/sessions/session.service';
 import { claimOfToken } from '@rondo/core/signups/forward-poll';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 

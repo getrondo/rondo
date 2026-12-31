@@ -9,7 +9,7 @@ import { community } from '@rondo/db/schema/org.schema';
 import { messageRef } from '@rondo/db/schema/platform.schema';
 import { lineupEntry, team, teamMember } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
@@ -20,10 +20,6 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, openEditor, openOverview, labelsOf, playerData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const sentTo = (chatId: number) =>
-    recorder.calls.filter(call => call.payload.chat_id === chatId && (call.method === 'sendMessage' || call.method === 'editMessageText'));
-
 const editAndSwap = (admin: ReturnType<typeof conversation>, sessionId: string) =>
     Effect.gen(function* () {
         const { teams } = yield* draftTeams(sessionId);
@@ -33,9 +29,19 @@ const editAndSwap = (admin: ReturnType<typeof conversation>, sessionId: string) 
         yield* admin.press(buttonData(admin.screen(), 'Готово'));
     });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('posting the teams', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const sentTo = (chatId: number) =>
+        recorder.calls.filter(
+            call => call.payload.chat_id === chatId && (call.method === 'sendMessage' || call.method === 'editMessageText')
+        );
+
+    return { recorder, sentTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting the teams', it => {
     it.effect('posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const db = yield* Db;
             const { sessionId, communityId, people } = yield* teamsGame('teams-post-group', {
                 groupChatId: -3201,
@@ -85,7 +91,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'sends one clean message to forward when the audience is the admin, sends nothing again without changes and a marked new one after a change',
         () =>
-            Effect.gen(function* () {
+            record(function* ({ recorder, sentTo }) {
                 const db = yield* Db;
                 const { sessionId, communityId } = yield* teamsGame('teams-post-private', {
                     groupChatId: -3202,
@@ -172,7 +178,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows @handles instead of names when the community asks for it and keeps guests plain', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const db = yield* Db;
             const { communityId } = yield* teamsGame('teams-post-handles', { groupChatId: -3203, adminId: 324, players: 8 });
             yield* db
@@ -194,7 +200,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('follows a group that became a supergroup and updates the line-up there', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const { sessionId } = yield* teamsGame('teams-post-migrated', { groupChatId: -3205, adminId: 325, players: 8 });
             const admin = conversation(recorder, adminNumbered(325));
             yield* openOverview(admin);
@@ -220,7 +226,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names a group and me together, refreshes a changed preview and resends an unknown delivery only from its own button', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-post-mixed', { groupChatId: -3206, adminId: 326, players: 8 });
             yield* db
@@ -262,7 +268,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts its own line-up next to an organizer post and a forwarded copy and edits only its own message', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const db = yield* Db;
             const { sessionId } = yield* teamsGame('teams-post-own', { groupChatId: -3208, adminId: 328, players: 8 });
             yield* deliver({
@@ -294,7 +300,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('never says nothing was sent while it does not know whether the line-up arrived', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* teamsGame('teams-post-unknown-quiet', { groupChatId: -3210, adminId: 330, players: 8 });
             const admin = conversation(recorder, adminNumbered(330));
             yield* openOverview(admin);
@@ -310,7 +316,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'posts nothing when someone joined while the line-up was on screen, places them and names them, also from an old screen',
         () =>
-            Effect.gen(function* () {
+            record(function* ({ recorder, sentTo }) {
                 const { sessionId, communityId } = yield* teamsGame('teams-post-joiner', { groupChatId: -3212, adminId: 312, players: 8 });
                 const admin = conversation(recorder, adminNumbered(312));
                 yield* openOverview(admin);
@@ -333,7 +339,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends the line-up to the admin with the forward hint when no group can get it', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             yield* teamsGame('teams-post-nowhere', { groupChatId: null, adminId: 313, players: 8 });
             const admin = conversation(recorder, adminNumbered(313));
             yield* openOverview(admin);
@@ -349,7 +355,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('warns in the preview that a squad changed after the result clears it', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId, communityId } = yield* teamsGame('teams-post-result', { groupChatId: -3209, adminId: 329, players: 8 });
             const admin = conversation(recorder, adminNumbered(329));
             yield* openOverview(admin);

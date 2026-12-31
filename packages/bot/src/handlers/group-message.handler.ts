@@ -7,7 +7,7 @@ import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
 import { recordPollCopy } from '@rondo/core/signups/record-poll-copy';
 import { recordLineupCopy } from '@rondo/core/teams/record-lineup-copy';
 import { learnVenuePin } from '@rondo/core/venues/venue.service';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { TelegramService, type MessageType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -24,16 +24,14 @@ import { tellMoved } from './bot-membership.handler';
 import { syncGroupUsers } from './chat-member.handler';
 import { proposeUnknownPlace } from './unknown-place.handler';
 
-import type { Message } from '@rondo/telegram/webhook/telegram-update.model';
-
-const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: string, message: Message, body: string) {
+const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: string, message: MessageType, body: string) {
     const chatId = BigInt(message.chat.id);
 
     if (isDefined(message.poll)) {
         return yield* recordPollCopy({ communityId, pollId: message.poll.id, chatId, messageId: message.message_id });
     }
 
-    const { botId } = yield* Telegram;
+    const { botId } = yield* TelegramService;
 
     if (message.forward_origin?.sender_user?.id === botId) {
         yield* recordLineupCopy({ communityId, chatId, messageId: message.message_id, text: body });
@@ -44,7 +42,7 @@ const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: str
     return false;
 });
 
-export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* (message: Message) {
+export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* (message: MessageType) {
     const sender = message.from;
     const body = message.text ?? message.caption;
 

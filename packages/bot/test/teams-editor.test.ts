@@ -3,7 +3,7 @@ import { setTier } from '@rondo/core/teams/team.service';
 import { team } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
@@ -14,11 +14,9 @@ import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, openEditor, openOverview, labelsOf, playerData, titleData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('team editor', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team editor', it => {
     it.effect('swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-taps', { groupChatId: -3001, adminId: 301, players: 14, keepers: 2 });
             const admin = conversation(recorder, adminNumbered(301));
             yield* openEditor(admin);
@@ -77,7 +75,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'picks colours in the settings or on a title, swaps them with the other team, undoes it and shows four teams two at a time',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* ({ recorder }) {
                 const { sessionId } = yield* teamsGame('teams-colours', { groupChatId: -3002, adminId: 302, players: 26, keepers: 4 });
                 const admin = conversation(recorder, adminNumbered(302, 'ru'));
                 yield* openEditor(admin);
@@ -126,7 +124,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('fixes the home colour of a player or returns it to automatic, shows it only here and follows it when shuffling', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId, people } = yield* teamsGame('teams-home-colour', { groupChatId: -3008, adminId: 309, players: 14 });
             const admin = conversation(recorder, adminNumbered(309));
             yield* openEditor(admin);
@@ -179,7 +177,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('offers one tap to even out sizes two apart, ignores a double tap and tells a second admin the teams changed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId, communityId } = yield* teamsGame('teams-two-admins', { groupChatId: -3003, adminId: 303, players: 12 });
             yield* grantOrganizer(communityId, 304);
             const admin = conversation(recorder, adminNumbered(303));
@@ -216,7 +214,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     it.effect(
         'offers once, quietly, to mark the strong after three games without levels and keeps quiet for 30 days after «Не зараз»',
         () =>
-            Effect.gen(function* () {
+            recordTelegram(function* ({ recorder }) {
                 const db = yield* Db;
                 const withTeams = Effect.fn('test.withTeams')(function* (communityId: string, games: number) {
                     const played = yield* db
@@ -264,7 +262,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('says plainly when the keepers are no longer spread over the teams', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-keepers', { groupChatId: -3007, adminId: 308, players: 12, keepers: 2 });
             const admin = conversation(recorder, adminNumbered(308));
             yield* openEditor(admin);

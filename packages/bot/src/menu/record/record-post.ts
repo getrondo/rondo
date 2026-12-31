@@ -3,7 +3,7 @@ import { formatSessionLabel } from '@rondo/core/i18n/messages';
 import { winnerOf, type GameView } from '@rondo/core/record/game-record.service';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { chunks } from '@rondo/core/utils/chunks.util';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 
 import { recordData } from './record-callback';
 import { recordText } from './record-text';

@@ -4,7 +4,7 @@ import { importedPoll, messageRef, pendingAction, pollVote, telegramPoll } from 
 import { gamePost, lineupEntry, teamMember } from '@rondo/db/schema/play.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { maxWaitInTransaction } from '@rondo/telegram/service/telegram.service';
+import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, count, eq, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';

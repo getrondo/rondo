@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { rating } from '@rondo/db/schema/play.schema';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -11,20 +12,23 @@ import { syncMember } from '../src/identity/telegram-user';
 import { notifyPromoted } from '../src/notify/notifier';
 import { createSession, getSession } from '../src/sessions/session.service';
 import { confirmAsOwner, teamsActionAsOwner } from '../src/testing/confirm-action';
-import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 import { updateVenue } from '../src/venues/venue.service';
 
-const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
-
 const group = { chatId: -555n, topicId: null };
 
-const postsSince = (count: number) =>
-    recorder.calls.slice(count).filter(call => call.method === 'sendMessage' && call.payload.chat_id === -555);
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const postsSince = (count: number) =>
+        recorder.calls.slice(count).filter(call => call.method === 'sendMessage' && call.payload.chat_id === -555);
+
+    return { recorder, postsSince };
+});
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, one by one', it => {
     it.effect('grants admin rights and sets a confidential level', () =>
-        Effect.gen(function* () {
+        record(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('gaps-admin'));
             const personId = yield* syncMember(communityId, { id: 6001n, firstName: 'Helper' }, 'active');
@@ -42,7 +46,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
     );
 
     it.effect('posts a change or a cancellation in the group only when asked', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, postsSince }) {
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-notice'));
             const venueId = venueIdByName.get('Park Field') ?? null;
             yield* updateVenue({
@@ -84,7 +88,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions, on
     );
 
     it.effect('publishes line-ups with names, colours and the place, never levels, and mentions a promoted player', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, postsSince }) {
             const db = yield* Db;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('gaps-teams'));
             const sessionId = yield* createSession({

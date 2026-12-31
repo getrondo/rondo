@@ -7,7 +7,7 @@ import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { adoptPost } from '@rondo/core/record/deliver-post';
 import { addEntries, loadGame, requireRecorder, winnerOf, type GameView } from '@rondo/core/record/game-record.service';
 import { plainText } from '@rondo/core/utils/plain-text.util';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { TelegramService, type CallbackQueryType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -26,7 +26,6 @@ import { recordText } from './record-text';
 
 import type { Screen } from '../screen.interface';
 import type { PairType } from '@rondo/board';
-import type { CallbackQuery } from '@rondo/telegram/webhook/telegram-update.model';
 
 interface Answer {
     readonly screen?: Screen | 'close';
@@ -228,7 +227,7 @@ const answerTo = (op: string, tap: Tap) => {
 
 const writingOps = new Set(['w', 'n', 's', 'e', 'y', 'z']);
 
-const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQuery, screen: Screen | 'close') {
+const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQueryType, screen: Screen | 'close') {
     const { message, from } = query;
 
     if (!isDefined(message)) {
@@ -250,7 +249,7 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQue
         : sendCard(message.chat.id, query.id, screen.text, options);
 });
 
-const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQuery) {
+const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType) {
     const locale = resolveLocale(query.from.language_code);
     const parsed = parseRecordData(query.data ?? '');
     const chatId = query.message?.chat.id;
@@ -293,8 +292,8 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQuery) {
     return answer.toast;
 });
 
-export const handleRecordTap = Effect.fn('Bot.handleRecordTap')(function* (query: CallbackQuery) {
-    const telegram = yield* Telegram;
+export const handleRecordTap = Effect.fn('Bot.handleRecordTap')(function* (query: CallbackQueryType) {
+    const telegram = yield* TelegramService;
     const locale = resolveLocale(query.from.language_code);
     const toast = yield* recordTap(query).pipe(
         Effect.catchTag('ActionFailedError', error => Effect.succeed(plainText(failureText(locale, error.failure).text)))

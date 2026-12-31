@@ -24,10 +24,10 @@ import { IsoDate, LocalTime, optionalNullable, toolSchema, venueFields, reasonIn
 import { withCoverage } from './with-coverage';
 
 import type { Db } from '@rondo/db/service/db.service';
-import type { Telegram } from '@rondo/telegram/service/telegram.service';
+import type { TelegramService } from '@rondo/telegram';
 
 export type ToolRunner = <Value, Failure>(
-    effect: Effect.Effect<Value, Failure, Db | Telegram>
+    effect: Effect.Effect<Value, Failure, Db | TelegramService>
 ) => Promise<Value | { readonly error: string }>;
 
 const create = ActionSchema.cases.create_session.fields;

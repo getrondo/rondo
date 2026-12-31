@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { PollOptionsSchema } from '@rondo/contracts';
 import { pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -21,7 +22,7 @@ const answer = (pollId: string, optionIds: readonly number[]) =>
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots', it => {
     it.effect('keeps the original vote positions, unknown fallback and withdrawn vote distinct', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { sessionId } = yield* seedGame('vote-order');
             const ballots = (id: string) => db.select({ choice: pollVote.choice }).from(pollVote).where(eq(pollVote.pollId, id));
@@ -46,7 +47,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots'
     );
 
     it.effect('refuses to silently drop an unknown field on a new proposal', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { sessionId, communityId } = yield* seedGame('strict-action');
             const action = { _tag: 'close_poll', sessionId, unrecognized: true } as const;
@@ -58,7 +59,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots'
     );
 
     it.effect('never runs a decided closure, even when cleanup retains every required field', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { sessionId, communityId } = yield* seedGame('decided');
             const action = { _tag: 'close_poll', sessionId } as const;

@@ -1,18 +1,22 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
-import * as Effect from 'effect/Effect';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 
 import { conversation, deliver, lastPollId } from './support/conversation';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const groupPosts = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
 const quoted = (text: string) => /<blockquote>([\s\S]*)<\/blockquote>/u.exec(text)?.[1] ?? '';
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('card notices after the council', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const groupPosts = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
+
+    return { recorder, groupPosts };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('card notices after the council', it => {
     it.effect('sends exactly the previewed notice and shows a fresh preview when it changed before ✅', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, groupPosts }) {
             yield* seedSeason('r3-notice', { groupChatId: -25_001, adminId: 2501 });
             const admin = conversation(recorder, adminNumbered(2501));
             yield* admin.type('/newgame');

@@ -27,7 +27,7 @@ import {
     releaseNotice,
     releaseProposal
 } from '@rondo/core/teams/team-schedule';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';

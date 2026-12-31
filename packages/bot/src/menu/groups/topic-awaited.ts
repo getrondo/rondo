@@ -4,7 +4,7 @@ import { findLinkedChat } from '@rondo/core/community/community.repository';
 import { findKnownChat, isApproverOf } from '@rondo/core/community/group-settings';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml, type MessageType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -13,8 +13,6 @@ import * as Schema from 'effect/Schema';
 import { menuText } from '../menu-text';
 
 import { tellApprover } from './tell';
-
-import type { Message } from '@rondo/telegram/webhook/telegram-update.model';
 
 const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.topic);
 
@@ -32,7 +30,7 @@ export const isTopicAwaited = Effect.fn('Bot.isTopicAwaited')(function* (tgUserI
 
 export const bindTopic = Effect.fn('Bot.bindTopic')(function* (
     tgUserId: number,
-    { id: chatId, title: liveTitle, type }: Message['chat'],
+    { id: chatId, title: liveTitle, type }: MessageType['chat'],
     topicId: number | null
 ) {
     const known = yield* findKnownChat(chatId);

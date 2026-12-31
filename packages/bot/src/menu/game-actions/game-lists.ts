@@ -3,7 +3,7 @@ import { CancelReasonEnum } from '@rondo/contracts';
 import { cancelReasonText, countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
 import { dayChoices, placeSizes, rankVenues, timeChoices } from '@rondo/core/menu/game-suggestions';
 import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../utils/button-budget.util';
 import { dayLabel } from '../../utils/day-label.util';

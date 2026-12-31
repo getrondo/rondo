@@ -2,18 +2,13 @@ import { expect, layer } from '@effect/vitest';
 import { createSession } from '@rondo/core/sessions/session.service';
 import { lineupEntry } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { conversation, deliver, labelsOf, lastPollId, walkManual } from './support/conversation';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const voters = { total: 0 };
-const base = makeRecorder();
-const recorder = makeRecorder((method, payload) =>
-    method === 'stopPoll' ? { id: 'stopped', total_voter_count: voters.total, is_closed: true } : base.reply(method, payload)
-);
 const vote = (pollId: string, id: number) =>
     deliver({
         poll_answer: {
@@ -24,21 +19,29 @@ const vote = (pollId: string, id: number) =>
         }
     });
 
-const postedGame = (slug: string, adminId: number, groupChatId: number) =>
-    Effect.gen(function* () {
-        const { communityId } = yield* seedSeason(slug, { groupChatId, adminId });
-        const admin = conversation(recorder, adminNumbered(adminId));
-        yield* admin.type('/newgame');
-        yield* admin.tap('✅ Надіслати');
-        yield* vote(lastPollId(recorder, groupChatId), adminId);
-        const [game] = yield* gamesOn(communityId, '2026-11-27');
-
-        return { admin, sessionId: game?.id ?? '', communityId };
-    });
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('deleting a game after the council', it => {
-    it.effect('keeps the game when the poll cannot be closed or holds votes the bot has not seen', () =>
+const record = recordingTest(() => {
+    const voters = { total: 0 };
+    const recorder = makeRecorder((method, _payload, fallback) =>
+        method === 'stopPoll' ? { id: 'stopped', total_voter_count: voters.total, is_closed: true } : fallback()
+    );
+    const postedGame = (slug: string, adminId: number, groupChatId: number) =>
         Effect.gen(function* () {
+            const { communityId } = yield* seedSeason(slug, { groupChatId, adminId });
+            const admin = conversation(recorder, adminNumbered(adminId));
+            yield* admin.type('/newgame');
+            yield* admin.tap('✅ Надіслати');
+            yield* vote(lastPollId(recorder, groupChatId), adminId);
+            const [game] = yield* gamesOn(communityId, '2026-11-27');
+
+            return { admin, sessionId: game?.id ?? '', communityId };
+        });
+
+    return { recorder, voters, postedGame };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a game after the council', it => {
+    it.effect('keeps the game when the poll cannot be closed or holds votes the bot has not seen', () =>
+        record(function* ({ postedGame, recorder, voters }) {
             const refused = yield* postedGame('r3-delete-refused', 2201, -22_001);
             yield* refused.admin.type('/games');
             yield* refused.admin.tap('Пт 27.11 19:00');
@@ -68,7 +71,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('offers no delete for a game without the bot poll or with a line-up of other players', () =>
-        Effect.gen(function* () {
+        record(function* ({ postedGame, recorder }) {
             const db = yield* Db;
             const lined = yield* postedGame('r3-delete-lineup', 2203, -22_003);
             yield* db.insert(lineupEntry).values({
@@ -95,7 +98,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('offers no delete for a game the menu did not create, even after the bot posted its poll', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId, north } = yield* seedSeason('r4-delete-provenance', { groupChatId: -22_005, adminId: 2205 });
             yield* createSession({
                 communityId,
@@ -120,7 +123,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the game and offers cancel when the poll was already closed and its voters cannot be counted', () =>
-        Effect.gen(function* () {
+        record(function* ({ postedGame, recorder }) {
             const closed = yield* postedGame('r5-delete-closed', 2206, -22_006);
             yield* closed.admin.type('/games');
             yield* closed.admin.tap('Пт 27.11 19:00');

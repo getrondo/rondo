@@ -2,7 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { linkGroup } from '@rondo/core/testing/link-group';
 import { telegramChat } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -10,7 +10,6 @@ import { conversation, deliver, labelsOf, lastPollId } from './support/conversat
 import { grantOrganizer, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const changeTimeLoudly = (admin: ReturnType<typeof conversation>) =>
     Effect.gen(function* () {
         yield* admin.tap('🕖 Час');
@@ -21,14 +20,20 @@ const changeTimeLoudly = (admin: ReturnType<typeof conversation>) =>
 
         return { confirmation, receipt };
     });
-const noticesTo = (chatId: number) =>
-    recorder.calls.filter(
-        call => call.method === 'sendMessage' && call.payload.chat_id === chatId && String(call.payload.text).startsWith('<b>📢')
-    );
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('notice audiences', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const noticesTo = (chatId: number) =>
+        recorder.calls.filter(
+            call => call.method === 'sendMessage' && call.payload.chat_id === chatId && String(call.payload.text).startsWith('<b>📢')
+        );
+
+    return { recorder, noticesTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('notice audiences', it => {
     it.effect('offers only the quiet change when no chat of the game is linked any more and says nothing was sent', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             yield* seedSeason('r4-notice-empty', { groupChatId: -29_101, adminId: 2911 });
             const admin = conversation(recorder, adminNumbered(2911));
@@ -52,7 +57,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names the group and the private chat a notice goes to and sends it to exactly both', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, noticesTo }) {
             const { communityId } = yield* seedSeason('r4-notice-both', { groupChatId: null, adminId: 2912 });
             const admin = conversation(recorder, adminNumbered(2912));
             yield* admin.type('/newgame');
@@ -89,7 +94,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names another admin whose private chat gets the notice and keeps «me» for my own chat only', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, noticesTo }) {
             const { communityId } = yield* seedSeason('r5-notice-other', { groupChatId: null, adminId: 2913 });
             yield* grantOrganizer(communityId, 2914);
             const admin = conversation(recorder, adminNumbered(2913));

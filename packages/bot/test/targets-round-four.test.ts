@@ -2,21 +2,19 @@ import { expect, layer } from '@effect/vitest';
 import { linkGroup } from '@rondo/core/testing/link-group';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 
 import { conversation, forwardsTo, pollsTo, unknownCardPoll, walkManual } from './support/conversation';
 import { seedSecondGroup, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const changed = '⚠️ Дані змінилися, нічого не надіслано. Переглянь ще раз і натисни ✅.';
 const saveManual = ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування'];
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('previewed chats and topics', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('previewed chats and topics', it => {
     it.effect('posts a card poll only to the previewed chat and topic and shows a fresh preview after a move', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r4-card-topic', { groupChatId: -28_001, adminId: 2801 });
             const admin = conversation(recorder, adminNumbered(2801));
             yield* admin.type('/newgame');
@@ -35,7 +33,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('forwards from the card and after /newgame only to the previewed topic of the other group', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId, north } = yield* seedSeason('r4-forward-topic', { groupChatId: -28_011, adminId: 2802 });
             yield* seedSecondGroup(communityId, { main: -28_011, second: -28_012, venueId: north });
             const admin = conversation(recorder, adminNumbered(2802));
@@ -62,7 +60,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('posts the card poll only as it was previewed and shows a fresh preview when the game changed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('r5-card-summary', { groupChatId: -28_031, adminId: 2804 });
             const admin = conversation(recorder, adminNumbered(2804));
@@ -80,7 +78,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('retries an unknown card poll only to the chat and topic of the first attempt', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r5-retry-topic', { groupChatId: -28_041, adminId: 2805 });
             const admin = conversation(recorder, adminNumbered(2805));
             yield* admin.type('/newgame');

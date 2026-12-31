@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { AwaitingEnum } from '@rondo/contracts';
+import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -20,7 +21,7 @@ const later = new Date('2026-11-25T08:31:00Z');
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('admin state', it => {
     it.effect('keeps one row per admin and hands typed input to exactly one reader', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('state-fc'));
             yield* saveAdminState({
                 tgUserId: 1n,
@@ -51,7 +52,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('admin state', it => {
     );
 
     it.effect('rejects excess fields on live drafts without advancing the revision', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('state-invalid'));
             const input = { tgUserId: 4n, communityId, messageId: 1, awaiting: null, now };
             const draft = { chatId: 4, extra: true };
@@ -66,7 +67,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('admin state', it => {
     );
 
     it.effect('lets an expired row go to the assistant and consumes a draft once per revision', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('state-two-fc'));
             const saved = yield* saveAdminState({
                 tgUserId: 2n,
@@ -98,7 +99,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('admin state', it => {
     );
 
     it.effect('never reuses a revision and writes only over the exact row it loaded', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('state-identity-fc'));
             const first = yield* saveAdminState({ tgUserId: 3n, communityId, messageId: 10, awaiting: null, draft: { chatId: 1 }, now });
             yield* clearAdminState(3n);

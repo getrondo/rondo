@@ -5,7 +5,7 @@ import { playersOf } from '@rondo/core/teams/draft-state';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { solverInputFor } from '@rondo/core/teams/team-draft.service';
 import { balanceOf, bestReturn } from '@rondo/core/teams/team-moves';
-import { escapeHtml } from '@rondo/telegram/format/html';
+import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../utils/button-budget.util';
 import { fitLabel } from '../../utils/fit-label.util';

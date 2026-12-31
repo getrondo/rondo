@@ -9,9 +9,9 @@ import { gameGroup } from './game-group';
 import { gamesOn, seedSeason } from './season';
 import { adminNumbered } from './test-layer';
 
-import type { TelegramRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import type { TelegramRecorderInterface } from '@rondo/telegram/testing';
 
-export const listGame = Effect.fn('Test.listGame')(function* (recorder: TelegramRecorder, adminId: number, places: number) {
+export const listGame = Effect.fn('Test.listGame')(function* (recorder: TelegramRecorderInterface, adminId: number, places: number) {
     const db = yield* Db;
     const chatId = -adminId;
     const { communityId } = yield* seedSeason(`list-${adminId}`, { groupChatId: chatId, adminId });

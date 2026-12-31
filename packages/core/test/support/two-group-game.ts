@@ -1,7 +1,7 @@
 import { messageRef } from '@rondo/db/schema/platform.schema';
 import { signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
+import { TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -60,10 +60,10 @@ export const publishWhile = <Value, Failure>(
 ) =>
     Effect.gen(function* () {
         const db = yield* Db;
-        const telegram = yield* Telegram;
+        const telegram = yield* TelegramService;
         const once = yield* Effect.cached(during.pipe(Effect.provideService(Db, db)));
         const published = yield* publishPlanned(target).pipe(
-            Effect.provideService(Telegram, {
+            Effect.provideService(TelegramService, {
                 ...telegram,
                 call: (method, request) => Effect.exit(once).pipe(Effect.andThen(telegram.call(method, request)))
             }),

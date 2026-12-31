@@ -6,8 +6,7 @@ import { communityProfile } from '@rondo/core/community/community.repository';
 import { text } from '@rondo/core/i18n/messages';
 import { displayNameOf, ensureMembership, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
-import { adminCommands } from '@rondo/telegram/webhook/bot-commands';
+import { TelegramService, adminCommands, type MessageType } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -23,7 +22,6 @@ import { handleNewGameInput, openNewGame, showNotUnderstood } from '../menu/new-
 import { showScreen } from '../menu/show-screen';
 
 import type { MenuUser } from '../menu/screen.interface';
-import type { Message } from '@rondo/telegram/webhook/telegram-update.model';
 
 const telegramMessageLimit = 4000;
 const commandPattern = /^\/(\w+)(?:@\w+)?/u;
@@ -38,7 +36,7 @@ const commandScreen = (user: MenuUser, command: string, firstName: string) => {
 };
 
 const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, command: string, firstName: string) {
-    const telegram = yield* Telegram;
+    const telegram = yield* TelegramService;
 
     if (command === 'newgame') {
         yield* openNewGame(user, null);
@@ -62,7 +60,7 @@ const runCommand = Effect.fn('Bot.runCommand')(function* (user: MenuUser, comman
         .pipe(Effect.ignore);
 });
 
-const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUser, message: Message) {
+const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUser, message: MessageType) {
     const state = yield* loadAdminState(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeDraft(row.draft)));
 
@@ -79,8 +77,8 @@ const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUser, messag
     return yield* handleNewGameInput(user, state.value, draft.value, { text: message.text?.trim() ?? null, location });
 });
 
-const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser, message: Message, body: string) {
-    const telegram = yield* Telegram;
+const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser, message: MessageType, body: string) {
+    const telegram = yield* TelegramService;
     const sender = toTelegramUser(message.from ?? { id: 0, is_bot: false, first_name: '' });
     const send = (reply: string) => sendPrivate(user.chatId, reply.slice(0, telegramMessageLimit));
     const personId = yield* upsertTelegramUser(sender);
@@ -122,7 +120,7 @@ const assistantReply = Effect.fn('Bot.assistantReply')(function* (user: MenuUser
     }
 });
 
-export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(function* (message: Message) {
+export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(function* (message: MessageType) {
     const sender = message.from;
     const body = message.text?.trim() ?? '';
 

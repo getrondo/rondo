@@ -1,7 +1,7 @@
 import { expect, it, layer } from '@effect/vitest';
 import { describeAction } from '@rondo/core/actions/describe-action';
 import { proposeAction } from '@rondo/core/actions/pending-action.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { handleUpdate } from '../src/handle-update';
@@ -13,41 +13,48 @@ import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 import type { ActionSchema } from '@rondo/contracts';
 
-const recorder = makeRecorder();
 const adminId = 3401;
 
 let updateId = 880_000;
 
-const answerTo = Effect.fn('test.answerTo')(function* (communityId: string, action: typeof ActionSchema.Type, shown?: string) {
-    const summary = shown ?? (yield* describeAction(action, 'uk', communityId));
-    const actionId = yield* proposeAction({ communityId, tgUserId: BigInt(adminId), action, summary });
-    updateId += 1;
-    yield* handleUpdate({
-        update_id: updateId,
-        callback_query: {
-            id: `cb-${updateId}`,
-            from: adminNumbered(adminId),
-            chat_instance: 'x',
-            data: `act:${actionId}:y`,
-            message: { message_id: 9, date: 0, chat: { id: adminId, type: 'private', first_name: 'Alex' } }
-        }
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const answerTo = Effect.fn('test.answerTo')(function* (communityId: string, action: typeof ActionSchema.Type, shown?: string) {
+        const summary = shown ?? (yield* describeAction(action, 'uk', communityId));
+        const actionId = yield* proposeAction({ communityId, tgUserId: BigInt(adminId), action, summary });
+        updateId += 1;
+        yield* handleUpdate({
+            update_id: updateId,
+            callback_query: {
+                id: `cb-${updateId}`,
+                from: adminNumbered(adminId),
+                chat_instance: 'x',
+                data: `act:${actionId}:y`,
+                message: { message_id: 9, date: 0, chat: { id: adminId, type: 'private', first_name: 'Alex' } }
+            }
+        });
+
+        return String(recorder.calls.findLast(call => call.method === 'editMessageText')?.payload.text)
+            .replace(summary, '')
+            .trim();
     });
 
-    return String(recorder.calls.findLast(call => call.method === 'editMessageText')?.payload.text)
-        .replace(summary, '')
-        .trim();
+    return { recorder, answerTo };
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('failures of a proposal of the assistant', suite => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('failures of a proposal of the assistant', suite => {
     suite.effect('are told in the words of the admin, without English and without buttons of the menu', () =>
-        Effect.gen(function* () {
+        record(function* ({ answerTo, recorder }) {
             const { communityId } = yield* seedSeason('failure-words', { groupChatId: -34_001, adminId });
             const game = { localDate: '2026-12-24', localTime: '19:00', venueId: null, capacityMax: null, title: null };
             const stranger = yield* answerTo(communityId, { _tag: 'create_session', ...game, announce: true, chatId: '-999' });
             const reworded = yield* answerTo(communityId, { _tag: 'create_session', ...game, announce: true }, 'Гра\n\nІнше');
             recorder.failures.set('sendPoll', refusal('sendPoll', 'Bad Request: not enough rights'));
             const refused = yield* answerTo(communityId, { _tag: 'create_session', ...game, announce: true });
-            recorder.failures.set('sendPoll', refusal('sendPoll', 'Too Many Requests: retry after 60', 429, 60));
+            recorder.failures.set(
+                'sendPoll',
+                refusal('sendPoll', 'Too Many Requests: retry after 60', { error_code: 429, parameters: { retry_after: 60 } })
+            );
             const limited = yield* answerTo(communityId, { _tag: 'create_session', ...game, announce: true });
             recorder.failures.set('sendPoll', new Error('socket hang up'));
             const unknown = yield* answerTo(communityId, { _tag: 'create_session', ...game, announce: true });
@@ -62,7 +69,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     suite.effect('do not speak of a poll when a notice of a change got no answer', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('failure-notice', { groupChatId: -34_101, adminId: 3411 });
             const admin = conversation(recorder, adminNumbered(3411));
             yield* admin.type('/newgame');

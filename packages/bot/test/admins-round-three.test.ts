@@ -1,17 +1,14 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
-import * as Effect from 'effect/Effect';
+import { recordTelegram } from '@rondo/telegram/testing';
 
 import { conversation, pollsTo, walkManual } from './support/conversation';
 import { advanceNow, setNow } from './support/fixed-clock';
 import { gamesOn, grantOrganizer, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('two admins after the council', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('two admins after the council', it => {
     it.effect('shows the game the other admin already posted instead of creating a second one', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r3-two-admins', { groupChatId: -23_001, adminId: 2301 });
             yield* grantOrganizer(communityId, 2302);
             const first = conversation(recorder, adminNumbered(2301));
@@ -31,7 +28,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('checks the kickoff again at ✅ and refuses a time the clock change skips', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r3-kickoff', { groupChatId: -27_001, adminId: 2701 });
             const admin = conversation(recorder, adminNumbered(2701));
             yield* admin.type('/newgame');
@@ -55,7 +52,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('checks the stored kickoff again before posting the poll of an existing game', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r4-announce-kickoff', { groupChatId: -27_011, adminId: 2711 });
             const admin = conversation(recorder, adminNumbered(2711));
             yield* admin.type('/newgame');

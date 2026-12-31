@@ -9,6 +9,7 @@ import { seedCommunity, seedConfig } from '@rondo/core/testing/seed-community';
 import { personAlias } from '@rondo/db/schema/identity.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
+import { recordTelegram } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { desc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -82,7 +83,7 @@ const ask = (communityId: string, toolName: string, input: Readonly<Record<strin
 
 layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { timeout: 60_000 })('assistant proposals', it => {
     it.effect('builds the right action for every propose tool', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('tools-fc'));
             const venueId = venueIdByName.get('Park Field') ?? '';
@@ -170,7 +171,7 @@ layer(Layer.mergeAll(recordedTelegramDbLayer, AiGateway.layerFor(model)), { time
     );
 
     it.effect('stores the group and the topic of a poll, names them, and is refused when they changed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('tools-place'));
             yield* linkGroup(communityId, { chatId: -9501, title: 'Games', topicId: 7 });

@@ -7,7 +7,7 @@ import { recordResult } from '@rondo/core/teams/team-result';
 import { gamePost } from '@rondo/db/schema/play.schema';
 import { attendance } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -20,8 +20,6 @@ import { kickOff, matchNight } from './support/match-night';
 import { postedNight } from './support/posted-night';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
 const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: string, afterMinutes = 60) {
     const db = yield* Db;
     const [row] = yield* db.select().from(gamePost).where(eq(gamePost.sessionId, sessionId));
@@ -29,9 +27,9 @@ const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: 
     yield* runTeamsTick(new Date(kickOff + afterMinutes * 60_000));
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the record of a game', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record of a game', it => {
     it.effect('asks the approver once, posts once and never again', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, group } = yield* postedNight(recorder, 'record-post', { adminId: 501, teams: 3 });
             const asked = admin.seen().length;
             yield* runTeamsTick(new Date(kickOff + 60 * 60_000));
@@ -51,7 +49,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('takes the winner with one tap and changes it only after a second player agrees', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-winner', { adminId: 502, teams: 3 });
             yield* group.tap(playerNumbered(0), 'Червоні');
             expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
@@ -67,7 +65,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the goals of a player whose two profiles are merged', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered, people, communityId, sessionId } = yield* postedNight(recorder, 'record-merge', {
                 adminId: 513,
                 teams: 3
@@ -84,7 +82,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('takes the name of an erased player off the post', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered, people, communityId, sessionId } = yield* postedNight(recorder, 'record-erase', {
                 adminId: 512,
                 teams: 3
@@ -100,7 +98,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('stops the taps of a player an admin marked as absent', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { group, playerNumbered, people, sessionId } = yield* postedNight(recorder, 'record-absent', { adminId: 514, teams: 3 });
             yield* db.insert(attendance).values({ sessionId, personId: people[0] ?? '', outcome: 'no_show', source: 'manual' });
@@ -111,7 +109,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows the result an admin recorded, and repairs the post when that edit never left', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered, communityId, sessionId } = yield* postedNight(recorder, 'record-official', {
                 adminId: 515,
                 teams: 3
@@ -125,7 +123,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps own goals and the goals of others from a card only the player sees', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-goals', { adminId: 503, teams: 3 });
             yield* group.tap(playerNumbered(0), 'Мої голи');
             yield* group.tapCard(playerNumbered(0), '3');
@@ -143,7 +141,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('adds matches in any order, shows colours and counts three, one and no points', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-matches', { adminId: 504, teams: 3 });
             yield* group.tap(playerNumbered(4), 'Матч');
             yield* group.tapCard(playerNumbered(4), '🔴 – 🔵');
@@ -167,7 +165,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('refuses somebody who did not play', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, communityId, sessionId } = yield* postedNight(recorder, 'record-stranger', { adminId: 505, teams: 3 });
             yield* syncMember(communityId, { id: 99_505n, firstName: 'Stranger' }, 'active');
             yield* group.tap(99_505, 'Сині');
@@ -178,9 +176,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the record when Telegram refuses the edit and repairs the post within the hour', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered, sessionId } = yield* postedNight(recorder, 'record-repair', { adminId: 506, teams: 3 });
-            recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Gateway', 502));
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Gateway', { error_code: 502 }));
             yield* group.tap(playerNumbered(0), 'Зелені');
             recorder.failures.delete('editMessageText');
             expect(group.post().text).toContain('Хто сьогодні переміг?');
@@ -191,7 +189,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('lets the approver send a new post after somebody deleted it', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, group, playerNumbered } = yield* postedNight(recorder, 'record-deleted', { adminId: 509, teams: 3 });
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Request: message to edit not found'));
             yield* group.tap(playerNumbered(0), 'Сині');
@@ -205,7 +203,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('never sends a second post by itself when Telegram does not answer', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const game = yield* matchNight('record-uncertain', { adminId: 507, groupChatId: -5070, teams: 2 });
             const admin = conversation(recorder, adminNumbered(507));
             yield* runTeamsTick(new Date(kickOff));
@@ -222,7 +220,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps a post up to date that arrived without an answer, once somebody taps it', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* matchNight('record-adopted', { adminId: 511, groupChatId: -5110, teams: 2 });
             const admin = conversation(recorder, adminNumbered(511));
             const group = gameGroup(recorder, -5110);
@@ -237,7 +235,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('lets the author take a change back and another player decline it', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-decline', { adminId: 510, teams: 3 });
             yield* group.tap(playerNumbered(1), 'Червоні');
             yield* group.tap(playerNumbered(2), 'Сині');
@@ -253,7 +251,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('remembers the rules an admin chose for as many teams', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, sessionId } = yield* postedNight(recorder, 'record-rules', { adminId: 508, teams: 3 });
             expect((yield* loadGame(sessionId)).rules).toStrictEqual({
                 minutes: 7,

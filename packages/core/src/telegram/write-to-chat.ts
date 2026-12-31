@@ -3,7 +3,7 @@ import { telegramChat } from '@rondo/db/schema/org.schema';
 import { telegramPoll } from '@rondo/db/schema/platform.schema';
 import { gamePost } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { Telegram, type CallOptions } from '@rondo/telegram/service/telegram.service';
+import { TelegramService, type CallOptionsInterface } from '@rondo/telegram';
 import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -52,7 +52,7 @@ interface ChatWrite {
     readonly target: GroupTarget;
     readonly approval: Approval | null;
     readonly content: ChatContent;
-    readonly options?: Pick<CallOptions, 'maxWaitSeconds'>;
+    readonly options?: Pick<CallOptionsInterface, 'maxWaitSeconds'>;
 }
 
 const refused = (code: 'group_off' | 'not_approved' | 'preview_changed' | 'time_passed') => ActionFailedError.make({ failure: { code } });
@@ -154,7 +154,7 @@ const sent = (messageId: number, pollId = '', voters: number | null = null) => (
 
 // The only place that writes to a chat. A group gets nothing unless it is linked, switched on and the content approved
 export const writeToChat = Effect.fn('Core.writeToChat')(function* (write: ChatWrite) {
-    const telegram = yield* Telegram;
+    const telegram = yield* TelegramService;
     const { target, content } = write;
     const options = { ...write.options, guard: requirePass(write) };
     const chatId = Number(target.chatId);

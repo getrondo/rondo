@@ -11,7 +11,9 @@ import * as Option from 'effect/Option';
 import { toTelegramUser } from '../context/telegram-user.mapper';
 import { rosterChanged } from '../menu/teams/teams-notify';
 
-import type { PollAnswer } from '@rondo/telegram/webhook/telegram-update.model';
+import type { TelegramUpdateType } from '@rondo/telegram';
+
+type PollAnswer = Extract<TelegramUpdateType, { readonly poll_answer: unknown }>['poll_answer'];
 
 export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (answer: PollAnswer) {
     if (!isDefined(answer.user)) {

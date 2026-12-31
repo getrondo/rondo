@@ -1,16 +1,13 @@
 import { expect, layer } from '@effect/vitest';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
-import * as Effect from 'effect/Effect';
+import { refusal, recordTelegram } from '@rondo/telegram/testing';
 
 import { conversation, labelsOf, walkManual } from './support/conversation';
 import { gamesOn, seedSecondGroup, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('/newgame after the first design round', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame after the first design round', it => {
     it.effect('updates the preview from typed text without opening a list and leaves other text to the assistant', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r1-typed', { groupChatId: -15_001, adminId: 1501 });
             const admin = conversation(recorder, adminNumbered(1501));
             yield* admin.type('/newgame');
@@ -32,7 +29,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the draft behind 🛠 from scratch, returns from an edit to the preview and keeps a note on several lines', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('r1-manual', { groupChatId: -15_002, adminId: 1502 });
             const admin = conversation(recorder, adminNumbered(1502));
             yield* admin.type('/newgame');
@@ -60,7 +57,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the chosen place limit and destination when switching to the other likely game', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId, park } = yield* seedSeason('r1-other', { groupChatId: -15_003, adminId: 1503 });
             yield* seedSecondGroup(communityId, { main: -15_003, second: -15_004, venueId: park });
             const admin = conversation(recorder, adminNumbered(1503));
@@ -77,7 +74,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names every result of a poll sent to two groups and says plainly when one forward failed', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId, park } = yield* seedSeason('r1-partial', { groupChatId: -15_005, adminId: 1505 });
             yield* seedSecondGroup(communityId, { main: -15_005, second: -15_006, venueId: park });
             const admin = conversation(recorder, adminNumbered(1505));
@@ -93,7 +90,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('sends a poll to me as a new message under it, clears the old buttons and words a refusal without group advice', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r1-self', { groupChatId: null, adminId: 1507 });
             const admin = conversation(recorder, adminNumbered(1507));
             yield* admin.type('/newgame');
@@ -117,7 +114,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('lists days in order with today last, explains a past date in one prompt and offers usual sizes for a new place', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r1-lists', { groupChatId: -15_008, adminId: 1508 });
             const admin = conversation(recorder, adminNumbered(1508));
             yield* admin.type('/newgame');
@@ -145,7 +142,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('replaces a stale message with one new-game button and answers a repeated ✅ with the receipt', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             yield* seedSeason('r1-stale', { groupChatId: -15_009, adminId: 1509 });
             const admin = conversation(recorder, adminNumbered(1509));
             yield* admin.type('/newgame');

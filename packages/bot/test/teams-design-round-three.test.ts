@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { syncMember } from '@rondo/core/identity/telegram-user';
 import { joinGame } from '@rondo/core/signups/roster.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
 import { conversation } from './support/conversation';
@@ -9,9 +9,6 @@ import { setNow } from './support/fixed-clock';
 import { teamsGame } from './support/teams-game';
 import { buttonData, draftTeams, labelsOf, openEditor, openOverview, playerData, titleData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
-
-const recorder = makeRecorder();
-const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
 
 const swapFirstTwo = (admin: ReturnType<typeof conversation>, sessionId: string) =>
     Effect.gen(function* () {
@@ -22,9 +19,16 @@ const swapFirstTwo = (admin: ReturnType<typeof conversation>, sessionId: string)
         yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
     });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('team screens after the third design round', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId);
+
+    return { recorder, sentTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('team screens after the third design round', it => {
     it.effect('numbers the queue and the guests of each host on their own', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* teamsGame('design-queue', { groupChatId: -3901, adminId: 391, players: 22 });
             const admin = conversation(recorder, adminNumbered(391));
             yield* openEditor(admin);
@@ -39,7 +43,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names who takes the seat only when removing really frees one', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId, communityId } = yield* teamsGame('design-seat', { groupChatId: -3902, adminId: 392, players: 22 });
             const admin = conversation(recorder, adminNumbered(392));
             yield* openEditor(admin);
@@ -56,7 +60,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('puts the players not in a team under one full-width row, then the button that places them', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* teamsGame('design-pending', { groupChatId: -3903, adminId: 393, players: 8 });
             const admin = conversation(recorder, adminNumbered(393));
             yield* openEditor(admin);
@@ -72,7 +76,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('offers a new message or another try when Telegram refused the edit', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const { sessionId } = yield* teamsGame('design-refused', { groupChatId: -3904, adminId: 394, players: 8 });
             const admin = conversation(recorder, adminNumbered(394));
             yield* openOverview(admin);
@@ -91,7 +95,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('says the group still has the old line-up and names each move with the team', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('design-update', { groupChatId: -3905, adminId: 395, players: 8 });
             const admin = conversation(recorder, adminNumbered(395));
             yield* openOverview(admin);
@@ -106,7 +110,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('says the admin still has the old line-up before an update to them', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('design-update-me', {
                 groupChatId: -3906,
                 adminId: 396,
@@ -123,7 +127,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('says in one line what changed while the admin was looking, without «nothing sent»', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId, communityId } = yield* teamsGame('design-looking', { groupChatId: -3907, adminId: 397, players: 8 });
             const admin = conversation(recorder, adminNumbered(397));
             yield* openOverview(admin);
@@ -139,7 +143,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows levels as names with a mark only when set and the balance in words', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* teamsGame('design-levels', { groupChatId: -3908, adminId: 398, players: 8 });
             const admin = conversation(recorder, adminNumbered(398));
             yield* openEditor(admin);
@@ -158,7 +162,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('lists late joiners by full name in one column', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* teamsGame('design-joiners', { groupChatId: -3909, adminId: 399, players: 8 });
             yield* syncMember(communityId, { id: 3_990_001n, firstName: 'Volodymyr', lastName: 'Kostenko-Zarichnyi' }, 'active');
             const admin = conversation(recorder, adminNumbered(399));
@@ -170,7 +174,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('names the team sizes and where the goalkeepers are in words', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('design-uneven', { groupChatId: -3910, adminId: 400, players: 8, keepers: 2 });
             const admin = conversation(recorder, adminNumbered(400));
             yield* openEditor(admin);
@@ -190,7 +194,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('after the kick-off asks whether a player did not come or dropped out in advance', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* teamsGame('design-after-start', { groupChatId: -3911, adminId: 401, players: 8 });
             yield* setNow(Date.parse('2026-11-27T18:15:00Z'));
             const admin = conversation(recorder, adminNumbered(401));

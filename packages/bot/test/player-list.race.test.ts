@@ -3,7 +3,7 @@ import { isEmptyString } from '@rnw-community/shared';
 import { postRowOf } from '@rondo/core/record/deliver-post';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { raceDatabaseUrl } from '@rondo/core/testing/local-postgres.layer';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';
 
@@ -11,16 +11,11 @@ import { startUpdatesAt } from './support/conversation';
 import { listGame } from './support/list-game';
 import { raceMenuLayer } from './support/test-layer';
 
-const recorder = makeRecorder((method, payload, fallback) =>
-    method === 'sendPoll'
-        ? { message_id: 1, date: 0, chat: { id: payload.chat_id, type: 'supergroup' }, poll: { id: `list-${String(payload.chat_id)}` } }
-        : fallback()
-);
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
-layer(raceMenuLayer(recorder), { timeout: 120_000, excludeTestServices: true })('player list on Postgres', it => {
+layer(raceMenuLayer, { timeout: 120_000, excludeTestServices: true })('player list on Postgres', it => {
     it.effect.skipIf(withoutPostgres)('gives concurrent voters one last seat and shows the other in the same list', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const adminId = yield* Random.nextIntBetween(100_000, 900_000);
             yield* startUpdatesAt(adminId * 1000);
             const { vote, group, sessionId, refs, chatId } = yield* listGame(recorder, adminId, 2);

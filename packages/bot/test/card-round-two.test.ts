@@ -1,20 +1,23 @@
 import { expect, layer } from '@effect/vitest';
 import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
-import * as Effect from 'effect/Effect';
 
 import { conversation, labelsOf } from './support/conversation';
 import { gamesOn, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-const postsIn = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const postsIn = (chatId: number) => recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('game card after the second design round', it => {
+    return { recorder, postsIn };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card after the second design round', it => {
     it.effect('puts the new limit inside the group notice and says that the list follows', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, postsIn }) {
             const { communityId } = yield* seedSeason('r2-limit', { groupChatId: -18_001, adminId: 1801 });
             const admin = conversation(recorder, adminNumbered(1801));
             yield* admin.type('/newgame');
@@ -43,7 +46,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('speaks of my chat, not a group, for a game kept with me, in Russian', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('r2-mine', { groupChatId: null, adminId: 1802 });
             const admin = conversation(recorder, adminNumbered(1802, 'ru'));
             yield* admin.type('/newgame');
@@ -66,7 +69,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('accepts a typed date, time and limit on the card with the same warnings and offers every place with a new one', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('r2-typed-card', { groupChatId: -18_003, adminId: 1803 });
             const admin = conversation(recorder, adminNumbered(1803));
@@ -106,7 +109,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('lays the card out in a grid with teams alone, cancel and delete on their own rows and capitalised reasons', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             yield* seedSeason('r2-grid', { groupChatId: -18_004, adminId: 1804 });
             const admin = conversation(recorder, adminNumbered(1804));
             yield* admin.type('/newgame');

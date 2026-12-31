@@ -1,8 +1,8 @@
 import { expect, layer } from '@effect/vitest';
 import { lineupDelivery, teamDraft } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { Telegram } from '@rondo/telegram/service/telegram.service';
-import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
+import { TelegramService } from '@rondo/telegram';
+import { interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -14,7 +14,7 @@ import { publishPlanned, twoGroupGame } from './support/two-group-game';
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send', it => {
     it.effect('releases the publish claim but never repeats an interrupted line-up send', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const game = yield* twoGroupGame('delivery-interrupted', [-7941, -7942], 79_400);
             yield* interruptSend(publishPlanned(game), 'sendMessage');
@@ -29,15 +29,15 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send
     );
 
     it.effect('keeps the claim fresh before every send and sends outside the community lock', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
-            const telegram = yield* Telegram;
+            const telegram = yield* TelegramService;
             const game = yield* twoGroupGame('delivery-unlocked', [-7921, -7922], 79_200);
             const ages: number[] = [];
             const locks: number[] = [];
             const fresh: boolean[] = [];
             const published = yield* publishPlanned(game).pipe(
-                Effect.provideService(Telegram, {
+                Effect.provideService(TelegramService, {
                     ...telegram,
                     call: (method, request) =>
                         Effect.gen(function* () {
@@ -62,14 +62,14 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('line-up claim during a send
     );
 
     it.effect('does not report a message as sent when its claim was taken over during the send', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
-            const telegram = yield* Telegram;
+            const telegram = yield* TelegramService;
             const game = yield* twoGroupGame('delivery-claim-lost', [-7931, -7932], 79_300);
             const token = '00000000-0000-4000-8000-000000000003';
             const takeOver = db.update(lineupDelivery).set({ token }).where(eq(lineupDelivery.chatId, -7931n)).pipe(Effect.orDie);
             const published = yield* publishPlanned(game).pipe(
-                Effect.provideService(Telegram, {
+                Effect.provideService(TelegramService, {
                     ...telegram,
                     call: (method, request) => takeOver.pipe(Effect.andThen(telegram.call(method, request)))
                 })

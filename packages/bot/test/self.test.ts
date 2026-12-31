@@ -2,7 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { auditLog, messageRef, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder } from '@rondo/telegram/testing/recording-telegram.layer';
+import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -10,15 +10,20 @@ import { conversation, deliver, lastPollId } from './support/conversation';
 import { gamesOn, grantOrganizer, seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
-const pollIdTo = (chatId: number) => lastPollId(recorder, chatId);
 const vote = (pollId: string, id: number, optionIds: number[]) =>
     deliver({ poll_answer: { poll_id: pollId, user: voter(id), option_ids: optionIds, option_persistent_ids: [] } });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('posting a poll to myself', it => {
+const record = recordingTest(() => {
+    const recorder = makeRecorder();
+    const pollIdTo = (chatId: number) => lastPollId(recorder, chatId);
+
+    return { recorder, pollIdTo };
+});
+
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting a poll to myself', it => {
     it.effect('posts to myself without a group, counts votes from a forwarded copy and sends notices to my private chat', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollIdTo }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('self-nogroup', { groupChatId: null, adminId: 1101 });
             const admin = conversation(recorder, adminNumbered(1101));
@@ -60,7 +65,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('remembers posting to myself for the next game and keeps two admins apart', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('self-remember', { groupChatId: -9101, adminId: 1102 });
             yield* grantOrganizer(communityId, 1103);
             const first = conversation(recorder, adminNumbered(1102));
@@ -82,7 +87,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('deletes a future test game without player votes once and refuses one with them', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, pollIdTo }) {
             const db = yield* Db;
             const { communityId } = yield* seedSeason('self-delete', { groupChatId: null, adminId: 1104 });
             const admin = conversation(recorder, adminNumbered(1104));

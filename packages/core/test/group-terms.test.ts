@@ -3,7 +3,7 @@ import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -18,6 +18,7 @@ import { syncMember } from '../src/identity/telegram-user';
 import { closeFinishedPolls } from '../src/signups/signup.service';
 import { writeToChat } from '../src/telegram/write-to-chat';
 import { withdrawAs } from '../src/testing/confirm-action';
+import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
 import { actionRow, confirmAsOwner, decide, helped, linkGroup, ownerApproval, proposeAs, helpedGroup } from './support/helped-group';
@@ -47,11 +48,9 @@ const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: string) {
     return row?.status;
 });
 
-const { recordedTelegramDbLayer, recorder, sentTo, untilSent } = helpedGroup();
-
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it => {
     it.effect('refuse a poll whose copy is in a group that is not linked any more, and say it stays open', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ sentTo }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* helped('terms-unlinked', -9201, 9201);
             yield* db.insert(telegramPoll).values({ pollId: 'terms-unlinked', chatId: 42n, messageId: 1, sessionId, options: ['in'] });
@@ -66,7 +65,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
     );
 
     it.effect('are the poll and the groups that were shown, for the ✅ and for the nightly job', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ recorder, sentTo }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* helped('terms-shown', -9211, 9211);
             yield* linkGroup(communityId, { chatId: -9212, title: 'Second', purpose: 'other' });
@@ -77,7 +76,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
             const changed = yield* decide(shown, 42n, new Date(0));
             const status = yield* gameStatus(sessionId);
             yield* db.delete(messageRef).where(eq(messageRef.chatId, -9212n));
-            recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Gateway', 502));
+            recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Gateway', { error_code: 502 }));
             yield* confirmAsOwner(communityId, cancelOf(sessionId));
             recorder.failures.delete('stopPoll');
             const tried = sentTo(-9211, 'stopPoll');
@@ -94,7 +93,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
     );
 
     it.effect('of a played game are those of the very poll that got the ✅', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ sentTo }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* helped('terms-poll', -9221, 9221);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9221' });
@@ -110,7 +109,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a closure', it
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a write', it => {
     it.effect('are its deadline and the kick-off of now, also after a rate limit', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ recorder, untilSent, sentTo }) {
             const db = yield* Db;
             const { sessionId } = yield* helped('terms-late', -9231, 9231);
             const target = { chatId: -9231n, topicId: null };
@@ -120,7 +119,10 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a write', it =
                 approval: { ...ownerApproval, expiresAt: new Date(-1) },
                 content: { _tag: 'text', html: 'x', hasLinkPreview: false }
             }).pipe(Effect.flip);
-            recorder.failures.set('forwardMessage', refusal('forwardMessage', 'Too Many Requests: retry after 2', 429, 2));
+            recorder.failures.set(
+                'forwardMessage',
+                refusal('forwardMessage', 'Too Many Requests: retry after 2', { error_code: 429, parameters: { retry_after: 2 } })
+            );
             const write = writeToChat({ target, approval: ownerApproval, content: forward }).pipe(Effect.flip);
             const start = Effect.gen(function* () {
                 yield* untilSent(-9231, 'forwardMessage');
@@ -145,7 +147,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a write', it =
     );
 
     it.effect('come from the proposal: a ✅ whose time ran out before the send posts nothing', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ sentTo }) {
             const { communityId, sessionId } = yield* helped('terms-deadline', -9261, 9261);
             const actionId = yield* proposeAs(communityId, 42n, { _tag: 'announce_session', sessionId, chatId: '-9261' });
             yield* TestClock.adjust('31 minutes');
@@ -159,7 +161,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the terms of a write', it =
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('the settings of the groups', it => {
     it.effect('name an organizer or owner as the approver, and a reconnected group keeps its topic', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('terms-load'));
             const personId = yield* syncMember(communityId, { id: 9241n, firstName: 'Member' }, 'active');
@@ -190,7 +192,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the settings of the groups'
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('a passed-on notice', it => {
     it.effect('whose mentions changed comes back refreshed, and only the fresh one is sent', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ sentTo }) {
             const db = yield* Db;
             const { communityId, sessionId, ask } = yield* helped('terms-fresh', -9251, 9251);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9251' });
@@ -219,7 +221,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a passed-on notice', it => 
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('a closure of its own', it => {
     it.effect('opens a switched off group for the closing of the shown poll only', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* () {
             const { communityId, sessionId } = yield* helped('terms-own', -9271, 9271);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9271' });
             const quiet = yield* describeAction({ _tag: 'delete_session', sessionId }, 'uk', communityId);
@@ -248,7 +250,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a closure of its own', it =
     );
 
     it.effect('and line-ups are matched to their groups by id, also when two groups have one name', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* () {
             const { communityId, sessionId } = yield* helped('terms-names', -9281, 9281);
             yield* linkGroup(communityId, { chatId: -9282, purpose: 'other' });
             const action: typeof ActionSchema.Type = {
@@ -266,7 +268,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a closure of its own', it =
     );
 
     it.effect('and a request that was refreshed can still be withdrawn, by who asked only', () =>
-        Effect.gen(function* () {
+        helpedGroup(function* ({ sentTo }) {
             const db = yield* Db;
             const { communityId, sessionId, ask } = yield* helped('terms-withdraw', -9291, 9291);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9291' });

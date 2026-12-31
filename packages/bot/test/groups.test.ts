@@ -7,7 +7,7 @@ import { community, membership, telegramChat } from '@rondo/db/schema/org.schema
 import { processedUpdate } from '@rondo/db/schema/platform.schema';
 import { teamDraft } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
+import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -20,14 +20,6 @@ import { grantOrganizer, seedSeason } from './support/season';
 import { teamsGame } from './support/teams-game';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const titles = new Map<unknown, string>();
-const recorder = makeRecorder((method, payload, fallback) =>
-    method === 'getChat' && titles.has(payload.chat_id)
-        ? { id: payload.chat_id, type: 'group', title: titles.get(payload.chat_id) }
-        : fallback()
-);
-// Reading the title is no write
-const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId && call.method !== 'getChat');
 const full = { can_pin_messages: true };
 
 const write = (chatId: number, from: number, text: string, topic?: number) =>
@@ -53,16 +45,28 @@ const migrate = (from: number, to: number, adminId: number) =>
         }
     });
 
-const season = Effect.fn('test.groupSeason')(function* (slug: string, adminId: number, chats: Parameters<typeof seedGroups>[2]) {
-    const seeded = yield* seedSeason(slug, { groupChatId: null, adminId });
-    yield* seedGroups({ communityId: seeded.communityId, slug }, adminId, chats);
+const record = recordingTest(() => {
+    const titles = new Map<unknown, string>();
+    const recorder = makeRecorder((method, payload, fallback) =>
+        method === 'getChat' && titles.has(payload.chat_id)
+            ? { id: payload.chat_id, type: 'group', title: titles.get(payload.chat_id) }
+            : fallback()
+    );
+    // Reading the title is no write
+    const sentTo = (chatId: number) => recorder.calls.filter(call => call.payload.chat_id === chatId && call.method !== 'getChat');
+    const season = Effect.fn('test.groupSeason')(function* (slug: string, adminId: number, chats: Parameters<typeof seedGroups>[2]) {
+        const seeded = yield* seedSeason(slug, { groupChatId: null, adminId });
+        yield* seedGroups({ communityId: seeded.communityId, slug }, adminId, chats);
 
-    return { ...seeded, admin: conversation(recorder, adminNumbered(adminId)) };
+        return { ...seeded, admin: conversation(recorder, adminNumbered(adminId)) };
+    });
+
+    return { recorder, titles, sentTo, season };
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the bot is added to a group', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is added to a group', it => {
     it.effect('asks the approver privately, links a known group on yes and keeps writing only to the approver', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, recorder, sentTo }) {
             const db = yield* Db;
             const chatId = -41_001;
             const { communityId, admin } = yield* season('groups-yes', 4101, [knownChat(chatId)]);
@@ -89,7 +93,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('propagates a failed chat lookup without saying the bot left the group', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, recorder }) {
             const { admin } = yield* season('groups-offline', 4198, [knownChat(-41_098)]);
             yield* botIs(-41_098, 'left', 'administrator', full);
             const before = admin.screen();
@@ -100,8 +104,8 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                 );
             };
             const offline = yield* lookup(new Error('offline'));
-            const limited = yield* lookup(refusal('getChat', 'Too many requests', 429, 60));
-            const untimed = yield* lookup(refusal('getChat', 'Too many requests', 429));
+            const limited = yield* lookup(refusal('getChat', 'Too many requests', { error_code: 429, parameters: { retry_after: 60 } }));
+            const untimed = yield* lookup(refusal('getChat', 'Too many requests', { error_code: 429 }));
 
             expect(offline).toMatchObject({ _tag: 'TelegramApiError', isUncertain: true });
             expect(limited).toMatchObject({ isRateLimited: true, retryAfterSeconds: 60 });
@@ -111,7 +115,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('links nothing on no and offers to leave', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, sentTo }) {
             const chatId = -41_011;
             const { admin } = yield* season('groups-no', 4111, [knownChat(chatId)]);
             yield* botIs(chatId, 'left', 'member');
@@ -129,7 +133,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('takes the topic from the next message of the approver and of nobody else', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, sentTo }) {
             const chatId = -41_021;
             const { communityId, admin } = yield* season('groups-topic', 4121, [knownChat(chatId)]);
             yield* grantOrganizer(communityId, 4122);
@@ -152,7 +156,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('tells the owner about a few unknown groups a day, once each, stores nothing it hears there and leaves with one tap', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, recorder, sentTo }) {
             const db = yield* Db;
             const chatId = -41_031;
             const { admin } = yield* season('groups-unknown', 4131, []);
@@ -189,7 +193,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('reports lost rights and a removal, and falls back to the private chat', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, sentTo }) {
             const chatId = -41_041;
             const { admin } = yield* season('groups-removed', 4141, [knownChat(chatId)]);
             yield* botIs(chatId, 'left', 'administrator', full);
@@ -221,7 +225,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('lets only the approver open a group, lets every admin close it, and unlinks a wrong group with one tap', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, titles, recorder, sentTo }) {
             const [chatId, second] = [-41_051, -41_052];
             const { communityId, admin } = yield* season('groups-switch', 4151, [
                 knownChat(chatId),
@@ -265,10 +269,13 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('tells the owner when the approver never opened the bot', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, recorder, sentTo }) {
             const chatId = -41_061;
             yield* season('groups-unheard', 4161, [knownChat(chatId)]);
-            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden: bot can not initiate conversation', 403));
+            recorder.failures.set(
+                'sendMessage',
+                refusal('sendMessage', 'Forbidden: bot can not initiate conversation', { error_code: 403 })
+            );
             const before = recorder.calls.length;
             yield* botIs(chatId, 'left', 'administrator', full);
             recorder.failures.delete('sendMessage');
@@ -282,7 +289,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('follows a known group that becomes a supergroup before it is linked', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, recorder }) {
             const db = yield* Db;
             const { communityId } = yield* season('groups-migrate', 4171, [knownChat(-4171, { topicId: 6 })]);
             yield* migrate(-4171, -41_071, 4171);
@@ -296,7 +303,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('raises no alarm when the membership of the new supergroup comes before the move, and asks about it then', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, recorder }) {
             const { admin } = yield* season('groups-migrate-late', 4172, [knownChat(-4172)]);
             // The notices of the unknown groups above no longer count, so an alarm would go out
             yield* advanceNow(25 * 60 * 60_000);
@@ -316,7 +323,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps the switch of a linked group that becomes a supergroup and tells the approver', () =>
-        Effect.gen(function* () {
+        record(function* ({ season }) {
             const { communityId, admin } = yield* season('groups-migrate-linked', 4173, [knownChat(-4173)]);
             yield* linkGroup(communityId, { chatId: -4173, title: 'Games' }, 4173);
             yield* botIs(-41_073, 'left', 'administrator', full);
@@ -330,7 +337,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows and stores the real title, warns when the settings name it otherwise and lists what is not linked yet', () =>
-        Effect.gen(function* () {
+        record(function* ({ season, titles, recorder }) {
             const { admin } = yield* season('groups-title', 4174, [knownChat(-41_074, { title: 'Football' })]);
             titles.set(-41_074, '<b>Other</b>');
             yield* admin.type('/menu');
@@ -339,7 +346,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('➕ Football');
             const asked = admin.screen().text;
             yield* admin.tap('✅ Так, підключити');
-            recorder.failures.set('getChat', refusal('getChat', 'Forbidden: bot is blocked', 403));
+            recorder.failures.set('getChat', refusal('getChat', 'Forbidden: bot is blocked', { error_code: 403 }));
             yield* admin.press('g:y:-41074');
             recorder.failures.delete('getChat');
 
@@ -352,7 +359,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('can give up the topic, and takes it only while the sender is still the approver', () =>
-        Effect.gen(function* () {
+        record(function* ({ season }) {
             const chatId = -41_075;
             const { communityId, admin } = yield* season('groups-topic-off', 4175, [knownChat(chatId)]);
             yield* admin.press(`g:t:${chatId}`);
@@ -376,7 +383,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('preselects the group whose usual day it is while no game was posted yet', () =>
-        Effect.gen(function* () {
+        record(function* ({ season }) {
             const { communityId, admin } = yield* season('groups-days', 4181, [
                 knownChat(-41_081, { weekdays: ['mon'] }),
                 knownChat(-41_082, { title: 'Second', purpose: 'other', weekdays: ['fri'] })
@@ -390,7 +397,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('tells the sender privately when a squad typed in the group is not stored', () =>
-        Effect.gen(function* () {
+        record(function* ({ recorder, sentTo }) {
             const db = yield* Db;
             const chatId = -41_091;
             const game = yield* teamsGame('groups-squad', { groupChatId: chatId, adminId: 4191, players: 8 });

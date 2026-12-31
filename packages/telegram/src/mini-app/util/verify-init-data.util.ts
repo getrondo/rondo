@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 
-import { InvalidInitDataError } from '../error/invalid-init-data.error';
+import { InvalidInitDataError } from '../error/invalid-init-data.error.ts';
 
 // A phone may deliver an evening days later, when it has a network again
 const validForMs = 7 * 24 * 60 * 60_000;

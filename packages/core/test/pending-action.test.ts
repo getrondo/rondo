@@ -3,7 +3,7 @@ import { person } from '@rondo/db/schema/identity.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { attendance, session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
+import { interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -15,13 +15,11 @@ import { mergePeople } from '../src/people/people.service';
 import { createSession, requireSession } from '../src/sessions/session.service';
 import { planLineup } from '../src/teams/lineup-plan';
 import { linkGroup } from '../src/testing/link-group';
-import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
+import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 import { seedGame } from '../src/testing/seed-game';
 
 import type { ActionSchema } from '@rondo/contracts';
-
-const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
 const admin = 42n;
 
@@ -36,7 +34,7 @@ const contextFor = (chatId: bigint | null) => (communityId: string) =>
 
 layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', it => {
     it.effect('runs a proposal only after its requester confirms it', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('actions-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
@@ -75,7 +73,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('distinguishes missing games and teams from failed queries', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('query-failure'));
             const missing = '00000000-0000-7000-8000-000000000000';
             const plan = (sessionId: string) =>
@@ -90,7 +88,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('keeps the proposal pending when kickoff cannot be checked on either tap', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('kickoff-failure'));
             yield* linkGroup(communityId, { chatId: -2003 });
@@ -106,7 +104,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('leaves a proposal unclaimed when its preview cannot be read', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* seedGame('preview-failure');
             yield* linkGroup(communityId, { chatId: -2001 });
@@ -123,7 +121,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('records an interrupted poll as uncertain and never runs its confirmation twice', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { communityId, sessionId } = yield* seedGame('action-interrupted');
             yield* linkGroup(communityId, { chatId: -2002 });
@@ -145,7 +143,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('does not misreport a missing merge function as conflicting records', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('merge-offline'));
             const [first, second] = yield* db
@@ -170,7 +168,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('reports a failed action and expires stale ones', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('actions-fail-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
             const db = yield* Db;
@@ -217,7 +215,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('fails a proposal it cannot read once, with a code, and still lets the admin reject one', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const { communityId } = yield* seedCommunity(seedConfig('actions-unreadable-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
             const db = yield* Db;
@@ -244,7 +242,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('refuses to merge two records that played one game, and merges them once they share none', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('merge-fc'));
             yield* linkGroup(communityId, { chatId: -100 });
@@ -290,7 +288,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('refuses former admins, other communities and games that are over', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const own = yield* seedCommunity(seedConfig('scope-own-fc'));
             const foreign = yield* seedCommunity(seedConfig('scope-foreign-fc'));
@@ -327,7 +325,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('confirmed admin actions', i
     );
 
     it.effect('refuses to merge two people who signed up for the same game', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig('merge-signup-fc'));
             yield* linkGroup(communityId, { chatId: -100 });

@@ -10,8 +10,7 @@ import { telegramPoll } from '@rondo/db/schema/platform.schema';
 import { gamePost } from '@rondo/db/schema/play.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
-import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
-import { interruptSend } from '@rondo/telegram/testing/util/interrupt-send.util';
+import { refusal, interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -26,8 +25,6 @@ import { gamesOn, seedSeason, thursdayMorning } from './support/season';
 import { openEditor, playerData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-const recorder = makeRecorder();
-
 const openCard = Effect.fn('Test.openCard')(function* (admin: ReturnType<typeof conversation>) {
     yield* advanceNow(3000);
     yield* admin.type('/games');
@@ -40,9 +37,9 @@ const removeGame = Effect.fn('Test.removeGame')(function* (admin: ReturnType<typ
     yield* admin.tap('🗑 Видалити назавжди');
 });
 
-layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the list under a poll', it => {
+layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list under a poll', it => {
     it.effect('edits one list through votes, the queue, a withdrawal and a larger limit', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, vote, admin, refs, chatId } = yield* listGame(recorder, 7101, 2);
             expect(group.post().text).toContain('Ще 2, і граємо');
             expect(group.post().buttons).toEqual([]);
@@ -71,7 +68,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('moves both bounds in the preview and card and remembers the venue minimum', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seedSeason('bounds', { groupChatId: -7102, adminId: 7102 });
             const admin = conversation(recorder, adminNumbered(7102));
             const raiseMinimum = () =>
@@ -108,9 +105,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps votes on a failed edit and repairs it and the kick-off without another send', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, vote, sessionId } = yield* listGame(recorder, 7103, 10);
-            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429));
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', { error_code: 429 }));
             yield* vote(1, 'First');
             recorder.failures.delete('editMessageText');
             expect((yield* rosterOf(sessionId))[0]?.status).toBe('in');
@@ -127,7 +124,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('releases interrupted edits and keeps an interrupted list send uncertain', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { vote, sessionId, group } = yield* listGame(recorder, 7188, 10);
             yield* interruptSend(vote(1, 'First'), 'editMessageText');
             expect((yield* postRowOf(sessionId, 'list'))?.editingAt).toBeNull();
@@ -145,7 +142,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('recovers a killed edit and leaves a deleted list alone', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { group, vote, sessionId } = yield* listGame(recorder, 7107, 10);
             yield* db
@@ -168,7 +165,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('never retries an uncertain list send or rolls back its poll', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             recorder.failures.set('sendRichMessage', new Error('socket closed'));
             const { vote, sessionId, refs, chatId } = yield* listGame(recorder, 7104, 10);
             recorder.failures.delete('sendRichMessage');
@@ -182,7 +179,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows keepers outside the limit, replaces merged names and scrubs an erased player', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const db = yield* Db;
             const { group, vote, sessionId, communityId } = yield* listGame(recorder, 7105, 2);
             yield* db
@@ -209,7 +206,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('follows guests, removals, late arrivals and no-shows without revealing levels', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, vote, sessionId, communityId, admin } = yield* listGame(recorder, 7106, 15);
             for (const [index, name] of ['Fox', 'Owl', 'Cat', 'Bat', 'Hen', 'Bee'].entries()) {
                 yield* vote(index, name);
@@ -241,9 +238,12 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('waits as long as Telegram asks before the next edit', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, vote, sessionId } = yield* listGame(recorder, 7108, 10);
-            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429, 120));
+            recorder.failures.set(
+                'editMessageText',
+                refusal('editMessageText', 'Too Many Requests', { error_code: 429, parameters: { retry_after: 120 } })
+            );
             yield* vote(1, 'First');
             recorder.failures.delete('editMessageText');
             yield* vote(2, 'Second');
@@ -255,7 +255,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('follows a new Telegram name', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, vote } = yield* listGame(recorder, 7109, 10);
             yield* vote(1, 'Old');
             yield* vote(1, 'New');
@@ -264,7 +264,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('marks the list of a deleted game as cancelled', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, admin, communityId } = yield* listGame(recorder, 7110, 10);
             yield* admin.tap('🗑 Видалити гру');
             yield* admin.tap('🗑 Видалити назавжди');
@@ -274,7 +274,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('deletes a game at the second try when Telegram had asked to wait', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, communityId } = yield* listGame(recorder, 7111, 10);
             const db = yield* Db;
             const waiting = { nextEditAt: new Date(thursdayMorning + 60_000) };
@@ -290,9 +290,12 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('opens the list again when a deletion fails, and deletes at the next try', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, admin, communityId } = yield* listGame(recorder, 7112, 10);
-            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429, 120));
+            recorder.failures.set(
+                'editMessageText',
+                refusal('editMessageText', 'Too Many Requests', { error_code: 429, parameters: { retry_after: 120 } })
+            );
             const polls = recorder.calls.filter(call => call.method === 'stopPoll').length;
             yield* removeGame(admin);
             recorder.failures.delete('editMessageText');
@@ -310,7 +313,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('refuses limits confirmed silently after somebody else changed them', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7113, 10);
             const db = yield* Db;
             for (const limits of [
@@ -329,7 +332,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('keeps a game whose list is still on its way or was rate limited without a time', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7116, 10);
             const db = yield* Db;
             const row = yield* postRowOf(sessionId, 'list');
@@ -344,7 +347,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                 .update(gamePost)
                 .set({ status: 'sent', messageId: row?.messageId ?? null })
                 .where(own);
-            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429));
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', { error_code: 429 }));
             yield* db.update(gamePost).set({ shown: null }).where(own);
             yield* advanceNow(3000);
             const failure = yield* deleteSession({
@@ -363,7 +366,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('refuses a change of a cancelled game from an old card and tells nobody', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { admin, sessionId, chatId } = yield* listGame(recorder, 7114, 15);
             const db = yield* Db;
             yield* advanceNow(3000);
@@ -378,7 +381,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
     );
 
     it.effect('shows the admin the queue in the order of the group', () =>
-        Effect.gen(function* () {
+        recordTelegram(function* ({ recorder }) {
             const { group, vote, admin } = yield* listGame(recorder, 7115, 1);
             yield* vote(1, 'A');
             yield* vote(2, 'B');
