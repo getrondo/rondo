@@ -8,7 +8,7 @@ The counts below are diagnostics measured with the listed rules enabled before e
 
 | Rule | Hits | Reason |
 | --- | ---: | --- |
-| `architecture/file-layout` | 498 | **to fix** — four old workspaces still have layer folders, loose files and flat tests. |
+| `architecture/file-layout` | 498 | **to fix** — the remaining workspaces still have layer folders, loose files and flat tests. |
 | `architecture/export-matches-file-name` | 1,009 | **to fix** — rename entities together with their files. |
 | `architecture/one-export-per-file` | 828 | **to fix** — split grouped exports when updating consumers. |
 | `architecture/import-ending` | 1,681 | **to fix** — add extensions in the import rewrite for each move. |
@@ -16,7 +16,7 @@ The counts below are diagnostics measured with the listed rules enabled before e
 | `architecture/workspace-name` | 32 | **to fix** — the existing web folder and deployment settings move together. |
 | `architecture/module-boundaries` | 1,404 | **to fix** — the listed files import wildcard subpaths. Declare package entry points and remove callers from the last override as they migrate. |
 
-The old core and DB ban on importer dependencies also runs independently of the temporary boundary list. New files in the four old workspaces still require layout review. The core and lint workspaces have no migration exemptions. Rondo's own regexp, comment, service id, span name and guard rules cover every workspace except the vendored lint plugin, which follows its source.
+The old core and DB ban on importer dependencies also runs independently of the temporary boundary list. New files in the remaining workspaces still require layout review. The core, ingest-telegram and lint workspaces have no migration exemptions. Rondo's own regexp, comment, service id, span name and guard rules cover every workspace except the vendored lint plugin, which follows its source.
 
 ## Bun rules
 
@@ -36,12 +36,10 @@ The old core and DB ban on importer dependencies also runs independently of the 
 | `react/react-in-jsx-scope` | 130 | Next uses the automatic JSX runtime. |
 | `import/no-default-export` | 8 | Framework entries, configs and the plugin loader require defaults. |
 | `max-lines-per-function` | 183 | Tests and service, repository, handler and layer factories form one scope by design. |
-| `max-lines-per-function` | 17 | **to fix** — 12 named source files still combine multiple operations. |
-| `max-lines` | 5 | **to fix** — split the five long test scenarios by capability without weakening assertions. |
+| `max-lines-per-function` | 17 | **to fix** — four named source files still combine multiple operations. |
 | `max-params` | 100 | **to fix** — reduce legacy signatures during service extraction without moving parameters into option bags. |
 | `import/max-dependencies` | 40 | **to fix** — review imports after moving each composition point and splitting grouped logic. |
 | `unicorn/consistent-function-scoping` | 58 | **to fix** — review nested helpers while moving code so ownership and closures stay correct. |
-| `typescript/prefer-nullish-coalescing` | 1 | Import page ordering maps the empty capture in messages.html to page one. Nullish coalescing changes it to zero. |
 | `jsx-a11y/prefer-tag-over-role` | 4 | **to fix** — review board semantics and appearance together with keyboard and assistive technology coverage. |
 | `react/set-state-in-effect` | 1 | **to fix** — preserve board initialization timing when moving state. |
 | `react/purity` | 1 | **to fix** — move clock sampling out of live field rendering with timing coverage. |
@@ -49,8 +47,8 @@ The old core and DB ban on importer dependencies also runs independently of the 
 | `react-effect/no-external-store-subscription` | 1 | **to fix** — test clock subscription and cleanup across visibility changes. |
 | `react-effect/no-adjust-state-on-prop-change` | 1 | **to fix** — preserve the clock’s running and paused transitions. |
 | `react-effect/no-event-handler` | 2 | **to fix** — verify the clock’s event ordering before moving handlers. |
-| `vitest/no-conditional-in-test` | 69 | **to fix** — nine files exercise branching scenarios, including generated inputs. Split cases with equivalent coverage. |
-| `vitest/no-standalone-expect` | 2 | Two Effect test helpers assert database preconditions outside the test callback. The other test blocks are registered by name. |
+| `vitest/no-conditional-in-test` | 69 | **to fix** — two bot files exercise branching scenarios, including generated inputs. Split cases with equivalent coverage. |
+| `vitest/no-standalone-expect` | 2 | Only the bot game record test still checks database preconditions outside the test callback. The other test blocks are registered by name. |
 | `typescript/no-unsafe-member-access` | 40 | Plain JavaScript policy scripts have no TypeScript annotations. |
 | `typescript/no-unsafe-assignment` | 11 | Same JavaScript boundary. |
 | `typescript/no-unsafe-call` | 22 | Same JavaScript boundary. |

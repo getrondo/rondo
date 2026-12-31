@@ -67,7 +67,7 @@ Run it outside game hours. The import holds the community lock, so live line-ups
 production (20,078 messages, 405 games) one import takes about 5 seconds; over the network to Neon expect longer.
 
 The lock test needs two real sessions and is skipped without a local Postgres:
-`RONDO_TEST_DATABASE_URL=postgres://… bun run --filter @rondo/core test`.
+`RONDO_TEST_DATABASE_URL=postgres://… bun run test:race`.
 
 An import that would remove more than 5% of the imported games, or of the stored squads and their attendance, stops and prints the dates. Check them, then run it with
 `RONDO_ALLOW_REMOVAL=true`.

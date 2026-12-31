@@ -70,7 +70,7 @@ Depends on `effect` only, uses no Node or browser feature and sets `"sideEffects
 - **Fixtures go both ways.** Synthetic rows, saved phones, links and files made by the released version are read by the new code, and the other way round. They include taps not yet sent, null fields and every refusal (400, 401 and 409 with `{code}`, 500 empty). The poll settings have three: missing, null and malformed.
 - **A saved phone that cannot be read is never lost.** The reader tells an absent key from an unreadable one and moves the unreadable value to a second key before anything writes or cleans up. That key does not start with `rondo-board:`, because the released clean-up deletes what it cannot read there. This comes with step 1, before any reader changes, and is tested for the open game and for other games with taps not yet sent.
 - **The proof on real data** decodes every row of a restored copy of production, and counts stripped and cleared rows separately. Only counts leave that copy.
-- **The check that two export folders differ** needs `node:path` and moves to `packages/ingest-telegram`, where the operator file is read. The check for unique chat ids stays in the schema.
+- **The check that two export folders differ** uses `node:path` in the importer's `OperatorFileService`. The check for unique chat ids stays in the schema.
 - **Not here:** callback data and the short id codec (only the bot uses them), Telegram's update and export formats (foreign, with one reader each), rows of raw SQL (local to their query), free-form audit diffs and enums used by one table only (`packages/db`), facts read from messages (`message` in core).
 - **AI tool inputs** stay in `packages/assistant` and derive from `ActionSchema` members and the ids above.
 - `POST /api/telegram` and the cron routes have no client of ours, so they are not part of the API declaration.
@@ -168,14 +168,19 @@ History lookup and model generation share a 45-second deadline. The transaction 
 
 ## packages/ingest-telegram
 
-| Workspace | Module | Takes |
-| --- | --- | --- |
-| ingest-telegram | `@generic` | private file reading, config |
-| ingest-telegram | `export` → `plan` → `import` | `parse`, `extract`, `load` |
-| ingest-telegram | `approval`, `rehearsal` | `approvals`, `rehearsal` |
-| ingest-telegram | `ingestion` (root) | one import run |
+The four commands in `script/` compose the layers. No other workspace imports this package, so it has no public entry point.
 
-Command line programs move to `script/`.
+`ImportService.importMessages` holds the community lock while it checks the chats, filters bot posts, builds the plan and calls `loadPlan`. After venue and live community checks, `loadPlan` opens one transaction. Services and repositories use `DbService` in the same fiber through the final provenance write. `SessionImportService` reads the main chat id once when loading sessions and passes it to the repository.
+
+| Module | Responsibility |
+| --- | --- |
+| `@generic` | Read private operator files, validate the community config and decode import settings |
+| `export` | Read Telegram Desktop exports, snapshots and additional Telethon chats |
+| `plan` | Extract facts and combine games, forwards and votes across chats without database access |
+| `import` | Match sessions and load community data, rosters, votes, prices, fixtures and provenance |
+| `approval` | Compare or load approved links and game decisions |
+| `rehearsal` | Collect counts before migration and compare the results of two imports on local Postgres |
+| `ingestion` (root) | Run one import from files and write the optional review file |
 
 ## packages/bot
 
