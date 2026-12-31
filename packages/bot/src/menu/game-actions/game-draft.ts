@@ -1,9 +1,8 @@
 import { isNotEmptyString } from '@rnw-community/shared';
+import { ActionSchema, type Action } from '@rondo/core/actions/action.model';
 import * as Schema from 'effect/Schema';
 
-import type { Action } from '@rondo/core/actions/action.model';
-
-export const GameDraftSchema = Schema.Struct({
+const GameDraftSchema = Schema.Struct({
     flow: Schema.Literal('game'),
     view: Schema.Literals(['time', 'day', 'size', 'place', 'venues', 'venue_name', 'cancel', 'confirm']),
     page: Schema.Int,
@@ -13,6 +12,9 @@ export const GameDraftSchema = Schema.Struct({
 });
 
 export type GameDraft = typeof GameDraftSchema.Type;
+
+export const decodeGameDraft = Schema.decodeUnknownOption(GameDraftSchema);
+export const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 export const sessionOf = (action: Action): string => ('sessionId' in action && isNotEmptyString(action.sessionId) ? action.sessionId : '');
 

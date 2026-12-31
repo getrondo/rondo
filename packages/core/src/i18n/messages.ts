@@ -26,9 +26,17 @@ const cancelReasons: Readonly<Record<Locale, Readonly<Record<string, string>>>> 
     }
 };
 
-const countedNouns: Readonly<Record<Locale, Record<'field' | 'place', Readonly<Record<string, string>>>>> = {
-    uk: { field: { one: 'поле', few: 'поля', many: 'полів' }, place: { one: 'місце', few: 'місця', many: 'місць' } },
-    ru: { field: { one: 'поле', few: 'поля', many: 'полей' }, place: { one: 'место', few: 'места', many: 'мест' } }
+const countedNouns: Readonly<Record<Locale, Record<'field' | 'place' | 'team', Readonly<Record<string, string>>>>> = {
+    uk: {
+        team: { one: 'команда', few: 'команди', many: 'команд' },
+        field: { one: 'поле', few: 'поля', many: 'полів' },
+        place: { one: 'місце', few: 'місця', many: 'місць' }
+    },
+    ru: {
+        team: { one: 'команда', few: 'команды', many: 'команд' },
+        field: { one: 'поле', few: 'поля', many: 'полей' },
+        place: { one: 'место', few: 'места', many: 'мест' }
+    }
 };
 
 const catalogue = {
@@ -86,7 +94,7 @@ export const text = (locale: Locale, key: MessageKey): string => catalogue[local
 
 export const cancelReasonText = (locale: Locale, reason: string): string => cancelReasons[locale][reason] ?? reason;
 
-export const countOf = (locale: Locale, noun: 'field' | 'place', count: number): string =>
+export const countOf = (locale: Locale, noun: 'field' | 'place' | 'team', count: number): string =>
     `${count} ${countedNouns[locale][noun][new Intl.PluralRules(locale).select(count)] ?? ''}`;
 
 export const formatSessionLabel = (

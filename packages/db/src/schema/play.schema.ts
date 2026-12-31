@@ -15,7 +15,7 @@ import {
     uuid
 } from 'drizzle-orm/pg-core';
 
-import { id, instant, ref, updatedAt, requiredRef } from './columns';
+import { createdAt, id, instant, ref, updatedAt, requiredRef } from './columns';
 import { person, personAlias, telegramAccount } from './identity.schema';
 import { activity, community } from './org.schema';
 import { session } from './scheduling.schema';
@@ -200,3 +200,64 @@ export const lineupDelivery = play.table(
     },
     t => [primaryKey({ columns: [t.sessionId, t.chatId] })]
 );
+
+// What players add about a game. Rows are only added: the record is the result of reading them in order
+export const gameEntry = play.table(
+    'game_entry',
+    {
+        id: id(),
+        sequence: bigint('sequence', { mode: 'number' }).generatedAlwaysAsIdentity(),
+        sessionId: requiredRef('session_id', () => session.id),
+        personId: requiredRef('person_id', () => person.id, 'restrict'),
+        isAdmin: boolean('is_admin').notNull(),
+        body: jsonb('body').notNull(),
+        happenedAt: instant('happened_at').notNull(),
+        createdAt: createdAt()
+    },
+    t => [index('game_entry_session_idx').on(t.sessionId, t.sequence)]
+);
+
+export const drawRuleEnum = play.enum('draw_rule', [
+    'players_decide',
+    'until_loss',
+    'second_draw_leaves',
+    'longest_leaves',
+    'penalties',
+    'both_leave'
+]);
+
+export const gameRules = play.table(
+    'game_rules',
+    {
+        sessionId: ref('session_id')
+            .primaryKey()
+            .references(() => session.id, { onDelete: 'cascade' }),
+        communityId: requiredRef('community_id', () => community.id),
+        teamCount: smallint('team_count').notNull(),
+        fieldCount: smallint('field_count').notNull(),
+        minutes: smallint('minutes').notNull(),
+        goalLimit: smallint('goal_limit'),
+        drawRule: drawRuleEnum('draw_rule').notNull(),
+        updatedBy: ref('updated_by').references(() => person.id, { onDelete: 'set null' }),
+        updatedAt: updatedAt()
+    },
+    t => [
+        index('game_rules_like_idx').on(t.communityId, t.teamCount, t.fieldCount, t.updatedAt),
+        check(
+            'game_rules_range_ck',
+            sql`${t.minutes} between 1 and 90 and ${t.goalLimit} between 1 and 20 and ${t.fieldCount} between 1 and 2`
+        )
+    ]
+);
+
+export const gamePost = play.table('game_post', {
+    sessionId: ref('session_id')
+        .primaryKey()
+        .references(() => session.id, { onDelete: 'cascade' }),
+    chatId: bigint('chat_id', { mode: 'bigint' }),
+    topicId: bigint('topic_id', { mode: 'number' }),
+    messageId: bigint('message_id', { mode: 'number' }),
+    status: lineupDeliveryStatusEnum('status'),
+    shown: text('shown'),
+    updatedAt: updatedAt()
+});

@@ -5,7 +5,7 @@ export const metadata = { metadataBase: new URL('https://rondo-alpha.vercel.app'
 export default function RootLayout({ children }: { readonly children: ReactNode }) {
     return (
         <html lang="uk">
-            <body style={{ fontFamily: 'system-ui, sans-serif', margin: '3rem' }}>{children}</body>
+            <body style={{ margin: 0 }}>{children}</body>
         </html>
     );
 }

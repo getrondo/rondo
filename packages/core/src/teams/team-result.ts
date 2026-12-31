@@ -8,6 +8,7 @@ import * as Effect from 'effect/Effect';
 
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';
+import { markPostStale } from '../record/mark-post-stale';
 import { requireSession } from '../sessions/session.service';
 import { markedNoShows } from '../signups/roster.service';
 
@@ -18,10 +19,14 @@ import { ratingsOf } from './team-inputs';
 
 const correctionMs = 12 * 60 * 60_000;
 
-// Who played: the squad without sign-ups that are out and without no-shows an admin marked
+// Sign-ups that are out after the teams were made, and no-shows an admin marked
+export const absentFrom = Effect.fn('Core.absentFrom')(function* (sessionId: string) {
+    return new Set([...(yield* outAfterSquad(sessionId)), ...(yield* markedNoShows(sessionId))]);
+});
+
 const playedSquad = Effect.fn('Core.playedSquad')(function* (sessionId: string) {
     const members = yield* squadOf(sessionId);
-    const gone = new Set([...(yield* outAfterSquad(sessionId)), ...(yield* markedNoShows(sessionId))]);
+    const gone = yield* absentFrom(sessionId);
 
     return members.filter(member => !gone.has(member.personId));
 });
@@ -102,6 +107,7 @@ export const clearResult = Effect.fn('Core.clearResult')(function* (sessionId: s
     const db = yield* Db;
     yield* revertResult(sessionId, true);
     yield* db.update(team).set({ rank: null }).where(eq(team.sessionId, sessionId));
+    yield* markPostStale(sessionId);
 });
 
 export const recordResult = Effect.fn('Core.recordResult')(
@@ -169,6 +175,8 @@ export const recordResult = Effect.fn('Core.recordResult')(
                 for (const [index, entry] of teams.entries()) {
                     yield* db.update(team).set({ rank: ranks[index] }).where(eq(team.id, entry.id));
                 }
+
+                yield* markPostStale(input.sessionId);
 
                 const [game] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, input.sessionId));
                 const activityId = game?.activityId ?? '';

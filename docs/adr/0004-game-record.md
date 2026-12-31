@@ -1,0 +1,38 @@
+# ADR-0004: The record of a game is a list of entries
+
+- **Status:** Accepted (2026-12-31)
+- **Deciders:** maintainers
+
+## Context
+
+A group wants to remember its evenings: who won, the scores, who scored. Nobody wants a job on the pitch, the network
+there is bad, and two people often record the same thing. Recording must be optional, a gap must cost nothing, and a
+tap must never be lost or counted twice.
+
+## Decision
+
+| Concern | Choice |
+|---|---|
+| Stored form | `play.game_entry` only grows. Every tap is one entry with an id made on the device that recorded it, so sending it again changes nothing. The record is computed from the entries by one pure function (`fold-record.ts`), which the server, the bot and the phone share |
+| Correction | A player changes their own entry at once. A change to an entry of somebody else is an objection until another player agrees. Its author can take it back and any player can decline it. An admin's change counts at once |
+| Winner | Points decide (3 for a win, 1 for a draw). A tap on a team corrects it under the rule above |
+| Where | One post in the group that edits itself, sent after one approval. Private steps are cards only the player sees. The live board is an optional Mini App |
+| Network | The board writes to the phone first and shows the result at once. Waiting taps leave in one request when there is a network. The server answers with the entries the phone does not have |
+| Clock and limits | The board signals the time and the goal limit and never ends a match itself |
+| Rules | `play.game_rules` per game: minutes, goal limit, draw rule, pitches. The default is what the community last chose for as many teams and pitches |
+| Rotation | The next pair is only a proposal (`next-teams.ts`); a tap on a resting team changes it |
+| Identity on the board | The signed launch data of Telegram, checked on every request, valid for 7 days so that an evening offline still arrives |
+
+## Consequences
+
+- A lost answer, a second phone and a repeated update need no special case.
+- A goal that arrives after its match has ended elsewhere asks for another score and waits for agreement.
+- Two phones that both open a match on the same pitch before either has a network record two matches. Nothing can tell
+  them apart from two real ones, so a player removes the extra one.
+- Each entry stores whether an admin made it, so a role given or taken later changes no earlier evening.
+- Every change marks the post as stale in its own transaction. It is current again only after Telegram took the edit.
+- `happened_at` keeps the time on the phone. Nothing reads it yet, but an evening delivered later cannot recover it.
+- An entry is never edited, except that a merge of two people puts the remaining one into its body; a wrong one is answered with another entry. Old entries keep their meaning, so a change of
+  the kinds or of the fold has to read every earlier form.
+- `play.match` stays without a writer. Ratings read only the result an admin recorded (`team.rank`), which also wins
+  over the record on the post; taps of players never change a rating.

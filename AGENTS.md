@@ -62,6 +62,9 @@ Links: [vision](docs/vision.md), [epics](docs/epics), [data model](docs/architec
 | Neon: connections, branches, compute cost (connection strings only through `isec`, never `.env`) | `.agents/skills/neon-postgres/SKILL.md` |
 | SQL, indexes, locks, query cost | `.agents/skills/supabase-postgres-best-practices/SKILL.md` |
 | turbo.json, pipelines, caching | `.agents/skills/turborepo/SKILL.md` |
+| any screen in `apps/web`: look, layout, type, motion | `docs/brand/BRAND.md`, then `.agents/skills/frontend-design`, `apple-design`, `emil-design-eng`, `design-taste-frontend` and `hallmark` |
+| building or reviewing an animation | `.agents/skills/animate/SKILL.md`, `.agents/skills/review-animations/SKILL.md` |
+| React and interface code review | `.agents/skills/vercel-react-best-practices/SKILL.md`, `.agents/skills/web-design-guidelines/SKILL.md` |
 | migrating leftover Effect v3 code                                                                              | `.agents/skills/effect-v3-to-v4/SKILL.md`        |
 | the schema, a migration, or a new bounded context                                                              | `docs/architecture/data-model.md` and `docs/adr` |
 | a product or scope question                                                                                    | `docs/vision.md` and `docs/epics`                |

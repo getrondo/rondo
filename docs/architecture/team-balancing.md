@@ -154,11 +154,11 @@ Only real Telegram can prove that text mentions survive a forward and whether an
 
 ## Before the game
 
-`/api/cron/teams` runs `runTeamsTick` once an hour at :00, 13–20 UTC on weekdays and 9–20 UTC on weekends
+`/api/cron/teams` runs `runTeamsTick` once an hour at :00, 13–21 UTC on weekdays and 9–21 UTC on weekends
 (`apps/web/vercel.json`). The proposal goes out at the last hourly check that is at least `settings.teams.leadMinutes`
 (default 60) before the start, so 60 to 119 minutes before it: a 19:00 game at 18:00, an 18:30 game at 17:00, a 19:30 game
-at 18:00 (the organizer's own median is 104 minutes). The hours cover weekday starts from 14:00 to 21:59 UTC and weekend
-starts from 10:00 to 21:59 UTC, which is where the community's games are (weekday evenings, weekend days); a game outside
+at 18:00 (the organizer's own median is 104 minutes). The hours cover weekday starts from 14:00 to 22:59 UTC and weekend
+starts from 10:00 to 22:59 UTC, which is where the community's games are (weekday evenings, weekend days); a game outside
 them still has its editor on the card. Never for cancelled games, games whose teams exist, or fewer than eight players (a
 gentle note instead). Claims are single updates, so a retried or doubled check sends once; a moved game is judged by its
 current start; after a missed hour the next check still sends while the game has not started. A game on the hour whose

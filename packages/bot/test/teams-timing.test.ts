@@ -154,21 +154,30 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* sendThenOpenCard(admin);
             const card = labelsOf(admin.screen());
             const cardText = admin.screen().text;
-            yield* admin.press(buttonData(admin.screen(), '🏆 Червоні'));
+            yield* admin.press(buttonData(admin.screen(), '🔴 Червоні'));
             const saved = admin.screen().text;
             const savedLabels = labelsOf(admin.screen());
             yield* admin.press(buttonData(admin.screen(), '↩️ Змінити результат'));
-            yield* admin.press(buttonData(admin.screen(), '🏆 Сині'));
+            yield* admin.press(buttonData(admin.screen(), '🔵 Сині'));
             const corrected = admin.screen();
             const learned = yield* db.select().from(rating).where(eq(rating.model, 'openskill_pl'));
             const ranks = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(team.ordinal);
 
             expect(two.flat()).not.toContain('🔢 Зробити 3 команди');
             expect(three.teams).toHaveLength(3);
-            expect(card).toEqual([['🏆 Червоні', '🏆 Сині'], ['🤝 Нічия'], ['✏️ Хто грав', '🏠 Меню']]);
+            expect(card).toEqual([
+                ['🔴 Червоні', '🔵 Сині'],
+                ['🤝 Нічия'],
+                ['📣 Допис для групи', '⚙️ Правила матчів'],
+                ['✏️ Хто грав', '🏠 Меню']
+            ]);
             expect(cardText).toMatch(/^⚽ <b>[^<]+<\/b>\n\n🏆 Як зіграли\?$/u);
             expect(saved).toMatch(/^⚽ <b>[^<]+<\/b>\n\n🏆 Записав: Червоні виграли\.$/u);
-            expect(savedLabels).toEqual([['↩️ Змінити результат'], ['✏️ Хто грав', '🏠 Меню']]);
+            expect(savedLabels).toEqual([
+                ['↩️ Змінити результат'],
+                ['📣 Допис для групи', '⚙️ Правила матчів'],
+                ['✏️ Хто грав', '🏠 Меню']
+            ]);
             expect(corrected.text).toContain('🏆 Записав: Сині виграли.');
             expect(ranks.map(row => row.rank)).toEqual([2, 1]);
             expect(learned.length).toBeGreaterThanOrEqual(12);
@@ -222,9 +231,9 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
                 .update(teamMember)
                 .set({ teamId: teams[1]?.id ?? '' })
                 .where(eq(teamMember.personId, moved?.personId ?? ''));
-            yield* admin.press(buttonData(card, '🏆 Червоні'));
+            yield* admin.press(buttonData(card, '🔴 Червоні'));
             const stale = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(team.ordinal);
-            yield* admin.press(buttonData(admin.screen(), '🏆 Червоні'));
+            yield* admin.press(buttonData(admin.screen(), '🔴 Червоні'));
             const fresh = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(team.ordinal);
 
             expect(stale.map(row => row.rank)).toEqual([null, null]);

@@ -3,14 +3,11 @@ import { requireSession } from '@rondo/core/sessions/session.service';
 import { guestsOf, joinCandidates, markedNoShows, waitingOf } from '@rondo/core/signups/roster.service';
 import { playersOf } from '@rondo/core/teams/draft-state';
 import { personNames } from '@rondo/core/teams/team-inputs';
-import { recordResult } from '@rondo/core/teams/team-result';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { fromShortId } from '../../utils/from-short-id.util';
-import { gameCardPage } from '../games.screen';
 import { menuText } from '../menu-text';
-import { showScreen } from '../show-screen';
 
 import { parseTeamsData, type TeamsTap } from './teams-callback';
 import { applyChange, hostGuestsInTeam } from './teams-changes';
@@ -19,6 +16,7 @@ import { handlePasteTap } from './teams-input';
 import { notifyRosterChange } from './teams-notify';
 import { homeColourTap, tierTap } from './teams-player';
 import { overviewScreen, publishAndShow } from './teams-publish';
+import { resultTap } from './teams-result';
 import {
     colourScreen,
     fullAsk,
@@ -146,30 +144,6 @@ const changeScreen = Effect.fn('Bot.teamsChange')(function* (user: MenuUser, tap
         screen: yield* changedScreen(user, tap, fresh),
         toast: change._tag === 'stale' ? teamsText(user.locale, 'changedByOther') : null
     };
-});
-
-const resultTap = Effect.fn('Bot.teamsResult')(function* (user: MenuUser, tap: TeamsTap, messageId: number) {
-    const isChoosing = tap.args[0] === 'c';
-    const winner = Number(tap.args[0]);
-    const recorded = isChoosing
-        ? true
-        : yield* recordResult({
-              communityId: user.communityId,
-              sessionId: tap.sessionId,
-              winner: winner > 0 ? winner : null,
-              actorPersonId: yield* actorOf(user),
-              now: user.now,
-              squad: tap.args[1] ?? null
-          }).pipe(
-              Effect.as(true),
-              Effect.catchTag('ActionFailedError', failure =>
-                  failure.failure.code === 'squad_changed' ? Effect.succeed(false) : Effect.fail(failure)
-              )
-          );
-    const card = yield* gameCardPage(user, tap.sessionId, null, { page: 0, isChoosing });
-    yield* showScreen(user.chatId, messageId, card);
-
-    return recorded ? Option.none<string>() : Option.some(teamsText(user.locale, 'squadChanged'));
 });
 
 const tapScreen = (user: MenuUser, view: EditorView, tap: TeamsTap) => {

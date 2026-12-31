@@ -3,9 +3,16 @@ export interface MenuButton {
     readonly callback_data: string;
 }
 
+interface AppButton {
+    readonly text: string;
+    readonly web_app: { readonly url: string };
+}
+
+export type ScreenButton = MenuButton | AppButton;
+
 export interface Screen {
     readonly text: string;
-    readonly keyboard: MenuButton[][];
+    readonly keyboard: ScreenButton[][];
 }
 
 export interface MenuUser {
