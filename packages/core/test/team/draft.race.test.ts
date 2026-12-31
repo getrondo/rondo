@@ -17,7 +17,8 @@ import { LineupPublishService } from '../../src/team/service/lineup-publish.serv
 import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
 import { TeamScheduleService } from '../../src/team/service/team-schedule.service.ts';
 import { swapPlayers } from '../../src/team/util/swap-players.util.ts';
-import { LocalPostgresLayer, ownerApproval, raceDatabaseUrl, linkGroup, seedGame } from '../../src/testing.ts';
+import { LocalPostgresLayer, raceDatabaseUrl, linkGroup, seedGame } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
 const proposalTime = new Date('2026-12-04T17:30:00Z');
 const kickoff = new Date('2026-12-04T18:30:00Z');

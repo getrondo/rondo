@@ -1,9 +1,13 @@
 import * as Layer from 'effect/Layer';
 
+import { ActionLayer } from '../../action/layer/action.layer.ts';
 import { AliasLayer } from '../../alias/layer/alias.layer.ts';
 import { ChatService } from '../../chat/service/chat.service.ts';
 import { PostDeliveryService } from '../../chat/service/post-delivery.service.ts';
 import { GroupSettingsService } from '../../community/service/group-settings.service.ts';
+import { GroupService } from '../../group/service/group.service.ts';
+import { HandSquadService } from '../../ingest/service/hand-squad.service.ts';
+import { IngestService } from '../../ingest/service/ingest.service.ts';
 import { PersonLayer } from '../../person/layer/person.layer.ts';
 import { RecordLayer } from '../../record/layer/record.layer.ts';
 import { ScheduleLayer } from '../../schedule/layer/schedule.layer.ts';
@@ -27,4 +31,9 @@ const signupServices = SignupLayer.pipe(Layer.provideMerge(PostDeliveryService.l
 
 const gameManagement = Layer.merge(RecordLayer, ScheduleLayer).pipe(Layer.provideMerge(signupServices));
 
-export const CoreLayer = TeamLayer.pipe(Layer.provideMerge(gameManagement));
+const teamServices = TeamLayer.pipe(Layer.provideMerge(gameManagement));
+
+const ingest = IngestService.layer.pipe(Layer.provideMerge(HandSquadService.layer));
+const actions = Layer.merge(ActionLayer, ingest).pipe(Layer.provideMerge(teamServices));
+
+export const CoreLayer = GroupService.layer.pipe(Layer.provideMerge(actions));

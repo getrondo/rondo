@@ -1,11 +1,11 @@
 import { DraftSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core';
-import { loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { DialogService } from '../dialog/service/dialog.service.ts';
 import { toShortId } from '../utils/to-short-id.util';
 
 import { gameCardScreen } from './games.screen';
@@ -48,7 +48,9 @@ export const showAfterSuccess = Effect.fn('Bot.showAfterSuccess')(function* <Fai
 });
 
 export const replyStale = Effect.fn('Bot.replyStale')(function* (user: MenuUser, messageId: number, revision: string) {
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const dialogService = yield* DialogService;
+
+    const state = yield* dialogService.load(user.tgUserId, user.now, 'stale');
     const done = state.pipe(
         Option.filter(row => row.messageId === messageId),
         Option.flatMap(row => decodeDone(row.draft)),

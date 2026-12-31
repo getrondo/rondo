@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { PollClosureService } from '@rondo/core';
-import { proposeAction } from '@rondo/core/actions/pending-action.service';
+import { ProposalService, PollClosureService } from '@rondo/core';
 import { seedGame } from '@rondo/core/testing';
 import { DbService, community, messageRef, pendingAction, session, telegramChat, telegramPoll } from '@rondo/db';
 import { refusal, interruptSend, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -62,6 +61,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 
     it.effect('closes an interrupted approval preview but keeps a request whose buttons may have arrived', () =>
         record(function* ({ recorder }) {
+            const proposalService = yield* ProposalService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('approval-deadline');
             yield* linkGroup(communityId, { chatId: -2301 });
@@ -71,7 +72,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
             const action = { _tag: 'forward_poll', sessionId, chatId: '-2302' } as const;
             const interrupt = (method: string) =>
                 Effect.gen(function* () {
-                    const actionId = yield* proposeAction({ communityId, tgUserId: 77n, action, summary: 'forward' });
+                    const actionId = yield* proposalService.propose({ communityId, tgUserId: 77n, action, summary: 'forward' });
                     yield* interruptSend(helper.press(`act:${actionId}:y`), method);
                     const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
 
@@ -87,11 +88,13 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 
     it.effect('shows a failure when the refreshed approval button could not be delivered', () =>
         record(function* ({ recorder }) {
+            const proposalService = yield* ProposalService;
+
             const { communityId, sessionId } = yield* seedGame('approval-refresh');
             yield* linkGroup(communityId, { chatId: -2303 });
             const preview = { html: 'old', targets: [{ chatId: '-2303', topicId: null }] };
             const action = { _tag: 'update_session', sessionId, localTime: '20:00', notify: true, preview } as const;
-            const actionId = yield* proposeAction({ communityId, tgUserId: 77n, action, summary: 'change' });
+            const actionId = yield* proposalService.propose({ communityId, tgUserId: 77n, action, summary: 'change' });
             const approver = conversation(recorder, adminNumbered(42));
             yield* conversation(recorder, player).press(`act:${actionId}:y`);
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));

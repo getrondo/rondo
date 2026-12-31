@@ -1,5 +1,4 @@
-import { PollClosureService, addMillis, ScheduleService } from '@rondo/core';
-import { removeActionTexts } from '@rondo/core/actions/remove-action-texts';
+import { ProposalService, PollClosureService, addMillis, ScheduleService } from '@rondo/core';
 import { DbService, assistantMessage, processedUpdate } from '@rondo/db';
 import { and, count, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -44,11 +43,13 @@ const closePolls = Effect.gen(function* () {
 });
 
 export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Date) {
+    const proposalService = yield* ProposalService;
+
     const scheduleService = yield* ScheduleService;
     const db = yield* DbService;
     const before = yield* Effect.all([
         isDone('expiry of proposals', tellExpired(now)),
-        isDone('removal of proposal texts', removeActionTexts(addMillis(now, -30 * dayMs)))
+        isDone('removal of proposal texts', proposalService.removeTexts(addMillis(now, -30 * dayMs)))
     ]);
     const games = yield* scheduleService
         .finishPast(addMillis(now, -finishAfterMs))

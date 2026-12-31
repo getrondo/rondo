@@ -1,11 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
-import { PollAudienceService, type SessionViewInterface, SessionService } from '@rondo/core';
-import { consumeAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
-import { isNoticeAction } from '@rondo/core/notify/notice-preview';
+import { isNoticeAction, PollAudienceService, type SessionViewInterface, SessionService } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { fromShortId } from '../../utils/from-short-id.util';
 import { gamesScreen } from '../games-list.screen';
 import { gameCardScreen, type RetryTarget } from '../games.screen';
@@ -157,7 +156,9 @@ const runGameAction = Effect.fn('Bot.runGameAction')(function* (
 });
 
 const confirmTap = Effect.fn('Bot.confirmGameTap')(function* (user: MenuUser, revision: string, notify: boolean, messageId: number) {
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const dialogService = yield* DialogService;
+
+    const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(
         Option.filter(row => row.messageId === messageId),
         Option.flatMap(row => decodeGameDraft(row.draft))
@@ -174,7 +175,7 @@ const confirmTap = Effect.fn('Bot.confirmGameTap')(function* (user: MenuUser, re
         return Option.none<string>();
     }
 
-    const consumed = yield* consumeAdminState(user.tgUserId, state.value.revision, user.now);
+    const consumed = yield* dialogService.consume(user.tgUserId, state.value.revision, user.now);
 
     if (Option.isNone(consumed)) {
         return yield* replyStale(user, messageId, revision);

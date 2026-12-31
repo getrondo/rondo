@@ -1,5 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import {
+    entriesOf,
     AliasService,
     type DirectoryInterface,
     gameDurationMinutes,
@@ -9,7 +10,6 @@ import {
     type EntryRowType,
     RosterService
 } from '@rondo/core';
-import { entriesOf } from '@rondo/core/roster/entries-of';
 import { lineupEntry, session, team, teamMember } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -216,14 +216,7 @@ const replaceEntries = Effect.fn('IngestTelegram.replaceEntries')(function* (
         );
     const requests = guestRequestEntries(context, directory, games);
     const entries = games.flatMap(({ sessionId, lineup }) =>
-        isDefined(lineup)
-            ? entriesOf(
-                  sessionId,
-                  lineup,
-                  directory,
-                  manual.filter(entry => entry.sessionId === sessionId)
-              )
-            : []
+        isDefined(lineup) ? entriesOf({ sessionId, lineup, directory, manual: manual.filter(entry => entry.sessionId === sessionId) }) : []
     );
 
     const rows = [...entries, ...requests.entries].map(entry => Object.assign(entry, sourceOf(otherChats, entry.messageId)));

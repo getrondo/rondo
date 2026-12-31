@@ -1,14 +1,13 @@
 import { isDefined } from '@rnw-community/shared';
 import { resolveLocale, type ActionSchema, type LocaleEnum } from '@rondo/contracts';
-import { text, plainText, TelegramAccountService } from '@rondo/core';
-import { decideAction, type DecisionOutcome } from '@rondo/core/actions/pending-action.service';
-import { clearAdminState } from '@rondo/core/menu/admin-state.repository';
+import { DecisionService, text, plainText, TelegramAccountService } from '@rondo/core';
 import { TelegramService, type CallbackQueryType, type UserType } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { actionContextFor } from '../context/action-context';
 import { editPrivate } from '../context/private-chat';
+import { DialogService } from '../dialog/service/dialog.service.ts';
 import { failureText } from '../menu/failure-text';
 import { gameCardScreen } from '../menu/games.screen';
 import { askApprover, noteOutcome, staysOpen } from '../menu/groups/approval';
@@ -19,9 +18,11 @@ import { openNewGameFrom } from '../menu/new-game/new-game.handler';
 import { handleRecordTap } from '../menu/record/record.handler';
 import { showScreen } from '../menu/show-screen';
 
+import type { DecisionOutcomeType } from '../approval/type/decision-outcome.type.ts';
+
 const actionData = /^act:([\da-f-]{36}):([eny])$/u;
 
-const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcome): string => {
+const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcomeType): string => {
     switch (outcome._tag) {
         case 'done': {
             return `${outcome.summary}\n\n${text(locale, 'done')}${staysOpen(locale, outcome.openIn)}`;
@@ -46,6 +47,8 @@ const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcome): string 
 const menuData = /^[cgmnt]:/u;
 
 const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query: CallbackQueryType, chatId: number, messageId: number) {
+    const dialogService = yield* DialogService;
+
     const telegramAccountService = yield* TelegramAccountService;
 
     const telegram = yield* TelegramService;
@@ -58,7 +61,7 @@ const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query:
 
     if (Option.isNone(user)) {
         const revoked = menuText(resolveLocale(query.from.language_code), 'revoked');
-        yield* clearAdminState(BigInt(query.from.id));
+        yield* dialogService.clear(BigInt(query.from.id));
         yield* answer(revoked);
         yield* showScreen(chatId, messageId, { text: revoked, keyboard: [] });
 
@@ -102,6 +105,8 @@ const openForChange = Effect.fn('Bot.openForChange')(function* (from: UserType, 
 });
 
 export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function* (query: CallbackQueryType) {
+    const decisionService = yield* DecisionService;
+
     const telegram = yield* TelegramService;
     const match = actionData.exec(query.data ?? '');
     const answer = telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id)).pipe(Effect.ignore);
@@ -129,7 +134,7 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
     yield* answer;
     const [, actionId = ''] = match;
     const isEdited = match[2] === 'e';
-    const outcome = yield* decideAction({
+    const outcome = yield* decisionService.decide({
         actionId,
         tgUserId,
         confirm: match[2] === 'y',

@@ -1,5 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import {
+    HandSquadService,
     AliasService,
     VoteLinkService,
     type TelegramSnapshotInterface,
@@ -7,7 +8,6 @@ import {
     NicknameMaskService,
     RosterService
 } from '@rondo/core';
-import { markUndecidedTeams } from '@rondo/core/roster/mark-undecided-teams';
 import { DbService } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
@@ -37,6 +37,8 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
     imported: ImportPlan,
     { fileSha256, snapshot: importedSnapshot, allowRemoval, acknowledgeLive }: LoadOptions
 ) {
+    const handSquadService = yield* HandSquadService;
+
     const voteLinkService = yield* VoteLinkService;
     const aliasService = yield* AliasService;
     const db = yield* DbService;
@@ -69,7 +71,7 @@ export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
             yield* aliasService.countOccurrences(communityId);
             const approved = yield* aliasService.applyApproved(communityId);
             const links = yield* voteLinkService.link(communityId, isDefined(config.otherChats));
-            yield* markUndecidedTeams(communityId);
+            yield* handSquadService.markUndecidedTeams(communityId);
             yield* rosterService.alignGuests(communityId);
             yield* removeUnusedNicknames(context);
             yield* personService.refreshNames(released);

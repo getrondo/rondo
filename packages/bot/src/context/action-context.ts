@@ -1,8 +1,6 @@
-import { TelegramAccountService, CommunityService } from '@rondo/core';
+import { TelegramAccountService, CommunityService, type ActionContextInterface } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-
-import type { ActionContext } from '@rondo/core/actions/action.model';
 
 export const actionContextFor = Effect.fn('Bot.actionContext')(function* (communityId: string, requester: bigint) {
     const communityService = yield* CommunityService;
@@ -18,5 +16,5 @@ export const actionContextFor = Effect.fn('Bot.actionContext')(function* (commun
         groupLocale: yield* communityService.groupLocaleOf(communityId),
         actorPersonId: yield* telegramAccountService.personIdOf(requester),
         requester
-    } satisfies ActionContext;
+    } satisfies ActionContextInterface;
 }, Effect.orDie);

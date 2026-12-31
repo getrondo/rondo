@@ -3,14 +3,20 @@ import { LocalPostgresLayer, raceDatabaseUrl, CoreTestLayer } from '@rondo/core/
 import { MockLanguageModelV4 } from 'ai/test';
 import * as Layer from 'effect/Layer';
 
+import { DialogService } from '../../src/dialog/service/dialog.service.ts';
+
 import { fixedClockLayer } from './fixed-clock';
 
 const silentModel = new MockLanguageModelV4({ doGenerate: async () => await Promise.reject(new Error('gateway down')) });
 
-export const menuTestLayer = Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(silentModel), fixedClockLayer);
+export const menuTestLayer = Layer.mergeAll(
+    DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)),
+    AiGateway.layerFor(silentModel),
+    fixedClockLayer
+);
 
 export const raceMenuLayer = Layer.mergeAll(
-    LocalPostgresLayer(raceDatabaseUrl),
+    DialogService.layer.pipe(Layer.provideMerge(LocalPostgresLayer(raceDatabaseUrl))),
 
     AiGateway.layerFor(silentModel),
     fixedClockLayer

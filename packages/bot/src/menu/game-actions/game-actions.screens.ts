@@ -1,5 +1,7 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import {
+    isNoticeAction,
+    NoticePreviewService,
     PollTemplateService,
     formatSessionLabel,
     minimumOf,
@@ -7,7 +9,6 @@ import {
     PollPostService,
     SessionService
 } from '@rondo/core';
-import { isNoticeAction, noticeOf } from '@rondo/core/notify/notice-preview';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 
@@ -29,6 +30,8 @@ import type { ActionSchema } from '@rondo/contracts';
 const full = buttonBudget(1);
 
 const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: SessionViewInterface, action: typeof ActionSchema.Type) {
+    const noticePreviewService = yield* NoticePreviewService;
+
     const pollTemplateService = yield* PollTemplateService;
 
     if (action._tag === 'forward_poll') {
@@ -43,7 +46,7 @@ const groupHtml = Effect.fn('Bot.groupHtml')(function* (user: MenuUser, game: Se
 
     if (isNoticeAction(action)) {
         const context = yield* actionContextFor(user.communityId, user.tgUserId);
-        const notice = action.preview ?? (yield* noticeOf(action, context));
+        const notice = action.preview ?? (yield* noticePreviewService.noticeOf(action, context));
 
         return `<blockquote>${notice.html}</blockquote>`;
     }

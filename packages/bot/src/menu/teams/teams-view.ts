@@ -13,11 +13,11 @@ import {
     TeamInputService,
     TeamScheduleService
 } from '@rondo/core';
-import { loadAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { showScreen } from '../show-screen';
 
 import { stackRows } from './teams-editor.screen';
@@ -108,6 +108,8 @@ export const showTeams = Effect.fn('Bot.showTeams')(function* (
     messageId: number | null,
     content: { readonly sessionId: string; readonly screen: Screen; readonly draft?: Partial<typeof DraftSchema.cases.teams.Type> }
 ) {
+    const dialogService = yield* DialogService;
+
     const shownId = yield* showScreen(user.chatId, messageId, { text: content.screen.text, keyboard: stackRows(content.screen.keyboard) });
     const draft: typeof DraftSchema.cases.teams.Type = {
         flow: 'teams',
@@ -117,14 +119,14 @@ export const showTeams = Effect.fn('Bot.showTeams')(function* (
         paste: null,
         ...content.draft
     };
-    const live = yield* loadAdminState(user.tgUserId, user.now);
+    const live = yield* dialogService.load(user.tgUserId, user.now);
     const isOtherFlow = Option.exists(live, row => row.messageId !== shownId && Option.isNone(decodeTeamsDraft(row.draft)));
 
     if (isOtherFlow) {
         return shownId;
     }
 
-    yield* saveAdminState({
+    yield* dialogService.save({
         tgUserId: user.tgUserId,
         communityId: user.communityId,
         messageId: shownId,

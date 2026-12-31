@@ -1,11 +1,11 @@
 import { isDefined } from '@rnw-community/shared';
 import { DraftSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core';
-import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { DialogService } from '../dialog/service/dialog.service.ts';
 import { fromShortId } from '../utils/from-short-id.util';
 
 import { handleGameTap } from './game-actions/game-actions.handler';
@@ -25,7 +25,9 @@ import type { MenuUser } from './screen.interface';
 const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.new);
 
 const navigate = Effect.fn('Bot.navigate')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
-    yield* clearAdminState(user.tgUserId, { messageId, now: user.now });
+    const dialogService = yield* DialogService;
+
+    yield* dialogService.clear(user.tgUserId, { messageId, now: user.now });
     const [, screen, id, page] = parts;
 
     const live = screen === 'ng' ? yield* liveDraftElsewhere(user, messageId) : Option.none();
@@ -97,8 +99,10 @@ const navigate = Effect.fn('Bot.navigate')(function* (user: MenuUser, parts: rea
 const sendingOps = new Set(['ok', 'sv']);
 
 const newGameTap = Effect.fn('Bot.newGameTap')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
+    const dialogService = yield* DialogService;
+
     const [, revision = '', op = '', arg = ''] = parts;
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeDraft(row.draft)));
 
     if (Option.isNone(state) || Option.isNone(draft) || state.value.messageId !== messageId) {

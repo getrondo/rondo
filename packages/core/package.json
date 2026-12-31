@@ -5,13 +5,7 @@
     "type": "module",
     "exports": {
         ".": "./src/index.ts",
-        "./testing": "./src/testing.ts",
-        "./actions/*": "./src/actions/*.ts",
-        "./live/*": "./src/live/*.ts",
-        "./menu/*": "./src/menu/*.ts",
-        "./notify/*": "./src/notify/*.ts",
-        "./roster/*": "./src/roster/*.ts",
-        "./community/chat-links": "./src/community/chat-links.ts"
+        "./testing": "./src/testing.ts"
     },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",

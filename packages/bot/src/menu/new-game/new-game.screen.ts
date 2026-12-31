@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { PollTemplateService, type PollTextInterface, refusedAsNone, minimumOf, SessionService } from '@rondo/core';
-import { describeAction, displayOfVenue } from '@rondo/core/actions/describe-action';
+import { ActionSummaryService, PollTemplateService, type PollTextInterface, refusedAsNone, minimumOf, SessionService } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -51,6 +50,8 @@ export const actionOf = (draft: typeof DraftSchema.cases.new.Type, announce: boo
 };
 
 const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type) {
+    const actionSummaryService = yield* ActionSummaryService;
+
     const pollTemplateService = yield* PollTemplateService;
     const sessionService = yield* SessionService;
 
@@ -60,7 +61,7 @@ const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: typeof 
         return yield* pollTemplateService.format(user.communityId, target, null);
     }
 
-    const display = yield* displayOfVenue(draft.venueId, user.communityId);
+    const display = yield* actionSummaryService.displayOfVenue(draft.venueId, user.communityId);
     const game = {
         localDate: draft.localDate ?? '',
         localTime: draft.localTime ?? '',
@@ -82,11 +83,13 @@ export const withSummary = Effect.fn('Bot.withSummary')(function* (
     draft: typeof DraftSchema.cases.new.Type,
     data: NewGameData
 ) {
+    const actionSummaryService = yield* ActionSummaryService;
+
     if (draft.view !== 'main') {
         return draft;
     }
 
-    return yield* describeAction(actionOf(draft, true, data), user.locale, user.communityId).pipe(
+    return yield* actionSummaryService.describe(actionOf(draft, true, data), user.locale, user.communityId).pipe(
         Effect.map(summary => ({ ...draft, summary })),
         Effect.catchTag('ActionFailedError', error =>
             Effect.succeed({

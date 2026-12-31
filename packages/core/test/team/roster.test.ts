@@ -80,7 +80,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
             );
             expect(row.version).toBe(13);
             expect(again.row).toEqual(row);
-            expect(logs.flat()).toEqual(['team_draft_invalid']);
+            expect(logs.flat()).toEqual(['team_draft_invalid', { sessionId }]);
         })
     );
 

@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { SignupService, type CoreServicesType, TelegramAccountService, ErasureService } from '@rondo/core';
-import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
+import { IngestService, SignupService, type CoreServicesType, TelegramAccountService, ErasureService } from '@rondo/core';
 import { LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig, seedGame } from '@rondo/core/testing';
 import { DbService, person, signup, telegramAccount, telegramAuthor } from '@rondo/db';
 import { eq, sql } from 'drizzle-orm';
@@ -17,12 +16,14 @@ const oldName = 'Old Secret';
 const newName = 'New Secret';
 
 const prepare = Effect.fn('test.prepare')(function* (id: bigint) {
+    const ingestService = yield* IngestService;
+
     const telegramAccountService = yield* TelegramAccountService;
 
     const slug = `erase-race-${performance.now()}`;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     const personId = yield* telegramAccountService.syncMember(communityId, { id, firstName: oldName }, 'active');
-    const message = ingestGroupMessage(communityId, seedConfig(slug), {
+    const message = ingestService.groupMessage(communityId, seedConfig(slug), {
         chatId: -1n,
         isMain: true,
         messageId: 1,

@@ -3,7 +3,7 @@ import * as Option from 'effect/Option';
 
 import { LineupPlanService } from '../../../src/team/service/lineup-plan.service.ts';
 import { LineupPublishService } from '../../../src/team/service/lineup-publish.service.ts';
-import { ownerApproval } from '../../../src/testing.ts';
+import { ownerApproval } from '../constant/owner-approval.constant.ts';
 
 export const publishPlanned = Effect.fn('test.publishPlanned')(function* (
     game: { readonly communityId: string; readonly sessionId: string },

@@ -1,6 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { proposeAction } from '@rondo/core/actions/pending-action.service';
+import { ActionSummaryService, ProposalService } from '@rondo/core';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, pendingAction, session, signup, telegramChat } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -51,6 +50,8 @@ const record = recordingTest(() => {
 layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of another admin', it => {
     it.effect('closes an unheard request when a poll lookup fails and lets the requester ask again', () =>
         record(function* ({ twoAdmins, sentTo }) {
+            const proposalService = yield* ProposalService;
+
             const db = yield* DbService;
             const { communityId, approver, helper } = yield* twoAdmins('approval-read-failure', 4297, -42_097);
             yield* approver.type('/newgame');
@@ -58,7 +59,7 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             yield* linkGroup(communityId, { chatId: -42_098, title: 'Second', purpose: 'other' });
             const [game] = yield* gamesOn(communityId, '2026-11-27');
             const action = { _tag: 'forward_poll', sessionId: game?.id ?? '', chatId: '-42098' } as const;
-            const propose = proposeAction({ communityId, tgUserId: 4298n, action, summary: 'forward' });
+            const propose = proposalService.propose({ communityId, tgUserId: 4298n, action, summary: 'forward' });
             const actionId = yield* propose;
             yield* helper.type('/menu');
             const before = sentTo(4297).length;
@@ -374,6 +375,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
 
     it.effect('fits the request into one message', () =>
         record(function* ({ twoAdmins, sentTo }) {
+            const proposalService = yield* ProposalService;
+
             const { helper, approver, communityId } = yield* twoAdmins('say-long', 4431, -44_031);
             const action = {
                 _tag: 'create_session' as const,
@@ -385,7 +388,12 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
                 announce: true,
                 chatId: '-44031'
             };
-            const actionId = yield* proposeAction({ communityId, tgUserId: 4432n, action, summary: `Гра\n\n${'<'.repeat(5000)}` });
+            const actionId = yield* proposalService.propose({
+                communityId,
+                tgUserId: 4432n,
+                action,
+                summary: `Гра\n\n${'<'.repeat(5000)}`
+            });
             yield* helper.type('/menu');
             yield* helper.press(`act:${actionId}:y`);
             const sent = String(sentTo(4431).at(-1)?.payload.text);
@@ -472,6 +480,9 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
 
     it.effect('drops what was proposed before the group was opened', () =>
         record(function* ({ twoAdmins, sentTo }) {
+            const actionSummaryService = yield* ActionSummaryService;
+            const proposalService = yield* ProposalService;
+
             const db = yield* DbService;
             const { approver, communityId } = yield* twoAdmins('switch-drain', 4321, -43_021);
             yield* linkGroup(communityId, { chatId: -43_021, title: 'Games', isPosting: false });
@@ -485,8 +496,8 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
                 announce: true,
                 chatId: '-43021'
             };
-            const summary = yield* describeAction(action, 'uk', communityId);
-            const actionId = yield* proposeAction({ communityId, tgUserId: 4321n, action, summary });
+            const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
+            const actionId = yield* proposalService.propose({ communityId, tgUserId: 4321n, action, summary });
             yield* approver.type('/menu');
             yield* approver.tap('👥 Групи');
             yield* approver.tap('Games');

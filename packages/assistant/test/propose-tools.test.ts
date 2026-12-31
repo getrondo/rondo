@@ -1,7 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { SessionService, TelegramAccountService } from '@rondo/core';
-import { decideAction } from '@rondo/core/actions/pending-action.service';
+import { DecisionService, SessionService, TelegramAccountService } from '@rondo/core';
 import { linkGroup, CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, pendingAction, personAlias } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -171,6 +170,8 @@ layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_00
 
     it.effect('stores the group and the topic of a poll, names them, and is refused when they changed', () =>
         recordTelegram(function* () {
+            const decisionService = yield* DecisionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('tools-place'));
             yield* linkGroup(communityId, { chatId: -9501, title: 'Games', topicId: 7 });
@@ -181,7 +182,7 @@ layer(Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model)), { timeout: 60_00
             });
             const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));
             yield* linkGroup(communityId, { chatId: -9501, title: 'Games', topicId: 8 });
-            const outcome = yield* decideAction({
+            const outcome = yield* decisionService.decide({
                 actionId: row?.id ?? '',
                 tgUserId: 42n,
                 confirm: true,

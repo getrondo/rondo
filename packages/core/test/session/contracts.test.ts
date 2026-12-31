@@ -8,8 +8,8 @@ import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { decideAction, proposeAction } from '../../src/actions/pending-action.service.ts';
-import { removeActionTexts } from '../../src/actions/remove-action-texts.ts';
+import { DecisionService } from '../../src/action/service/decision.service.ts';
+import { ProposalService } from '../../src/action/service/proposal.service.ts';
 import { VoteService } from '../../src/signup/service/vote.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedGame } from '../../src/testing/util/seed-game.util.ts';
@@ -49,10 +49,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('stored actions and ballots', it => {
 
     it.effect('refuses to silently drop an unknown field on a new proposal', () =>
         recordTelegram(function* () {
+            const proposalService = yield* ProposalService;
+
             const db = yield* DbService;
             const { sessionId, communityId } = yield* seedGame('strict-action');
             const action = { _tag: 'close_poll', sessionId, unrecognized: true } as const;
-            const result = yield* Effect.exit(proposeAction({ communityId, tgUserId: 7n, action, summary: 'close' }));
+            const result = yield* Effect.exit(proposalService.propose({ communityId, tgUserId: 7n, action, summary: 'close' }));
             expect(Exit.isFailure(result)).toBe(true);
             const rows = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));
             expect(rows).toStrictEqual([]);
@@ -61,16 +63,19 @@ layer(CoreTestLayer, { timeout: 60_000 })('stored actions and ballots', it => {
 
     it.effect('never runs a decided closure, even when cleanup retains every required field', () =>
         recordTelegram(function* () {
+            const proposalService = yield* ProposalService;
+            const decisionService = yield* DecisionService;
+
             const db = yield* DbService;
             const { sessionId, communityId } = yield* seedGame('decided');
             const action = { _tag: 'close_poll', sessionId } as const;
-            const actionId = yield* proposeAction({ communityId, tgUserId: 7n, action, summary: 'close' });
+            const actionId = yield* proposalService.propose({ communityId, tgUserId: 7n, action, summary: 'close' });
             yield* db.update(pendingAction).set({ status: 'rejected' }).where(eq(pendingAction.id, actionId));
-            yield* removeActionTexts(cutoff);
+            yield* proposalService.removeTexts(cutoff);
             const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
             expect(row?.payload).toStrictEqual(action);
             expect(row?.summary).toBe('');
-            const outcome = yield* decideAction({
+            const outcome = yield* decisionService.decide({
                 actionId,
                 tgUserId: 7n,
                 confirm: true,

@@ -1,8 +1,9 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, roleGrant } from '@rondo/db';
+import { adminState, DbService, roleGrant } from '@rondo/db';
 import { refusal, recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
+import * as Logger from 'effect/Logger';
 
 import { fromShortId } from '../src/utils/from-short-id.util';
 import { toShortId } from '../src/utils/to-short-id.util';
@@ -82,6 +83,26 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
             expect(unchanged).toBe(sends);
             expect(fallback).toBe(unchanged + 1);
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
+        })
+    );
+
+    it.effect('reports an unreadable draft once when a tap gets a stale reply', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { communityId } = yield* seedSeason('menu-invalid', { groupChatId: -3004, adminId: 304 });
+            const admin = conversation(recorder, adminNumbered(304));
+            yield* admin.type('/newgame');
+            const [row] = yield* db
+                .update(adminState)
+                .set({ draft: { obsolete: 'private value' } })
+                .where(eq(adminState.tgUserId, 304n))
+                .returning({ revision: adminState.revision });
+            const logs: unknown[] = [];
+            const logger = Logger.make(({ message }) => logs.push(message));
+            yield* admin.tap('+1').pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
+
+            expect(logs.flat()).toEqual(['dialog_draft_invalid', { communityId, revision: row?.revision }]);
+            expect(String(recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text)).toContain('застарів');
         })
     );
 

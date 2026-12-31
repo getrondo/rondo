@@ -16,6 +16,7 @@ import * as Option from 'effect/Option';
 import * as TestClock from 'effect/testing/TestClock';
 
 import { requestDeadline } from '../src/context/constant/request-deadline.constant.ts';
+import { DialogService } from '../src/dialog/service/dialog.service.ts';
 import { handleUpdate } from '../src/handle-update';
 
 import { groupPoll, keyboardOf } from './support/conversation';
@@ -128,7 +129,7 @@ const promoteIn = Effect.fn('test.promoteIn')(function* (chatId: number, communi
     return sessionId;
 });
 
-const testLayer = Layer.mergeAll(CoreTestLayer, AiGateway.layerFor(model));
+const testLayer = Layer.mergeAll(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), AiGateway.layerFor(model));
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();

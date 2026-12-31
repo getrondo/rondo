@@ -6,7 +6,8 @@ import * as Effect from 'effect/Effect';
 
 import { SessionService } from '../../src/session/service/session.service.ts';
 import { PollAudienceService } from '../../src/signup/service/poll-audience.service.ts';
-import { CoreTestLayer, ownerApproval, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { CoreTestLayer, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
 const second = { chatId: -7301n, topicId: null };
 

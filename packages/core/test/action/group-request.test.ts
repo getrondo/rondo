@@ -1,12 +1,14 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, session, telegramChat, telegramPoll } from '@rondo/db';
+import { DbService, pendingAction, session, telegramChat, telegramPoll } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
+import * as Logger from 'effect/Logger';
 
-import { setChatSwitch } from '../../src/community/chat-links.ts';
+import { GroupService } from '../../src/group/service/group.service.ts';
 import { CoreTestLayer, linkGroup, proposeAs } from '../../src/testing.ts';
+import { decidedAt } from '../@generic/constant/decided-at.constant.ts';
 import { actionRow } from '../@generic/util/action-row.util.ts';
-import { decide } from '../@generic/util/decide.util.ts';
+import { answerAs } from '../@generic/util/answer-as.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
@@ -24,15 +26,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('a request', it => {
             const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
             yield* db.insert(telegramPoll).values({ pollId: 'guard-time', chatId: -9071n, messageId: 71, sessionId, options: ['in'] });
             const moved = yield* ask(action);
-            yield* decide(moved, 9071n);
+            yield* answerAs(moved, 9071n, { now: decidedAt });
             const atKickoff = yield* actionRow(moved);
             yield* db.update(session).set({ startsAt: laterKickoff }).where(eq(session.id, sessionId));
-            const late = yield* decide(moved, 42n, lateConfirmation);
+            const late = yield* answerAs(moved, 42n, { now: lateConfirmation });
             yield* db.update(session).set({ startsAt: earlierKickoff }).where(eq(session.id, sessionId));
             const started = yield* ask(action);
-            yield* decide(started, 9071n);
+            yield* answerAs(started, 9071n, { now: decidedAt });
             const afterKickoff = yield* actionRow(started);
-            const intime = yield* decide(started, 42n, confirmationAt);
+            const intime = yield* answerAs(started, 42n, { now: confirmationAt });
 
             expect(atKickoff?.expiresAt.toISOString()).toBe('2026-12-04T18:00:00.000Z');
             expect(late._tag).toBe('expired');
@@ -43,21 +45,33 @@ layer(CoreTestLayer, { timeout: 60_000 })('a request', it => {
 
     it.effect('for another group survives the opening of this one', () =>
         helpedGroup(function* () {
+            const groupService = yield* GroupService;
+
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-drain', -9081, 9081);
             yield* linkGroup(communityId, { chatId: -9082, title: 'Second', purpose: 'other' });
             const here = yield* proposeAs(communityId, 42n, { _tag: 'announce_session', sessionId, chatId: '-9082' });
             const there = yield* proposeAs(communityId, 42n, { _tag: 'announce_session', sessionId, chatId: '-9081' });
             const person = yield* proposeAs(communityId, 42n, { _tag: 'create_person', displayName: 'X' });
-            yield* setChatSwitch({ communityId, chatId: -9082n, actorPersonId: null }, { isPosting: true });
+            const broken = yield* proposeAs(communityId, 42n, { _tag: 'create_person', displayName: 'Y' });
+            yield* db
+                .update(pendingAction)
+                .set({ payload: { obsolete: 'private value' } })
+                .where(eq(pendingAction.id, broken));
+            const logs: unknown[] = [];
+            const logger = Logger.make(({ message }) => logs.push(message));
+            yield* groupService
+                .setSwitch({ communityId, chatId: -9082n, actorPersonId: null }, { isPosting: true })
+                .pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
+            expect(logs.flat()).toEqual(['action_payload_invalid', { actionId: broken }]);
             const rows = yield* Effect.all(
-                Array.from([here, there, person], id => actionRow(id)),
+                Array.from([here, there, person, broken], id => actionRow(id)),
                 { concurrency: 1 }
             );
             const [second] = yield* db.select().from(telegramChat).where(eq(telegramChat.chatId, -9082n));
 
             expect(second?.isPosting).toBe(true);
-            expect(rows.map(row => row?.status)).toEqual(['expired', 'proposed', 'proposed']);
+            expect(rows.map(row => row?.status)).toEqual(['expired', 'proposed', 'proposed', 'proposed']);
         })
     );
 });

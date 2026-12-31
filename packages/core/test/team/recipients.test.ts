@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { describeAction } from '../../src/actions/describe-action.ts';
+import { ActionSummaryService } from '../../src/action/service/action-summary.service.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { ResultService } from '../../src/record/service/result.service.ts';
 import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts';
@@ -111,6 +111,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
 
     it.effect('shows in the assistant confirmation every destination, the exact post and that the result will be cleared', () =>
         recordLineup(function* () {
+            const actionSummaryService = yield* ActionSummaryService;
+
             const teamDraftService = yield* TeamDraftService;
             const resultService = yield* ResultService;
 
@@ -123,7 +125,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
                 { ordinal: 1, players: [...(teams[1] ?? [])].map(personId => ({ personId, displayName: '', isGk: false })) },
                 { ordinal: 2, players: [...(teams[0] ?? [])].map(personId => ({ personId, displayName: '', isGk: false })) }
             ]);
-            const summary = yield* describeAction(action, 'uk', game.communityId);
+            const summary = yield* actionSummaryService.describe(action, 'uk', game.communityId);
 
             expect(summary).toContain('Надішлю в «Group 1» і в «Group 2»:');
             expect(summary).toContain('Player0');

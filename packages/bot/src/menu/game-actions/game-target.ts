@@ -1,6 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { PollAudienceService, TelegramAccountService, CommunityService } from '@rondo/core';
-import { isNoticeAction } from '@rondo/core/notify/notice-preview';
+import { isNoticeAction, PollAudienceService, TelegramAccountService, CommunityService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { menuText } from '../menu-text';

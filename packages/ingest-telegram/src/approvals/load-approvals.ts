@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { AliasService, erasedName, NicknameMaskService, RosterService } from '@rondo/core';
-import { markUndecidedTeams } from '@rondo/core/roster/mark-undecided-teams';
+import { HandSquadService, AliasService, erasedName, NicknameMaskService, RosterService } from '@rondo/core';
 import { DbService, aliasLink, community, lineupEntry, person, personAlias, session, telegramAccount } from '@rondo/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -119,6 +118,8 @@ const overlapDates = Effect.fn('Approvals.overlapDates')(function* (communityId:
 });
 
 export const loadApprovals = Effect.fn('Approvals.loadApprovals')(function* ({ slug, rows, decidedAt }: Approvals) {
+    const handSquadService = yield* HandSquadService;
+
     const aliasService = yield* AliasService;
     const db = yield* DbService;
     return yield* db.withCommunityLock(
@@ -148,7 +149,7 @@ export const loadApprovals = Effect.fn('Approvals.loadApprovals')(function* ({ s
             }
 
             const pinned = yield* aliasService.applyApproved(communityId);
-            yield* markUndecidedTeams(communityId);
+            yield* handSquadService.markUndecidedTeams(communityId);
             yield* rosterService.alignGuests(communityId);
 
             return { rows: rows.length, stored, pinned, overlapDates: yield* overlapDates(communityId, rows) };

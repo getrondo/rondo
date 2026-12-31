@@ -1,0 +1,261 @@
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { ActionSchema, type ActionResultSchema } from '@rondo/contracts';
+import { DbService, pendingAction } from '@rondo/db';
+import { and, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import * as Context from 'effect/Context';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+
+import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
+import { addMillis } from '../../@generic/util/add-millis.util.ts';
+import { CommunityService } from '../../community/service/community.service.ts';
+import { GroupSettingsService } from '../../community/service/group-settings.service.ts';
+import { SessionService } from '../../session/service/session.service.ts';
+
+import { ActionSummaryService } from './action-summary.service.ts';
+import { ActionTargetService } from './action-target.service.ts';
+import { NoticePreviewService } from './notice-preview.service.ts';
+
+import type { ActionContextInterface } from '../interface/action-context.interface.ts';
+
+const confirmationWindowMs = 30 * 60_000;
+
+interface Review {
+    readonly context: ActionContextInterface;
+    readonly now: Date;
+}
+
+export class ProposalService extends Context.Service<ProposalService>()('@rondo/core/ProposalService', {
+    make: Effect.gen(function* () {
+        const targets = yield* ActionTargetService;
+        const previews = yield* NoticePreviewService;
+        const summaries = yield* ActionSummaryService;
+        const db = yield* DbService;
+        const communityService = yield* CommunityService;
+        const settings = yield* GroupSettingsService;
+        const sessions = yield* SessionService;
+
+        const read = Effect.fn('ProposalService.read')(function* ({
+            id,
+            payload
+        }: Pick<typeof pendingAction.$inferSelect, 'id' | 'payload'>) {
+            return yield* Schema.decodeUnknownEffect(ActionSchema)(payload).pipe(
+                Effect.tapError(() => Effect.logWarning('action_payload_invalid', { actionId: id })),
+                Effect.option
+            );
+        });
+
+        const propose = Effect.fn('ProposalService.propose')(function* (input: {
+            readonly communityId: string;
+            readonly tgUserId: bigint;
+            readonly action: typeof ActionSchema.Type;
+            readonly summary: string;
+            readonly now?: Date;
+            readonly windowMs?: number;
+        }) {
+            const now = input.now ?? (yield* DateTime.nowAsDate);
+            const payload = yield* Schema.encodeEffect(ActionSchema, { onExcessProperty: 'error' })(input.action).pipe(Effect.orDie);
+            const [row] = yield* db
+                .insert(pendingAction)
+                .values({
+                    communityId: input.communityId,
+                    requestedByTgUserId: input.tgUserId,
+                    kind: input.action._tag,
+                    payload,
+                    summary: input.summary,
+                    expiresAt: addMillis(now, input.windowMs ?? confirmationWindowMs)
+                })
+                .returning({ id: pendingAction.id });
+
+            return row?.id ?? '';
+        });
+
+        // A write to a group is decided by the approver alone, whoever prepared it
+        const passOn = Effect.fn('ProposalService.passOn')(function* (
+            proposed: typeof pendingAction.$inferSelect,
+            action: typeof ActionSchema.Type,
+            { context, now }: Review
+        ) {
+            const groups = isDefined(proposed.approverTgUserId) ? [] : yield* targets.groupsTouched(action, context);
+
+            if (!isNotEmptyArray(groups)) {
+                return null;
+            }
+
+            const { id, summary, requestedByTgUserId: requestedBy } = proposed;
+            const approver = yield* settings.approverOf(proposed.communityId).pipe(Effect.map(Option.getOrNull));
+
+            if (!isDefined(approver)) {
+                return yield* ActionFailedError.make({ failure: { code: 'no_approver' } });
+            }
+
+            if (approver.tgUserId === requestedBy) {
+                return null;
+            }
+
+            const existing = action._tag === 'create_session' ? yield* sessions.findSameGame({ ...action, ...context }) : Option.none();
+
+            if (Option.isSome(existing)) {
+                return yield* ActionFailedError.make({ failure: { code: 'game_exists', sessionId: existing.value } });
+            }
+
+            const kickoff = yield* targets.kickoffOf(action, context);
+            const expiresAt = isDefined(kickoff) && kickoff > now ? kickoff : addMillis(now, confirmationWindowMs);
+            const passed = yield* db
+                .update(pendingAction)
+                .set({ approverTgUserId: approver.tgUserId, expiresAt })
+                .where(and(eq(pendingAction.id, id), eq(pendingAction.status, 'proposed'), isNull(pendingAction.approverTgUserId)))
+                .returning({ id: pendingAction.id });
+
+            if (!isNotEmptyArray(passed)) {
+                return { _tag: 'missing' } as const;
+            }
+
+            const request = { actionId: id, action, summary, requestedBy, groups: groups.map(({ title }) => title), approver };
+            return { _tag: 'awaiting', request } as const;
+        });
+
+        // A request ends with the kick-off as it is now, and with the designation of its approver
+        const isRequestOver = Effect.fn('ProposalService.isRequestOver')(function* (
+            row: typeof pendingAction.$inferSelect,
+            action: typeof ActionSchema.Type,
+            { context, now }: Review
+        ) {
+            if (!isDefined(row.approverTgUserId)) {
+                return false;
+            }
+
+            const kickoff = yield* targets.kickoffOf(action, context);
+
+            const started = isDefined(kickoff) && row.createdAt < kickoff && kickoff <= now;
+
+            return started || !(yield* settings.isApproverOf(row.approverTgUserId, row.communityId));
+        });
+
+        // What the approver saw is out of date: they get it as it is now, with a ✅ of its own
+        const refresh = Effect.fn('ProposalService.refresh')(function* (
+            proposed: typeof pendingAction.$inferSelect,
+            action: typeof ActionSchema.Type,
+            { context, now }: Review
+        ) {
+            if (yield* isRequestOver(proposed, action, { context, now })) {
+                yield* db
+                    .update(pendingAction)
+                    .set({ status: 'expired', decidedAt: now })
+                    .where(and(eq(pendingAction.id, proposed.id), eq(pendingAction.status, 'proposed')));
+                return { _tag: 'expired' } as const;
+            }
+
+            if (!isDefined(proposed.approverTgUserId) || (yield* previews.isStillShown(action, context))) {
+                return null;
+            }
+
+            const approver = yield* settings.approverOf(proposed.communityId);
+            if (Option.isNone(approver)) {
+                return yield* ActionFailedError.make({ failure: { code: 'no_approver' } });
+            }
+
+            const { id, requestedByTgUserId: requestedBy, approverTgUserId, expiresAt } = proposed;
+            const replaced = yield* db
+                .update(pendingAction)
+                .set({ status: 'expired', result: { told: true } })
+                .where(and(eq(pendingAction.id, id), eq(pendingAction.status, 'proposed')))
+                .returning({ id: pendingAction.id });
+
+            if (!isNotEmptyArray(replaced)) {
+                return { _tag: 'missing' } as const;
+            }
+
+            const fresh = yield* previews.withNotice(action, context);
+            const summary = yield* summaries.describe(fresh, approver.value.locale, proposed.communityId);
+            const actionId = yield* propose({ communityId: proposed.communityId, tgUserId: requestedBy, action: fresh, summary, now });
+            yield* db.update(pendingAction).set({ approverTgUserId, expiresAt }).where(eq(pendingAction.id, actionId));
+            const older = sql`${id} in (${pendingAction.id}::text, ${pendingAction.result} ->> 'fresh')`;
+            const result = { told: true, fresh: actionId } satisfies typeof ActionResultSchema.Type;
+            yield* db.update(pendingAction).set({ result }).where(older);
+            const groups = (yield* targets.groupsTouched(fresh, context)).map(({ title }) => title);
+
+            return {
+                _tag: 'awaiting',
+                request: { actionId, action: fresh, summary, requestedBy, groups, approver: approver.value }
+            } as const;
+        });
+
+        const review = Effect.fn('ProposalService.review')(function* (
+            proposed: typeof pendingAction.$inferSelect,
+            action: typeof ActionSchema.Type,
+            input: Review
+        ) {
+            return yield* db.transaction(() =>
+                Effect.gen(function* () {
+                    return (yield* passOn(proposed, action, input)) ?? (yield* refresh(proposed, action, input));
+                })
+            );
+        });
+
+        // What was proposed for this group while the bot wrote only privately must be shown and approved again
+        const dropProposals = Effect.fn('ProposalService.dropProposals')(function* (communityId: string, chatId: bigint) {
+            const group = yield* communityService.mainGroupOf(communityId);
+            const proposed = yield* db
+                .select({ id: pendingAction.id, payload: pendingAction.payload })
+                .from(pendingAction)
+                .where(
+                    and(
+                        eq(pendingAction.communityId, communityId),
+                        eq(pendingAction.status, 'proposed'),
+                        ne(pendingAction.kind, 'close_poll')
+                    )
+                );
+
+            for (const row of proposed) {
+                const action = yield* read(row);
+                const touched = Option.isSome(action) ? yield* targets.groupsTouched(action.value, { communityId, group }) : [];
+
+                if (touched.some(chat => chat.chatId === chatId)) {
+                    yield* db
+                        .update(pendingAction)
+                        .set({ status: 'expired' })
+                        .where(and(eq(pendingAction.id, row.id), eq(pendingAction.status, 'proposed')));
+                }
+            }
+        });
+
+        const expireStale = Effect.fn('ProposalService.expireStale')(function* (now: Date) {
+            yield* db
+                .update(pendingAction)
+                .set({ status: 'expired' })
+                .where(and(eq(pendingAction.status, 'proposed'), lt(pendingAction.expiresAt, now)));
+        });
+
+        // Requests that ended without an answer, each handed out once to tell who asked
+        const takeExpired = Effect.fn('ProposalService.takeExpired')(function* () {
+            return yield* db
+                .update(pendingAction)
+                .set({ result: { told: true } })
+                .where(and(eq(pendingAction.status, 'expired'), isNotNull(pendingAction.approverTgUserId), isNull(pendingAction.result)))
+                .returning({ requestedBy: pendingAction.requestedByTgUserId, summary: pendingAction.summary });
+        });
+
+        const removeTexts = Effect.fn('ProposalService.removeTexts')(function* (createdBefore: Date) {
+            const kept = sql`(
+        select coalesce(jsonb_object_agg(key, value), '{}'::jsonb)
+        from jsonb_each(${pendingAction.payload})
+        where key in ('_tag', 'chatId', 'topicId', 'sessionId', 'closes')
+    )`;
+
+            yield* db
+                .update(pendingAction)
+                .set({ summary: '', payload: kept })
+                .where(
+                    and(ne(pendingAction.status, 'proposed'), ne(pendingAction.summary, ''), lt(pendingAction.createdAt, createdBefore))
+                );
+        });
+
+        return { read, propose, review, dropProposals, expireStale, takeExpired, removeTexts };
+    })
+}) {
+    static readonly layer = Layer.effect(ProposalService, ProposalService.make);
+}

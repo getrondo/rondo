@@ -98,12 +98,13 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
             return claimed?.token ?? null;
         });
 
-        const releasePublish = Effect.fn('LineupRepository.releasePublish')(
-            function* (sessionId: string, token: string) {
-                yield* db.update(teamDraft).set({ publishToken: null, publishAt: null }).where(ownPublish(sessionId, token));
-            },
-            Effect.catchCause(cause => Effect.logError('lineup_release_failed', causeCodes(cause)))
-        );
+        const releasePublish = Effect.fn('LineupRepository.releasePublish')(function* (sessionId: string, token: string) {
+            yield* db
+                .update(teamDraft)
+                .set({ publishToken: null, publishAt: null })
+                .where(ownPublish(sessionId, token))
+                .pipe(Effect.catchCause(cause => Effect.logError('lineup_release_failed', causeCodes(cause), { sessionId })));
+        });
 
         const interrupt = Effect.fn('LineupRepository.interrupt')(function* (sessionId: string, claims: readonly ClaimInterface[]) {
             for (const [index, { token, delivery }] of claims.entries()) {

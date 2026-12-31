@@ -104,7 +104,7 @@ The package root exports the service and the tables used outside the package. Th
 
 ## packages/core
 
-The package root exports the cross-workspace API. Layers 1–8 use the module layout. Later layers keep their folder exports until they move. Each domain module imports only from lower layers.
+All ten layers use the module layout. The only entry points are `.` for the cross-workspace API and `./testing` for fixtures and test layers. Each domain module imports only from lower layers.
 
 The `core` root module composes `CoreLayer`, its inferred service union and the two database test layers. The web runtime, scripts and tests supply the database at the edge. The `testing` module backs the public `./testing` entry so consumers never import from a test directory. Test helpers specific to core stay under `test`. The erase command lives in `script/erase.ts`.
 
@@ -128,6 +128,9 @@ The `core` root module composes `CoreLayer`, its inferred service union and the 
 | 7 | `record` | game entries and rules, results, ratings and player tiers |
 | 7 | `schedule` | reschedule, delete or finish a game and notify its groups |
 | 8 | `team` | assemble team inputs, propose and edit drafts, plan and publish line-ups |
+| 9 | `action` | describe, propose, approve and run admin actions |
+| 9 | `ingest` | read live group messages and store hand-posted squads |
+| 10 | `group` | link, unlink and move groups and change posting and mention switches |
 
 `post` owns the open-poll query used for suggestions. `person` owns names, and `lineup` owns the unsigned squad query and entry rows. The participation and erasure services each hide their internal SQL behind a private repository. Publishing and delivery claims share the same clock reading.
 
@@ -135,13 +138,9 @@ The `core` root module composes `CoreLayer`, its inferred service union and the 
 
 `RecordLayer` supplies `ResultService` to `GameRecordService` and the team editor. `ScheduleLayer` composes game changes, deletion, attendance and notices. `TeamLayer` uses a private `LineupRepository` for publication claims and squad writes. `LineupPasteService.parse` takes its message time from the Effect clock. Unreadable game entries, drafts and team settings produce a warning with a fixed code. Readers still skip the entry, rebuild the draft when opened or use the default settings.
 
-| Layer | Module | Responsibility | Takes |
-| --- | --- | --- | --- |
-| 9 | `action` | propose, approve and run admin actions | `actions`, `notify/notice-preview` |
-| 9 | `ingest` | live group messages and hand-posted squads | `live`, `roster/{store-lineup,entries-of,mark-undecided-teams}` |
-| 10 | `group` | link, unlink and move a group | `community/chat-links` |
+`ActionLayer` composes action summaries, targets, notice previews, proposals, decisions and execution. `DecisionService.decide` checks the proposal and its preview before running the action. An unreadable payload produces a warning with the action id. `IngestService.groupMessage` matches live messages to games and uses `HandSquadService` for posted squads.
 
-`group` stays apart from `community`, because `action` reads the community and `group` needs `action`. The state of an admin's open screen moves to `packages/bot`, its only user.
+`group` stays apart from `community` because `action` reads the community and `GroupService` asks `ProposalService` to expire affected proposals when posting is enabled. `GroupService.move` migrates chat references in one transaction. The bot owns the state of an admin's open screen.
 
 ## packages/telegram
 
@@ -172,7 +171,7 @@ Command line programs move to `script/`.
 | Module | Responsibility | May import |
 | --- | --- | --- |
 | `@generic` | private chat, screens, texts, labels, callback and short id codecs | — |
-| `dialog` | the open screen of an admin, from core `menu/admin-state*` | — |
+| `dialog` | `DialogService` stores the open screen and checks revisions when taking input or consuming a draft | — |
 | `notice` | tell owners and the approver | `@generic` |
 | `board` | answer the phone board | `@generic` |
 | `approval` | confirm, approve, outcome, poll preview | `notice` |

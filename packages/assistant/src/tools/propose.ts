@@ -1,8 +1,13 @@
-import { CommunityService, SessionService, TelegramAccountService, TeamService } from '@rondo/core';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { requireActionScope } from '@rondo/core/actions/execute-action';
-import { proposeAction } from '@rondo/core/actions/pending-action.service';
-import { withNotice } from '@rondo/core/notify/notice-preview';
+import {
+    ActionSummaryService,
+    ActionService,
+    ProposalService,
+    NoticePreviewService,
+    CommunityService,
+    SessionService,
+    TelegramAccountService,
+    TeamService
+} from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -33,18 +38,23 @@ const withPlace = Effect.fn('Assistant.withPlace')(function* (action: typeof Act
 
 export const propose = (scope: ToolScope, requested: typeof ActionSchema.Type) =>
     Effect.gen(function* () {
+        const actionService = yield* ActionService;
+        const noticePreviewService = yield* NoticePreviewService;
+        const actionSummaryService = yield* ActionSummaryService;
+        const proposalService = yield* ProposalService;
+
         const communityService = yield* CommunityService;
 
-        yield* requireActionScope(requested, scope.communityId);
+        yield* actionService.requireScope(requested, scope.communityId);
         const placed = yield* withPlace(requested, scope);
-        const action = yield* withNotice(placed, {
+        const action = yield* noticePreviewService.withNotice(placed, {
             communityId: scope.communityId,
             group: yield* communityService.mainGroupOf(scope.communityId),
             groupLocale: yield* communityService.groupLocaleOf(scope.communityId),
             requester: scope.tgUserId
         });
-        const summary = yield* describeAction(action, scope.locale, scope.communityId);
-        const actionId = yield* proposeAction({ communityId: scope.communityId, tgUserId: scope.tgUserId, action, summary });
+        const summary = yield* actionSummaryService.describe(action, scope.locale, scope.communityId);
+        const actionId = yield* proposalService.propose({ communityId: scope.communityId, tgUserId: scope.tgUserId, action, summary });
         scope.proposals.push({ actionId, summary });
 
         return { status: 'awaiting_admin_confirmation', summary };

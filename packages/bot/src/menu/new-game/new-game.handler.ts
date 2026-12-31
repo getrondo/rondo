@@ -1,17 +1,11 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { DraftSchema, type ActionSchema } from '@rondo/contracts';
-import {
-    clearAdminState,
-    consumeAdminState,
-    loadAdminState,
-    moveAdminMessage,
-    takeAwaiting
-} from '@rondo/core/menu/admin-state.repository';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { gameCardScreen } from '../games.screen';
 import { homeScreen } from '../home.screen';
 import { menuText } from '../menu-text';
@@ -31,7 +25,7 @@ import { showSelfReceipt } from './self-receipt';
 import { applyText } from './typed-input';
 
 import type { MenuUser } from '../screen.interface';
-import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
+import type { adminState } from '@rondo/db';
 
 const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.new);
 
@@ -48,6 +42,8 @@ const presentNewGame = Effect.fn('Bot.presentNewGame')(function* (
     data: NewGameData,
     at: { readonly messageId: number | null; readonly expected: number | null }
 ) {
+    const dialogService = yield* DialogService;
+
     const { messageId } = at;
     const minimum = draft.view === 'main' || isDefined(draft.minimum) ? draftMinimum(draft, data) : null;
     const prepared = yield* withSummary(user, { ...draft, minimum, targets: targetsOf(draft, data) }, data);
@@ -64,7 +60,7 @@ const presentNewGame = Effect.fn('Bot.presentNewGame')(function* (
     });
 
     if (shownId !== messageId) {
-        yield* moveAdminMessage(user.tgUserId, shownId, saved.value.revision);
+        yield* dialogService.moveMessage(user.tgUserId, shownId, saved.value.revision);
     }
 });
 
@@ -77,7 +73,9 @@ export const openNewGame = Effect.fn('Bot.openNewGame')(function* (user: MenuUse
 const clearOld = (user: MenuUser, messageId: number | null) => (isDefined(messageId) ? clearKeyboard(user.chatId, messageId) : Effect.void);
 
 export const liveDraftElsewhere = Effect.fn('Bot.liveDraftElsewhere')(function* (user: MenuUser, messageId: number) {
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const dialogService = yield* DialogService;
+
+    const state = yield* dialogService.load(user.tgUserId, user.now);
 
     return state.pipe(
         Option.filter(row => isDefined(row.messageId) && row.messageId !== messageId),
@@ -124,7 +122,9 @@ export const openNewGameFrom = Effect.fn('Bot.openNewGameFrom')(function* (
 });
 
 const reopenNewGame = Effect.fn('Bot.reopenNewGame')(function* (user: MenuUser) {
-    const state = yield* loadAdminState(user.tgUserId, user.now);
+    const dialogService = yield* DialogService;
+
+    const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeDraft(row.draft)));
 
     if (Option.isSome(draft)) {
@@ -202,11 +202,13 @@ const resultLines = Effect.fn('Bot.resultLines')(function* (user: MenuUser, draf
 
 const confirm = Effect.fn('Bot.confirmNewGame')(function* (
     user: MenuUser,
-    row: AdminStateRow,
+    row: typeof adminState.$inferSelect,
     draft: typeof DraftSchema.cases.new.Type,
     tap: { readonly withPoll: boolean; readonly messageId: number }
 ) {
-    const consumed = yield* consumeAdminState(user.tgUserId, row.revision, user.now);
+    const dialogService = yield* DialogService;
+
+    const consumed = yield* dialogService.consume(user.tgUserId, row.revision, user.now);
 
     if (Option.isNone(consumed)) {
         return yield* replyStale(user, tap.messageId, String(row.revision));
@@ -275,16 +277,18 @@ const confirm = Effect.fn('Bot.confirmNewGame')(function* (
 
 export const handleNewGameTap = Effect.fn('Bot.handleNewGameTap')(function* (
     user: MenuUser,
-    row: AdminStateRow,
+    row: typeof adminState.$inferSelect,
     draft: typeof DraftSchema.cases.new.Type,
     tap: { readonly op: string; readonly arg: string; readonly messageId: number }
 ) {
+    const dialogService = yield* DialogService;
+
     if (tap.op === 'ok' || tap.op === 'sv') {
         return yield* confirm(user, row, draft, { withPoll: tap.op === 'ok', messageId: tap.messageId });
     }
 
     if (tap.op === 'x') {
-        yield* clearAdminState(user.tgUserId, { messageId: tap.messageId, now: user.now });
+        yield* dialogService.clear(user.tgUserId, { messageId: tap.messageId, now: user.now });
         const home = yield* homeScreen(user);
         yield* showScreen(user.chatId, tap.messageId, home);
 
@@ -300,10 +304,12 @@ export const handleNewGameTap = Effect.fn('Bot.handleNewGameTap')(function* (
 
 export const handleNewGameInput = Effect.fn('Bot.handleNewGameInput')(function* (
     user: MenuUser,
-    row: AdminStateRow,
+    row: typeof adminState.$inferSelect,
     draft: typeof DraftSchema.cases.new.Type,
     input: TypedInput
 ) {
+    const dialogService = yield* DialogService;
+
     const data = yield* loadNewGameData(user);
     const placeInput = ['venue_name', 'map', 'address'].includes(draft.view);
     const outcome = placeInput ? null : applyText(draft, input.text ?? '', data);
@@ -312,7 +318,7 @@ export const handleNewGameInput = Effect.fn('Bot.handleNewGameInput')(function* 
         return false;
     }
 
-    const taken = yield* takeAwaiting(user.tgUserId, row.revision, user.now);
+    const taken = yield* dialogService.takeAwaiting(user.tgUserId, row.revision, user.now);
 
     if (Option.isNone(taken)) {
         return false;

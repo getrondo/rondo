@@ -1,5 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    ActionSummaryService,
+    DecisionService,
+    ProposalService,
     PollClosureService,
     formatSessionLabel,
     instantOf,
@@ -9,8 +12,6 @@ import {
     CommunityService,
     GroupSettingsService
 } from '@rondo/core';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { closeUnheard, proposeAction } from '@rondo/core/actions/pending-action.service';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { and, eq, gte, sql } from 'drizzle-orm';
@@ -48,6 +49,10 @@ const hasOffer = Effect.fn('Bot.hasClosureOffer')(function* (action: typeof Acti
 
 // The gate kept the poll of a game open: the approver gets one button that closes it, and nothing more is written
 export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: string, deletes: boolean) {
+    const actionSummaryService = yield* ActionSummaryService;
+    const proposalService = yield* ProposalService;
+    const decisionService = yield* DecisionService;
+
     const pollClosureService = yield* PollClosureService;
     const communityService = yield* CommunityService;
     const groupSettingsService = yield* GroupSettingsService;
@@ -79,9 +84,9 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
             ? { _tag: 'delete_session', sessionId, closes, isClosure: true }
             : { _tag: 'close_poll', sessionId, closes };
 
-        const summary = yield* describeAction(action, locale, communityId);
+        const summary = yield* actionSummaryService.describe(action, locale, communityId);
         const windowMs = isDeletion ? deletableMs : offerMs;
-        const propose = proposeAction({ communityId, tgUserId, action, summary, windowMs });
+        const propose = proposalService.propose({ communityId, tgUserId, action, summary, windowMs });
         const db = yield* DbService;
         const actionId = yield* db.withCommunityLock(
             { id: communityId },
@@ -96,14 +101,14 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
 
         // A deadline during a rate-limit wait must not block a fresh offer for 30 days
         const isDelivered = yield* sendTo(tgUserId, locale, () => ({ text: textIn(locale), keyboard: [[button]] })).pipe(
-            Effect.onError(() => closeUnheard(actionId).pipe(Effect.ignore))
+            Effect.onError(() => decisionService.closeUnheard(actionId).pipe(Effect.ignore))
         );
 
         if (isDelivered) {
             return;
         }
 
-        yield* closeUnheard(actionId);
+        yield* decisionService.closeUnheard(actionId);
     }
 
     // Without a button it is told once per game, and the job offers it again

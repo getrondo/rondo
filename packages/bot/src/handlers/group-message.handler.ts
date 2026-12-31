@@ -1,15 +1,16 @@
 import { isDefined } from '@rnw-community/shared';
 import { resolveLocale } from '@rondo/contracts';
 import {
+    IngestService,
     PollAudienceService,
     displayNameOf,
     VenueService,
     TelegramAccountService,
     CommunityService,
+    GroupService,
     AccessService,
     LineupDeliveryService
 } from '@rondo/core';
-import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
 import { TelegramService, type MessageType } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -49,6 +50,8 @@ const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: str
 });
 
 export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* (message: MessageType) {
+    const ingestService = yield* IngestService;
+    const groupService = yield* GroupService;
     const communityService = yield* CommunityService;
     const accessService = yield* AccessService;
     const telegramAccountService = yield* TelegramAccountService;
@@ -58,7 +61,7 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
     const body = message.text ?? message.caption;
 
     if (isDefined(message.migrate_to_chat_id)) {
-        yield* communityService.moveChat(BigInt(message.chat.id), BigInt(message.migrate_to_chat_id));
+        yield* groupService.move(BigInt(message.chat.id), BigInt(message.migrate_to_chat_id));
         yield* tellMoved(message.migrate_to_chat_id);
 
         return noFollowUp;
@@ -108,7 +111,7 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
         return noFollowUp;
     }
 
-    const result = yield* ingestGroupMessage(communityId, config.value, {
+    const result = yield* ingestService.groupMessage(communityId, config.value, {
         chatId: BigInt(message.chat.id),
         isMain: purpose === 'main',
         messageId: message.message_id,

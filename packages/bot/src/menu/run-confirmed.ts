@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { decideAction, proposeAction } from '@rondo/core/actions/pending-action.service';
+import { ActionSummaryService, DecisionService, ProposalService } from '@rondo/core';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
@@ -25,10 +24,20 @@ export const runConfirmed = Effect.fn('Bot.runConfirmed')(function* (
     action: typeof ActionSchema.Type,
     context: { readonly summary: string | null; readonly target: FailureTarget }
 ) {
+    const actionSummaryService = yield* ActionSummaryService;
+    const proposalService = yield* ProposalService;
+    const decisionService = yield* DecisionService;
+
     const db = yield* DbService;
-    const summary = context.summary ?? (yield* describeAction(action, user.locale, user.communityId));
-    const actionId = yield* proposeAction({ communityId: user.communityId, tgUserId: user.tgUserId, action, summary, now: user.now });
-    const outcome = yield* decideAction({
+    const summary = context.summary ?? (yield* actionSummaryService.describe(action, user.locale, user.communityId));
+    const actionId = yield* proposalService.propose({
+        communityId: user.communityId,
+        tgUserId: user.tgUserId,
+        action,
+        summary,
+        now: user.now
+    });
+    const outcome = yield* decisionService.decide({
         actionId,
         tgUserId: user.tgUserId,
         confirm: true,

@@ -1,7 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { SessionService } from '@rondo/core';
-import { describeAction } from '@rondo/core/actions/describe-action';
-import { proposeAction } from '@rondo/core/actions/pending-action.service';
+import { ActionSummaryService, ProposalService, SessionService } from '@rondo/core';
 import { DbService, membership, person, session, signup, telegramAccount, venue } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -73,6 +71,9 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
 
     it.effect('rejects, expires and refuses a foreign confirmation button', () =>
         record(function* ({ recorder }) {
+            const actionSummaryService = yield* ActionSummaryService;
+            const proposalService = yield* ProposalService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedSeason('assistant-buttons', { groupChatId: -8002, adminId: 1002 });
             const admin = conversation(recorder, adminNumbered(1002));
@@ -88,9 +89,9 @@ layer(menuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
                         title: null,
                         announce: false
                     };
-                    const summary = yield* describeAction(action, 'uk', communityId);
+                    const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
 
-                    return yield* proposeAction({ communityId, tgUserId: 1002n, action, summary });
+                    return yield* proposalService.propose({ communityId, tgUserId: 1002n, action, summary });
                 });
             const rejected = yield* propose('2026-12-12');
             yield* admin.press(`act:${rejected}:n`);

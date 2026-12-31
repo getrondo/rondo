@@ -9,16 +9,15 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { decideAction, proposeAction } from '../../src/actions/pending-action.service.ts';
 import { ChatService } from '../../src/chat/service/chat.service.ts';
-import { AccessService } from '../../src/community/service/access.service.ts';
-import { GroupSettingsService } from '../../src/community/service/group-settings.service.ts';
+import { ProposalService, DecisionService, AccessService, GroupSettingsService } from '../../src/index.ts';
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { NoticeService } from '../../src/schedule/service/notice.service.ts';
 import { SessionService } from '../../src/session/service/session.service.ts';
-import { CoreTestLayer, ownerApproval, linkGroup, proposeAs, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { CoreTestLayer, linkGroup, proposeAs, seedCommunity, seedConfig } from '../../src/testing.ts';
+import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
+import { answerAs } from '../@generic/util/answer-as.util.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
-import { decideAs } from '../@generic/util/decide-as.util.ts';
 
 import type { ApprovalType } from '../../src/chat/type/approval.type.ts';
 
@@ -162,6 +161,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
 
     it.effect('sends exactly the approved notice once to each destination and names the ones it missed', () =>
         record(function* ({ recorder }) {
+            const decisionService = yield* DecisionService;
+
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gate-notice-fc'));
             yield* linkGroup(communityId, { chatId: -8821, title: 'First' });
@@ -175,7 +176,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
             const refused = yield* confirmAsOwner(communityId, { _tag: 'update_session', sessionId, localTime: '19:30', notify: true });
             recorder.failures.delete('sendMessage');
             const before = recorder.calls.length;
-            const stale = yield* decideAction({
+            const stale = yield* decisionService.decide({
                 actionId,
                 tgUserId: 42n,
                 confirm: true,
@@ -205,6 +206,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
 layer(CoreTestLayer, { timeout: 60_000 })('a request to the approver', it => {
     it.effect('passes a group action to the approver, who alone decides it, and two for one game post one poll', () =>
         record(function* ({ sentTo }) {
+            const proposalService = yield* ProposalService;
+
             const accessService = yield* AccessService;
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
@@ -215,22 +218,22 @@ layer(CoreTestLayer, { timeout: 60_000 })('a request to the approver', it => {
             const sessionId = yield* gameOf(communityId, '2026-12-04');
             const first = yield* proposeAs(communityId, 8831n, { _tag: 'announce_session', sessionId });
             const second = yield* proposeAs(communityId, 8831n, { _tag: 'announce_session', sessionId });
-            const awaiting = yield* decideAs(first, 8831n);
-            const again = yield* decideAs(first, 8831n);
+            const awaiting = yield* answerAs(first, 8831n);
+            const again = yield* answerAs(first, 8831n);
             const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, first));
             const sentEarly = sentTo(-8831).length;
-            yield* decideAs(second, 8831n);
-            const done = yield* decideAs(first, 42n);
-            const twice = yield* decideAs(first, 42n);
-            const other = yield* decideAs(second, 42n);
-            const late = yield* proposeAction({
+            yield* answerAs(second, 8831n);
+            const done = yield* answerAs(first, 42n);
+            const twice = yield* answerAs(first, 42n);
+            const other = yield* answerAs(second, 42n);
+            const late = yield* proposalService.propose({
                 communityId,
                 tgUserId: 8831n,
                 action: { _tag: 'delete_session', sessionId },
                 summary: 'late'
             });
-            yield* decideAs(late, 8831n);
-            const expired = yield* decideAs(late, 42n, afterKickoffAt);
+            yield* answerAs(late, 8831n);
+            const expired = yield* answerAs(late, 42n, { now: afterKickoffAt });
 
             expect(awaiting).toMatchObject({ _tag: 'awaiting', request: { groups: ['Main'], requestedBy: 8831n } });
             expect(again._tag).toBe('missing');

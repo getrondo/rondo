@@ -1,12 +1,11 @@
 import { isDefined } from '@rnw-community/shared';
 import { AwaitingEnum } from '@rondo/contracts';
-import { TelegramAccountService, AccessService, CommunityService, GroupSettingsService } from '@rondo/core';
-import { linkChat, setChatSwitch, unlinkChat } from '@rondo/core/community/chat-links';
-import { clearAdminState, saveAdminState } from '@rondo/core/menu/admin-state.repository';
+import { GroupService, TelegramAccountService, AccessService, CommunityService, GroupSettingsService } from '@rondo/core';
 import { escapeHtml, TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
+import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { menuText } from '../menu-text';
 import { showScreen } from '../show-screen';
 
@@ -43,6 +42,10 @@ const liveChat = Effect.fn('Bot.liveChat')(function* (chatId: number) {
 });
 
 const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: string, tap: GroupTap) {
+    const groupService = yield* GroupService;
+
+    const dialogService = yield* DialogService;
+
     const groupSettingsService = yield* GroupSettingsService;
     const communityService = yield* CommunityService;
 
@@ -73,12 +76,12 @@ const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: strin
                 return yield* showScreen(user.chatId, messageId, askScreen(user.locale, known.value.chat, live.value.title));
             }
 
-            yield* linkChat({ ...chat, ...live.value });
+            yield* groupService.link({ ...chat, ...live.value });
 
             return yield* showGroup(user, tap, menuText(user.locale, 'groupLinked', { title }));
         }
         case 't': {
-            yield* saveAdminState({
+            yield* dialogService.save({
                 tgUserId: user.tgUserId,
                 communityId: user.communityId,
                 messageId,
@@ -93,12 +96,12 @@ const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: strin
             });
         }
         case 'k': {
-            yield* clearAdminState(user.tgUserId);
+            yield* dialogService.clear(user.tgUserId);
 
             return yield* showGroup(user, tap, '');
         }
         case 'u': {
-            yield* unlinkChat(chat);
+            yield* groupService.unlink(chat);
 
             return yield* showScreen(
                 user.chatId,
@@ -107,13 +110,13 @@ const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: strin
             );
         }
         case 'p1': {
-            yield* setChatSwitch(chat, { isPosting: true });
+            yield* groupService.setSwitch(chat, { isPosting: true });
 
             return yield* showGroup(user, tap, '');
         }
         case 'm0':
         case 'm1': {
-            yield* setChatSwitch(chat, { isMentioning: op === 'm1' });
+            yield* groupService.setSwitch(chat, { isMentioning: op === 'm1' });
 
             return yield* showGroup(user, tap, '');
         }
@@ -142,6 +145,8 @@ const leave = Effect.fn('Bot.leaveGroup')(function* (user: MenuUser, { chatId, m
 
 // Anyone may look and stop the bot, only the approver may let it into a group
 export const handleGroupTap = Effect.fn('Bot.handleGroupTap')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
+    const groupService = yield* GroupService;
+
     const groupSettingsService = yield* GroupSettingsService;
 
     const telegramAccountService = yield* TelegramAccountService;
@@ -167,7 +172,7 @@ export const handleGroupTap = Effect.fn('Bot.handleGroupTap')(function* (user: M
     const { ownerTgUserIds } = yield* AccessService;
 
     if (op === 'p' && args[0] === '0') {
-        yield* setChatSwitch(
+        yield* groupService.setSwitch(
             {
                 communityId: user.communityId,
                 chatId: BigInt(chatId),
