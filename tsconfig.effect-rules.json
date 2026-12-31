@@ -177,16 +177,7 @@
                             "packages/bot/test/update-shape.test.ts",
                             "packages/core/test/admin-actions.test.ts",
                             "packages/core/test/admin-state.race.test.ts",
-                            "packages/core/test/pending-action.test.ts",
-                            "packages/ingest-telegram/src/approvals/game-decisions.ts",
-                            "packages/ingest-telegram/src/approvals/parse-approvals.ts",
-                            "packages/ingest-telegram/src/ingest.effect.ts",
-                            "packages/ingest-telegram/src/parse/parse-snapshot.ts",
-                            "packages/ingest-telegram/src/parse/parse-telethon-export.ts",
-                            "packages/ingest-telegram/src/rehearsal/take-counts.ts",
-                            "packages/ingest-telegram/test/import-files.test.ts",
-                            "packages/ingest-telegram/test/rehearsal.test.ts",
-                            "packages/ingest-telegram/test/snapshot.test.ts"
+                            "packages/core/test/pending-action.test.ts"
                         ],
                         "options": {
                             "diagnosticSeverity": {
@@ -222,14 +213,7 @@
                             "packages/bot/test/teams-publish.test.ts",
                             "packages/bot/test/teams-width.test.ts",
                             "packages/core/test/live-ingest.test.ts",
-                            "packages/core/test/pending-action.test.ts",
-                            "packages/ingest-telegram/test/erase-person.race.test.ts",
-                            "packages/ingest-telegram/test/erase-person.test.ts",
-                            "packages/ingest-telegram/test/import-files.test.ts",
-                            "packages/ingest-telegram/test/live-cutoff.test.ts",
-                            "packages/ingest-telegram/test/load.test.ts",
-                            "packages/ingest-telegram/test/snapshot.test.ts",
-                            "packages/ingest-telegram/test/two-chats.test.ts"
+                            "packages/core/test/pending-action.test.ts"
                         ],
                         "options": {
                             "diagnosticSeverity": {
@@ -248,16 +232,7 @@
                             "packages/bot/test/update-shape.test.ts",
                             "packages/core/test/admin-actions.test.ts",
                             "packages/core/test/live-ingest.test.ts",
-                            "packages/core/test/pending-action.test.ts",
-                            "packages/ingest-telegram/src/approvals/game-decisions.ts",
-                            "packages/ingest-telegram/src/approvals/parse-approvals.ts",
-                            "packages/ingest-telegram/src/ingest.effect.ts",
-                            "packages/ingest-telegram/src/parse/parse-snapshot.ts",
-                            "packages/ingest-telegram/src/parse/parse-telethon-export.ts",
-                            "packages/ingest-telegram/src/rehearsal/take-counts.ts",
-                            "packages/ingest-telegram/test/import-files.test.ts",
-                            "packages/ingest-telegram/test/rehearsal.test.ts",
-                            "packages/ingest-telegram/test/snapshot.test.ts"
+                            "packages/core/test/pending-action.test.ts"
                         ],
                         "options": {
                             "diagnosticSeverity": {
@@ -266,7 +241,7 @@
                         }
                     },
                     {
-                        "include": ["packages/bot/test/update-shape.test.ts", "packages/ingest-telegram/test/import-files.test.ts"],
+                        "include": ["packages/bot/test/update-shape.test.ts"],
                         "options": {
                             "diagnosticSeverity": {
                                 "strictEffectProvide": "off"
@@ -291,14 +266,7 @@
                             "packages/bot/test/votes.test.ts",
                             "packages/core/test/admin-actions.test.ts",
                             "packages/core/test/admin-state.race.test.ts",
-                            "packages/core/test/live-ingest.test.ts",
-                            "packages/ingest-telegram/test/erase-person.race.test.ts",
-                            "packages/ingest-telegram/test/erase-person.test.ts",
-                            "packages/ingest-telegram/test/import-files.test.ts",
-                            "packages/ingest-telegram/test/load.test.ts",
-                            "packages/ingest-telegram/test/private-file.test.ts",
-                            "packages/ingest-telegram/test/snapshot.test.ts",
-                            "packages/ingest-telegram/test/two-chats.test.ts"
+                            "packages/core/test/live-ingest.test.ts"
                         ],
                         "options": {
                             "diagnosticSeverity": {

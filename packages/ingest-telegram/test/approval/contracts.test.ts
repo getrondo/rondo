@@ -1,11 +1,11 @@
-import { expect, it } from '@effect/vitest';
+import { it, expect } from '@effect/vitest';
 import { ApprovalRowSchema, GameDecisionRowSchema } from '@rondo/contracts';
 import { seedConfig } from '@rondo/core/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { parseGameDecisions } from '../../src/approvals/game-decisions.ts';
-import { parseApprovals } from '../../src/approvals/parse-approvals.ts';
+import { parseApprovals } from '../../src/approval/util/parse-approvals.util.ts';
+import { parseGameDecisions } from '../../src/approval/util/parse-game-decisions.util.ts';
 
 it.effect('reads approval rows with and without a source chat and writes the same operator lines', () =>
     Effect.gen(function* () {

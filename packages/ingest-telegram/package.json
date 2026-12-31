@@ -3,15 +3,12 @@
     "version": "0.0.0",
     "private": true,
     "type": "module",
-    "exports": {
-        "./*": "./src/*.ts"
-    },
     "scripts": {
         "test": "CI=false bun test --parallel=4 --timeout=60000 ./test",
-        "ingest": "bun --env-file=../../.env src/main.ts",
-        "rehearse": "bun --no-env-file src/rehearsal/rehearse.main.ts",
-        "groups": "bun --no-env-file src/groups/groups.main.ts",
-        "approvals": "bun --env-file=../../.env src/approvals/approvals.main.ts",
+        "ingest": "bun --env-file=../../.env script/ingest.ts",
+        "rehearse": "bun --no-env-file script/rehearse.ts",
+        "groups": "bun --no-env-file script/groups.ts",
+        "approvals": "bun --env-file=../../.env script/approvals.ts",
         "typecheck": "bun check --no-script . test"
     },
     "dependencies": {

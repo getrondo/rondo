@@ -41,7 +41,8 @@
                 "apps/web": "server",
                 "packages/assistant": "assistant",
                 "packages/core": "core",
-                "packages/lint": "plugin"
+                "packages/lint": "plugin",
+                "packages/ingest-telegram": "ingestion"
             },
             "packageDirections": {
                 "@rondo/web": [
@@ -71,7 +72,7 @@
                 "packages/assistant/src/testing.ts",
                 "packages/core/src/testing.ts"
             ],
-            "entryDirs": ["packages/db/script", "packages/telegram/script", "packages/core/script"],
+            "entryDirs": ["packages/db/script", "packages/telegram/script", "packages/core/script", "packages/ingest-telegram/script"],
             "kinds": [
                 "schema",
                 "table",
@@ -1006,22 +1007,10 @@
                 "packages/bot/test/second-group.test.ts",
                 "packages/bot/test/support/groups.ts",
                 "packages/bot/test/support/list-game.ts",
-                "packages/bot/test/votes.test.ts",
-                "packages/ingest-telegram/src/parse/parse-html-export.ts",
-                "packages/ingest-telegram/test/fixture.ts",
-                "packages/ingest-telegram/test/import-files.test.ts",
-                "packages/ingest-telegram/test/second-chat.test.ts",
-                "packages/ingest-telegram/test/squads.test.ts",
-                "packages/ingest-telegram/test/two-chats.test.ts"
+                "packages/bot/test/votes.test.ts"
             ],
             "rules": {
                 "max-params": "off"
-            }
-        },
-        {
-            "files": ["packages/ingest-telegram/test/snapshot.test.ts", "packages/ingest-telegram/test/two-chats.test.ts"],
-            "rules": {
-                "max-lines": "off"
             }
         },
         {
@@ -1032,9 +1021,7 @@
                 "packages/bot/src/menu/new-game/new-game.handler.ts",
                 "packages/bot/src/menu/record/record.handler.ts",
                 "packages/bot/src/menu/teams/teams.handler.ts",
-                "packages/bot/test/handle-update.test.ts",
-                "packages/ingest-telegram/src/ingest.effect.ts",
-                "packages/ingest-telegram/src/load/load-plan.ts"
+                "packages/bot/test/handle-update.test.ts"
             ],
             "rules": {
                 "import/max-dependencies": "off"
@@ -1045,28 +1032,10 @@
                 "packages/bot/src/menu/record/record.handler.ts",
                 "packages/bot/test/approvals.test.ts",
                 "packages/bot/test/maintenance.test.ts",
-                "packages/bot/test/support/conversation.ts",
-                "packages/ingest-telegram/src/approvals/load-approvals.ts",
-                "packages/ingest-telegram/src/extract/assemble-plan.ts",
-                "packages/ingest-telegram/src/load/load-community.ts",
-                "packages/ingest-telegram/test/extract.test.ts",
-                "packages/ingest-telegram/test/import-files.test.ts",
-                "packages/ingest-telegram/test/load.test.ts",
-                "packages/ingest-telegram/test/match-votes.test.ts",
-                "packages/ingest-telegram/test/rehearsal.test.ts",
-                "packages/ingest-telegram/test/second-chat.test.ts",
-                "packages/ingest-telegram/test/snapshot.test.ts",
-                "packages/ingest-telegram/test/squads.test.ts",
-                "packages/ingest-telegram/test/two-chats.test.ts"
+                "packages/bot/test/support/conversation.ts"
             ],
             "rules": {
                 "unicorn/consistent-function-scoping": "off"
-            }
-        },
-        {
-            "files": ["packages/ingest-telegram/src/ingest.effect.ts"],
-            "rules": {
-                "typescript/prefer-nullish-coalescing": "off"
             }
         },
         {
@@ -1105,7 +1074,7 @@
             }
         },
         {
-            "files": ["packages/bot/test/game-record.test.ts", "packages/ingest-telegram/test/erase-person.test.ts"],
+            "files": ["packages/bot/test/game-record.test.ts"],
             "plugins": ["vitest"],
             "rules": {
                 "vitest/no-standalone-expect": "off"
@@ -1148,12 +1117,7 @@
             }
         },
         {
-            "files": [
-                "packages/bot/test/flow-matrix.test.ts",
-                "packages/bot/test/season-simulation.test.ts",
-                "packages/ingest-telegram/test/match-votes.test.ts",
-                "packages/ingest-telegram/test/parse-json.test.ts"
-            ],
+            "files": ["packages/bot/test/flow-matrix.test.ts", "packages/bot/test/season-simulation.test.ts"],
             "plugins": ["vitest"],
             "rules": {
                 "vitest/no-conditional-in-test": "off"
@@ -1172,7 +1136,7 @@
             }
         },
         {
-            "files": ["apps/web/**", "packages/bot/**", "packages/ingest-telegram/**"],
+            "files": ["apps/web/**", "packages/bot/**"],
             "rules": {
                 "architecture/file-layout": "off",
                 "architecture/one-export-per-file": "off",
