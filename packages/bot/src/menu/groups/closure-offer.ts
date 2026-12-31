@@ -23,12 +23,11 @@ import { menuText } from '../menu-text';
 
 import { sendTo, tellOwners } from './tell';
 
-import type { Action } from '@rondo/core/actions/action.model';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
 
 const offerMs = 30 * 24 * 60 * 60_000;
 
-const hasOffer = Effect.fn('Bot.hasClosureOffer')(function* (action: Action, sessionId: string, tgUserId: bigint) {
+const hasOffer = Effect.fn('Bot.hasClosureOffer')(function* (action: typeof ActionSchema.Type, sessionId: string, tgUserId: bigint) {
     const db = yield* Db;
     const now = yield* DateTime.nowAsDate;
     const offers = yield* db
@@ -65,12 +64,12 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
     const linked = yield* linkedChatsOf(communityId);
     const isClosable = closes.chatIds.every(chatId => linked.some(chat => String(chat.chatId) === chatId));
     const approver = yield* approverOf(communityId).pipe(Effect.map(found => Option.getOrNull(found)));
-    const textIn = (locale: Locale) =>
+    const textIn = (locale: `${LocaleEnum}`) =>
         menuText(locale, 'openPollLeft', { label: escapeHtml(formatSessionLabel(locale, game.value)), where });
 
     if (isDefined(approver) && isClosable) {
         const { tgUserId, locale } = approver;
-        const action: Action = isDeletion
+        const action: typeof ActionSchema.Type = isDeletion
             ? { _tag: 'delete_session', sessionId, closes, isClosure: true }
             : { _tag: 'close_poll', sessionId, closes };
 
@@ -105,7 +104,7 @@ export const offerClosure = Effect.fn('Bot.offerClosure')(function* (sessionId: 
         return;
     }
 
-    const screenIn = (locale: Locale) => ({ text: textIn(locale), keyboard: [] });
+    const screenIn = (locale: `${LocaleEnum}`) => ({ text: textIn(locale), keyboard: [] });
     const isHeard = isDefined(approver) && !isClosable && (yield* sendTo(approver.tgUserId, approver.locale, screenIn));
 
     if (!isHeard) {

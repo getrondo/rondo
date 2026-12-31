@@ -1,9 +1,11 @@
 import { isDefined } from '@rnw-community/shared';
+import { DraftSchema } from '@rondo/contracts';
 import { adminState } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 
 import { addMillis } from '../utils/add-millis.util';
 
@@ -14,17 +16,23 @@ const lifetimeMs = 30 * 60_000;
 const gone = new Date(0);
 const nextRevision = sql`${adminState.revision} + 1`;
 
-const valuesOf = (input: AdminStateInput) => ({
-    communityId: input.communityId,
-    messageId: input.messageId,
-    awaiting: input.awaiting,
-    draft: input.draft ?? {},
-    expiresAt: addMillis(input.now, lifetimeMs)
+const encodeDraft = Schema.encodeEffect(DraftSchema, { onExcessProperty: 'error' });
+
+const valuesOf = Effect.fn('Core.adminStateValues')(function* (input: AdminStateInput) {
+    const draft = yield* encodeDraft(input.draft).pipe(Effect.orDie);
+
+    return {
+        communityId: input.communityId,
+        messageId: input.messageId,
+        awaiting: input.awaiting,
+        draft,
+        expiresAt: addMillis(input.now, lifetimeMs)
+    };
 });
 
 export const saveAdminState = Effect.fn('Core.saveAdminState')(function* (input: AdminStateInput) {
     const db = yield* Db;
-    const values = valuesOf(input);
+    const values = yield* valuesOf(input);
     const [row] = yield* db
         .insert(adminState)
         .values({ tgUserId: input.tgUserId, revision: 1, ...values })
@@ -36,9 +44,10 @@ export const saveAdminState = Effect.fn('Core.saveAdminState')(function* (input:
 
 export const replaceAdminState = Effect.fn('Core.replaceAdminState')(function* (input: AdminStateInput, expected: number) {
     const db = yield* Db;
+    const values = yield* valuesOf(input);
     const [row] = yield* db
         .update(adminState)
-        .set({ ...valuesOf(input), revision: nextRevision })
+        .set({ ...values, revision: nextRevision })
         .where(and(eq(adminState.tgUserId, input.tgUserId), eq(adminState.revision, expected)))
         .returning();
 

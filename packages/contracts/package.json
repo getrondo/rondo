@@ -1,0 +1,21 @@
+{
+    "name": "@rondo/contracts",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "test": "CI=false bun test --parallel=3 --timeout=60000 ./test",
+        "typecheck": "bun check --no-script . test"
+    },
+    "dependencies": {
+        "effect": "catalog:"
+    },
+    "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/bun": "catalog:"
+    }
+}

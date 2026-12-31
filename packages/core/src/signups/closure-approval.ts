@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { ClosesSchema } from '@rondo/contracts';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -7,7 +8,6 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { ClosesSchema, type Closes } from '../actions/action.model';
 import { approverOf } from '../community/group-settings';
 
 import { openPollOf } from './poll-chats';
@@ -44,7 +44,7 @@ export const closureApproval = Effect.fn('Core.closureApproval')(function* (sess
         )
         .orderBy(desc(pendingAction.decidedAt));
     const cancelled = decodeCloses(decided.find(({ kind }) => kind === 'cancel_session')?.payload);
-    const posted: Closes = {
+    const posted: typeof ClosesSchema.Type = {
         pollIds: [pollId],
         chatIds: decided.flatMap(entry => (entry.pollId === pollId && isDefined(entry.chatId) ? [entry.chatId] : []))
     };

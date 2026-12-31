@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { DraftSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
@@ -13,7 +14,6 @@ import { gameCardPage } from './games.screen';
 import { handleGroupTap } from './groups/groups.handler';
 import { homeScreen } from './home.screen';
 import { menuText } from './menu-text';
-import { DraftSchema } from './new-game/draft';
 import { continueNewGame, handleNewGameTap, liveDraftElsewhere, openNewGame } from './new-game/new-game.handler';
 import { postScreen, rulesScreen } from './record/record.screens';
 import { showScreen } from './show-screen';
@@ -22,7 +22,7 @@ import { handleTeamsTap } from './teams/teams.handler';
 
 import type { MenuUser } from './screen.interface';
 
-const decodeDraft = Schema.decodeUnknownOption(DraftSchema);
+const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.new);
 
 const navigate = Effect.fn('Bot.navigate')(function* (user: MenuUser, parts: readonly string[], messageId: number) {
     yield* clearAdminState(user.tgUserId, { messageId, now: user.now });

@@ -1,4 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
+import { CommunitySettingsSchema, GroupsFileSchema, resolveLocale } from '@rondo/contracts';
 import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
 import { community, telegramChat } from '@rondo/db/schema/org.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
@@ -8,41 +9,20 @@ import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 
 import { adminCommunityIds } from '../access/admin-access';
 import { ActionFailedError } from '../error/action-failed.error';
-import { resolveLocale } from '../i18n/locale';
 import { personIdOfTelegramUser } from '../identity/telegram-user';
 import { arePeopleOf } from '../people/people.service';
 
-const weekdayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+type KnownChat = (typeof GroupsFileSchema.Type)['chats'][number];
 
-const KnownChatSchema = Schema.Struct({
-    chatId: Schema.Int,
-    title: Schema.String,
-    purpose: Schema.Literals(['main', 'other']),
-    weekdays: Schema.Array(Schema.Literals(weekdayNames)),
-    topicId: Schema.optional(Schema.Int)
-});
-
-const isOneMain = Schema.makeFilter(
-    (chats: readonly (typeof KnownChatSchema.Type)[]) =>
-        new Set(chats.map(({ chatId }) => chatId)).size === chats.length && chats.filter(({ purpose }) => purpose === 'main').length <= 1
-);
-
-const GroupsSchema = Schema.Struct({ chats: Schema.Array(KnownChatSchema).check(isOneMain) });
-
-export const GroupsFileSchema = Schema.Struct({ slug: Schema.String, approverTgUserId: Schema.Int, ...GroupsSchema.fields });
-
-export type KnownChat = typeof KnownChatSchema.Type;
-
-const decodeSettings = Schema.decodeUnknownOption(Schema.Struct({ groups: GroupsSchema }));
+const weekdayNames = GroupsFileSchema.fields.chats.value.fields.weekdays.value.literals;
+const decodeSettings = Schema.decodeUnknownOption(CommunitySettingsSchema.mapFields(Struct.pick(['groups'])));
 
 const chatsIn = (settings: unknown): readonly KnownChat[] =>
-    decodeSettings(settings).pipe(
-        Option.map(({ groups }) => groups.chats),
-        Option.getOrElse(() => [])
-    );
+    decodeSettings(settings).pipe(Option.match({ onSome: ({ groups }) => groups?.chats ?? [], onNone: () => [] }));
 
 export const isUsualDay = ({ weekdays }: Pick<KnownChat, 'weekdays'>, weekday: number): boolean =>
     weekdays.some(name => weekdayNames[weekday] === name);

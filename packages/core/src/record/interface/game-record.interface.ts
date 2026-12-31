@@ -1,4 +1,5 @@
-import type { EntryBody, Field, Pair } from './entry-body.interface';
+import type { Field, Pair } from './entry-body.interface';
+import type { EntryBodySchema } from '@rondo/contracts';
 
 export interface RecordedGoal {
     readonly id: string;
@@ -23,7 +24,7 @@ export interface RecordedMatch {
 export interface Waiting {
     readonly entryId: string;
     readonly by: string;
-    readonly body: EntryBody;
+    readonly body: typeof EntryBodySchema.Type;
 }
 
 export interface GameRecord {

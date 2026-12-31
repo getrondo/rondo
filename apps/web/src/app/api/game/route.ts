@@ -5,9 +5,12 @@ import * as Effect from 'effect/Effect';
 import { postRoute } from '../../../server/post-route.ts';
 import { readJson } from '../../../server/read-json.ts';
 
+import type { BoardRefusalSchema } from '@rondo/contracts';
+
 export const maxDuration = 60;
 
-const refuse = (status: number, code: string) => Effect.succeed(Response.json({ code }, { status }));
+const refuse = (status: 400 | 401 | 409, code: (typeof BoardRefusalSchema.Type)['code']) =>
+    Effect.succeed(Response.json({ code }, { status }));
 
 export const POST = postRoute((request, runAfterwards) =>
     Effect.gen(function* () {

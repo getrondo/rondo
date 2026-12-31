@@ -1,4 +1,5 @@
-type CommandLocale = 'uk' | 'ru';
+import type { LocaleEnum } from '@rondo/contracts';
+type CommandLocale = `${LocaleEnum}`;
 
 interface BotCommandEntry {
     readonly command: string;

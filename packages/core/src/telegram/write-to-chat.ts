@@ -16,10 +16,10 @@ import { getSession } from '../sessions/session.service';
 import { pollChatsOf } from '../signups/poll-chats';
 import { topicOptions } from '../utils/topic-options.util';
 
-import type { Closes } from '../actions/action.model';
 import type { ChatButton } from '../interface/chat-button.interface';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { PollText } from '../interface/poll.interface';
+import type { ClosesSchema } from '@rondo/contracts';
 
 // Who allowed a write to a group: the approver with a ✅, or a switch of the group
 export type Approval =
@@ -27,7 +27,7 @@ export type Approval =
           readonly _tag: 'approver';
           readonly tgUserId: bigint;
           readonly expiresAt?: Date;
-          readonly closes?: Closes | undefined;
+          readonly closes?: typeof ClosesSchema.Type | undefined;
           readonly isClosure?: boolean | undefined;
       }
     | { readonly _tag: 'mention' }

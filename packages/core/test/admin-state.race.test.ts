@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined, isEmptyString } from '@rnw-community/shared';
+import { AwaitingEnum, type ActionSchema } from '@rondo/contracts';
 import { pendingAction, pollForward, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session, signup } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -22,8 +23,6 @@ import { linkGroup, ownerApproval } from '../src/testing/link-group';
 import { localPostgresLayer, raceDatabaseUrl } from '../src/testing/local-postgres.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
-import type { Action } from '../src/actions/action.model';
-
 const now = new Date('2026-11-25T08:00:00Z');
 const racers = 8;
 const rounds = 12;
@@ -39,7 +38,7 @@ const confirmAll = (actionIds: readonly string[]) =>
     );
 const menuGame = Effect.fn('test.menuGame')(function* (communityId: string, localTime: string) {
     const db = yield* Db;
-    const action: Action = {
+    const action: typeof ActionSchema.Type = {
         _tag: 'create_session',
         localDate: '2030-12-04',
         localTime,
@@ -76,12 +75,19 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
         Effect.gen(function* () {
             const { communityId } = yield* seedCommunity(seedConfig(`race-state-${performance.now()}`));
             const tgUserId = BigInt(Math.floor(performance.now()));
-            const saved = yield* saveAdminState({ tgUserId, communityId, messageId: 1, awaiting: 'time', draft: {}, now });
+            const saved = yield* saveAdminState({
+                tgUserId,
+                communityId,
+                messageId: 1,
+                awaiting: AwaitingEnum.GROUP_TOPIC,
+                draft: { chatId: 1 },
+                now
+            });
             const typed = yield* Effect.all(
                 Array.from({ length: racers }, () => takeAwaiting(tgUserId, saved.revision, now)),
                 { concurrency: 'unbounded' }
             );
-            const live = yield* saveAdminState({ tgUserId, communityId, messageId: 1, awaiting: null, draft: {}, now });
+            const live = yield* saveAdminState({ tgUserId, communityId, messageId: 1, awaiting: null, draft: { chatId: 1 }, now });
             const confirmed = yield* Effect.all(
                 Array.from({ length: racers }, () => consumeAdminState(tgUserId, live.revision, now)),
                 { concurrency: 'unbounded' }
@@ -96,7 +102,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
         Effect.gen(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-ok-${performance.now()}`));
-            const action: Action = {
+            const action: typeof ActionSchema.Type = {
                 _tag: 'create_session',
                 localDate: '2030-12-04',
                 localTime: '19:00',
@@ -165,7 +171,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
         Effect.gen(function* () {
             const db = yield* Db;
             const { communityId } = yield* seedCommunity(seedConfig(`race-same-${unique()}`));
-            const action: Action = {
+            const action: typeof ActionSchema.Type = {
                 _tag: 'create_session',
                 localDate: '2030-12-06',
                 localTime: '19:00',
@@ -214,14 +220,18 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin sta
             const { communityId } = yield* seedCommunity(seedConfig(`race-draft-${unique()}`));
             const tgUserId = BigInt(Math.floor(performance.now() * 10));
             const state = { tgUserId, communityId, messageId: 1, awaiting: null, now };
-            const loaded = yield* saveAdminState({ ...state, draft: { step: 0 } });
+            const loaded = yield* saveAdminState({ ...state, draft: { chatId: 0 } });
             const writes = yield* Effect.all(
-                Array.from({ length: racers }, (_, index) => replaceAdminState({ ...state, draft: { step: index + 1 } }, loaded.revision)),
+                Array.from({ length: racers }, (_, index) =>
+                    replaceAdminState({ ...state, draft: { chatId: index + 1 } }, loaded.revision)
+                ),
                 { concurrency: 'unbounded' }
             );
             const churn = yield* Effect.all(
                 Array.from({ length: racers }, (_, index) =>
-                    index % 2 === 0 ? saveAdminState({ ...state, draft: { step: index } }) : clearAdminState(tgUserId).pipe(Effect.as(null))
+                    index % 2 === 0
+                        ? saveAdminState({ ...state, draft: { chatId: index } })
+                        : clearAdminState(tgUserId).pipe(Effect.as(null))
                 ),
                 { concurrency: 'unbounded' }
             );

@@ -14,8 +14,8 @@ import { audienceOfDraft, destinationChoices, destinationTitles, isSelfAudience,
 import { candidatesOf, draftMinimum, placesOf } from './new-game.flow';
 
 import type { MenuButton } from '../screen.interface';
-import type { Draft, NewGameData, VenueChoice } from './draft';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { NewGameData, VenueChoice } from './draft';
+import type { DraftSchema, LocaleEnum } from '@rondo/contracts';
 
 type Rows = MenuButton[][];
 type ButtonOf = (text: string, op: string, arg?: string) => MenuButton;
@@ -31,16 +31,16 @@ const marked = (label: string, isCurrent: boolean): string => (isCurrent ? `✓ 
 export const venueLabel = (data: NewGameData, venueId: string | null): string =>
     data.venues.find(entry => entry.id === venueId)?.label ?? '—';
 
-const fitted = (locale: Locale, key: Parameters<typeof menuText>[1], titles: readonly string[]): string => {
+const fitted = (locale: `${LocaleEnum}`, key: Parameters<typeof menuText>[1], titles: readonly string[]): string => {
     const room = full - labelWidth(menuText(locale, key, { where: '' }));
 
     return menuText(locale, key, { where: fitLabel(quotedTitles(titles, locale), room) });
 };
 
-const addressLabel = (locale: Locale, name: string): string =>
+const addressLabel = (locale: `${LocaleEnum}`, name: string): string =>
     menuText(locale, 'addAddress', { name: fitLabel(name, full - labelWidth(menuText(locale, 'addAddress', { name: '' }))) });
 
-const postLabel = (draft: Draft, data: NewGameData, locale: Locale): string => {
+const postLabel = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`): string => {
     if (draft.uncertain) {
         return isSelfAudience(draft, data)
             ? menuText(locale, 'retrySendMe')
@@ -62,8 +62,8 @@ const postLabel = (draft: Draft, data: NewGameData, locale: Locale): string => {
 
 export const otherGameLabel = (
     data: NewGameData,
-    draft: Draft,
-    locale: Locale
+    draft: typeof DraftSchema.cases.new.Type,
+    locale: `${LocaleEnum}`
 ): { readonly label: string; readonly full: string; readonly cut: boolean } | null => {
     const other = candidatesOf(data).find(candidate => candidate.localDate !== draft.localDate);
 
@@ -84,14 +84,14 @@ export const otherGameLabel = (
     return { label: menuText(locale, 'otherGame', { what: `${when}${shortPlace}` }), full: `${when}${place}`, cut: shortPlace !== place };
 };
 
-const otherRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const otherRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     const other = candidatesOf(data).find(candidate => candidate.localDate !== draft.localDate);
     const label = otherGameLabel(data, draft, locale);
 
     return isDefined(other) && isDefined(label) ? [[button(label.label, 'a', other.localDate.replaceAll('-', ''))]] : [];
 };
 
-const mainRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const mainRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     const last = [
         ...(data.hasGroup ? [button(menuText(locale, 'where'), 'au')] : []),
         button(menuText(locale, 'manual'), 'm'),
@@ -121,10 +121,10 @@ const mainRows = (draft: Draft, data: NewGameData, locale: Locale, button: Butto
     ];
 };
 
-const venueButtons = (venues: readonly VenueChoice[], draft: Draft, button: ButtonOf) =>
+const venueButtons = (venues: readonly VenueChoice[], draft: typeof DraftSchema.cases.new.Type, button: ButtonOf) =>
     venues.map(venue => [button(fitLabel(marked(venue.name, venue.id === draft.venueId), full), 'vs', toShortId(venue.id))]);
 
-const dayRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const dayRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     const withToday = data.nowTime < (draft.localTime ?? '23:00');
     const days = dayChoices(data.history, data.today, { today: false }).toSorted();
     const today = withToday
@@ -146,7 +146,7 @@ const dayRows = (draft: Draft, data: NewGameData, locale: Locale, button: Button
     ];
 };
 
-const sizeRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const sizeRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     const known = placeSizes(data.history, draft.venueId).slice(0, 4);
     const current = placesOf(draft, data);
     const sizes = [...new Set([...(isDefined(draft.places) ? [draft.places] : []), ...(isNotEmptyArray(known) ? known : newPlaceSizes)])]
@@ -167,7 +167,7 @@ const sizeRows = (draft: Draft, data: NewGameData, locale: Locale, button: Butto
     ];
 };
 
-const destinationRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const destinationRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     const current = audienceOfDraft(draft, data).join(',');
 
     return destinationChoices(data).map(choice => {
@@ -183,7 +183,7 @@ const destinationRows = (draft: Draft, data: NewGameData, locale: Locale, button
     });
 };
 
-const placeRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const placeRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     const localDate = draft.localDate ?? data.today;
     const top = rankVenues(data.history, data.venues, localDate).slice(0, 3);
     const venue = data.venues.find(entry => entry.id === draft.venueId);
@@ -198,7 +198,7 @@ const placeRows = (draft: Draft, data: NewGameData, locale: Locale, button: Butt
     ];
 };
 
-const timesAhead = (draft: Draft, data: NewGameData): string[] => {
+const timesAhead = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): string[] => {
     const localDate = draft.localDate ?? data.today;
     const times = isDefined(draft.localTime)
         ? timeChoices(data.history, draft.venueId, localDate, draft.localTime)
@@ -207,9 +207,10 @@ const timesAhead = (draft: Draft, data: NewGameData): string[] => {
     return times.filter(time => localDate !== data.today || time > data.nowTime);
 };
 
-export const isLateToday = (draft: Draft, data: NewGameData): boolean => draft.view === 'time' && !isNotEmptyArray(timesAhead(draft, data));
+export const isLateToday = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): boolean =>
+    draft.view === 'time' && !isNotEmptyArray(timesAhead(draft, data));
 
-const listRows = (draft: Draft, data: NewGameData, locale: Locale, button: ButtonOf): Rows => {
+const listRows = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, locale: `${LocaleEnum}`, button: ButtonOf): Rows => {
     switch (draft.view) {
         case 'day': {
             return dayRows(draft, data, locale, button);
@@ -259,7 +260,12 @@ const listRows = (draft: Draft, data: NewGameData, locale: Locale, button: Butto
     }
 };
 
-export const newGameKeyboard = (draft: Draft, data: NewGameData, locale: Locale, revision: number): Rows => {
+export const newGameKeyboard = (
+    draft: typeof DraftSchema.cases.new.Type,
+    data: NewGameData,
+    locale: `${LocaleEnum}`,
+    revision: number
+): Rows => {
     const button: ButtonOf = (text, op, arg) => ({ text, callback_data: `n:${revision}:${op}${isDefined(arg) ? `:${arg}` : ''}` });
 
     if (draft.view === 'main') {

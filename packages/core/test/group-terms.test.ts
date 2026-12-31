@@ -22,11 +22,16 @@ import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
 import { actionRow, confirmAsOwner, decide, helped, linkGroup, ownerApproval, proposeAs, helpedGroup } from './support/helped-group';
 
-import type { Action } from '../src/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const decidedAt = new Date('2026-12-01T10:00:00Z');
 
-const cancelOf = (sessionId: string, notify = false): Action => ({ _tag: 'cancel_session', sessionId, reason: 'weather', notify });
+const cancelOf = (sessionId: string, notify = false): typeof ActionSchema.Type => ({
+    _tag: 'cancel_session',
+    sessionId,
+    reason: 'weather',
+    notify
+});
 
 const copyIn = Effect.fn('test.copyIn')(function* (sessionId: string, chatId: number) {
     const db = yield* Db;
@@ -246,7 +251,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('a closure of its own', it =
         Effect.gen(function* () {
             const { communityId, sessionId } = yield* helped('terms-names', -9281, 9281);
             yield* linkGroup(communityId, { chatId: -9282, purpose: 'other' });
-            const action: Action = {
+            const action: typeof ActionSchema.Type = {
                 _tag: 'publish_teams',
                 sessionId,
                 teams: [],

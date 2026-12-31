@@ -16,7 +16,7 @@ import { teamOf, teamsText, towardsTeam } from './teams-text';
 
 import type { MenuButton, MenuUser, Screen, ScreenButton } from '../screen.interface';
 import type { EditorView } from './teams-view.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 import type { PlannedDelivery } from '@rondo/core/teams/interface/publish.interface';
 
 const pageSize = 2;
@@ -67,12 +67,13 @@ const balanceKey = (balance: number) => {
 export const badgeAt = (view: Pick<EditorView, 'row'>, team: number): string =>
     badgeOfColour(view.row.state.colours[team])?.badge ?? `${team + 1}.`;
 
-export const teamAt = (locale: Locale, view: Pick<EditorView, 'row'>, team: number): string => teamName(locale, badgeAt(view, team), team);
+export const teamAt = (locale: `${LocaleEnum}`, view: Pick<EditorView, 'row'>, team: number): string =>
+    teamName(locale, badgeAt(view, team), team);
 
 export const nameOf = (view: Pick<EditorView, 'inputs'>, personId: string): string =>
     view.inputs.members.find(member => member.personId === personId)?.displayName ?? '?';
 
-const fixedColourName = (locale: Locale, view: EditorView, personId: string): string | null => {
+const fixedColourName = (locale: `${LocaleEnum}`, view: EditorView, personId: string): string | null => {
     const badge = badgeOfColour(view.inputs.affinities.get(personId)?.fixed);
 
     return isDefined(badge) ? teamName(locale, badge.badge, 0) : null;
@@ -84,7 +85,7 @@ export const isUnsure = (delivery: PlannedDelivery): boolean => delivery.stored 
 
 export const ticketOf = (delivery: PlannedDelivery): string => (delivery.token ?? '').slice(0, 8);
 
-export const whereOf = (locale: Locale, deliveries: readonly Destination[], form: 'to' | 'at'): string =>
+export const whereOf = (locale: `${LocaleEnum}`, deliveries: readonly Destination[], form: 'to' | 'at'): string =>
     deliveries
         .map(delivery =>
             delivery.chatId > 0n
@@ -93,7 +94,7 @@ export const whereOf = (locale: Locale, deliveries: readonly Destination[], form
         )
         .join(teamsText(locale, 'and'));
 
-export const sendLabel = (locale: Locale, deliveries: readonly PlannedDelivery[], isUpdate: boolean): string => {
+export const sendLabel = (locale: `${LocaleEnum}`, deliveries: readonly PlannedDelivery[], isUpdate: boolean): string => {
     if (isUpdate && deliveries.every(delivery => delivery.chatId > 0n)) {
         return teamsText(locale, 'updateMe');
     }
@@ -105,7 +106,7 @@ export const sendLabel = (locale: Locale, deliveries: readonly PlannedDelivery[]
     return teamsText(locale, isUpdate ? 'updateTo' : 'sendTo', { where: whereOf(locale, deliveries, 'to') });
 };
 
-export const queueLine = (locale: Locale, waiting: readonly string[]): string[] =>
+export const queueLine = (locale: `${LocaleEnum}`, waiting: readonly string[]): string[] =>
     isNotEmptyArray(waiting)
         ? [teamsText(locale, 'queue', { names: escapeHtml(waiting.map((name, index) => `${index + 1}. ${name}`).join(', ')) })]
         : [];
@@ -245,10 +246,10 @@ const pageRow = (user: MenuUser, view: EditorView): MenuButton[][] => {
     ];
 };
 
-const teamOfAt = (locale: Locale, view: EditorView, team: number): string =>
+const teamOfAt = (locale: `${LocaleEnum}`, view: EditorView, team: number): string =>
     teamOf(locale, badgeAt(view, team), teamAt(locale, view, team));
 
-const countsOf = (locale: Locale, view: EditorView, counts: readonly number[]): string =>
+const countsOf = (locale: `${LocaleEnum}`, view: EditorView, counts: readonly number[]): string =>
     counts.map((count, team) => `${teamOfAt(locale, view, team)} ${count}`).join(', ');
 
 const keepersLine = (user: MenuUser, view: EditorView): string[] => {

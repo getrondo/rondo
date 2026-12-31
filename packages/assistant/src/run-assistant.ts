@@ -10,14 +10,14 @@ import { AiGateway } from './service/ai-gateway.service';
 import { buildTools, type ToolRunner } from './tools/build-tools';
 
 import type { ToolScope } from './tools/propose';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 import type { Db } from '@rondo/db/service/db.service';
 import type { Telegram } from '@rondo/telegram/service/telegram.service';
 
 export interface AssistantRequest {
     readonly communityId: string;
     readonly tgUserId: bigint;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly prompt: PromptContext;
     readonly userText: string;
 }

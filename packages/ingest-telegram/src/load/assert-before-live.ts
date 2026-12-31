@@ -7,10 +7,10 @@ import * as Effect from 'effect/Effect';
 
 import { LiveCommunityError } from '../error/live-community.error';
 
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 export const assertBeforeLive = Effect.fn('IngestTelegram.assertBeforeLive')(function* (
-    { slug, timeZone }: CommunityConfig,
+    { slug, timeZone }: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     dates: readonly string[],
     isAcknowledged: boolean
 ) {

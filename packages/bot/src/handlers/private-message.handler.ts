@@ -1,8 +1,8 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { clearHistory } from '@rondo/assistant/history/conversation.repository';
 import { runAssistant } from '@rondo/assistant/run-assistant';
+import { DraftSchema, resolveLocale } from '@rondo/contracts';
 import { communityProfile } from '@rondo/core/community/community.repository';
-import { resolveLocale } from '@rondo/core/i18n/locale';
 import { text } from '@rondo/core/i18n/messages';
 import { displayNameOf, ensureMembership, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
 import { clearAdminState, loadAdminState } from '@rondo/core/menu/admin-state.repository';
@@ -19,7 +19,6 @@ import { handleGameInput } from '../menu/game-actions/card-input';
 import { gamesScreen } from '../menu/games-list.screen';
 import { homeScreen, startScreen } from '../menu/home.screen';
 import { menuUserOf } from '../menu/menu-user';
-import { DraftSchema } from '../menu/new-game/draft';
 import { handleNewGameInput, openNewGame, showNotUnderstood } from '../menu/new-game/new-game.handler';
 import { showScreen } from '../menu/show-screen';
 
@@ -28,7 +27,7 @@ import type { Message } from '@rondo/telegram/webhook/telegram-update.model';
 
 const telegramMessageLimit = 4000;
 const commandPattern = /^\/(\w+)(?:@\w+)?/u;
-const decodeDraft = Schema.decodeUnknownOption(DraftSchema);
+const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.new);
 
 const commandScreen = (user: MenuUser, command: string, firstName: string) => {
     if (command === 'games') {

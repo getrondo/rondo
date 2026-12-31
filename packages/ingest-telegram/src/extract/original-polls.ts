@@ -4,7 +4,7 @@ import { extractPoll, makeVenueMatcher } from '@rondo/core/extract/extract-poll'
 import * as Option from 'effect/Option';
 
 import type { ChatContent } from '../interface/chat-content.interface';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 import type { PollFact } from '@rondo/core/extract/fact.model';
 
 interface OriginalPoll {
@@ -13,7 +13,10 @@ interface OriginalPoll {
 }
 
 // Polls first posted in another chat: its post and rules decide the day and whether it is a game, also for later copies
-export const originalPolls = (config: CommunityConfig, chats: readonly ChatContent[]): ReadonlyMap<string, OriginalPoll> => {
+export const originalPolls = (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
+    chats: readonly ChatContent[]
+): ReadonlyMap<string, OriginalPoll> => {
     const venueOf = makeVenueMatcher(config);
     const posts = chats.flatMap(({ messages, snapshot }, place) =>
         messages.flatMap(message => {

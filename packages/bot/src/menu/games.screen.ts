@@ -25,17 +25,17 @@ import { recordRows } from './record/record.screens';
 import { teamsData } from './teams/teams-callback';
 
 import type { MenuButton, MenuUser, Screen } from './screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
 const namesPerPage = 8;
 const full = buttonBudget(1);
 
-const closedText: Readonly<Record<Locale, Readonly<Record<string, string>>>> = {
+const closedText: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, string>>>> = {
     uk: { played: 'Зіграно', cancelled: 'Скасовано', moved: 'Перенесено' },
     ru: { played: 'Сыграно', cancelled: 'Отменено', moved: 'Перенесено' }
 };
 
-export const navRow = (locale: Locale, back: string): MenuButton[] => [
+export const navRow = (locale: `${LocaleEnum}`, back: string): MenuButton[] => [
     { text: menuText(locale, 'back'), callback_data: back },
     { text: menuText(locale, 'home_'), callback_data: 'm:h' }
 ];

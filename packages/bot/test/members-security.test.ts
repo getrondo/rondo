@@ -18,7 +18,7 @@ import { advanceNow } from './support/fixed-clock';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const recorder = makeRecorder();
 const member = { id: 9901, is_bot: false as const, first_name: 'Member', language_code: 'ru' };
@@ -78,7 +78,7 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             const stranger = conversation(recorder, member);
             const propose = (localDate: string) =>
                 Effect.gen(function* () {
-                    const action: Action = {
+                    const action: typeof ActionSchema.Type = {
                         _tag: 'create_session',
                         localDate,
                         localTime: '10:00',

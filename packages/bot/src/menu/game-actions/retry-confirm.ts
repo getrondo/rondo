@@ -10,7 +10,7 @@ import { showScreen } from '../show-screen';
 import { showConfirm } from './show-confirm';
 
 import type { MenuUser } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
 export const confirmRetry = Effect.fn('Bot.confirmRetry')(function* (
@@ -20,7 +20,7 @@ export const confirmRetry = Effect.fn('Bot.confirmRetry')(function* (
     messageId: number
 ) {
     const [, op = '', , arg = '', topic = ''] = parts;
-    const chosen: Action =
+    const chosen: typeof ActionSchema.Type =
         op === 'pam'
             ? { _tag: 'announce_session', sessionId: game.id, chatId: String(user.tgUserId) }
             : {

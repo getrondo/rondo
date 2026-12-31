@@ -4,6 +4,8 @@
     "private": true,
     "type": "module",
     "exports": {
+        "./board/phone": "./src/board/phone.ts",
+        "./testing/seed-community": "./src/testing/seed-community.ts",
         "./*": "./src/*.ts"
     },
     "scripts": {
@@ -14,6 +16,7 @@
     "dependencies": {
         "@effect/platform-node": "catalog:",
         "@rnw-community/shared": "catalog:",
+        "@rondo/contracts": "workspace:*",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",
         "drizzle-orm": "catalog:",

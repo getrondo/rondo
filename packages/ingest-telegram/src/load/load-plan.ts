@@ -22,7 +22,7 @@ import { maskErased } from './mask-plan';
 import { removeUnusedNicknames } from './remove-unused-nicknames';
 
 import type { ImportPlan } from '../extract/assemble-plan';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 import type { TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
 
 interface LoadOptions {
@@ -33,7 +33,7 @@ interface LoadOptions {
 }
 
 export const loadPlan = Effect.fn('IngestTelegram.loadPlan')(function* (
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     imported: ImportPlan,
     { fileSha256, snapshot: importedSnapshot, allowRemoval, acknowledgeLive }: LoadOptions
 ) {

@@ -2,7 +2,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 
 import type { Pair } from './interface/entry-body.interface';
 import type { RecordedMatch } from './interface/game-record.interface';
-import type { DrawRule } from './interface/game-rules.interface';
+import type { DrawRuleEnum } from '@rondo/contracts';
 
 export type NextTeams =
     | { readonly kind: 'pair'; readonly teams: Pair }
@@ -22,7 +22,7 @@ const streakOf = (matches: readonly RecordedMatch[], team: number): number => {
     return matches.length - 1 - missed;
 };
 
-const leaverOfDraw = (rule: DrawRule, earlier: readonly RecordedMatch[], match: RecordedMatch): number | null => {
+const leaverOfDraw = (rule: `${DrawRuleEnum}`, earlier: readonly RecordedMatch[], match: RecordedMatch): number | null => {
     const [left, right] = match.teams;
 
     if (rule === 'second_draw_leaves') {
@@ -98,7 +98,7 @@ export const nextTeams = (input: {
     readonly teams: readonly number[];
     readonly matches: readonly RecordedMatch[];
     readonly match: RecordedMatch;
-    readonly rule: DrawRule;
+    readonly rule: `${DrawRuleEnum}`;
     readonly fieldCount: number;
 }): NextTeams => {
     const { match, matches, rule } = input;

@@ -3,11 +3,11 @@ import { isDefined } from '@rnw-community/shared';
 import { teamOf } from './team-look';
 import styles from './team-mark.module.css';
 
-import type { BoardView } from '@rondo/core/board/board-view.model';
+import type { BoardViewSchema } from '@rondo/contracts';
 import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 
 interface TeamDiscProps {
-    readonly board: BoardView;
+    readonly board: typeof BoardViewSchema.Type;
     readonly team: number;
     // No team name stands next to it
     readonly isAlone?: boolean;
@@ -25,7 +25,15 @@ export const TeamDisc = ({ board, team, isAlone = false }: TeamDiscProps) => {
     );
 };
 
-export const MatchMark = ({ board, teams, score }: { readonly board: BoardView; readonly teams: Pair; readonly score?: Pair }) => (
+export const MatchMark = ({
+    board,
+    teams,
+    score
+}: {
+    readonly board: typeof BoardViewSchema.Type;
+    readonly teams: Pair;
+    readonly score?: Pair;
+}) => (
     <span className={styles.match}>
         <TeamDisc board={board} team={teams[0]} isAlone />
         <span className={styles.result}>{isDefined(score) ? `${score[0]}:${score[1]}` : '–'}</span>
@@ -33,7 +41,7 @@ export const MatchMark = ({ board, teams, score }: { readonly board: BoardView; 
     </span>
 );
 
-export const PairBib = ({ board, teams }: { readonly board: BoardView; readonly teams: Pair }) => (
+export const PairBib = ({ board, teams }: { readonly board: typeof BoardViewSchema.Type; readonly teams: Pair }) => (
     <span className={styles.bib}>
         {teams.map(team => (
             <span key={team} style={teamOf(board, team).look}>

@@ -1,7 +1,7 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { ActionSchema, type LocaleEnum } from '@rondo/contracts';
 import { causeCodes } from '@rondo/core/@generic/util/cause-codes.util';
 import { recipientsOf } from '@rondo/core/access/recipients-of';
-import { ActionSchema } from '@rondo/core/actions/action.model';
 import {
     closeUnheard,
     expireStaleActions,
@@ -31,7 +31,6 @@ import { offerClosure } from './closure-offer';
 import { tellNoApprover } from './tell';
 
 import type { MenuButton } from '../screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
 
 // Telegram refuses a message over 4096 characters, and the words around the summary need the rest
 const summaryLimit = 3500;
@@ -82,7 +81,7 @@ const sendRequest = Effect.fn('Bot.sendRequest')(function* (request: ApprovalReq
     );
 });
 
-export const askApprover = Effect.fn('Bot.askApprover')(function* (request: ApprovalRequest, locale: Locale, isRefresh = false) {
+export const askApprover = Effect.fn('Bot.askApprover')(function* (request: ApprovalRequest, locale: `${LocaleEnum}`, isRefresh = false) {
     const delivery = yield* sendRequest(request).pipe(
         Effect.as('sent' as const),
         Effect.catchTags({
@@ -118,7 +117,7 @@ export const askApprover = Effect.fn('Bot.askApprover')(function* (request: Appr
 
 const tellAbout = Effect.fn('Bot.tellAbout')(function* (
     { requestedBy, summary }: { readonly requestedBy: bigint; readonly summary: string },
-    words: (locale: Locale) => string
+    words: (locale: `${LocaleEnum}`) => string
 ) {
     for (const { tgUserId, locale } of yield* recipientsOf([requestedBy])) {
         yield* sendPrivate(Number(tgUserId), `${headOf(summary)}\n\n${words(locale)}`).pipe(
@@ -135,7 +134,7 @@ const tellTaken = Effect.gen(function* () {
 
 export const tellExpired = (now: Date) => expireStaleActions(now).pipe(Effect.andThen(tellTaken));
 
-export const staysOpen = (locale: Locale, openIn: string | null): string =>
+export const staysOpen = (locale: `${LocaleEnum}`, openIn: string | null): string =>
     isNotEmptyString(openIn) ? `\n${menuText(locale, 'pollStaysOpen', { where: openIn })}` : '';
 
 const decodeAction = Schema.decodeUnknownOption(ActionSchema);

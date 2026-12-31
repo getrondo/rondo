@@ -9,11 +9,12 @@ import * as Effect from 'effect/Effect';
 import { ActionFailedError } from '../error/action-failed.error';
 
 import type { Alias } from '../interface/directory.interface';
+import type { AliasLinkStatusEnum } from '@rondo/contracts';
 
 interface Decision {
     readonly alias: Pick<Alias, 'id' | 'communityId'>;
     readonly personId: string;
-    readonly status: 'approved' | 'rejected';
+    readonly status: `${AliasLinkStatusEnum}`;
     readonly actorPersonId: string | null;
 }
 

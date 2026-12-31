@@ -1,3 +1,5 @@
+import type { AwaitingEnum, DraftSchema } from '@rondo/contracts';
+
 export interface AdminStateRow {
     readonly tgUserId: bigint;
     readonly communityId: string;
@@ -12,7 +14,7 @@ export interface AdminStateInput {
     readonly tgUserId: bigint;
     readonly communityId: string;
     readonly messageId: number | null;
-    readonly awaiting: string | null;
-    readonly draft: unknown;
+    readonly awaiting: AwaitingEnum | null;
+    readonly draft: typeof DraftSchema.Type;
     readonly now: Date;
 }

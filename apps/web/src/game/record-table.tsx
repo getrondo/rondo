@@ -8,10 +8,12 @@ import { teamOf } from './team-look';
 import { MatchMark, TeamDisc } from './team-mark';
 
 import type { BoardWords } from './board-text';
-import type { BoardView, PhoneEntry } from '@rondo/core/board/board-view.model';
+import type { BoardRequestSchema, BoardViewSchema } from '@rondo/contracts';
+
+type PhoneEntry = (typeof BoardRequestSchema.Type)['entries'][number];
 
 interface RecordTableProps {
-    readonly board: BoardView;
+    readonly board: typeof BoardViewSchema.Type;
     readonly pending: readonly PhoneEntry[];
     readonly words: BoardWords;
 }

@@ -5,9 +5,10 @@ import * as Option from 'effect/Option';
 
 import { toTelegramUser } from '../context/telegram-user.mapper';
 
+import type { MembershipStatusEnum } from '@rondo/contracts';
 import type { ChatMember, ChatMemberUpdated, User } from '@rondo/telegram/webhook/telegram-update.model';
 
-export const presenceOf = (member: ChatMember): 'active' | 'left' | 'removed' => {
+export const presenceOf = (member: ChatMember): `${MembershipStatusEnum}` => {
     if (member.status === 'kicked') {
         return 'removed';
     }

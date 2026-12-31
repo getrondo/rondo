@@ -1,15 +1,5 @@
-import type { EntryBodySchema } from '../entry-body.model';
+import type { BoardViewSchema, EntryBodySchema } from '@rondo/contracts';
 
-export type Pair = readonly [number, number];
-
-export type Field = 1 | 2;
-
-export type EntryBody = typeof EntryBodySchema.Type;
-
-export interface Entry {
-    readonly id: string;
-    readonly by: string;
-    // An admin's word counts at once. It is stored, so a role given or taken later changes no earlier evening
-    readonly isAdmin: boolean;
-    readonly body: EntryBody;
-}
+export type Pair = (typeof EntryBodySchema.cases.goal.Type)['teams'];
+export type Field = (typeof EntryBodySchema.cases.goal.Type)['field'];
+export type Entry = (typeof BoardViewSchema.Type)['entries'][number];

@@ -9,7 +9,7 @@ import { menuText } from '../menu-text';
 import { quotedTitles } from '../new-game/audience';
 
 import type { MenuUser } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 export interface GameTarget {
     readonly me: boolean;
@@ -18,7 +18,11 @@ export interface GameTarget {
     readonly reached: { readonly sees: string; readonly told: string } | null;
 }
 
-export const targetOfAction = Effect.fn('Bot.targetOfAction')(function* (user: MenuUser, action: Action, sessionId: string) {
+export const targetOfAction = Effect.fn('Bot.targetOfAction')(function* (
+    user: MenuUser,
+    action: typeof ActionSchema.Type,
+    sessionId: string
+) {
     const chats = yield* postingChatsOf(user.communityId);
 
     if (isNoticeAction(action) && isDefined(action.preview)) {

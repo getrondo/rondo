@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { CommunitySettingsSchema } from '@rondo/contracts';
 import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
 import { community, playerProfile } from '@rondo/db/schema/org.schema';
 import { telegramPoll } from '@rondo/db/schema/platform.schema';
@@ -9,6 +10,7 @@ import { and, asc, eq, inArray, lt, ne } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 
 import { primaryAccount } from '../identity/primary-account';
 import { requireSession } from '../sessions/session.service';
@@ -36,10 +38,7 @@ const tierOfLevel = (level: number): Tier => {
     return level >= 7 ? 'strong' : 'normal';
 };
 
-const SettingsSchema = Schema.Struct({
-    teams: Schema.optional(Schema.Struct({ leadMinutes: Schema.optional(Schema.Int), showHandles: Schema.optional(Schema.Boolean) }))
-});
-const decodeSettings = Schema.decodeUnknownOption(SettingsSchema);
+const decodeSettings = Schema.decodeUnknownOption(CommunitySettingsSchema.mapFields(Struct.pick(['teams'])));
 
 export const teamSettingsOf = Effect.fn('Core.teamSettingsOf')(function* (communityId: string) {
     const db = yield* Db;

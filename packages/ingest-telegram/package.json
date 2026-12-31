@@ -17,6 +17,7 @@
     "dependencies": {
         "@effect/platform-node": "catalog:",
         "@rnw-community/shared": "catalog:",
+        "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
         "drizzle-orm": "catalog:",

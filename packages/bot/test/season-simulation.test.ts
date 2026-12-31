@@ -9,7 +9,8 @@ import { toShortId } from '../src/utils/to-short-id.util';
 
 import { syntheticSeason, type SeasonGame } from './support/season-model';
 
-import type { Draft, NewGameData, VenueChoice } from '../src/menu/new-game/draft';
+import type { NewGameData, VenueChoice } from '../src/menu/new-game/draft';
+import type { DraftSchema } from '@rondo/contracts';
 
 interface Effort {
     readonly taps: number;
@@ -26,7 +27,7 @@ const venueIds: Readonly<Record<string, string>> = {
 
 const named = (id: string): VenueChoice => ({ id, name: `${id.slice(0, 8)} Field`, label: id.slice(0, 8), located: true });
 
-const buttonsOf = (draft: Draft, data: NewGameData) =>
+const buttonsOf = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData) =>
     newGameKeyboard(draft, data, 'uk', 0)
         .flat()
         .map(button => {
@@ -35,7 +36,7 @@ const buttonsOf = (draft: Draft, data: NewGameData) =>
             return { op, arg };
         });
 
-const has = (draft: Draft, data: NewGameData, op: string, arg: string) =>
+const has = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData, op: string, arg: string) =>
     buttonsOf(draft, data).some(button => button.op === op && button.arg === arg);
 
 const compact = (value: string) => value.replaceAll('-', '');

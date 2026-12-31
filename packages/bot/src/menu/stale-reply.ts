@@ -1,3 +1,4 @@
+import { DraftSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core/error/util/refused-as-none.util';
 import { loadAdminState } from '@rondo/core/menu/admin-state.repository';
 import * as Effect from 'effect/Effect';
@@ -9,18 +10,17 @@ import { toShortId } from '../utils/to-short-id.util';
 
 import { gameCardScreen } from './games.screen';
 import { menuText, type MenuKey } from './menu-text';
-import { DoneSchema } from './new-game/draft';
 import { showScreen } from './show-screen';
 import { writeState } from './write-state';
 
 import type { MenuUser, Screen } from './screen.interface';
 
-const decodeDone = Schema.decodeUnknownOption(DoneSchema);
+const decodeDone = Schema.decodeUnknownOption(DraftSchema.cases.done);
 
 export const rememberDone = (
     user: MenuUser,
     at: { readonly messageId: number; readonly expected: number | null },
-    done: Omit<typeof DoneSchema.Type, 'flow'>
+    done: Omit<typeof DraftSchema.cases.done.Type, 'flow'>
 ) => writeState(user, { messageId: at.messageId, awaiting: null, draft: { flow: 'done', ...done } }, at.expected);
 
 export const plainReceipt = (user: MenuUser, sessionId: string, key: MenuKey): Screen => ({

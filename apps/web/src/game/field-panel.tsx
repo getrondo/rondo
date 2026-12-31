@@ -5,7 +5,7 @@ import { teamOf } from './team-look';
 import { MatchMark, PairBib, TeamDisc } from './team-mark';
 
 import type { BoardWords } from './board-text';
-import type { BoardView } from '@rondo/core/board/board-view.model';
+import type { BoardViewSchema } from '@rondo/contracts';
 import type { FieldView } from '@rondo/core/board/phone';
 import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 import type { ReactNode } from 'react';
@@ -19,7 +19,7 @@ export type Panel =
 
 interface FieldPanelProps {
     readonly panel: Panel;
-    readonly board: BoardView;
+    readonly board: typeof BoardViewSchema.Type;
     readonly view: FieldView;
     readonly isOffline: boolean;
     readonly isRematch: boolean;
@@ -35,7 +35,7 @@ interface FieldPanelProps {
 const idle: Panel = { kind: 'idle', recorded: null };
 
 // Three names in a row leave room for eight letters on a small phone
-const hasLongName = (players: BoardView['players']): boolean => players.some(({ name }) => name.length > 8);
+const hasLongName = (players: (typeof BoardViewSchema.Type)['players']): boolean => players.some(({ name }) => name.length > 8);
 
 const Choices = ({
     title,
@@ -92,7 +92,7 @@ const Choices = ({
 );
 
 // Teams of the other pitch cannot play here at the same time
-export const freePairs = ({ teams }: BoardView, busy: readonly number[]): Pair[] => {
+export const freePairs = ({ teams }: typeof BoardViewSchema.Type, busy: readonly number[]): Pair[] => {
     const free = teams.map(({ ordinal }) => ordinal).filter(ordinal => !busy.includes(ordinal));
 
     return free.flatMap((ordinal, index) => free.slice(index + 1).map((other): Pair => [ordinal, other]));

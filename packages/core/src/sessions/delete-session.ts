@@ -15,9 +15,9 @@ import { ActionFailedError } from '../error/action-failed.error';
 import { postStateOf } from '../record/deliver-post';
 import { markPostStale } from '../record/mark-post-stale';
 import { renderList } from '../signups/player-list';
+import { isSettledPoll } from '../signups/poll-chats';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
 import { addMillis } from '../utils/add-millis.util';
-import { isSettledPoll } from '../utils/is-settled-poll.util';
 
 export const hasOnlyAdminVotes = Effect.fn('Core.hasOnlyAdminVotes')(function* (communityId: string, sessionId: string) {
     const db = yield* Db;

@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
+import { resolveLocale } from '@rondo/contracts';
 import { adminCommunityIds } from '@rondo/core/access/admin-access';
 import { communityProfile } from '@rondo/core/community/community.repository';
-import { resolveLocale } from '@rondo/core/i18n/locale';
 import { localTimeOf, todayIn } from '@rondo/core/sessions/local-time';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';

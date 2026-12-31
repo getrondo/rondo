@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { ActionSchema, type ActionFailureSchema, type ActionResultSchema, type LocaleEnum } from '@rondo/contracts';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
@@ -12,49 +13,50 @@ import * as Schema from 'effect/Schema';
 
 import { requestLeaseMs } from '../@generic/constant/request-lease-ms.constant.ts';
 import { approverOf, isApproverOf } from '../community/group-settings';
-import { ActionFailedError, failureOf, type ActionFailure } from '../error/action-failed.error';
+import { ActionFailedError, failureOf } from '../error/action-failed.error';
 import { isStillShown, withNotice } from '../notify/notice-preview';
 import { findSameGame } from '../sessions/session.service';
 import { addMillis } from '../utils/add-millis.util';
 
-import { ActionSchema, type Action, type ActionContext } from './action.model';
 import { describeAction } from './describe-action';
 import { kickoffOf, runAdminAction } from './execute-action';
 import { groupsTouched } from './groups-touched';
 
-import type { Locale } from '../i18n/locale';
+import type { ActionContext } from './action.model';
 
 export interface ApprovalRequest {
     readonly actionId: string;
     readonly requestedBy: bigint;
     readonly groups: readonly string[];
-    readonly action: Action;
+    readonly action: typeof ActionSchema.Type;
     readonly summary: string;
-    readonly approver: { readonly tgUserId: bigint; readonly name: string; readonly locale: Locale };
+    readonly approver: { readonly tgUserId: bigint; readonly name: string; readonly locale: `${LocaleEnum}` };
 }
 
 const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 const confirmationWindowMs = 30 * 60_000;
 
+type DecisionSummary = Pick<ApprovalRequest, 'summary' | 'requestedBy'>;
+
 export type DecisionOutcome =
     | { readonly _tag: 'missing' }
     | { readonly _tag: 'expired' }
     | { readonly _tag: 'awaiting'; readonly request: ApprovalRequest }
-    | { readonly _tag: 'rejected'; readonly summary: string; readonly requestedBy: bigint; readonly action: Action | null }
-    | { readonly _tag: 'done'; readonly summary: string; readonly requestedBy: bigint; readonly openIn: string | null }
-    | { readonly _tag: 'failed'; readonly summary: string; readonly requestedBy: bigint; readonly failure: ActionFailure };
+    | (DecisionSummary & { readonly _tag: 'rejected'; readonly action: typeof ActionSchema.Type | null })
+    | (DecisionSummary & { readonly _tag: 'done'; readonly openIn: string | null })
+    | (DecisionSummary & { readonly _tag: 'failed'; readonly failure: typeof ActionFailureSchema.Type });
 
 export const proposeAction = Effect.fn('Core.proposeAction')(function* (input: {
     readonly communityId: string;
     readonly tgUserId: bigint;
-    readonly action: Action;
+    readonly action: typeof ActionSchema.Type;
     readonly summary: string;
     readonly now?: Date;
     readonly windowMs?: number;
 }) {
     const db = yield* Db;
     const now = input.now ?? (yield* DateTime.nowAsDate);
-    const payload = yield* Schema.encodeEffect(ActionSchema)(input.action).pipe(Effect.orDie);
+    const payload = yield* Schema.encodeEffect(ActionSchema, { onExcessProperty: 'error' })(input.action).pipe(Effect.orDie);
     const [row] = yield* db
         .insert(pendingAction)
         .values({
@@ -81,7 +83,7 @@ const latestOf = (actionId: string) =>
 const withdrawnBy = (tgUserId: bigint, actionId: string) =>
     and(eq(pendingAction.requestedByTgUserId, tgUserId), sql`${pendingAction.id}::text = ${latestOf(actionId)}`);
 
-const failProposal = Effect.fn('Core.failProposal')(function* (actionId: string, failure: ActionFailure) {
+const failProposal = Effect.fn('Core.failProposal')(function* (actionId: string, failure: typeof ActionFailureSchema.Type) {
     const db = yield* Db;
     yield* db
         .update(pendingAction)
@@ -94,7 +96,7 @@ const failProposal = Effect.fn('Core.failProposal')(function* (actionId: string,
 // A write to a group is decided by the approver alone, whoever prepared it
 const passOn = Effect.fn('Core.passOn')(function* (
     proposed: typeof pendingAction.$inferSelect,
-    action: Action,
+    action: typeof ActionSchema.Type,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
     const groups = isDefined(proposed.approverTgUserId) ? [] : yield* groupsTouched(action, context);
@@ -140,7 +142,7 @@ const passOn = Effect.fn('Core.passOn')(function* (
 // A request ends with the kick-off as it is now, and with the designation of its approver
 const isRequestOver = Effect.fn('Core.isRequestOver')(function* (
     row: typeof pendingAction.$inferSelect,
-    action: Action,
+    action: typeof ActionSchema.Type,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
     if (!isDefined(row.approverTgUserId)) {
@@ -157,7 +159,7 @@ const isRequestOver = Effect.fn('Core.isRequestOver')(function* (
 // What the approver saw is out of date: they get it as it is now, with a ✅ of its own
 const refresh = Effect.fn('Core.refreshRequest')(function* (
     proposed: typeof pendingAction.$inferSelect,
-    action: Action,
+    action: typeof ActionSchema.Type,
     { context, now }: { readonly context: ActionContext; readonly now: Date }
 ) {
     const db = yield* Db;
@@ -195,7 +197,7 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
     const { approverTgUserId, expiresAt } = proposed;
     yield* db.update(pendingAction).set({ approverTgUserId, expiresAt }).where(eq(pendingAction.id, actionId));
     const older = sql`${id} in (${pendingAction.id}::text, ${pendingAction.result} ->> 'fresh')`;
-    const result = { told: true, fresh: actionId };
+    const result = { told: true, fresh: actionId } satisfies typeof ActionResultSchema.Type;
     yield* db.update(pendingAction).set({ result }).where(older);
     const groups = (yield* groupsTouched(fresh, context)).map(({ title }) => title);
 
@@ -203,7 +205,7 @@ const refresh = Effect.fn('Core.refreshRequest')(function* (
 });
 
 const reportCutOff = Effect.fn('Core.reportCutOff')(function* (actionId: string, tgUserId: bigint, now: Date) {
-    const uncertain: ActionFailure = { code: 'result_uncertain' };
+    const uncertain: typeof ActionFailureSchema.Type = { code: 'result_uncertain' };
     const decided = and(eq(pendingAction.id, actionId), decidedBy(tgUserId));
     const db = yield* Db;
     const [cutOff] = yield* db
@@ -303,7 +305,7 @@ export const decideAction = Effect.fn('Core.decideAction')(function* (input: {
     }
 
     if (Option.isNone(action) || !isDefined(context)) {
-        const failure: ActionFailure = { code: 'unexpected' };
+        const failure: typeof ActionFailureSchema.Type = { code: 'unexpected' };
         yield* Effect.logError('[action] payload not readable', { kind: claimed.kind });
         yield* db.update(pendingAction).set({ result: { failure } }).where(eq(pendingAction.id, claimed.id));
 

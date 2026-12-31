@@ -6,11 +6,11 @@ import { compile, matchesAny } from './normalize';
 import { answerChoice, plusAnswer } from './poll-answers';
 import { instantToLocalDate } from './zoned-time';
 
-import type { CommunityConfig } from '../config/community-config';
 import type { TelegramMessage } from '../model/telegram-message.model';
-import type { PollFact, Sport } from './fact.model';
+import type { PollFact } from './fact.model';
+import type { CommunitySettingsSchema, SportEnum } from '@rondo/contracts';
 
-const sportPatterns: readonly (readonly [Sport, RegExp])[] = [
+const sportPatterns: readonly (readonly [`${SportEnum}`, RegExp])[] = [
     ['basketball', /баскет/iu],
     ['beach_volleyball', /пляж|beach/iu],
     ['volleyball', /волейб/iu],
@@ -21,9 +21,9 @@ const sportPatterns: readonly (readonly [Sport, RegExp])[] = [
 
 const gameSignal = /[+✔✅➕]|буду|игр|гра[єюи]|поле|матч|футбол|чел|мест/iu;
 
-const detectSport = (text: string): Sport => sportPatterns.find(([, regex]) => regex.test(text))?.[0] ?? 'football';
+const detectSport = (text: string): `${SportEnum}` => sportPatterns.find(([, regex]) => regex.test(text))?.[0] ?? 'football';
 
-export const makeVenueMatcher = (config: CommunityConfig) => {
+export const makeVenueMatcher = (config: typeof CommunitySettingsSchema.fields.ingest.schema.Type) => {
     const compiled = config.venues.map(venue => ({ key: venue.key, regexes: compile(venue.patterns) }));
 
     return (text: string): string | undefined => compiled.find(candidate => matchesAny(text, candidate.regexes))?.key;
@@ -55,7 +55,7 @@ export const isReservePoll = (poll: NonNullable<TelegramMessage['poll']>): boole
 const buildPollFact = (
     message: TelegramMessage,
     { poll, sentAt }: { poll: NonNullable<TelegramMessage['poll']>; sentAt: Date },
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     venueOf: (text: string) => string | undefined
 ): PollFact => {
     const title = poll.question;
@@ -96,7 +96,7 @@ const buildPollFact = (
 
 export const extractPoll = (
     message: TelegramMessage,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     venueOf: (text: string) => string | undefined
 ): PollFact | undefined =>
     Option.all({ poll: Option.fromNullishOr(message.poll), sentAt: Option.fromNullishOr(message.sentAt) }).pipe(

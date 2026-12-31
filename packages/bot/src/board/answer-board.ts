@@ -1,7 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { BoardRequestSchema, type BoardAnswer, type BoardView } from '@rondo/core/board/board-view.model';
+import { BoardRequestSchema, resolveLocale, type BoardAnswerSchema, type BoardViewSchema, type LocaleEnum } from '@rondo/contracts';
 import { ActionFailedError } from '@rondo/core/error/action-failed.error';
-import { resolveLocale, type Locale } from '@rondo/core/i18n/locale';
 import { formatSessionLabel } from '@rondo/core/i18n/messages';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { addEntries, loadGame, requireRecorder, type GameView } from '@rondo/core/record/game-record.service';
@@ -17,7 +16,7 @@ import { fromShortId } from '../utils/from-short-id.util';
 
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);
 
-const boardOf = (view: GameView, me: string, locale: Locale): BoardView => ({
+const boardOf = (view: GameView, me: string, locale: `${LocaleEnum}`): typeof BoardViewSchema.Type => ({
     title: formatSessionLabel(locale, view.game),
     me,
     isAdmin: view.admins.has(me),
@@ -45,7 +44,7 @@ export const answerBoard = Effect.fn('Bot.answerBoard')(function* (raw: unknown)
     const me = yield* requireRecorder(view, personId);
     const board = boardOf(view, me, resolveLocale(user.languageCode));
     const mark = digestOf(board);
-    const answer: BoardAnswer = { mark, board: mark === request.mark ? null : board };
+    const answer: typeof BoardAnswerSchema.Type = { mark, board: mark === request.mark ? null : board };
 
     return { sessionId, answer, isChanged: isNotEmptyArray(entries) };
 });

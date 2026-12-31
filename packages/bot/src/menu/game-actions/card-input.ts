@@ -11,18 +11,18 @@ import { loadNewGameData } from '../new-game/new-game.data';
 import { placeOfName } from '../new-game/place-input';
 import { handleTeamsInput } from '../teams/teams-input';
 
-import { decodeGameDraft, type GameDraft } from './game-draft';
+import { decodeGameDraft } from './game-draft';
 import { showConfirm, showGameList } from './show-confirm';
 
 import type { MenuKey } from '../menu-text';
 import type { NewGameData } from '../new-game/draft';
 import type { MenuUser } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema, DraftSchema } from '@rondo/contracts';
 import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
 type Typed =
-    | { readonly _tag: 'change'; readonly change: Partial<Extract<Action, { _tag: 'update_session' }>> }
+    | { readonly _tag: 'change'; readonly change: Partial<typeof ActionSchema.cases.update_session.Type> }
     | { readonly _tag: 'notice'; readonly notice: MenuKey }
     | null;
 
@@ -69,7 +69,7 @@ const typedSize = (text: string): Typed => {
     return places >= 1 && places <= 99 ? { _tag: 'change', change: { capacityMax: places } } : { _tag: 'notice', notice: 'badPlaces' };
 };
 
-const typedOf = (draft: GameDraft, game: SessionView, text: string, data: NewGameData): Typed => {
+const typedOf = (draft: typeof DraftSchema.cases.game.Type, game: SessionView, text: string, data: NewGameData): Typed => {
     switch (draft.view) {
         case 'day': {
             return typedDay(game, text, data);

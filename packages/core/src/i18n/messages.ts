@@ -1,13 +1,13 @@
 import { isDefined } from '@rnw-community/shared';
 
-import type { Locale } from './locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
-const weekdays: Readonly<Record<Locale, readonly string[]>> = {
+const weekdays: Readonly<Record<`${LocaleEnum}`, readonly string[]>> = {
     uk: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
     ru: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 };
 
-const cancelReasons: Readonly<Record<Locale, Readonly<Record<string, string>>>> = {
+const cancelReasons: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, string>>>> = {
     uk: {
         weather: 'погода',
         low_turnout: 'мало гравців',
@@ -26,7 +26,7 @@ const cancelReasons: Readonly<Record<Locale, Readonly<Record<string, string>>>> 
     }
 };
 
-const countedNouns: Readonly<Record<Locale, Record<'field' | 'place' | 'team', Readonly<Record<string, string>>>>> = {
+const countedNouns: Readonly<Record<`${LocaleEnum}`, Record<'field' | 'place' | 'team', Readonly<Record<string, string>>>>> = {
     uk: {
         team: { one: 'команда', few: 'команди', many: 'команд' },
         field: { one: 'поле', few: 'поля', many: 'полів' },
@@ -94,19 +94,19 @@ const catalogue = {
         dayWord: 'День',
         placeWord: 'Место'
     }
-} as const satisfies Record<Locale, Record<string, string>>;
+} as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
 
 export type MessageKey = keyof (typeof catalogue)['uk'];
 
-export const text = (locale: Locale, key: MessageKey): string => catalogue[locale][key];
+export const text = (locale: `${LocaleEnum}`, key: MessageKey): string => catalogue[locale][key];
 
-export const cancelReasonText = (locale: Locale, reason: string): string => cancelReasons[locale][reason] ?? reason;
+export const cancelReasonText = (locale: `${LocaleEnum}`, reason: string): string => cancelReasons[locale][reason] ?? reason;
 
-export const countOf = (locale: Locale, noun: 'field' | 'place' | 'team', count: number): string =>
+export const countOf = (locale: `${LocaleEnum}`, noun: 'field' | 'place' | 'team', count: number): string =>
     `${count} ${countedNouns[locale][noun][new Intl.PluralRules(locale).select(count)] ?? ''}`;
 
 export const formatSessionLabel = (
-    locale: Locale,
+    locale: `${LocaleEnum}`,
     input: { readonly localDate: string; readonly localTime: string; readonly venueName?: string | null }
 ): string => {
     const [, month = '', day = ''] = input.localDate.split('-');

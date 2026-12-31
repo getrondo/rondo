@@ -1,3 +1,4 @@
+import type { LocaleEnum } from '@rondo/contracts';
 export interface MenuButton {
     readonly text: string;
     readonly callback_data: string;
@@ -19,7 +20,7 @@ export interface MenuUser {
     readonly tgUserId: bigint;
     readonly chatId: number;
     readonly communityId: string;
-    readonly locale: 'uk' | 'ru';
+    readonly locale: `${LocaleEnum}`;
     readonly now: Date;
     readonly today: string;
     readonly nowTime: string;

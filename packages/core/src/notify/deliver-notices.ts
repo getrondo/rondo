@@ -7,13 +7,13 @@ import { titlesOfChats } from '../signups/poll-chats';
 
 import { postHtml } from './notifier';
 
-import type { Locale } from '../i18n/locale';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { Approval } from '../telegram/write-to-chat';
+import type { LocaleEnum } from '@rondo/contracts';
 
 interface Notice {
     readonly approval: Approval;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly html: string;
     readonly targets: readonly GroupTarget[];
 }

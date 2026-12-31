@@ -7,13 +7,13 @@ import * as Effect from 'effect/Effect';
 import { menuText, type MenuKey } from '../menu-text';
 
 import type { MenuUser } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 import type { SessionView } from '@rondo/core/sessions/session.model';
 
 export const changeNotes = Effect.fn('Bot.changeNotes')(function* (
     user: MenuUser,
     game: SessionView,
-    action: Extract<Action, { _tag: 'update_session' }>
+    action: typeof ActionSchema.cases.update_session.Type
 ) {
     const changedPlaces = changedCapacity(game, action).capacityMax !== game.capacityMax;
     const changes: [boolean, MenuKey][] = [

@@ -4,9 +4,9 @@ import { venue } from '@rondo/db/schema/venue.schema';
 import { Db } from '@rondo/db/service/db.service';
 import * as Effect from 'effect/Effect';
 
-import type { CommunityConfig } from '../config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
-export const seedConfig = (slug: string): CommunityConfig => ({
+export const seedConfig = (slug: string): typeof CommunitySettingsSchema.fields.ingest.schema.Type => ({
     slug,
     name: `${slug} FC`,
     timeZone: 'Europe/Vienna',
@@ -23,7 +23,9 @@ export const seedConfig = (slug: string): CommunityConfig => ({
     squads: []
 });
 
-export const seedCommunity = Effect.fn('Testing.seedCommunity')(function* (config: CommunityConfig) {
+export const seedCommunity = Effect.fn('Testing.seedCommunity')(function* (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const db = yield* Db;
     const [row] = yield* db
         .insert(community)

@@ -1,4 +1,4 @@
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
 const words = {
     uk: {
@@ -103,13 +103,13 @@ const words = {
         points: 'О',
         matches: 'Матчи'
     }
-} as const satisfies Record<Locale, Record<string, string>>;
+} as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
 
 export type BoardKey = keyof (typeof words)['uk'];
 export type BoardWords = (key: BoardKey, values?: Readonly<Record<string, string | number>>) => string;
 
 export const boardWords =
-    (locale: Locale): BoardWords =>
+    (locale: `${LocaleEnum}`): BoardWords =>
     (key, values = {}) =>
         Object.entries(values).reduce<string>(
             (text, [name, value]) => text.replaceAll(`{${name}}`, () => String(value)),

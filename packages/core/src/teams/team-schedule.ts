@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { resolveLocale } from '@rondo/contracts';
 import { telegramAccount } from '@rondo/db/schema/identity.schema';
 import { roleGrant } from '@rondo/db/schema/org.schema';
 import { auditLog } from '@rondo/db/schema/platform.schema';
@@ -11,7 +12,6 @@ import * as Effect from 'effect/Effect';
 
 import { Access } from '../access/admin-access';
 import { recipientsOf } from '../access/recipients-of';
-import { resolveLocale } from '../i18n/locale';
 import { addMillis } from '../utils/add-millis.util';
 
 const minute = 60_000;

@@ -1,10 +1,7 @@
-export type SessionStatus = 'draft' | 'open' | 'full' | 'locked' | 'played' | 'cancelled' | 'moved';
+import type { CancelReasonEnum, SessionStatusEnum } from '@rondo/contracts';
+export const closedStatuses = ['played', 'cancelled', 'moved'] as const satisfies readonly `${SessionStatusEnum}`[];
 
-export const closedStatuses = ['played', 'cancelled', 'moved'] as const satisfies readonly SessionStatus[];
-
-export const isClosed = (status: SessionStatus): boolean => closedStatuses.some(closed => closed === status);
-
-export type CancelReason = 'weather' | 'low_turnout' | 'venue' | 'holiday' | 'organizer' | 'other';
+export const isClosed = (status: `${SessionStatusEnum}`): boolean => closedStatuses.some(closed => closed === status);
 
 export interface SessionView {
     readonly id: string;
@@ -13,7 +10,7 @@ export interface SessionView {
     readonly localDate: string;
     readonly localTime: string;
     readonly startsAt: Date;
-    readonly status: SessionStatus;
+    readonly status: `${SessionStatusEnum}`;
     readonly venueId: string | null;
     readonly venueName: string | null;
     readonly venueShortName: string | null;
@@ -27,7 +24,7 @@ export interface SessionView {
     readonly capacityMax: number | null;
     readonly gkSlots: number;
     readonly title: string | null;
-    readonly cancelReason: CancelReason | null;
+    readonly cancelReason: `${CancelReasonEnum}` | null;
 }
 
 export interface SessionPatch {

@@ -12,7 +12,7 @@ import { recordedTelegramDbLayer } from '../src/testing/recorded-telegram.layer'
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 import { updateVenue } from '../src/venues/venue.service';
 
-import type { Action } from '../src/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const template = { question: '{weekday}, {date}, {time} {place}, {station}!\n\n{fields}, {places}', answers: ['👍', '👎'] };
 const game = {
@@ -147,7 +147,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('the poll in the style of th
             const [park] = yield* db.select().from(venue).where(eq(venue.communityId, communityId)).orderBy(venue.name).offset(1);
             const venueId = park?.id ?? '';
             yield* updateVenue({ communityId, venueId, patch: { shortName: 'Park', station: 'U9 Park' }, actorPersonId: null });
-            const create: Action = {
+            const create: typeof ActionSchema.Type = {
                 _tag: 'create_session',
                 localDate: '2026-11-20',
                 localTime: '19:00',

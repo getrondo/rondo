@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { resolveLocale, type EntryBodySchema } from '@rondo/contracts';
 import { findLinkedChat } from '@rondo/core/community/community.repository';
-import { resolveLocale } from '@rondo/core/i18n/locale';
 import { personIdOfTelegramUser } from '@rondo/core/identity/telegram-user';
 import { adoptPost } from '@rondo/core/record/deliver-post';
 import { addEntries, loadGame, requireRecorder, winnerOf, type GameView } from '@rondo/core/record/game-record.service';
@@ -25,7 +25,7 @@ import { scoreLabel } from './record-post';
 import { recordText } from './record-text';
 
 import type { Screen } from '../screen.interface';
-import type { EntryBody, Pair } from '@rondo/core/record/interface/entry-body.interface';
+import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
 import type { CallbackQuery } from '@rondo/telegram/webhook/telegram-update.model';
 
 interface Answer {
@@ -38,7 +38,7 @@ interface Tap {
     readonly user: CardUser;
     readonly args: readonly string[];
     readonly id: string;
-    readonly add: (body: EntryBody) => ReturnType<typeof addEntries>;
+    readonly add: (body: typeof EntryBodySchema.Type) => ReturnType<typeof addEntries>;
 }
 
 const notModified = /message is not modified/iu;
@@ -52,7 +52,7 @@ const pairOf = (raw: string | undefined): Pair | null => {
     return isDefined(left) && isDefined(right) && Number.isInteger(left) && Number.isInteger(right) ? [left, right] : null;
 };
 
-const saidNow = Effect.fn('Bot.saidNow')(function* ({ id, add, user }: Tap, body: EntryBody) {
+const saidNow = Effect.fn('Bot.saidNow')(function* ({ id, add, user }: Tap, body: typeof EntryBodySchema.Type) {
     const view = yield* add(body);
     const isAsked = view.record.waiting.some(({ entryId }) => entryId === id);
 
@@ -276,7 +276,7 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQuery) {
     }
 
     const id = entryIdOf(query.id);
-    const add = (body: EntryBody) => addEntries({ sessionId, personId, now, entries: [{ id, happenedAt: now, body }] });
+    const add = (body: typeof EntryBodySchema.Type) => addEntries({ sessionId, personId, now, entries: [{ id, happenedAt: now, body }] });
     const answer: Answer = yield* answerTo(op, { view, user: { locale, personId }, args, id, add });
     const shown = isDefined(answer.screen)
         ? showAnswer(query, answer.screen).pipe(

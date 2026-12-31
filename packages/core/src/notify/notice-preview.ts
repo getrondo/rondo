@@ -12,18 +12,19 @@ import { closureOf } from '../signups/poll-chats';
 
 import { sessionCancelledHtml, sessionChangedHtml } from './notifier';
 
-import type { Action, ActionContext } from '../actions/action.model';
+import type { ActionContext } from '../actions/action.model';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { SessionView } from '../sessions/session.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 type NoticeContext = Pick<ActionContext, 'communityId' | 'group' | 'groupLocale' | 'requester'>;
 
-type NoticeAction = Extract<Action, { _tag: 'update_session' | 'cancel_session' }>;
+type NoticeAction = Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>;
 
-export const isNoticeAction = (action: Action): action is NoticeAction =>
+export const isNoticeAction = (action: typeof ActionSchema.Type): action is NoticeAction =>
     action._tag === 'update_session' || action._tag === 'cancel_session';
 
-const afterChange = Effect.fn('Core.afterChange')(function* (game: SessionView, action: Extract<Action, { _tag: 'update_session' }>) {
+const afterChange = Effect.fn('Core.afterChange')(function* (game: SessionView, action: typeof ActionSchema.cases.update_session.Type) {
     const display = isDefined(action.venueId) ? yield* displayOfVenue(action.venueId, game.communityId) : {};
 
     return {
@@ -70,7 +71,7 @@ export const noticeOf = Effect.fn('Core.noticeOf')(function* (action: NoticeActi
 });
 
 // A higher minimum raises the maximum: the action names it, and the limits it was confirmed against
-const withLimits = Effect.fn('Core.withLimits')(function* (action: Action, communityId: string) {
+const withLimits = Effect.fn('Core.withLimits')(function* (action: typeof ActionSchema.Type, communityId: string) {
     if (action._tag !== 'update_session' || (!isDefined(action.capacityMin) && Predicate.isUndefined(action.capacityMax))) {
         return action;
     }
@@ -85,7 +86,7 @@ const withLimits = Effect.fn('Core.withLimits')(function* (action: Action, commu
     };
 });
 
-export const withNotice = Effect.fn('Core.withNotice')(function* (requested: Action, context: NoticeContext) {
+export const withNotice = Effect.fn('Core.withNotice')(function* (requested: typeof ActionSchema.Type, context: NoticeContext) {
     const action = yield* withLimits(requested, context.communityId);
     const isClosing = action._tag === 'cancel_session' || action._tag === 'delete_session' || action._tag === 'close_poll';
     const closing = isClosing ? { ...action, closes: yield* closureOf(action.sessionId) } : action;
@@ -94,13 +95,13 @@ export const withNotice = Effect.fn('Core.withNotice')(function* (requested: Act
 });
 
 // What was shown for the groups: the text, its targets, and the poll copies that close
-const shownOf = (action: Action): string => {
+const shownOf = (action: typeof ActionSchema.Type): string => {
     const closes = 'closes' in action && isNotEmptyArray([...(action.closes?.chatIds ?? [])]) ? action.closes : null;
 
     return JSON.stringify([isNoticeAction(action) && action.notify ? action.preview : null, closes]);
 };
 
-export const isStillShown = (action: Action, context: NoticeContext) =>
+export const isStillShown = (action: typeof ActionSchema.Type, context: NoticeContext) =>
     withNotice(action, context).pipe(Effect.map(fresh => shownOf(fresh) === shownOf(action)));
 
 export const requirePreviewed = Effect.fn('Core.requirePreviewed')(function* (action: NoticeAction, context: NoticeContext) {

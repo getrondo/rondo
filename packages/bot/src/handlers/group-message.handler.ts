@@ -1,7 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
+import { resolveLocale } from '@rondo/contracts';
 import { isAdminOf } from '@rondo/core/access/admin-access';
 import { communityProfile, findLinkedChat, moveChat } from '@rondo/core/community/community.repository';
-import { resolveLocale } from '@rondo/core/i18n/locale';
 import { displayNameOf, syncMember } from '@rondo/core/identity/telegram-user';
 import { ingestGroupMessage } from '@rondo/core/live/live-ingest';
 import { recordPollCopy } from '@rondo/core/signups/record-poll-copy';

@@ -1,4 +1,5 @@
 import { isDefined, isEmptyArray, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
+import { resolveLocale, type MembershipStatusEnum } from '@rondo/contracts';
 import { person, telegramAccount } from '@rondo/db/schema/identity.schema';
 import { membership } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -6,7 +7,6 @@ import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
-import { resolveLocale } from '../i18n/locale';
 import { invalidateNames } from '../record/mark-post-stale';
 
 import { releaseUsernames } from './release-usernames';
@@ -108,7 +108,7 @@ export const ensureMembership = Effect.fn('Core.ensureMembership')(function* (co
 export const syncMember = Effect.fn('Core.syncMember')(function* (
     communityId: string,
     user: TelegramUser,
-    presence: 'active' | 'left' | 'removed'
+    presence: `${MembershipStatusEnum}`
 ) {
     const db = yield* Db;
     const personId = yield* upsertTelegramUser(user);

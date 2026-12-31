@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { AwaitingEnum } from '@rondo/contracts';
 import { Access } from '@rondo/core/access/admin-access';
 import { linkChat, setChatSwitch, unlinkChat } from '@rondo/core/community/chat-links';
 import { findLinkedChat, linkedChatsOf } from '@rondo/core/community/community.repository';
@@ -14,7 +15,6 @@ import { menuText } from '../menu-text';
 import { showScreen } from '../show-screen';
 
 import { askScreen, groupScreen, groupsScreen, leaveScreen } from './groups.screen';
-import { topicAwaited } from './topic-awaited';
 
 import type { MenuUser } from '../screen.interface';
 
@@ -75,7 +75,7 @@ const decide = Effect.fn('Bot.decideGroup')(function* (user: MenuUser, op: strin
                 tgUserId: user.tgUserId,
                 communityId: user.communityId,
                 messageId,
-                awaiting: topicAwaited,
+                awaiting: AwaitingEnum.GROUP_TOPIC,
                 draft: { chatId },
                 now: user.now
             });

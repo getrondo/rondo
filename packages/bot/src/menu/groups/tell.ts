@@ -9,11 +9,11 @@ import { notifyOwnersOfFailure } from '../../jobs/notify-owners';
 import { showScreen } from '../show-screen';
 
 import type { Screen } from '../screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
-type ScreenIn = (locale: Locale) => Screen;
+type ScreenIn = (locale: `${LocaleEnum}`) => Screen;
 
-export const sendTo = (tgUserId: bigint, locale: Locale, screenIn: ScreenIn) =>
+export const sendTo = (tgUserId: bigint, locale: `${LocaleEnum}`, screenIn: ScreenIn) =>
     showScreen(Number(tgUserId), null, screenIn(locale)).pipe(
         Effect.as(true),
         Effect.catchTag('TelegramApiError', error =>

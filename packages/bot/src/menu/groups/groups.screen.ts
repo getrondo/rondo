@@ -1,6 +1,6 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
 import { linkedChatsOf } from '@rondo/core/community/community.repository';
-import { knownChatsOf, type KnownChat } from '@rondo/core/community/group-settings';
+import { knownChatsOf } from '@rondo/core/community/group-settings';
 import { escapeHtml } from '@rondo/telegram/format/html';
 import * as Effect from 'effect/Effect';
 
@@ -9,11 +9,13 @@ import { fitLabel } from '../../utils/fit-label.util';
 import { menuText } from '../menu-text';
 
 import type { MenuUser, Screen } from '../screen.interface';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { GroupsFileSchema, LocaleEnum } from '@rondo/contracts';
+
+type KnownChat = (typeof GroupsFileSchema.Type)['chats'][number];
 
 type LinkedChat = Effect.Success<ReturnType<typeof linkedChatsOf>>[number];
 
-export const askScreen = (locale: Locale, { chatId, title: known, purpose }: KnownChat, title: string): Screen => ({
+export const askScreen = (locale: `${LocaleEnum}`, { chatId, title: known, purpose }: KnownChat, title: string): Screen => ({
     text: [
         menuText(locale, 'groupAsk', {
             title: escapeHtml(title),
@@ -28,12 +30,12 @@ export const askScreen = (locale: Locale, { chatId, title: known, purpose }: Kno
     ]
 });
 
-export const leaveScreen = (locale: Locale, chatId: number, text: string): Screen => ({
+export const leaveScreen = (locale: `${LocaleEnum}`, chatId: number, text: string): Screen => ({
     text,
     keyboard: [[{ text: menuText(locale, 'groupLeave'), callback_data: `g:l:${chatId}` }]]
 });
 
-export const groupScreen = (locale: Locale, chat: LinkedChat, header: string): Screen => {
+export const groupScreen = (locale: `${LocaleEnum}`, chat: LinkedChat, header: string): Screen => {
     const button = (text: string, op: string) => ({ text, callback_data: `g:${op}:${chat.chatId}` });
     const example = menuText(locale, 'groupMentionExample');
     const mention = chat.isMentioning

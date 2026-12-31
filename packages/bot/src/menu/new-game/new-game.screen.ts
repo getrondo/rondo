@@ -17,11 +17,11 @@ import { draftMinimum } from './new-game.flow';
 import { isLateToday, otherGameLabel, venueLabel } from './new-game.keyboard';
 
 import type { MenuUser } from '../screen.interface';
-import type { Draft, NewGameData } from './draft';
-import type { Action } from '@rondo/core/actions/action.model';
+import type { NewGameData } from './draft';
+import type { ActionSchema, DraftSchema } from '@rondo/contracts';
 import type { PollText } from '@rondo/core/interface/poll.interface';
 
-const prompts: Partial<Record<Draft['view'], MenuKey>> = {
+const prompts: Partial<Record<(typeof DraftSchema.cases.new.Type)['view'], MenuKey>> = {
     day: 'pickDay',
     place: 'pickPlace',
     venues: 'allPlaces',
@@ -32,7 +32,7 @@ const prompts: Partial<Record<Draft['view'], MenuKey>> = {
     dest: 'whereAsk'
 };
 
-export const actionOf = (draft: Draft, announce: boolean, data: NewGameData): Action => {
+export const actionOf = (draft: typeof DraftSchema.cases.new.Type, announce: boolean, data: NewGameData): typeof ActionSchema.Type => {
     const [first] = draft.targets;
     const chatId = first?.id ?? audienceOfDraft(draft, data)[0] ?? data.selfChatId;
     const target = chatId === data.selfChatId ? { chatId } : { chatId, topicId: first?.topicId ?? null };
@@ -54,7 +54,7 @@ export const actionOf = (draft: Draft, announce: boolean, data: NewGameData): Ac
           };
 };
 
-const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: Draft) {
+const pollOf = Effect.fn('Bot.pollOf')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type) {
     if (isDefined(draft.sessionId)) {
         const target = yield* requireSession(user.communityId, draft.sessionId);
 
@@ -78,7 +78,11 @@ export const pollHtml = (poll: PollText): string => {
     return `<blockquote>${[escapeHtml(poll.question), ...(isDefined(poll.description) ? [poll.description] : []), answers].join('\n\n')}</blockquote>`;
 };
 
-export const withSummary = Effect.fn('Bot.withSummary')(function* (user: MenuUser, draft: Draft, data: NewGameData) {
+export const withSummary = Effect.fn('Bot.withSummary')(function* (
+    user: MenuUser,
+    draft: typeof DraftSchema.cases.new.Type,
+    data: NewGameData
+) {
     if (draft.view !== 'main') {
         return draft;
     }
@@ -98,7 +102,7 @@ export const withSummary = Effect.fn('Bot.withSummary')(function* (user: MenuUse
 const noticeText = (user: MenuUser, notice: string | null): string[] =>
     isNotEmptyString(notice) ? [isMenuKey(notice) ? menuText(user.locale, notice) : notice] : [];
 
-const selection = (user: MenuUser, draft: Draft, data: NewGameData): string =>
+const selection = (user: MenuUser, draft: typeof DraftSchema.cases.new.Type, data: NewGameData): string =>
     [
         ...(isDefined(draft.localDate) ? [dayLabel(user.locale, draft.localDate)] : []),
         ...(isDefined(draft.localTime) ? [draft.localTime] : []),
@@ -106,24 +110,24 @@ const selection = (user: MenuUser, draft: Draft, data: NewGameData): string =>
         ...(draft.sized ? [`👥 ${draft.places ?? '♾'}`] : [])
     ].join(' · ');
 
-const destinationLine = (user: MenuUser, draft: Draft, data: NewGameData, minimum: number): string =>
+const destinationLine = (user: MenuUser, draft: typeof DraftSchema.cases.new.Type, data: NewGameData, minimum: number): string =>
     isSelfAudience(draft, data)
         ? menuText(user.locale, 'selfLine')
         : `${menuText(user.locale, 'destLine', { where: escapeHtml(quotedTitles(destinationTitles(draft, data), user.locale)) })}\n${menuText(user.locale, 'closesAfter')}\n${menuText(user.locale, 'listUnderPoll', { count: String(minimum) })}`;
 
-const otherGameLine = (user: MenuUser, draft: Draft, data: NewGameData): string[] => {
+const otherGameLine = (user: MenuUser, draft: typeof DraftSchema.cases.new.Type, data: NewGameData): string[] => {
     const other = otherGameLabel(data, draft, user.locale);
 
     return isDefined(other) && other.cut ? [menuText(user.locale, 'otherGameLine', { what: escapeHtml(other.full) })] : [];
 };
 
-const lastLines = (user: MenuUser, draft: Draft): string[] => {
+const lastLines = (user: MenuUser, draft: typeof DraftSchema.cases.new.Type): string[] => {
     const lines = [...noticeText(user, draft.notice), ...(isDefined(draft.warning) ? [draft.warning] : [])];
 
     return isNotEmptyArray(lines) ? lines : [`<i>${menuText(user.locale, 'nothingSent')}</i>`];
 };
 
-const mainText = Effect.fn('Bot.newGameMainText')(function* (user: MenuUser, draft: Draft, data: NewGameData) {
+const mainText = Effect.fn('Bot.newGameMainText')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type, data: NewGameData) {
     const poll = yield* pollOf(user, draft).pipe(refusedAsNone);
     const minimum = isDefined(draft.sessionId)
         ? yield* requireSession(user.communityId, draft.sessionId).pipe(
@@ -145,7 +149,11 @@ const mainText = Effect.fn('Bot.newGameMainText')(function* (user: MenuUser, dra
     ].join('\n');
 });
 
-export const newGameText = Effect.fn('Bot.newGameText')(function* (user: MenuUser, draft: Draft, data: NewGameData) {
+export const newGameText = Effect.fn('Bot.newGameText')(function* (
+    user: MenuUser,
+    draft: typeof DraftSchema.cases.new.Type,
+    data: NewGameData
+) {
     if (draft.view === 'main') {
         return yield* mainText(user, draft, data);
     }

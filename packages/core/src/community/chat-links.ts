@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { ActionSchema } from '@rondo/contracts';
 import { chatKindEnum, community, telegramChat } from '@rondo/db/schema/org.schema';
 import { pendingAction } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -9,7 +10,6 @@ import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 
-import { ActionSchema } from '../actions/action.model';
 import { groupsTouched } from '../actions/groups-touched';
 import { recordAudit } from '../audit/record-audit';
 import { ActionFailedError } from '../error/action-failed.error';

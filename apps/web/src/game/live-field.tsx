@@ -23,9 +23,10 @@ import { useAwakeScreen, useMatchClock, useTimeSignal } from './use-clock';
 
 import type { BoardStore } from './board-store';
 import type { BoardWords } from './board-text';
-import type { BoardView } from '@rondo/core/board/board-view.model';
-import type { Done, Phone } from '@rondo/core/board/phone.model';
+import type { BoardViewSchema, PhoneSchema } from '@rondo/contracts';
 import type { Pair } from '@rondo/core/record/interface/entry-body.interface';
+
+type Done = (typeof PhoneSchema.Type)['done'][number];
 
 // Two goals of one team in less than a second are one goal and a shaking finger
 const doubleTapMs = 900;
@@ -40,8 +41,8 @@ const isRematch = ({ isBegun, busy, teams }: FieldView, last: Done | undefined):
 
 interface LiveFieldProps {
     readonly store: BoardStore;
-    readonly phone: Phone;
-    readonly board: BoardView;
+    readonly phone: typeof PhoneSchema.Type;
+    readonly board: typeof BoardViewSchema.Type;
     readonly field: 1 | 2;
     readonly isOffline: boolean;
     readonly words: BoardWords;
@@ -63,7 +64,8 @@ export const LiveField = ({ store, phone, board, field, isOffline, words }: Live
             : proposed;
 
     // Another window may have moved on, and its taps belong to the board it had
-    const change = (step: (before: Phone, current: BoardView) => Phone) => store.change(before => step(before, before.board ?? board));
+    const change = (step: (before: typeof PhoneSchema.Type, current: typeof BoardViewSchema.Type) => typeof PhoneSchema.Type) =>
+        store.change(before => step(before, before.board ?? board));
 
     const isShaky = (on: string, pauseMs: number): boolean => {
         const at = Date.now();

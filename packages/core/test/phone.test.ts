@@ -9,6 +9,7 @@ import {
     emptyPhone,
     endMatch,
     fieldView,
+    mergePhone,
     receive,
     recordOf,
     spentOf,
@@ -17,11 +18,9 @@ import {
     type Tap
 } from '../src/board/phone';
 
-import type { BoardView } from '../src/board/board-view.model';
-import type { Phone } from '../src/board/phone.model';
-import type { DrawRule } from '../src/record/interface/game-rules.interface';
+import type { BoardViewSchema, DrawRuleEnum, PhoneSchema } from '@rondo/contracts';
 
-const boardWith = (teams: number, rules: Partial<BoardView['rules']> = {}): BoardView => ({
+const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['rules']> = {}): typeof BoardViewSchema.Type => ({
     title: 'Fri 19:00',
     me: 'p11',
     isAdmin: false,
@@ -48,9 +47,9 @@ const tapAt = (() => {
     });
 })();
 
-const goal = (phone: Phone, board: BoardView, side: 0 | 1, field: 1 | 2 = 1) =>
+const goal = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, side: 0 | 1, field: 1 | 2 = 1) =>
     addGoal(phone, board, tapAt(), { goalId: tapAt().newId(), field, side });
-const end = (phone: Phone, board: BoardView, leaves?: number) =>
+const end = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, leaves?: number) =>
     endMatch(phone, board, tapAt(), { field: 1, ...(isDefined(leaves) ? { leaves } : {}) });
 
 describe('the live board on one phone', () => {
@@ -68,14 +67,16 @@ describe('the live board on one phone', () => {
         })
     );
 
-    it.effect.each(['players_decide', 'penalties'] satisfies DrawRule[])('asks who leaves after a draw when the rule is %s', drawRule =>
-        Effect.sync(() => {
-            const board = boardWith(3, { drawRule });
-            const drawn = goal(goal(emptyPhone, board, 0), board, 1);
+    it.effect.each(['players_decide', 'penalties'] satisfies `${DrawRuleEnum}`[])(
+        'asks who leaves after a draw when the rule is %s',
+        drawRule =>
+            Effect.sync(() => {
+                const board = boardWith(3, { drawRule });
+                const drawn = goal(goal(emptyPhone, board, 0), board, 1);
 
-            expect(fieldView(drawn, board, 1).next).toStrictEqual({ kind: 'ask' });
-            expect(fieldView(end(drawn, board, 1), board, 1).teams).toStrictEqual([2, 3]);
-        })
+                expect(fieldView(drawn, board, 1).next).toStrictEqual({ kind: 'ask' });
+                expect(fieldView(end(drawn, board, 1), board, 1).teams).toStrictEqual([2, 3]);
+            })
     );
 
     it.effect('takes back a goal, then the end of the match before it, with its clock and its teams', () =>
@@ -181,6 +182,56 @@ describe('the live board on one phone', () => {
 
             const next = toggleClock(received, received.board ?? board, 1, 9000);
             expect(receive(next, [], { mark: 'later', board: { ...board, entries } }).fields).toStrictEqual(next.fields);
+        })
+    );
+
+    it.effect('orders offline goals before a later undo from storage and keeps simultaneous taps in order', () =>
+        Effect.sync(() => {
+            const board = boardWith(2);
+            const first = addGoal({ ...emptyPhone, board, mark: 'here' }, board, tapAt(10), { goalId: 'first', field: 1, side: 0 });
+            const both = addGoal(first, board, tapAt(10), { goalId: 'second', field: 1, side: 1 });
+            const undone = undoLast(both, tapAt(20), 1);
+            const stored = { ...emptyPhone, board: { ...board, title: 'Other' }, mark: 'there', pending: undone.pending.slice(2) };
+            const merged = mergePhone(both, stored, new Set());
+
+            expect(merged.pending).toStrictEqual(undone.pending);
+            expect(merged.board).toBe(board);
+            expect(merged.mark).toBe('here');
+            expect(fieldView(merged, board, 1).score).toStrictEqual([1, 0]);
+        })
+    );
+
+    it.effect('stops its clock when the board in storage already has the end of the match', () =>
+        Effect.sync(() => {
+            const board = boardWith(3);
+            const running = { ...toggleClock(emptyPhone, board, 1, 1000), board, mark: 'here' };
+            const entries = end(goal(emptyPhone, board, 0), board).pending.map(({ id, body }) => ({
+                id,
+                body,
+                by: board.me,
+                isAdmin: false
+            }));
+            const stored = { ...emptyPhone, board: { ...board, entries }, mark: 'ended' };
+            const merged = mergePhone(running, stored, new Set());
+
+            expect(merged.mark).toBe('ended');
+            expect(fieldView(merged, stored.board, 1)).toMatchObject({ teams: [1, 3], clock: { startedAt: null }, isBegun: false });
+        })
+    );
+
+    it.effect('keeps a board found in storage through a late response with fewer entries', () =>
+        Effect.sync(() => {
+            const board = boardWith(2);
+            const scored = goal(emptyPhone, board, 1);
+            const entries = scored.pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }));
+            const stored = { ...emptyPhone, board: { ...board, entries }, mark: 'scored' };
+            const merged = mergePhone(scored, stored, new Set());
+            const late = receive(merged, [], { board, mark: 'old' });
+
+            expect(late.board).toBe(stored.board);
+            expect(late.mark).toBe('scored');
+            expect(late.pending).toStrictEqual([]);
+            expect(fieldView(late, late.board ?? board, 1).score).toStrictEqual([0, 1]);
         })
     );
 

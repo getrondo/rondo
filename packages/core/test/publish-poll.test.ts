@@ -23,7 +23,7 @@ import { linkGroup, ownerApproval } from '../src/testing/link-group';
 import { recordedTelegramDb } from '../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../src/testing/seed-community';
 
-import type { Action } from '../src/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const { recordedTelegramDbLayer, recorder } = recordedTelegramDb();
 
@@ -39,7 +39,7 @@ const gameOf = (communityId: string) => ({
     title: null,
     actorPersonId: null
 });
-const createAction: Action = {
+const createAction: typeof ActionSchema.Type = {
     _tag: 'create_session',
     localDate: '2026-12-05',
     localTime: '10:00',
@@ -64,7 +64,7 @@ const decide = (actionId: string) =>
             })
     });
 
-const confirm = Effect.fn('test.confirm')(function* (communityId: string, action: Action) {
+const confirm = Effect.fn('test.confirm')(function* (communityId: string, action: typeof ActionSchema.Type) {
     const db = yield* Db;
     const summary = yield* describeAction(action, 'uk', communityId).pipe(Effect.orElseSucceed(() => action._tag));
     const actionId = yield* proposeAction({ communityId, tgUserId: admin, action, summary });
@@ -216,7 +216,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
                 groupLocale: 'uk' as const,
                 actorPersonId: null
             };
-            const change: Action = { _tag: 'update_session', sessionId, localTime: '11:30', notify: true };
+            const change: typeof ActionSchema.Type = { _tag: 'update_session', sessionId, localTime: '11:30', notify: true };
             const preview = yield* noticeOf(change, context);
             const before = countOfCalls('sendMessage');
             const elsewhere = yield* confirm(communityId, {
@@ -266,7 +266,7 @@ layer(recordedTelegramDbLayer, { timeout: 60_000 })('publishing a poll', it => {
             const { communityId } = yield* seedCommunity(seedConfig('publish-once-fc'));
             yield* linkGroup(communityId, { chatId: Number(group.chatId) });
             const sessionId = yield* createSession(gameOf(communityId));
-            const announce: Action = { _tag: 'announce_session', sessionId };
+            const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
             const summary = yield* describeAction(announce, 'uk', communityId);
             const actionId = yield* proposeAction({ communityId, tgUserId: admin, action: announce, summary });
             const before = countOfCalls('sendPoll');

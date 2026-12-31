@@ -1,5 +1,5 @@
 import { grantAdmin } from '@rondo/core/access/admin-access';
-import { loadGroups, type KnownChat } from '@rondo/core/community/group-settings';
+import { loadGroups } from '@rondo/core/community/group-settings';
 import { ensureMembership, upsertTelegramUser } from '@rondo/core/identity/telegram-user';
 import { telegramChat } from '@rondo/db/schema/org.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -7,6 +7,10 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { handleUpdate } from '../../src/handle-update';
+
+import type { GroupsFileSchema } from '@rondo/contracts';
+
+type KnownChat = (typeof GroupsFileSchema.Type)['chats'][number];
 
 const bot = { id: 0, is_bot: true as const, first_name: 'Rondo', username: 'rondo_bot' };
 

@@ -4,8 +4,11 @@ import * as Schema from 'effect/Schema';
 
 import { decodeUsers, linesOf, mergeUsers, voteChoice } from './parse-snapshot';
 
+import type { SnapshotUsersSchema } from '@rondo/contracts';
 import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
-import type { SnapshotUser, SnapshotVote, TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
+import type { SnapshotVote, TelegramSnapshot } from '@rondo/core/model/telegram-snapshot.model';
+
+type SnapshotUser = (typeof SnapshotUsersSchema.Type)[number];
 
 interface TelethonFiles {
     readonly users: readonly string[];

@@ -5,12 +5,17 @@ import { compile, matchesAny } from './normalize';
 import { isPublicHoliday } from './public-holiday';
 import { weekdayOf } from './zoned-time';
 
-import type { CommunityConfig, OtherChatConfig } from '../config/community-config';
 import type { PollFact } from './fact.model';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
+
+type OtherChatConfig = NonNullable<(typeof CommunitySettingsSchema.fields.ingest.schema.Type)['otherChats']>[number];
 
 const weekend = new Set([0, 6]);
 
-export const chatRules = (config: CommunityConfig, { matchPatterns, matchDates = [] }: OtherChatConfig) => {
+export const chatRules = (
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
+    { matchPatterns, matchDates = [] }: OtherChatConfig
+) => {
     const patterns = compile(matchPatterns);
     const kindOfVenue = new Map(config.venues.map(({ key, kind }) => [key, kind]));
     const isMatchDay = (localDate: string): boolean =>

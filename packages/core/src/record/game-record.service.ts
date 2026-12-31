@@ -1,4 +1,5 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
+import { EntryBodySchema, type BoardViewSchema } from '@rondo/contracts';
 import { person } from '@rondo/db/schema/identity.schema';
 import { gameEntry } from '@rondo/db/schema/play.schema';
 import { Db } from '@rondo/db/service/db.service';
@@ -16,14 +17,13 @@ import { squadOf, storedTeams } from '../teams/lineup-of-draft';
 import { absentFrom } from '../teams/team-result';
 import { addMillis } from '../utils/add-millis.util';
 
-import { EntryBodySchema } from './entry-body.model';
 import { foldRecord } from './fold-record';
 import { rulesOf } from './game-rules.repository';
 import { markPostStale } from './mark-post-stale';
 import { standingsOf, type TeamRow } from './standings';
 
 import type { SessionView } from '../sessions/session.model';
-import type { Entry, EntryBody } from './interface/entry-body.interface';
+import type { Entry } from './interface/entry-body.interface';
 import type { GameRecord } from './interface/game-record.interface';
 import type { GameRules } from './interface/game-rules.interface';
 
@@ -33,11 +33,7 @@ const mostEntries = 1000;
 
 const decodeBody = Schema.decodeUnknownOption(EntryBodySchema);
 
-interface GamePlayer {
-    readonly personId: string;
-    readonly name: string;
-    readonly team: number | null;
-}
+type GamePlayer = (typeof BoardViewSchema.Type)['players'][number];
 
 export interface GameView {
     readonly game: SessionView;
@@ -133,7 +129,7 @@ const requireOpen = Effect.fn('Core.requireOpenRecord')(function* ({ game }: Gam
 });
 
 // A name or team that is not part of the game makes an entry useless, whoever sends it
-const isAboutGame = (view: GameView, body: EntryBody): boolean => {
+const isAboutGame = (view: GameView, body: typeof EntryBodySchema.Type): boolean => {
     const isTeam = (ordinal: number) => view.teams.some(team => team.ordinal === ordinal);
     const isPlayer = (personId: string | null) => !isDefined(personId) || view.players.some(player => player.personId === personId);
 
@@ -168,7 +164,7 @@ const isAboutGame = (view: GameView, body: EntryBody): boolean => {
 export interface NewEntry {
     readonly id: string;
     readonly happenedAt: Date;
-    readonly body: EntryBody;
+    readonly body: typeof EntryBodySchema.Type;
 }
 
 // The id is made where the tap happened, so an entry that arrives twice is stored once

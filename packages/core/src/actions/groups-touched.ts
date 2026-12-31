@@ -5,18 +5,19 @@ import * as Option from 'effect/Option';
 import { linkedChatsOf, postingChatsOf } from '../community/community.repository';
 import { closureOf } from '../signups/poll-chats';
 
-import type { Action, ActionContext } from './action.model';
+import type { ActionContext } from './action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 type Place = Pick<ActionContext, 'communityId' | 'group'>;
 
-const noticeChats = (action: Extract<Action, { _tag: 'update_session' | 'cancel_session' }>): readonly string[] =>
+const noticeChats = (action: Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>): readonly string[] =>
     action.notify ? (action.preview?.targets.map(({ chatId }) => chatId) ?? []) : [];
 
 const pollChat = (chatId: string | undefined, { group }: Place): readonly string[] =>
     isDefined(chatId) ? [chatId] : Option.toArray(group).map(target => String(target.chatId));
 
 // Every group the action writes to, also one whose poll it only closes
-const chatsOf = Effect.fn('Core.chatsOfAction')(function* (action: Action, context: Place) {
+const chatsOf = Effect.fn('Core.chatsOfAction')(function* (action: typeof ActionSchema.Type, context: Place) {
     if (action._tag === 'create_session') {
         return action.announce ? pollChat(action.chatId, context) : [];
     }
@@ -41,7 +42,7 @@ const chatsOf = Effect.fn('Core.chatsOfAction')(function* (action: Action, conte
 });
 
 // The groups the action writes to, none for an action that stays private
-export const groupsTouched = Effect.fn('Core.groupsTouched')(function* (action: Action, context: Place) {
+export const groupsTouched = Effect.fn('Core.groupsTouched')(function* (action: typeof ActionSchema.Type, context: Place) {
     const groups = yield* (action._tag === 'close_poll' ? linkedChatsOf : postingChatsOf)(context.communityId);
     const chats = yield* chatsOf(action, context);
 

@@ -22,10 +22,10 @@ import { gamesOfChat } from './games-of-chat';
 import { hasMainRoster } from './has-main-roster';
 import { isSquadFixed, storeHandSquad } from './store-hand-squad';
 
-import type { CommunityConfig } from '../config/community-config';
 import type { LineupFact, PollFact } from '../extract/fact.model';
 import type { TelegramMessage } from '../model/telegram-message.model';
-import type { CancelReason, SessionView } from '../sessions/session.model';
+import type { SessionView } from '../sessions/session.model';
+import type { CancelReasonEnum, CommunitySettingsSchema } from '@rondo/contracts';
 
 export interface GroupMessage {
     readonly chatId: bigint;
@@ -44,7 +44,7 @@ interface LiveIngestResult {
     readonly poll: boolean;
     readonly lineup: boolean;
     readonly isSquadSkipped?: boolean;
-    readonly cancellation?: { readonly sessionId: string; readonly reason: CancelReason };
+    readonly cancellation?: { readonly sessionId: string; readonly reason: `${CancelReasonEnum}` };
     readonly unknownPlace?: { readonly sessionId: string; readonly text: string };
 }
 
@@ -87,7 +87,11 @@ const recordAuthor = Effect.fn('Core.recordAuthor')(function* (communityId: stri
     );
 });
 
-const venueIdFor = Effect.fn('Core.venueIdFor')(function* (communityId: string, config: CommunityConfig, venueKey: string | undefined) {
+const venueIdFor = Effect.fn('Core.venueIdFor')(function* (
+    communityId: string,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
+    venueKey: string | undefined
+) {
     const name = config.venues.find(entry => entry.key === venueKey)?.name;
 
     if (!isDefined(name)) {
@@ -121,7 +125,7 @@ const gamesOn = Effect.fn('Core.gamesOn')(function* (communityId: string, localD
 
 const ensureSession = Effect.fn('Core.ensureSession')(function* (
     communityId: string,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     fact: Pick<PollFact, 'localDate' | 'localTime' | 'venueKey' | 'capacityMax'> & { readonly title?: string },
     { games, canCreate }: { readonly games: readonly SessionView[]; readonly canCreate: boolean }
 ) {
@@ -179,7 +183,7 @@ const rememberMessage = Effect.fn('Core.rememberMessage')(function* (message: Gr
 // A squad of another chat joins a game polled there, or makes the only game of its day
 const applyLineup = Effect.fn('Core.applyLineup')(function* (
     communityId: string,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     fact: LineupFact,
     message: GroupMessage
 ) {
@@ -236,7 +240,7 @@ const applyLineup = Effect.fn('Core.applyLineup')(function* (
 
 export const ingestGroupMessage = Effect.fn('Core.ingestGroupMessage')(function* (
     communityId: string,
-    importedConfig: CommunityConfig,
+    importedConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     message: GroupMessage
 ) {
     yield* recordAuthor(communityId, message);

@@ -10,25 +10,20 @@ import { ActionFailedError } from '../error/action-failed.error';
 import { footballActivity } from '../sessions/session.service';
 import { plainText } from '../utils/plain-text.util';
 
-import { initialState, syncRoster, withChange, type DraftState } from './draft-state';
+import { initialState, syncRoster, withChange } from './draft-state';
 import { solveColoured } from './home-colours';
 import { planLineup } from './lineup-plan';
 import { publishLineup } from './publish-lineup';
 import { changeDraft, coloursOf, openDraft, solverInputFor, usualTeamCount } from './team-draft.service';
 import { loadTeamInputs, tierLevel } from './team-inputs';
 
-import type { Action } from '../actions/action.model';
-import type { Locale } from '../i18n/locale';
 import type { GroupTarget } from '../interface/group-target.interface';
 import type { Approval } from '../telegram/write-to-chat';
-import type { BadgeColour } from './interface/badge.interface';
 import type { TeamInputs, Tier } from './interface/team-inputs.interface';
+import type { ActionSchema, BadgeColourEnum, DraftStateSchema, LocaleEnum } from '@rondo/contracts';
 import type * as Option from 'effect/Option';
 
-export interface ProposedTeam {
-    readonly ordinal: number;
-    readonly players: readonly { readonly personId: string; readonly displayName: string; readonly isGk: boolean }[];
-}
+type ProposedTeam = (typeof ActionSchema.cases.publish_teams.Type)['teams'][number];
 
 const solvedTeams = (inputs: TeamInputs, draftColours: readonly string[], teamCount: number | null): ProposedTeam[] => {
     const keepers = inputs.members.filter(member => member.isGk).map(member => member.personId);
@@ -46,7 +41,11 @@ const solvedTeams = (inputs: TeamInputs, draftColours: readonly string[], teamCo
     }));
 };
 
-const withProposed = (inputs: TeamInputs, state: DraftState, teams: readonly ProposedTeam[]): DraftState =>
+const withProposed = (
+    inputs: TeamInputs,
+    state: typeof DraftStateSchema.Type,
+    teams: readonly ProposedTeam[]
+): typeof DraftStateSchema.Type =>
     withChange(state, {
         teams: teams.map(entry => entry.players.map(player => player.personId)),
         keepers: teams.flatMap(entry => entry.players.filter(player => player.isGk).map(player => player.personId)),
@@ -60,7 +59,7 @@ export const publishTeamsAction = Effect.fn('Core.publishTeamsAction')(function*
     readonly sessionId: string;
     readonly teams: readonly ProposedTeam[] | null;
     readonly teamCount: number | null;
-    readonly locale: Locale;
+    readonly locale: `${LocaleEnum}`;
     readonly privateChatId: number | null;
     readonly fallback: Option.Option<GroupTarget>;
     readonly actorPersonId: string | null;
@@ -82,14 +81,14 @@ export const publishTeamsAction = Effect.fn('Core.publishTeamsAction')(function*
             chatIds: due.map(delivery => String(delivery.chatId)),
             clearsResult: plan.clearsResult
         }
-    } satisfies Action;
+    } satisfies typeof ActionSchema.Type;
 });
 
 export const executePublishTeams = Effect.fn('Core.executePublishTeams')(function* (
-    action: Extract<Action, { _tag: 'publish_teams' }>,
+    action: typeof ActionSchema.cases.publish_teams.Type,
     context: {
         readonly communityId: string;
-        readonly locale: Locale;
+        readonly locale: `${LocaleEnum}`;
         readonly actorPersonId: string | null;
         readonly privateChatId: number | null;
         readonly fallback: Option.Option<GroupTarget>;
@@ -153,7 +152,7 @@ export const setTier = (input: {
 export const setHomeColour = Effect.fn('Core.setHomeColour')(function* (input: {
     readonly personId: string;
     readonly communityId: string;
-    readonly colour: BadgeColour | null;
+    readonly colour: `${BadgeColourEnum}` | null;
     readonly actorPersonId: string | null;
 }) {
     const db = yield* Db;

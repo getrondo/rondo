@@ -11,7 +11,7 @@ import { linkGroup } from '../../src/testing/link-group';
 import { recordedTelegramDb } from '../../src/testing/recorded-telegram.layer';
 import { seedCommunity, seedConfig } from '../../src/testing/seed-community';
 
-import type { Action } from '../../src/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 export { confirmAsOwner, proposeAs } from '../../src/testing/confirm-action';
 export { linkGroup, ownerApproval } from '../../src/testing/link-group';
@@ -37,7 +37,7 @@ export const helped = Effect.fn('test.helped')(function* (slug: string, chatId: 
     return {
         communityId,
         sessionId,
-        ask: (action: Action) =>
+        ask: (action: typeof ActionSchema.Type) =>
             Effect.gen(function* () {
                 const db = yield* Db;
                 const actionId = yield* proposeAs(communityId, BigInt(helper), action);

@@ -1,0 +1,81 @@
+import { expect, layer } from '@effect/vitest';
+import { PollOptionsSchema } from '@rondo/contracts';
+import { pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
+import { Db } from '@rondo/db/service/db.service';
+import { eq } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+
+import { decideAction, proposeAction } from '../../src/actions/pending-action.service.ts';
+import { removeActionTexts } from '../../src/actions/remove-action-texts.ts';
+import { applyPollAnswer } from '../../src/signups/signup.service.ts';
+import { recordedTelegramDbLayer } from '../../src/testing/recorded-telegram.layer.ts';
+import { seedGame } from '../../src/testing/seed-game.ts';
+
+const cutoff = new Date('2100-01-01');
+
+const answer = (pollId: string, optionIds: readonly number[]) =>
+    applyPollAnswer({ pollId, optionIds, user: { id: 8n, firstName: 'Player' } });
+
+layer(recordedTelegramDbLayer, { timeout: 60_000 })('stored actions and ballots', it => {
+    it.effect('keeps the original vote positions, unknown fallback and withdrawn vote distinct', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { sessionId } = yield* seedGame('vote-order');
+            const ballots = (id: string) => db.select({ choice: pollVote.choice }).from(pollVote).where(eq(pollVote.pollId, id));
+            for (const [id, options] of [
+                ['old', ['in', 'gk', 'out']],
+                ['current', ['in', 'out']],
+                ['future', ['in', 'unknown', 'out']]
+            ] as const) {
+                const decoded = yield* Schema.decodeEffect(PollOptionsSchema)(options);
+                expect(decoded).toStrictEqual(options);
+                yield* db.insert(telegramPoll).values({ pollId: id, sessionId, options: decoded, chatId: -8n, messageId: options.length });
+                yield* answer(id, [1]);
+                const recorded = yield* ballots(id);
+                expect(recorded).toStrictEqual([{ choice: id === 'old' ? 'yes' : 'no' }]);
+                yield* answer(id, []);
+                const withdrawn = yield* ballots(id);
+                expect(withdrawn).toStrictEqual([]);
+            }
+            const invalid = yield* Effect.isFailure(Schema.decodeUnknownEffect(PollOptionsSchema)([null]));
+            expect(invalid).toBe(true);
+        })
+    );
+
+    it.effect('refuses to silently drop an unknown field on a new proposal', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { sessionId, communityId } = yield* seedGame('strict-action');
+            const action = { _tag: 'close_poll', sessionId, unrecognized: true } as const;
+            const result = yield* Effect.exit(proposeAction({ communityId, tgUserId: 7n, action, summary: 'close' }));
+            expect(Exit.isFailure(result)).toBe(true);
+            const rows = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));
+            expect(rows).toStrictEqual([]);
+        })
+    );
+
+    it.effect('never runs a decided closure, even when cleanup retains every required field', () =>
+        Effect.gen(function* () {
+            const db = yield* Db;
+            const { sessionId, communityId } = yield* seedGame('decided');
+            const action = { _tag: 'close_poll', sessionId } as const;
+            const actionId = yield* proposeAction({ communityId, tgUserId: 7n, action, summary: 'close' });
+            yield* db.update(pendingAction).set({ status: 'rejected' }).where(eq(pendingAction.id, actionId));
+            yield* removeActionTexts(cutoff);
+            const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+            expect(row?.payload).toStrictEqual(action);
+            expect(row?.summary).toBe('');
+            const outcome = yield* decideAction({
+                actionId,
+                tgUserId: 7n,
+                confirm: true,
+                context: () =>
+                    Effect.succeed({ communityId, timezone: 'UTC', actorPersonId: null, group: Option.none(), groupLocale: 'uk' as const })
+            });
+            expect(outcome._tag).toBe('missing');
+        })
+    );
+});

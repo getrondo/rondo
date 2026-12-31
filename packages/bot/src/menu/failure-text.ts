@@ -2,8 +2,7 @@ import { isDefined } from '@rnw-community/shared';
 
 import { menuText, type MenuKey } from './menu-text';
 
-import type { ActionFailure } from '@rondo/core/error/action-failed.error';
-import type { Locale } from '@rondo/core/i18n/locale';
+import type { ActionFailureSchema, LocaleEnum } from '@rondo/contracts';
 
 export interface FailureTarget {
     readonly where: string;
@@ -15,7 +14,7 @@ export interface FailureText {
     readonly uncertain: boolean;
 }
 
-const keys: Readonly<Record<ActionFailure['code'], MenuKey>> = {
+const keys: Readonly<Record<(typeof ActionFailureSchema.Type)['code'], MenuKey>> = {
     answer_too_long: 'reasonAnswerLong',
     approver_merge: 'reasonApproverMerge',
     approver_unreachable: 'reasonApproverUnreachable',
@@ -89,7 +88,7 @@ const plainKeys: Partial<typeof keys> = {
     telegram_refused: 'reasonRefusedPlain'
 };
 
-export const failureText = (locale: Locale, failure: ActionFailure, target?: FailureTarget): FailureText => {
+export const failureText = (locale: `${LocaleEnum}`, failure: typeof ActionFailureSchema.Type, target?: FailureTarget): FailureText => {
     const targetKeys = target?.isPrivate === true ? privateKeys : keys;
     const special = isDefined(target) ? targetKeys : plainKeys;
     const text = menuText(locale, special[failure.code] ?? keys[failure.code], { ...failure, where: target?.where ?? '' });

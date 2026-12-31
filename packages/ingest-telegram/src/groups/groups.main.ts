@@ -1,7 +1,8 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
+import { GroupsFileSchema } from '@rondo/contracts';
 import { Access } from '@rondo/core/access/admin-access';
-import { GroupsFileSchema, loadGroups } from '@rondo/core/community/group-settings';
+import { loadGroups } from '@rondo/core/community/group-settings';
 import { Db } from '@rondo/db/service/db.service';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';

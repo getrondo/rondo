@@ -13,7 +13,9 @@ import { markPostStale } from '../record/mark-post-stale';
 import { addMillis } from '../utils/add-millis.util';
 
 import { gameDurationMinutes, instantOf, localTimeOf } from './local-time';
-import { closedStatuses, type CancelReason, type SessionView } from './session.model';
+import { closedStatuses, type SessionView } from './session.model';
+
+import type { CancelReasonEnum } from '@rondo/contracts';
 
 const selection = {
     id: session.id,
@@ -166,7 +168,7 @@ export const createSession = Effect.fn('Core.createSession')(function* (input: C
 
 export const cancelSession = Effect.fn('Core.cancelSession')(function* (
     target: SessionView,
-    reason: CancelReason,
+    reason: `${CancelReasonEnum}`,
     actorPersonId: string | null
 ) {
     const db = yield* Db;

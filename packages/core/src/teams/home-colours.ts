@@ -3,9 +3,9 @@ import { isDefined } from '@rnw-community/shared';
 import { badges, defaultColours } from './badges';
 import { solveTeams } from './solve-teams';
 
-import type { BadgeColour } from './interface/badge.interface';
 import type { Affinity, ColouredRow } from './interface/home-colour.interface';
 import type { Proposal, SolverInput } from './interface/solver.interface';
+import type { BadgeColourEnum } from '@rondo/contracts';
 
 const recentSquads = 20;
 const recentGames = 50;
@@ -29,7 +29,7 @@ const countsOf = <Value>(values: readonly Value[]): (readonly [Value, number])[]
 const newestFirst = (rows: readonly ColouredRow[]): ColouredRow[] =>
     rows.toSorted((left, right) => right.date.localeCompare(left.date) || left.game.localeCompare(right.game) || left.team - right.team);
 
-const affinityOf = (colours: readonly BadgeColour[], fixed: BadgeColour | null): Affinity => {
+const affinityOf = (colours: readonly `${BadgeColourEnum}`[], fixed: `${BadgeColourEnum}` | null): Affinity => {
     if (isDefined(fixed)) {
         return { shares: new Map([[fixed, fixedShare]]), home: fixed, fixed };
     }
@@ -44,7 +44,10 @@ const affinityOf = (colours: readonly BadgeColour[], fixed: BadgeColour | null):
     };
 };
 
-export const affinitiesOf = (rows: readonly ColouredRow[], players: ReadonlyMap<string, BadgeColour | null>): Map<string, Affinity> => {
+export const affinitiesOf = (
+    rows: readonly ColouredRow[],
+    players: ReadonlyMap<string, `${BadgeColourEnum}` | null>
+): Map<string, Affinity> => {
     const recent = newestFirst(rows);
 
     return new Map(
@@ -60,11 +63,11 @@ export const affinitiesOf = (rows: readonly ColouredRow[], players: ReadonlyMap<
 
 const order = badges.map(entry => entry.colour);
 
-export const coloursFor = (rows: readonly ColouredRow[], count: number): BadgeColour[] => {
-    const games = new Map<string, Map<number, BadgeColour | null>>();
+export const coloursFor = (rows: readonly ColouredRow[], count: number): `${BadgeColourEnum}`[] => {
+    const games = new Map<string, Map<number, `${BadgeColourEnum}` | null>>();
 
     for (const row of newestFirst(rows)) {
-        games.set(row.game, (games.get(row.game) ?? new Map<number, BadgeColour | null>()).set(row.team, row.colour));
+        games.set(row.game, (games.get(row.game) ?? new Map<number, `${BadgeColourEnum}` | null>()).set(row.team, row.colour));
     }
 
     const worn = Array.from(games.values(), teams => ({

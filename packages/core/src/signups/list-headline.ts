@@ -3,7 +3,7 @@ import { isDefined } from '@rnw-community/shared';
 import { countOf } from '../i18n/messages';
 import { minimumOf, type SessionView } from '../sessions/session.model';
 
-import type { Locale } from '../i18n/locale';
+import type { LocaleEnum } from '@rondo/contracts';
 
 const ordinals = {
     uk: ['першу', 'другу', 'третю', 'четверту', 'п’яту', 'шосту', 'сьому', 'восьму', 'дев’яту', 'десяту'],
@@ -11,7 +11,7 @@ const ordinals = {
 };
 
 export const listHeadline = (
-    locale: Locale,
+    locale: `${LocaleEnum}`,
     game: Pick<SessionView, 'capacityMin' | 'capacityMax' | 'fieldsPlanned' | 'startsAt' | 'status'>,
     taken: number,
     now: Date

@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { CancelReasonEnum } from '@rondo/contracts';
 import { cancelReasonText, countOf, formatSessionLabel, text as message } from '@rondo/core/i18n/messages';
 import { dayChoices, placeSizes, rankVenues, timeChoices } from '@rondo/core/menu/game-suggestions';
 import { minimumOf, type SessionView } from '@rondo/core/sessions/session.model';
@@ -26,7 +27,7 @@ interface ListContext {
     readonly button: ButtonOf;
 }
 
-const reasons = ['weather', 'low_turnout', 'venue', 'holiday', 'organizer', 'other'] as const;
+const reasons = Object.values(CancelReasonEnum);
 const full = buttonBudget(1);
 const newPlaceSizes = [14, 18, 22];
 

@@ -1,7 +1,7 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import * as Option from 'effect/Option';
 
-import { defaultGuestPatterns, type CommunityConfig } from '../config/community-config';
+import { defaultGuestPatterns } from '../config/community-config';
 import { teamBadges } from '../config/team-badges';
 
 import { pricePattern } from './extract-signals';
@@ -11,6 +11,7 @@ import { instantToLocalDate } from './zoned-time';
 
 import type { TelegramMessage } from '../model/telegram-message.model';
 import type { LineupFact, LineupMember, LineupTeam } from './fact.model';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 interface RosterContext {
     readonly selfAliases: ReadonlySet<string>;
@@ -138,7 +139,10 @@ const toMember = (token: string, { selfAliases, mentions, guestPatterns }: Roste
     );
 };
 
-export const nicknameOf = (raw: string, config: CommunityConfig): { readonly nickname: string; readonly aliasNorm: string } => {
+export const nicknameOf = (
+    raw: string,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+): { readonly nickname: string; readonly aliasNorm: string } => {
     const member = toMember(raw, {
         selfAliases: new Set(config.selfAliases.map(normalizeAlias)),
         guestPatterns: [],
@@ -188,9 +192,11 @@ const isNameList = (names: readonly string[], least: number): boolean =>
 
 const badgeEmojis: readonly string[] = [...teamBadges.map(({ badge }) => badge), ...teamBadges.flatMap(({ aliases }) => aliases)];
 
-const knownEmojis = (config: CommunityConfig): string[] => [...new Set([...config.teamColors.map(color => color.emoji), ...badgeEmojis])];
+const knownEmojis = (config: typeof CommunitySettingsSchema.fields.ingest.schema.Type): string[] => [
+    ...new Set([...config.teamColors.map(color => color.emoji), ...badgeEmojis])
+];
 
-const teamLinesOf = (text: string, config: CommunityConfig): TeamLine[] =>
+const teamLinesOf = (text: string, config: typeof CommunitySettingsSchema.fields.ingest.schema.Type): TeamLine[] =>
     text.split('\n').flatMap(line => {
         const [, emoji, rest = ''] = teamLine.exec(line) ?? [];
         const isKnown = knownEmojis(config).some(known => known === emoji);
@@ -202,7 +208,7 @@ const teamLinesOf = (text: string, config: CommunityConfig): TeamLine[] =>
         return isDefined(emoji) ? [{ emoji, names }] : [];
     });
 
-const teamEmojis = (lines: readonly TeamLine[], config: CommunityConfig): string[] => {
+const teamEmojis = (lines: readonly TeamLine[], config: typeof CommunitySettingsSchema.fields.ingest.schema.Type): string[] => {
     const known = knownEmojis(config);
     const isSquad = lines.some(({ emoji, names }) => known.includes(emoji) && isNameList(names, 1));
     const unknown = lines.filter(({ emoji, names }) => isSquad && !known.includes(emoji) && isNameList(names, minNamesForUnknownEmoji));
@@ -210,7 +216,7 @@ const teamEmojis = (lines: readonly TeamLine[], config: CommunityConfig): string
     return [...known, ...new Set(unknown.map(({ emoji }) => emoji))];
 };
 
-const isSquadByStructure = (lines: readonly TeamLine[], config: CommunityConfig): boolean => {
+const isSquadByStructure = (lines: readonly TeamLine[], config: typeof CommunitySettingsSchema.fields.ingest.schema.Type): boolean => {
     const known = new Set(knownEmojis(config));
     const squads = lines.filter(({ emoji, names }) => known.has(emoji) && isNameList(names, minNamesPerTeam));
 
@@ -236,7 +242,7 @@ const isBulletList = (teams: readonly LineupTeam[]): boolean => new Set(teams.ma
 
 const buildTeams = (
     text: string,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     mentions: RosterContext['mentions']
 ): { header: string; teams: LineupTeam[] } => {
     const emojis = teamEmojis(teamLinesOf(text, config), config).map(emoji => escapeEmoji(emoji));
@@ -261,7 +267,7 @@ const buildTeams = (
 
 export const extractLineup = (
     message: TelegramMessage,
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     venueOf: (text: string) => string | undefined
 ): LineupFact | undefined =>
     Option.all({ text: Option.fromNullishOr(message.text), sentAt: Option.fromNullishOr(message.sentAt) }).pipe(

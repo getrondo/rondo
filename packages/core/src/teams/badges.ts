@@ -2,7 +2,8 @@ import { isDefined } from '@rnw-community/shared';
 
 import { teamBadges } from '../config/team-badges';
 
-import type { Badge, BadgeColour } from './interface/badge.interface';
+import type { Badge } from './interface/badge.interface';
+import type { BadgeColourEnum } from '@rondo/contracts';
 
 export const badges: readonly Badge[] = teamBadges;
 
@@ -14,7 +15,7 @@ export const badgeOfColour = (colour: string | null | undefined): Badge | undefi
 export const badgeOfRow = (row: { readonly emoji: string | null; readonly name: string }): Badge | undefined =>
     badgeOfEmoji(row.emoji ?? '') ?? badges.find(entry => row.name.toLowerCase().includes(entry.colour));
 
-export const defaultColours = (count: number, preferred: readonly BadgeColour[]): BadgeColour[] => {
+export const defaultColours = (count: number, preferred: readonly `${BadgeColourEnum}`[]): `${BadgeColourEnum}`[] => {
     const order = [...new Set([...preferred, ...badges.map(entry => entry.colour)])];
 
     return order.slice(0, count);

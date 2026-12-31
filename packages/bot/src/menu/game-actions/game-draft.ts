@@ -1,24 +1,14 @@
 import { isNotEmptyString } from '@rnw-community/shared';
-import { ActionSchema, type Action } from '@rondo/core/actions/action.model';
+import { ActionSchema, AwaitingEnum, DraftSchema } from '@rondo/contracts';
 import * as Schema from 'effect/Schema';
 
-const GameDraftSchema = Schema.Struct({
-    flow: Schema.Literal('game'),
-    view: Schema.Literals(['time', 'day', 'size', 'place', 'venues', 'venue_name', 'cancel', 'confirm']),
-    page: Schema.Int,
-    sessionId: Schema.String,
-    action: Schema.NullOr(Schema.Unknown),
-    summary: Schema.NullOr(Schema.String)
-});
-
-export type GameDraft = typeof GameDraftSchema.Type;
-
-export const decodeGameDraft = Schema.decodeUnknownOption(GameDraftSchema);
+export const decodeGameDraft = Schema.decodeUnknownOption(DraftSchema.cases.game);
 export const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
-export const sessionOf = (action: Action): string => ('sessionId' in action && isNotEmptyString(action.sessionId) ? action.sessionId : '');
+export const sessionOf = (action: typeof ActionSchema.Type): string =>
+    'sessionId' in action && isNotEmptyString(action.sessionId) ? action.sessionId : '';
 
-export type GameListView = Exclude<GameDraft['view'], 'confirm'>;
+export type GameListView = Exclude<(typeof DraftSchema.cases.game.Type)['view'], 'confirm'>;
 
 export const listViews: Readonly<Record<string, GameListView>> = {
     t: 'time',
@@ -30,9 +20,9 @@ export const listViews: Readonly<Record<string, GameListView>> = {
     x: 'cancel'
 };
 
-export const awaitingOfView: Partial<Record<GameDraft['view'], string>> = {
-    time: 'time',
-    day: 'date',
-    size: 'size',
-    venue_name: 'venue_name'
+export const awaitingOfView: Partial<Record<(typeof DraftSchema.cases.game.Type)['view'], AwaitingEnum>> = {
+    time: AwaitingEnum.TIME,
+    day: AwaitingEnum.DATE,
+    size: AwaitingEnum.SIZE,
+    venue_name: AwaitingEnum.VENUE_NAME
 };

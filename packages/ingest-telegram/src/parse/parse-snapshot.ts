@@ -1,16 +1,12 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { SnapshotMessageSchema, SnapshotUsersSchema, SnapshotVotesSchema } from '@rondo/contracts';
 import { answerChoice } from '@rondo/core/extract/poll-answers';
-import {
-    SnapshotMessageSchema,
-    SnapshotUserSchema,
-    SnapshotVotesSchema,
-    type SnapshotUser,
-    type SnapshotVote,
-    type TelegramSnapshot,
-    type VoteChoice
-} from '@rondo/core/model/telegram-snapshot.model';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+
+import type { SnapshotVote, TelegramSnapshot, VoteChoice } from '@rondo/core/model/telegram-snapshot.model';
+
+type SnapshotUser = (typeof SnapshotUsersSchema.Type)[number];
 
 interface SnapshotFiles {
     readonly users: readonly string[];
@@ -64,7 +60,7 @@ export const mergeUsers = (users: readonly SnapshotUser[]): Map<number, Snapshot
     return merged;
 };
 
-export const decodeUsers = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(SnapshotUserSchema)));
+export const decodeUsers = Schema.decodeEffect(Schema.fromJsonString(SnapshotUsersSchema));
 const decodeMessage = Schema.decodeEffect(Schema.fromJsonString(SnapshotMessageSchema));
 const decodeVotes = Schema.decodeEffect(Schema.fromJsonString(SnapshotVotesSchema));
 

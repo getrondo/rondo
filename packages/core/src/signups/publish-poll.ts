@@ -1,5 +1,6 @@
 // This poll and the stopPoll of deleteSession run inside a transaction: each ends within 10 seconds and waits at most 3 for a rate limit
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { PollChoiceEnum, type ActionResultSchema } from '@rondo/contracts';
 import { messageRef, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { maxWaitInTransaction } from '@rondo/telegram/service/telegram.service';
@@ -28,11 +29,9 @@ interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, S
     readonly note: string | null | undefined;
     readonly approvedSummary: string | null;
     readonly prepare: Effect.Effect<string, PrepareFailure, PrepareRequirements>;
-    readonly settle: (result: {
-        readonly sessionId: string;
-        readonly messageId: number;
-        readonly pollId: string;
-    }) => Effect.Effect<void, SettleFailure, SettleRequirements>;
+    readonly settle: (
+        result: Required<Extract<typeof ActionResultSchema.Type, { readonly messageId: number }>>
+    ) => Effect.Effect<void, SettleFailure, SettleRequirements>;
 }
 
 export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements>(
@@ -81,7 +80,7 @@ export const publishPoll = Effect.fn('Core.publishPoll')(function* <PrepareFailu
             options: maxWaitInTransaction
         });
         yield* Ref.set(sentMessage, messageId);
-        yield* db.insert(telegramPoll).values({ pollId, chatId, messageId, sessionId, options: ['in', 'out'] });
+        yield* db.insert(telegramPoll).values({ pollId, chatId, messageId, sessionId, options: [PollChoiceEnum.IN, PollChoiceEnum.OUT] });
         yield* db
             .insert(messageRef)
             .values({ chatId, messageId, purpose: 'poll', entityType: 'session', entityId: sessionId })

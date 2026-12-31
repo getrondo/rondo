@@ -5,7 +5,7 @@ import { extractCancellation, extractPrice, makeFixtureExtractor } from '@rondo/
 import * as Option from 'effect/Option';
 
 import type { originalPolls } from './original-polls';
-import type { CommunityConfig } from '@rondo/core/config/community-config';
+import type { CommunitySettingsSchema } from '@rondo/contracts';
 import type { AccountFact, AuthorFact, ExtractedFacts, GuestRequestFact, PollFact, PollPostFact } from '@rondo/core/extract/fact.model';
 import type { TelegramMessage } from '@rondo/core/model/telegram-message.model';
 
@@ -101,7 +101,7 @@ const pollPostOf = ({ id, poll, sentAt }: TelegramMessage): PollPostFact[] =>
 
 export const extractAll = (
     messages: readonly TelegramMessage[],
-    config: CommunityConfig,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     { isGamePost, pollIdByMessage, originals }: ExtractOptions = {}
 ): ExtractedFacts => {
     const organizers = new Set(config.organizers);

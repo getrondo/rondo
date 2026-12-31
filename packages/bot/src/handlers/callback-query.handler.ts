@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
+import { resolveLocale, type ActionSchema, type LocaleEnum } from '@rondo/contracts';
 import { decideAction, type DecisionOutcome } from '@rondo/core/actions/pending-action.service';
-import { resolveLocale, type Locale } from '@rondo/core/i18n/locale';
 import { text } from '@rondo/core/i18n/messages';
 import { rememberLanguage } from '@rondo/core/identity/telegram-user';
 import { clearAdminState } from '@rondo/core/menu/admin-state.repository';
@@ -21,12 +21,11 @@ import { openNewGameFrom } from '../menu/new-game/new-game.handler';
 import { handleRecordTap } from '../menu/record/record.handler';
 import { showScreen } from '../menu/show-screen';
 
-import type { Action } from '@rondo/core/actions/action.model';
 import type { CallbackQuery, User } from '@rondo/telegram/webhook/telegram-update.model';
 
 const actionData = /^act:([\da-f-]{36}):([eny])$/u;
 
-const outcomeText = (locale: Locale, outcome: DecisionOutcome): string => {
+const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcome): string => {
     switch (outcome._tag) {
         case 'done': {
             return `${outcome.summary}\n\n${text(locale, 'done')}${staysOpen(locale, outcome.openIn)}`;
@@ -89,7 +88,7 @@ const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (query:
     yield* answer(Option.getOrUndefined(toast));
 });
 
-const openForChange = Effect.fn('Bot.openForChange')(function* (from: User, action: Action | null) {
+const openForChange = Effect.fn('Bot.openForChange')(function* (from: User, action: typeof ActionSchema.Type | null) {
     const user = yield* menuUserOf(from);
 
     if (Option.isNone(user) || !isDefined(action)) {

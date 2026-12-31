@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { PollChoiceEnum, type SignupRoleEnum } from '@rondo/contracts';
 import { person } from '@rondo/db/schema/identity.schema';
 import { pendingAction, pollVote, telegramPoll } from '@rondo/db/schema/platform.schema';
 import { session, signup, signupEvent } from '@rondo/db/schema/scheduling.schema';
@@ -16,14 +17,11 @@ import { markPostStale } from '../record/mark-post-stale';
 import { closedStatuses, isClosed } from '../sessions/session.model';
 import { unsignedSquad } from '../teams/team-inputs';
 import { writeToChat, type Approval } from '../telegram/write-to-chat';
-import { isSettledPoll } from '../utils/is-settled-poll.util';
 
 import { closureApproval } from './closure-approval';
-import { openPollOf, pollChatsOf, titlesOfChats } from './poll-chats';
+import { isSettledPoll, openPollOf, pollChatsOf, titlesOfChats } from './poll-chats';
 
-type PollChoice = 'in' | 'gk' | 'out';
-
-const pollChoices: readonly PollChoice[] = ['in', 'gk', 'out'];
+const pollChoices = Object.values(PollChoiceEnum);
 
 export interface PromotedPlayer {
     readonly personId: string;
@@ -64,7 +62,7 @@ export const seatsTaken = Effect.fn('Core.seatsTaken')(function* (sessionId: str
 const writeSignup = Effect.fn('Core.writeSignup')(function* (input: {
     readonly sessionId: string;
     readonly personId: string;
-    readonly role: 'field' | 'gk';
+    readonly role: `${SignupRoleEnum}`;
     readonly status: 'in' | 'out' | 'waitlisted';
 }) {
     const db = yield* Db;
@@ -154,7 +152,12 @@ export const lockSession = Effect.fn('Core.lockSession')(function* (sessionId: s
     return Option.fromNullishOr(row).pipe(Option.filter(({ status }) => !isClosed(status)));
 });
 
-const setSignup = Effect.fn('Core.setSignup')(function* (sessionId: string, personId: string, choice: PollChoice, asksGoalkeeper: boolean) {
+const setSignup = Effect.fn('Core.setSignup')(function* (
+    sessionId: string,
+    personId: string,
+    choice: `${PollChoiceEnum}`,
+    asksGoalkeeper: boolean
+) {
     const db = yield* Db;
     const locked = yield* lockSession(sessionId);
 
@@ -183,7 +186,7 @@ interface Ballot {
     readonly pollId: string;
     readonly tgUserId: bigint;
     readonly sessionId: string;
-    readonly choice: PollChoice | null;
+    readonly choice: `${PollChoiceEnum}` | null;
 }
 
 const storeBallot = Effect.fn('Core.storeBallot')(function* ({ choice, ...ballot }: Ballot) {

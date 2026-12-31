@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { CommunityConfigSchema, type CommunityConfig } from '@rondo/core/config/community-config';
+import { CommunitySettingsSchema } from '@rondo/contracts';
 import { instantToLocalDate } from '@rondo/core/extract/zoned-time';
 import { withCommunityLock } from '@rondo/db/service/with-community-lock';
 import * as DateTime from 'effect/DateTime';
@@ -31,7 +31,10 @@ const supergroupOffset = 1_000_000_000_000;
 
 const pageOrder = (name: string): number => Number(/messages(\d*)\.html$/u.exec(name)?.[1] || 1);
 
-const readExport = Effect.fn('IngestTelegram.readExport')(function* (exportDir: string, config: CommunityConfig) {
+const readExport = Effect.fn('IngestTelegram.readExport')(function* (
+    exportDir: string,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const fs = yield* FileSystem.FileSystem;
     const pages = (yield* fs.readDirectory(exportDir))
         .filter(name => /^messages\d*\.html$/u.test(name))
@@ -58,7 +61,7 @@ const readExport = Effect.fn('IngestTelegram.readExport')(function* (exportDir: 
 
 // Telegram Desktop writes a group id without its sign and the -100 of supergroups
 const assertOtherChats = Effect.fn('IngestTelegram.assertOtherChats')(function* (
-    { otherChats = [] }: CommunityConfig,
+    { otherChats = [] }: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
     mainId: Option.Option<number>
 ) {
     const mainIds = new Set(Option.toArray(mainId).flatMap(id => [-id, -supergroupOffset - id]));
@@ -67,7 +70,10 @@ const assertOtherChats = Effect.fn('IngestTelegram.assertOtherChats')(function* 
     return yield* isDefined(found) ? MainChatError.make({ exportDir: found.exportDir }) : Effect.void;
 });
 
-const readMessages = Effect.fn('IngestTelegram.readMessages')(function* (exportDir: string, config: CommunityConfig) {
+const readMessages = Effect.fn('IngestTelegram.readMessages')(function* (
+    exportDir: string,
+    config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
+) {
     const fs = yield* FileSystem.FileSystem;
     const jsonPath = join(exportDir, 'result.json');
 
@@ -85,7 +91,7 @@ const readMessages = Effect.fn('IngestTelegram.readMessages')(function* (exportD
 
 const assertOtherFolders = Effect.fn('IngestTelegram.assertOtherFolders')(function* (
     exportDir: string,
-    { otherChats = [] }: CommunityConfig
+    { otherChats = [] }: typeof CommunitySettingsSchema.fields.ingest.schema.Type
 ) {
     const found = otherChats.find(chat => resolve(exportDir, chat.exportDir) === resolve(exportDir));
 
@@ -134,15 +140,19 @@ const readTelethonChat = Effect.fn('IngestTelegram.readTelethonChat')(function* 
     return { messages: parsed.messages, snapshot: Option.fromNullishOr(parsed.snapshot) } satisfies ChatContent;
 });
 
+const operatorConfig = CommunitySettingsSchema.fields.ingest.schema.check(
+    Schema.makeFilter(({ otherChats = [] }) => new Set(otherChats.map(({ exportDir }) => resolve(exportDir))).size === otherChats.length)
+);
+
 export const readConfig = Effect.fn('IngestTelegram.readConfig')(function* (configPath: string) {
     const fs = yield* FileSystem.FileSystem;
     const raw = yield* fs.readFileString(configPath);
 
-    return yield* Schema.decodeEffect(Schema.fromJsonString(CommunityConfigSchema))(raw);
+    return yield* Schema.decodeEffect(Schema.fromJsonString(operatorConfig))(raw);
 });
 
 interface ExportContent extends ChatContent {
-    readonly config: CommunityConfig;
+    readonly config: typeof CommunitySettingsSchema.fields.ingest.schema.Type;
     readonly fileSha256: string;
     readonly allowRemoval?: boolean;
     readonly acknowledgeLive?: boolean;

@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { DraftSchema, type ActionSchema } from '@rondo/contracts';
 import {
     clearAdminState,
     consumeAdminState,
@@ -20,7 +21,7 @@ import { plainReceipt, rememberDone, replyStale, showAfterSuccess } from '../sta
 import { writeState } from '../write-state';
 
 import { audienceOfDraft } from './audience';
-import { DraftSchema, emptyDraft, type Draft, type NewGameData, type TypedInput } from './draft';
+import { emptyDraft, type NewGameData, type TypedInput } from './draft';
 import { loadNewGameData } from './new-game.data';
 import { applyOp, awaitingOf, draftMinimum, startDraft } from './new-game.flow';
 import { newGameKeyboard } from './new-game.keyboard';
@@ -30,12 +31,11 @@ import { showSelfReceipt } from './self-receipt';
 import { applyText } from './typed-input';
 
 import type { MenuUser } from '../screen.interface';
-import type { Action } from '@rondo/core/actions/action.model';
 import type { AdminStateRow } from '@rondo/core/menu/admin-state.interface';
 
-const decodeDraft = Schema.decodeUnknownOption(DraftSchema);
+const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.new);
 
-const targetsOf = (draft: Draft, data: NewGameData): Draft['targets'] =>
+const targetsOf = (draft: typeof DraftSchema.cases.new.Type, data: NewGameData): (typeof DraftSchema.cases.new.Type)['targets'] =>
     audienceOfDraft(draft, data).map(id => {
         const chat = data.chats.find(entry => entry.id === id);
 
@@ -44,7 +44,7 @@ const targetsOf = (draft: Draft, data: NewGameData): Draft['targets'] =>
 
 const presentNewGame = Effect.fn('Bot.presentNewGame')(function* (
     user: MenuUser,
-    draft: Draft,
+    draft: typeof DraftSchema.cases.new.Type,
     data: NewGameData,
     at: { readonly messageId: number | null; readonly expected: number | null }
 ) {
@@ -102,7 +102,7 @@ export const continueNewGame = Effect.fn('Bot.continueNewGame')(function* (user:
 // The approver changes what another admin prepared, as their own new game
 export const openNewGameFrom = Effect.fn('Bot.openNewGameFrom')(function* (
     user: MenuUser,
-    action: Extract<Action, { _tag: 'create_session' }>
+    action: typeof ActionSchema.cases.create_session.Type
 ) {
     const data = yield* loadNewGameData(user);
     const audience = isDefined(action.chatId) && data.chats.some(chat => chat.id === action.chatId) ? [action.chatId] : [];
@@ -180,7 +180,7 @@ const failureOf = (outcome: { readonly _tag: 'done' } | FailedOutcome) => {
     return outcome.uncertain ? { warning: outcome.text, uncertain: true, notice: null } : { notice: outcome.text };
 };
 
-const resultLines = Effect.fn('Bot.resultLines')(function* (user: MenuUser, draft: Draft, sessionId: string) {
+const resultLines = Effect.fn('Bot.resultLines')(function* (user: MenuUser, draft: typeof DraftSchema.cases.new.Type, sessionId: string) {
     const [first, ...forwards] = draft.targets;
     const lines = [
         menuText(user.locale, isDefined(draft.sessionId) ? 'announced' : 'created', { where: escapeHtml(`«${first?.title ?? ''}»`) })
@@ -203,7 +203,7 @@ const resultLines = Effect.fn('Bot.resultLines')(function* (user: MenuUser, draf
 const confirm = Effect.fn('Bot.confirmNewGame')(function* (
     user: MenuUser,
     row: AdminStateRow,
-    draft: Draft,
+    draft: typeof DraftSchema.cases.new.Type,
     tap: { readonly withPoll: boolean; readonly messageId: number }
 ) {
     const consumed = yield* consumeAdminState(user.tgUserId, row.revision, user.now);
@@ -276,7 +276,7 @@ const confirm = Effect.fn('Bot.confirmNewGame')(function* (
 export const handleNewGameTap = Effect.fn('Bot.handleNewGameTap')(function* (
     user: MenuUser,
     row: AdminStateRow,
-    draft: Draft,
+    draft: typeof DraftSchema.cases.new.Type,
     tap: { readonly op: string; readonly arg: string; readonly messageId: number }
 ) {
     if (tap.op === 'ok' || tap.op === 'sv') {
@@ -301,7 +301,7 @@ export const handleNewGameTap = Effect.fn('Bot.handleNewGameTap')(function* (
 export const handleNewGameInput = Effect.fn('Bot.handleNewGameInput')(function* (
     user: MenuUser,
     row: AdminStateRow,
-    draft: Draft,
+    draft: typeof DraftSchema.cases.new.Type,
     input: TypedInput
 ) {
     const data = yield* loadNewGameData(user);

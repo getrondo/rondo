@@ -13,6 +13,7 @@
     "dependencies": {
         "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
+        "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
         "@rondo/telegram": "workspace:*",

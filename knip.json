@@ -15,8 +15,8 @@
             "entry": ["test/**/*.test.ts"]
         },
         "apps/*": {
-            "entry": ["src/app/**/{page,layout,route,manifest}.{ts,tsx}"],
-            "project": ["src/**/*.{ts,tsx}"]
+            "entry": ["test/**/*.test.ts", "src/app/**/{page,layout,route,manifest}.{ts,tsx}"],
+            "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
         }
     },
     "exclude": ["enumMembers"]

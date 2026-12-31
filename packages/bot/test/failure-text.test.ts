@@ -11,14 +11,14 @@ import { conversation } from './support/conversation';
 import { seedSeason } from './support/season';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
-import type { Action } from '@rondo/core/actions/action.model';
+import type { ActionSchema } from '@rondo/contracts';
 
 const recorder = makeRecorder();
 const adminId = 3401;
 
 let updateId = 880_000;
 
-const answerTo = Effect.fn('test.answerTo')(function* (communityId: string, action: Action, shown?: string) {
+const answerTo = Effect.fn('test.answerTo')(function* (communityId: string, action: typeof ActionSchema.Type, shown?: string) {
     const summary = shown ?? (yield* describeAction(action, 'uk', communityId));
     const actionId = yield* proposeAction({ communityId, tgUserId: BigInt(adminId), action, summary });
     updateId += 1;

@@ -1,3 +1,4 @@
+import { AliasKindEnum, AliasLinkMethodEnum, AliasLinkStatusEnum, AliasResolutionEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { bigint, date, index, numeric, pgSchema, text, uniqueIndex, integer, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
@@ -6,10 +7,10 @@ import { createdAt, daterange, id, instant, ref, updatedAt, requiredRef } from '
 export const identity = pgSchema('identity');
 
 export const localeEnum = identity.enum('locale', ['uk', 'ru', 'en', 'de']);
-export const aliasKindEnum = identity.enum('alias_kind', ['nickname', 'first_name', 'full_name', 'placeholder', 'self']);
-export const aliasResolutionEnum = identity.enum('alias_resolution', ['unresolved', 'suggested', 'confirmed', 'guest', 'ignored', 'vote']);
-export const aliasLinkMethodEnum = identity.enum('alias_link_method', ['admin', 'owner_list']);
-export const aliasLinkStatusEnum = identity.enum('alias_link_status', ['approved', 'rejected']);
+export const aliasKindEnum = identity.enum('alias_kind', AliasKindEnum);
+export const aliasResolutionEnum = identity.enum('alias_resolution', AliasResolutionEnum);
+export const aliasLinkMethodEnum = identity.enum('alias_link_method', AliasLinkMethodEnum);
+export const aliasLinkStatusEnum = identity.enum('alias_link_status', AliasLinkStatusEnum);
 export const recordSourceEnum = identity.enum('record_source', ['bot', 'import', 'manual']);
 
 export const person = identity.table('person', {
@@ -68,11 +69,11 @@ export const personAlias = identity.table(
         guestPersonId: ref('guest_person_id').references(() => person.id, { onDelete: 'set null' }),
         alias: text('alias').notNull(),
         aliasNorm: text('alias_norm').notNull(),
-        kind: aliasKindEnum('kind').notNull().default('nickname'),
+        kind: aliasKindEnum('kind').$type<`${AliasKindEnum}`>().notNull().default('nickname'),
         occurrences: integer('occurrences').notNull().default(0),
         firstSeenAt: instant('first_seen_at'),
         lastSeenAt: instant('last_seen_at'),
-        resolution: aliasResolutionEnum('resolution').notNull().default('unresolved'),
+        resolution: aliasResolutionEnum('resolution').$type<`${AliasResolutionEnum}`>().notNull().default('unresolved'),
         // Unused: the previous release reads and writes it, a later migration drops it
         confidence: numeric('confidence', { precision: 3, scale: 2, mode: 'number' }),
         createdAt: createdAt()
@@ -88,8 +89,8 @@ export const aliasLink = identity.table(
         aliasId: requiredRef('alias_id', () => personAlias.id),
         personId: requiredRef('person_id', () => person.id),
         during: daterange('during').notNull(),
-        method: aliasLinkMethodEnum('method').notNull(),
-        status: aliasLinkStatusEnum('status').notNull(),
+        method: aliasLinkMethodEnum('method').$type<`${AliasLinkMethodEnum}`>().notNull(),
+        status: aliasLinkStatusEnum('status').$type<`${AliasLinkStatusEnum}`>().notNull(),
         decidedBy: ref('decided_by').references(() => person.id, { onDelete: 'set null' }),
         decidedAt: instant('decided_at')
     },
