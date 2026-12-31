@@ -7,7 +7,7 @@ import { minimumOf, isClosed, type SessionView } from '@rondo/core/sessions/sess
 import { requireSession } from '@rondo/core/sessions/session.service';
 import { audienceOf } from '@rondo/core/signups/audience';
 import { unknownForwardsOf } from '@rondo/core/signups/forward-poll';
-import { rosterOf } from '@rondo/core/signups/signup.service';
+import { queueOf, rosterOf } from '@rondo/core/signups/signup.service';
 import { squadFingerprint, storedTeams } from '@rondo/core/teams/lineup-of-draft';
 import { teamName } from '@rondo/core/teams/lineup-post';
 import { escapeHtml } from '@rondo/telegram/format/html';
@@ -262,7 +262,7 @@ export const gameCardPage = Effect.fn('Bot.gameCardPage')(function* (
         page,
         hasTeams: isNotEmptyArray(stored)
     };
-    const waiting = roster.filter(entry => entry.status === 'waitlisted');
+    const waiting = queueOf(roster);
     const keepers = roster.filter(entry => entry.status === 'in' && entry.role === 'gk');
     const closed = closedText[user.locale][game.status];
     const signedLine = yield* signedUpLine(user, game);

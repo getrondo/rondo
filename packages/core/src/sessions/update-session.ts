@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
 
 import { recordAudit } from '../audit/record-audit';
+import { ActionFailedError } from '../error/action-failed.error';
 import { markPostStale } from '../record/mark-post-stale';
 import { fillFreeSeats } from '../signups/signup.service';
 import { addMillis } from '../utils/add-millis.util';
@@ -13,6 +14,16 @@ import { addMillis } from '../utils/add-millis.util';
 import { changedCapacity } from './capacity';
 import { gameDurationMinutes, instantOf } from './local-time';
 import { isClosed, type SessionPatch, type SessionView } from './session.model';
+
+const requireChangeable = (game: SessionView, patch: SessionPatch) => {
+    if (game.status === 'cancelled' || game.status === 'moved') {
+        return ActionFailedError.make({ failure: { code: 'game_over' } });
+    }
+
+    const isSeen = !isDefined(patch.seen) || (patch.seen.capacityMin === game.capacityMin && patch.seen.capacityMax === game.capacityMax);
+
+    return isSeen ? Effect.void : ActionFailedError.make({ failure: { code: 'preview_changed' } });
+};
 
 export const updateSession = Effect.fn('Core.updateSession')(function* (
     before: SessionView,
@@ -28,6 +39,7 @@ export const updateSession = Effect.fn('Core.updateSession')(function* (
                 .from(session)
                 .where(eq(session.id, before.id))
                 .for('update');
+            yield* requireChangeable({ ...before, ...current }, patch);
             const changed = isDefined(patch.capacityMin) || Predicate.isNotUndefined(patch.capacityMax);
             const capacity = changedCapacity({ ...before, ...current }, patch);
             const localDate = patch.localDate ?? before.localDate;

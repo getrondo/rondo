@@ -37,6 +37,8 @@ export interface SessionPatch {
     readonly capacityMin?: number;
     readonly capacityMax?: number | null;
     readonly fieldsPlanned?: number | null;
+    // The limits of the game when the change was confirmed
+    readonly seen?: Pick<SessionView, 'capacityMin' | 'capacityMax'>;
 }
 
 export const minimumOf = (minimum: number | null | undefined, maximum: number | null, fields: number | null | undefined) =>

@@ -57,6 +57,7 @@ const UpdateSessionAction = Schema.TaggedStruct('update_session', {
     capacityMin: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 }))),
     capacityMax: Schema.optional(Schema.NullOr(Schema.Int)),
     fieldsPlanned: Schema.optional(Schema.NullOr(FieldCount)),
+    seen: Schema.optional(Schema.Struct({ capacityMin: Schema.NullOr(Schema.Int), capacityMax: Schema.NullOr(Schema.Int) })),
     notify: Schema.Boolean,
     preview: Schema.optional(NoticePreview)
 });

@@ -15,25 +15,23 @@ import { addMillis } from '../utils/add-millis.util';
 
 import { listHeadline } from './list-headline';
 import { markedNoShows } from './roster.service';
-import { rosterOf } from './signup.service';
+import { rosterOf, queueOf } from './signup.service';
 
 const safeName = (name: string) => escapeHtml(name.replaceAll('@', '＠').replaceAll(/\s+/gu, ' ').trim());
 
-export const renderList = Effect.fn('Core.renderList')(function* (sessionId: string, now: Date) {
+export const renderList = Effect.fn('Core.renderList')(function* (sessionId: string, now: Date, closing?: 'cancelled') {
     const found = yield* getSession(sessionId);
     if (Option.isNone(found)) {
         return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
     }
-    const game = found.value;
+    const game = { ...found.value, status: closing ?? found.value.status };
     const { communityId } = game;
     const locale = yield* groupLocaleOf(communityId);
     const signed = yield* rosterOf(sessionId);
     const squad = yield* unsignedSquad(sessionId);
     const absent = yield* markedNoShows(sessionId);
     const seated = [...signed.filter(entry => entry.status === 'in'), ...squad].filter(entry => !absent.has(entry.personId));
-    const waiting = signed
-        .filter(entry => entry.status === 'waitlisted')
-        .toSorted((left, right) => left.updatedAt.getTime() - right.updatedAt.getTime());
+    const waiting = queueOf(signed);
     const taken = seated.filter(entry => entry.role === 'field').length;
     const headline = listHeadline(locale, game, taken, now);
     const nameOf = (entry: (typeof seated)[number]) => {

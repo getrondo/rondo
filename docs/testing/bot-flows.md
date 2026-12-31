@@ -459,3 +459,8 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 444 | LIST | New Telegram name | A player renames themselves | List shows the new name | — | Person | update | `follows a new Telegram name` |
 | 445 | LIST | Game deleted | 🗑 → 🗑 Видалити назавжди | List says «❌ Гру скасовано» | — | Game gone | update | `marks the list of a deleted game as cancelled` |
 | 446 | LIST | Game deleted while Telegram asks to wait | 🗑 twice | Cancelled at the second try | Game stays until then | Game gone | update | `deletes a game at the second try when Telegram had asked to wait` |
+| 447 | LIST | Deletion fails | Telegram refuses the poll or the list; admin tries again | List is live again, then cancelled | Told to try again | Game stays until both are closed | update | `opens the list again when a deletion fails, and deletes at the next try` |
+| 448 | LIST | Two admins and a limit | Limits confirmed after another admin changed them | — | Told that the game changed | The other admin's limits stay | update | `refuses limits confirmed silently after somebody else changed them` |
+| 449 | LIST | Old card | Change confirmed after the game was cancelled | Nothing | Told that the game is over | — | update | `refuses a change of a cancelled game from an old card and tells nobody` |
+| 450 | LIST | Order of the queue | A waiting player leaves and comes back | Last in the queue | Same order on the card | — | update | `shows the admin the queue in the order of the group` |
+| 451 | LIST | Deletion too early | List still on its way, or Telegram has too many requests | List stays | Told to try again | Game stays | service | `keeps a game whose list is still on its way or was rate limited without a time` |

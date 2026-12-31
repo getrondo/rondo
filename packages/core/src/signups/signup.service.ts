@@ -258,6 +258,10 @@ export const rosterOf = Effect.fn('Core.rosterOf')(function* (sessionId: string)
         .orderBy(asc(signup.createdAt), asc(signup.id));
 });
 
+// In the order they get a free place
+export const queueOf = <Entry extends { readonly status: string; readonly updatedAt: Date }>(roster: readonly Entry[]) =>
+    roster.filter(entry => entry.status === 'waitlisted').toSorted((left, right) => left.updatedAt.getTime() - right.updatedAt.getTime());
+
 // The groups whose poll could not be closed because nothing may be written there
 export const closePollsOf = Effect.fn('Core.closePollsOf')(function* (sessionId: string, approval: Approval | null) {
     const db = yield* Db;

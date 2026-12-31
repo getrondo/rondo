@@ -2,11 +2,13 @@ import { expect, layer } from '@effect/vitest';
 import { erasePerson } from '@rondo/core/people/erase-person';
 import { createPerson, mergePeople } from '@rondo/core/people/people.service';
 import { postRowOf } from '@rondo/core/record/deliver-post';
+import { deleteSession } from '@rondo/core/sessions/delete-session';
 import { collectListUpdates, refreshLists } from '@rondo/core/signups/player-list';
 import { rosterOf } from '@rondo/core/signups/signup.service';
 import { setSeedRating } from '@rondo/core/teams/team.service';
 import { telegramPoll } from '@rondo/db/schema/platform.schema';
 import { gamePost } from '@rondo/db/schema/play.schema';
+import { session } from '@rondo/db/schema/scheduling.schema';
 import { Db } from '@rondo/db/service/db.service';
 import { makeRecorder, refusal } from '@rondo/telegram/testing/recording-telegram.layer';
 import { eq } from 'drizzle-orm';
@@ -24,6 +26,18 @@ import { openEditor, playerData } from './support/teams-screen';
 import { adminNumbered, menuTestLayer } from './support/test-layer';
 
 const recorder = makeRecorder();
+
+const openCard = Effect.fn('Test.openCard')(function* (admin: ReturnType<typeof conversation>) {
+    yield* advanceNow(3000);
+    yield* admin.type('/games');
+    yield* admin.tap('Пт 27.11 19:00');
+});
+
+const removeGame = Effect.fn('Test.removeGame')(function* (admin: ReturnType<typeof conversation>) {
+    yield* openCard(admin);
+    yield* admin.tap('🗑 Видалити гру');
+    yield* admin.tap('🗑 Видалити назавжди');
+});
 
 layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('the list under a poll', it => {
     it.effect('edits one list through votes, the queue, a withdrawal and a larger limit', () =>
@@ -253,6 +267,109 @@ layer(menuTestLayer(recorder), { timeout: 60_000, excludeTestServices: true })('
             yield* admin.tap('🗑 Видалити гру');
             yield* admin.tap('🗑 Видалити назавжди');
             expect(yield* gamesOn(communityId, '2026-11-27')).toEqual([]);
+        })
+    );
+
+    it.effect('opens the list again when a deletion fails, and deletes at the next try', () =>
+        Effect.gen(function* () {
+            const { group, admin, communityId } = yield* listGame(recorder, 7112, 10);
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429, 120));
+            const polls = recorder.calls.filter(call => call.method === 'stopPoll').length;
+            yield* removeGame(admin);
+            recorder.failures.delete('editMessageText');
+            yield* advanceNow(120_000);
+            expect(recorder.calls.filter(call => call.method === 'stopPoll')).toHaveLength(polls);
+            recorder.failures.set('stopPoll', refusal('stopPoll', "Bad Request: message can't be edited"));
+            yield* removeGame(admin);
+            recorder.failures.delete('stopPoll');
+            expect(yield* gamesOn(communityId, '2026-11-27')).toMatchObject([{ status: 'open' }]);
+            expect(group.post().text).toContain('Ще 10, і граємо');
+            yield* removeGame(admin);
+            expect(yield* gamesOn(communityId, '2026-11-27')).toEqual([]);
+            expect(group.post().text).toContain('❌ Гру скасовано');
+        })
+    );
+
+    it.effect('refuses limits confirmed silently after somebody else changed them', () =>
+        Effect.gen(function* () {
+            const { admin, communityId, sessionId } = yield* listGame(recorder, 7113, 10);
+            const db = yield* Db;
+            for (const limits of [
+                { capacityMin: 5, capacityMax: 5 },
+                { capacityMin: 5, capacityMax: 40 }
+            ]) {
+                yield* openCard(admin);
+                yield* admin.tap('👥 Ліміт');
+                yield* admin.press(admin.screen().buttons[1]?.at(-1)?.callback_data ?? '');
+                yield* db.update(session).set(limits).where(eq(session.id, sessionId));
+                yield* admin.tap('Змінити без повідомлення');
+                expect(yield* gamesOn(communityId, '2026-11-27')).toMatchObject([limits]);
+                expect(admin.screen().text).toContain(`Місць: ${limits.capacityMax} → `);
+            }
+        })
+    );
+
+    it.effect('keeps a game whose list is still on its way or was rate limited without a time', () =>
+        Effect.gen(function* () {
+            const { admin, communityId, sessionId } = yield* listGame(recorder, 7116, 10);
+            const db = yield* Db;
+            const row = yield* postRowOf(sessionId, 'list');
+            const own = eq(gamePost.sessionId, sessionId);
+            yield* db
+                .update(gamePost)
+                .set({ status: 'claimed', messageId: null, updatedAt: new Date(thursdayMorning) })
+                .where(own);
+            yield* removeGame(admin);
+            expect(yield* gamesOn(communityId, '2026-11-27')).toMatchObject([{ status: 'open' }]);
+            yield* db
+                .update(gamePost)
+                .set({ status: 'sent', messageId: row?.messageId ?? null })
+                .where(own);
+            recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', 429));
+            yield* db.update(gamePost).set({ shown: null }).where(own);
+            yield* advanceNow(3000);
+            const failure = yield* deleteSession({
+                communityId,
+                sessionId,
+                today: '2026-11-26',
+                actorPersonId: null,
+                approval: { _tag: 'mention' }
+            }).pipe(Effect.flip);
+            expect(failure).toMatchObject({ failure: { code: 'poll_not_closed' } });
+            recorder.failures.delete('editMessageText');
+            expect(yield* gamesOn(communityId, '2026-11-27')).toMatchObject([{ status: 'open' }]);
+            yield* removeGame(admin);
+            expect(yield* gamesOn(communityId, '2026-11-27')).toEqual([]);
+        })
+    );
+
+    it.effect('refuses a change of a cancelled game from an old card and tells nobody', () =>
+        Effect.gen(function* () {
+            const { admin, sessionId, chatId } = yield* listGame(recorder, 7114, 15);
+            const db = yield* Db;
+            yield* advanceNow(3000);
+            yield* admin.tap('👥 Ліміт');
+            yield* admin.tap('+1');
+            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* admin.tap('✅ Змінити й написати');
+            const notices = recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
+            expect(notices).toEqual([]);
+            expect(admin.screen().text).toContain('завершена або скасована');
+        })
+    );
+
+    it.effect('shows the admin the queue in the order of the group', () =>
+        Effect.gen(function* () {
+            const { group, vote, admin } = yield* listGame(recorder, 7115, 1);
+            yield* vote(1, 'A');
+            yield* vote(2, 'B');
+            yield* vote(3, 'C');
+            yield* vote(2, 'B', []);
+            yield* vote(2, 'B');
+            yield* admin.type('/games');
+            yield* admin.tap('Пт 27.11 19:00');
+            expect(group.post().text).toContain('Черга: C, B');
+            expect(admin.screen().text).toContain('C, B');
         })
     );
 });
