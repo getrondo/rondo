@@ -43,8 +43,8 @@ export const receive = (
         if (!isDefined(pair)) {
             return slot;
         }
-        // A clock without a goal has no match id yet
-        const known = new Set(before.matches.filter(match => match.isFinal).map(match => match.id));
+        // A late upload can take the place of a finished card match while the next clock runs
+        const known = new Set([...before.byId].filter(([, match]) => match.isFinal).map(([id]) => after.byId.get(id)?.id));
         const replaced = after.matches.some(
             match =>
                 !known.has(match.id) &&

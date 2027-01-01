@@ -12,6 +12,7 @@ const entry = EntryIdSchema.check(Schema.isUUID());
 const matchId = MatchIdSchema.check(Schema.isUUID());
 const match = { matchId, teams: Schema.Tuple([team, team]) };
 const field = Schema.Literals([1, 2]);
+const card = Schema.optionalKey(Schema.Literal(true));
 
 // Team zero represents a draw
 export const EntryBodySchema = Schema.Union([
@@ -19,7 +20,7 @@ export const EntryBodySchema = Schema.Union([
     Schema.Struct({ kind: Schema.Literal('total'), playerId: person, goals }),
     Schema.Struct({ kind: Schema.Literal('goal'), ...match, side: Schema.Literals([0, 1]), field }),
     Schema.Struct({ kind: Schema.Literal('credit'), goalId: entry, scorerId: Schema.NullOr(person), assistId: Schema.NullOr(person) }),
-    Schema.Struct({ kind: Schema.Literal('score'), ...match, goals: Schema.Tuple([goals, goals]), field }),
+    Schema.Struct({ kind: Schema.Literal('score'), ...match, goals: Schema.Tuple([goals, goals]), field, card }),
     Schema.Struct({ kind: Schema.Literal('outcome'), ...match, winner: team, field }),
     Schema.Struct({ kind: Schema.Literal('reopen'), matchId }),
     Schema.Struct({ kind: Schema.Literal('leaves'), matchId, team }),

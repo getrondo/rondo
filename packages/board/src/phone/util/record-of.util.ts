@@ -15,8 +15,8 @@ let latest: {
 // The clock asks four times a second, and a long evening would drain the phone if every answer were worked out again
 export const recordOf = (board: typeof BoardViewSchema.Type, pending: readonly PhoneEntryType[]): GameRecordInterface => {
     if (latest?.board !== board || latest.pending !== pending) {
-        const own = pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: board.isAdmin }));
-        latest = { board, pending, record: foldRecord([...board.entries, ...own], teamsOf(board), board.rules.fieldCount) };
+        const own = pending.map(entry => ({ ...entry, by: board.me, isAdmin: board.isAdmin }));
+        latest = { board, pending, record: foldRecord([...board.entries, ...own], teamsOf(board), board.rules) };
     }
 
     return latest.record;

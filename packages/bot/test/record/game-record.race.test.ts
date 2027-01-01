@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { layer, expect } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { testId } from '@rondo/contracts/testing';
+import { requiredId, testId } from '@rondo/contracts/testing';
 import { GameRecordService } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -13,10 +13,54 @@ import { matchTurn } from '../../src/record/util/match-turn.util.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { RaceMenuLayer } from '../@generic/layer/race-menu.layer.ts';
 import { matchNight } from '../@generic/util/match-night.util.ts';
+import { postedNight } from '../@generic/util/posted-night.util.ts';
 
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
 layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('the record on a real Postgres', it => {
+    it.effect.skipIf(withoutPostgres)('counts one match when a board finish races a card tap and a retry', () =>
+        recordTelegram(function* ({ recorder }) {
+            const service = yield* GameRecordService;
+            const adminId = yield* Random.nextIntBetween(100_000, 900_000);
+            const { sessionId, people, group, playerNumbered } = yield* postedNight(recorder, `board-race-${adminId}`, {
+                adminId,
+                teams: 3
+            });
+            const player = playerNumbered(1);
+            yield* group.tap(player, '➕ Матч');
+            const now = new Date(testClock.kickOff);
+            const finish = service.addEntries({
+                sessionId,
+                personId: requiredId(people[0]),
+                now,
+                entries: [
+                    {
+                        id: testId.entry(randomUUID()),
+                        happenedAt: now,
+                        body: {
+                            kind: 'score',
+                            teams: [1, 2],
+                            field: 1,
+                            matchId: testId.match(randomUUID()),
+                            goals: [0, 0]
+                        }
+                    }
+                ]
+            });
+            yield* Effect.all([group.tapCard(player, '🤝'), finish, finish], { concurrency: 3 });
+            const { entries, record } = yield* service.load(sessionId);
+            expect(record.matches).toMatchObject([{ score: [0, 0] }]);
+            expect(record.waiting).toHaveLength(0);
+            expect(entries.filter(entry => entry.body.kind === 'score')).toHaveLength(1);
+            if (entries[0]?.body.kind === 'outcome') {
+                expect(entries).toHaveLength(2);
+            } else {
+                expect(entries).toHaveLength(1);
+                expect(group.toast()).toBe('Уже записано: 🔴 0:0 🔵');
+            }
+        })
+    );
+
     it.effect.skipIf(withoutPostgres)('accepts only one of two players answering the same field position concurrently', () =>
         recordTelegram(function* () {
             const service = yield* GameRecordService;

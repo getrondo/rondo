@@ -44,15 +44,16 @@ const matchBody = (
     const candidate = view.record.active.get(field) ?? (view.teams.length === 2 ? last : null);
     const existing = candidate?.teams.every(team => teams.includes(team)) ? candidate : null;
     const match = { teams: existing?.teams ?? teams, field, matchId: existing?.id ?? MatchIdSchema.make(randomUUID()) };
+    const scored = { kind: 'score', ...match, card: true } as const;
     const score = existing?.score;
     if (op === 's') {
         const goals = enteredScore(args, match.teams);
-        return goals.every(goal => Number.isInteger(goal) && goal >= 0 && goal <= 99) ? { kind: 'score', ...match, goals } : null;
+        return goals.every(goal => Number.isInteger(goal) && goal >= 0 && goal <= 99) ? { ...scored, goals } : null;
     }
     const winner = Number(args[1]);
     // Confirming the live leader keeps the actual goals and ends the same match
     if (isDefined(score) && winner === winnerOfMatch({ teams: match.teams, score })) {
-        return { kind: 'score', ...match, goals: score };
+        return { ...scored, goals: score };
     }
     return winner === 0 || match.teams.includes(winner) ? { kind: 'outcome', ...match, winner } : null;
 };

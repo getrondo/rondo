@@ -23,7 +23,22 @@ import type { BoardViewSchema, PhoneSchema, MatchIdType } from '@rondo/contracts
 type Phone = typeof PhoneSchema.Type;
 type Board = typeof BoardViewSchema.Type;
 
-const sent = (phone: Phone, board: Board): EntryType[] => phone.pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: true }));
+const sent = (phone: Phone, board: Board): EntryType[] => phone.pending.map(entry => ({ ...entry, by: board.me, isAdmin: board.isAdmin }));
+const seeds = [...Array.from({ length: 60 }, (_, index) => index + 1), 167];
+const randomFor = (initial: number) => {
+    let seed = initial;
+    return (max: number) => {
+        seed = (seed * 16_807) % 2_147_483_647;
+        return seed % max;
+    };
+};
+const result = (id: string, happenedAt: number, field: 1 | 2 = 1): EntryType => ({
+    id: testId.entry(id),
+    by: testId.person('p31'),
+    isAdmin: false,
+    happenedAt,
+    body: { kind: 'outcome', matchId: testId.match(id), teams: [2, 1], field, winner: 1 }
+});
 const sync = (phone: Phone, board: Board) => receive(phone, phone.pending, { mark: 'sync', board });
 const tap = { now: 1, newId: () => 'first' };
 const parallel = () => {
@@ -185,16 +200,193 @@ describe('two phones on the same board', () => {
             expect(fieldView(emptyPhone, { ...board, entries }, 1)).toMatchObject({ match: { id: next }, score: [1, 0] });
         })
     );
-    it.effect.each([...Array.from({ length: 60 }, (_, index) => index + 1), 167])(
-        'converges after online and offline starts, goals, ends and undos with seed %i',
+    it.effect('keeps the next running clock and pair when the card arrives before or after a board finish', () =>
+        Effect.sync(() => {
+            const board = boardWith(3);
+            const goal = addGoal(1, 0, testId.entry('goal'))(emptyPhone, board, tap);
+            const ended = endMatch(1)(goal, board, { ...tap, newId: () => 'end' });
+            const running = toggleClock(1)(ended, board, { ...tap, now: 20 });
+            const entries = sent(running, board);
+            const card = result('card', 2);
+            for (const log of [
+                [card, ...entries],
+                [...entries, card]
+            ]) {
+                const merged = { ...board, entries: log };
+                const synced = sync(running, merged);
+                expect(fieldView(synced, merged, 1)).toMatchObject({ teams: [1, 3], clock: { startedAt: 20 } });
+                expect(fieldView(emptyPhone, merged, 1).teams).toEqual([1, 3]);
+                const { matches } = recordOf(merged, []);
+                expect(matches).toMatchObject([{ id: 'first', score: [1, 0], goals: [{ id: 'goal' }] }]);
+                expect(standingsOf([1, 2, 3], matches)[0]).toMatchObject({ team: 1, played: 1, points: 3 });
+            }
+        })
+    );
+
+    it.effect('keeps a pending removal visible alongside the next active match', () =>
+        Effect.sync(() => {
+            const board = boardWith(3);
+            const goal = addGoal(1, 0, testId.entry('goal'))(emptyPhone, board, tap);
+            const ended = endMatch(1)(goal, board, { ...tap, newId: () => 'end' });
+            const next = addGoal(1, 1, testId.entry('second'))(ended, board, { ...tap, newId: () => 'next' });
+            const card = result('card', 2);
+            const request: EntryType = {
+                id: testId.entry('request'),
+                by: testId.person('p21'),
+                isAdmin: false,
+                body: { kind: 'remove', targetId: testId.match('card') }
+            };
+            const posted = { ...board, entries: [card, request] };
+            expect(recordOf(posted, []).waiting).toHaveLength(1);
+            const record = recordOf(posted, next.pending);
+            expect(record.waiting).toMatchObject([{ entryId: request.id }]);
+            expect(record.matches.map(match => match.id)).toContain('card');
+            expect(record.active.get(1)).toMatchObject({ id: 'next', score: [0, 1] });
+        })
+    );
+
+    it.effect('requires a unique nearest finish on the same pitch strictly inside half the match length', () =>
+        Effect.sync(() => {
+            const board = boardWith(4, { fieldCount: 2, minutes: 4 });
+            const goal = addGoal(1, 0, testId.entry('goal'))(emptyPhone, board, tap);
+            const ended = endMatch(1)(goal, board, { now: 150_000, newId: () => 'end' });
+            const count = (...entries: EntryType[]) => recordOf({ ...board, entries }, ended.pending).matches.length;
+            expect(count(result('other', 150_000, 2))).toBe(2);
+            expect(count(result('early', 30_000))).toBe(2);
+            expect(count(result('early', 30_001))).toBe(1);
+            expect(count(result('left', 149_999), result('right', 150_001))).toBe(3);
+            expect(count(result('left', 149_998), result('right', 150_001))).toBe(2);
+            const { id, by, body, isAdmin } = result('old', 150_000);
+            expect(count({ id, by, body, isAdmin })).toBe(2);
+        })
+    );
+
+    it.effect('counts one match when the winner is tapped just before the deciding goal', () =>
+        Effect.sync(() => {
+            const board = boardWith(3);
+            const first = addGoal(1, 0, testId.entry('goal'))(emptyPhone, board, tap);
+            const second = addGoal(1, 0, testId.entry('decider'))(first, board, { now: 65_000, newId: () => 'decider' });
+            const ended = endMatch(1)(second, board, { now: 66_000, newId: () => 'end' });
+            const { matches } = recordOf({ ...board, entries: [result('card', 60_000)] }, ended.pending);
+            expect(matches).toMatchObject([{ id: 'first', score: [2, 0] }]);
+            expect(recordOf({ ...board, entries: [result('card', 0)] }, ended.pending).matches).toHaveLength(2);
+        })
+    );
+
+    it.effect('keeps the next running clock when removing the board record brings the card record back', () =>
+        Effect.sync(() => {
+            const board = boardWith(3);
+            const goal = addGoal(1, 0, testId.entry('goal'))(emptyPhone, board, tap);
+            const ended = endMatch(1)(goal, board, { ...tap, newId: () => 'end' });
+            const running = toggleClock(1)(ended, board, { ...tap, now: 20 });
+            const entries = [...sent(running, board), result('card', 2)];
+            const synced = sync(running, { ...board, entries });
+            const removal: EntryType = {
+                id: testId.entry('removal'),
+                by: testId.person('p31'),
+                isAdmin: true,
+                body: { kind: 'remove', targetId: testId.match('first') }
+            };
+            const removed = { ...board, entries: [...entries, removal] };
+            const after = sync(synced, removed);
+            expect(recordOf(removed, []).matches).toMatchObject([{ id: 'card' }]);
+            expect(fieldView(after, removed, 1)).toMatchObject({ clock: { startedAt: 20 } });
+        })
+    );
+
+    it.effect('uses the repeated finish time after undo and keeps the nearest disagreement visible', () =>
+        Effect.sync(() => {
+            const board = boardWith(3);
+            const goal = addGoal(1, 0, testId.entry('goal'))(emptyPhone, board, tap);
+            const ended = endMatch(1)(goal, board, { ...tap, newId: () => 'end' });
+            const undone = undoLast(ended, { ...tap, newId: () => 'undo' }, 1);
+            const repeated = endMatch(1)(undone, board, { now: 300_000, newId: () => 'repeat' });
+            const early = result('early', 1);
+            const late = result('late', 300_000);
+            expect(recordOf({ ...board, entries: [early, late] }, repeated.pending).matches).toMatchObject([
+                { id: 'early' },
+                { id: 'first', score: [1, 0] }
+            ]);
+            const other: EntryType = {
+                ...result('wrong', 300_001),
+                body: { kind: 'outcome', matchId: testId.match('wrong'), teams: [1, 2], winner: 2, field: 1 }
+            };
+            const next = result('next', 350_000);
+            expect(recordOf({ ...board, entries: [next, other] }, repeated.pending).matches).toHaveLength(3);
+        })
+    );
+
+    it.effect.each(seeds)('counts every match played by two phones and a card tapper with seed %i', initial =>
+        Effect.sync(() => {
+            const random = randomFor(initial);
+            let board = boardWith(5, { fieldCount: 2 });
+            const own = (number: number) => ({
+                ...board,
+                me: testId.person(number === 0 ? 'p11' : 'p21'),
+                isAdmin: number === 1 && initial % 2 === 0
+            });
+            const phones: [Phone, Phone] = [emptyPhone, emptyPhone];
+            const cards: EntryType[] = [];
+            const expected = new Set<string>();
+            let serial = 0;
+            const newId = () => {
+                serial += 1;
+                return String(serial);
+            };
+            for (let played = 1; played <= 12; played += 1) {
+                const index = random(2) === 0 ? 0 : 1;
+                const field = random(2) === 0 ? 1 : 2;
+                const teams = field === 1 ? ([1, 2] as const) : ([3, 4] as const);
+                const side = random(2) === 0 ? 0 : 1;
+                const now = played * 600_000;
+                const event = { now, newId };
+                const chosen = choosePair(phones[index], field, teams);
+                const goal = addGoal(field, side, testId.entry(newId()))(chosen, own(index), event);
+                const ended = endMatch(field)(goal, own(index), event);
+                phones[index] = ended;
+                const finish = ended.pending.at(-1)?.body;
+                expect(finish?.kind).toBe('score');
+                if (finish?.kind === 'score') {
+                    expected.add(finish.matchId);
+                }
+                const wrong = random(4) === 0;
+                const late = random(4) === 0;
+                const matchId = testId.match(newId());
+                const winner = wrong ? 0 : teams[side];
+                cards.push({
+                    ...result(newId(), now + (late ? 240_000 : random(5000))),
+                    body: { kind: 'outcome', matchId, field, teams, winner }
+                });
+                if (wrong || late) {
+                    expected.add(matchId);
+                }
+                const sends = phones.flatMap((phone, number) => sent(phone, own(number)));
+                const split = random(sends.length + 1);
+                const entries = [...board.entries, ...sends.slice(0, split), ...cards, ...sends.slice(split)];
+                const merged = { ...board, entries };
+                const { matches } = recordOf(merged, []);
+                expect(matches.length).toBeGreaterThanOrEqual(played);
+                expect(new Set(matches.map(match => match.id))).toEqual(expected);
+                if (played % 3 === 0) {
+                    board = merged;
+                    cards.length = 0;
+                    for (const number of [0, 1] as const) {
+                        const current = own(number);
+                        const synced = sync(phones[number], current);
+                        phones[number] = synced;
+                        expect(recordOf(synced.board ?? board, synced.pending).matches).toEqual(matches);
+                    }
+                }
+            }
+        })
+    );
+
+    it.effect.each(seeds)(
+        'converges after online and offline starts, goals, ends and undos across one or two fields with seed %i',
         initial =>
             Effect.sync(() => {
-                let seed = initial;
+                const random = randomFor(initial);
                 let serial = 0;
-                const random = (max: number) => {
-                    seed = (seed * 16_807) % 2_147_483_647;
-                    return seed % max;
-                };
                 const newId = () => {
                     serial += 1;
                     return String(serial);
@@ -204,7 +396,7 @@ describe('two phones on the same board', () => {
                         if (count < 4 && fieldCount === 2) {
                             continue;
                         }
-                        let board = boardWith(count, { fieldCount });
+                        let board = { ...boardWith(count, { fieldCount }), isAdmin: true };
                         const phones: [Phone, Phone] = [
                             { ...emptyPhone, board },
                             { ...emptyPhone, board: { ...board, me: testId.person('p21') } }

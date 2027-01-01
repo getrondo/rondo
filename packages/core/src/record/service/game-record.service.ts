@@ -143,12 +143,12 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
             const entries: EntryType[] = [];
             const skipped: EntryIdType[] = [];
 
-            for (const { id, personId, isAdmin, body } of rows) {
+            for (const { id, personId, isAdmin, body, happenedAt } of rows) {
                 const decoded = decodeBody(body);
                 if (Option.isNone(decoded)) {
                     skipped.push(id);
                 } else {
-                    entries.push({ id, by: personId, isAdmin, body: decoded.value });
+                    entries.push({ id, by: personId, isAdmin, body: decoded.value, happenedAt: happenedAt.getTime() });
                 }
             }
 
@@ -159,7 +159,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
             const admins = yield* accessService.adminPersonIds(game.communityId);
             const teams = stored.map(({ ordinal }) => ordinal);
             const rules = yield* rulesOf(game, teams.length);
-            const record = foldRecord(entries, teams, rules.fieldCount);
+            const record = foldRecord(entries, teams, rules);
             const view: GameViewInterface = {
                 game,
                 teams: stored.map(({ ordinal, badge }) => ({ ordinal, badge })),
@@ -240,7 +240,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
                                     sessionId: input.sessionId,
                                     personId,
                                     isAdmin: view.admins.has(personId),
-                                    happenedAt: happenedAt > input.now ? input.now : happenedAt
+                                    happenedAt
                                 }))
                             )
                             .onConflictDoNothing();
