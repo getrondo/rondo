@@ -95,15 +95,25 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
                     tgUserId: telegramAccount.tgUserId,
                     preferredLocale: person.preferredLocale,
                     languageCode: telegramAccount.languageCode,
-                    name: person.displayName
+                    name: person.displayName,
+                    communityName: community.name
                 })
                 .from(community)
                 .innerJoin(telegramAccount, eq(telegramAccount.tgUserId, community.approverTgUserId))
                 .innerJoin(person, eq(person.id, telegramAccount.personId))
                 .where(and(eq(community.id, communityId), isNull(person.anonymizedAt)));
 
-            return isDefined(row) && (yield* accessService.communityIdsOf(row.tgUserId)).includes(communityId)
-                ? Option.some({ tgUserId: row.tgUserId, name: row.name, locale: personLocale(row.preferredLocale, row.languageCode) })
+            if (!isDefined(row)) {
+                return Option.none();
+            }
+            const ids = yield* accessService.communityIdsOf(row.tgUserId);
+            return ids.includes(communityId)
+                ? Option.some({
+                      tgUserId: row.tgUserId,
+                      name: row.name,
+                      locale: personLocale(row.preferredLocale, row.languageCode),
+                      ...(ids.length > 1 ? { communityName: row.communityName } : {})
+                  })
                 : Option.none();
         });
 

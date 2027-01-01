@@ -91,6 +91,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
                 .from(signup)
                 .where(eq(signup.sessionId, requiredId(game?.id)));
 
+            expect(main.text).toContain('📤 «Games» і «Second»');
             expect(main.buttons[0]?.map(button => button.text)).toEqual(['✅ Надіслати в обидві групи']);
             expect(callsTo(-4011, 'sendPoll')).toHaveLength(1);
             expect(callsTo(-4011, 'sendRichMessage')).toHaveLength(1);

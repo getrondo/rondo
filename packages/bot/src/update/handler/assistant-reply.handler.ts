@@ -15,7 +15,7 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 
 const showNotUnderstood = Effect.fn('Bot.showNotUnderstood')(function* (user: MenuUserInterface) {
     const { showScreen } = yield* PrivateChatService;
-    const { reopenNewGame } = yield* GameDraftService;
+    const { continueNewGame } = yield* GameDraftService;
 
     yield* showScreen(user.chatId, null, {
         text: menuText(user.locale, 'notUnderstood'),
@@ -26,7 +26,7 @@ const showNotUnderstood = Effect.fn('Bot.showNotUnderstood')(function* (user: Me
             ]
         ]
     });
-    yield* reopenNewGame(user);
+    yield* continueNewGame(user, null);
 });
 
 const telegramMessageLimit = 4000;

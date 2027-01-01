@@ -40,6 +40,7 @@ const destination = { chatId: Schema.optional(Schema.String), topicId: Schema.op
 
 export const ActionSchema = Schema.TaggedUnion({
     create_session: {
+        offered: Schema.optional(Schema.Boolean),
         settings: Schema.optional(GameSettingsSchema),
         customCapacity: Schema.optional(Schema.Boolean),
         localDate: CalendarDateSchema,

@@ -1,0 +1,271 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b2a396c5-479c-4757-8858-71331b789092",
+  "prevIds": [
+    "1d78dbbb-ae24-402e-89e7-6afd8fffdad7"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "comms",
+        "game_offer"
+      ],
+      "writes": [
+        "s|tbl|comms.game_offer",
+        "n|tbl|comms.game_offer",
+        "e|tbl|comms.game_offer",
+        "n|rel|comms.game_offer",
+        "n|type|comms.game_offer",
+        "n|rel|comms.game_offer_pkey"
+      ],
+      "reads": [
+        "n|sch|comms"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "comms",
+        "admin_state",
+        "muted_offers"
+      ],
+      "writes": [
+        "s|col|comms.admin_state.muted_offers",
+        "n|col|comms.admin_state.muted_offers",
+        "e|col|comms.admin_state.muted_offers"
+      ],
+      "reads": [
+        "n|tbl|comms.admin_state",
+        "n|sch|comms"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "game_offer"
+      ],
+      "writes": [
+        "s|fk|comms.game_offer.game_offer_community_id_community_id_fkey",
+        "n|fk|comms.game_offer.game_offer_community_id_community_id_fkey",
+        "e|fk|comms.game_offer.game_offer_community_id_community_id_fkey",
+        "n|con|comms.game_offer.game_offer_community_id_community_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.game_offer",
+        "n|sch|comms",
+        "n|tbl|org.community",
+        "n|sch|org",
+        "n|col|comms.game_offer.community_id",
+        "n|col|org.community.id",
+        "e|uniqueness|org.community.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "game_offer"
+      ],
+      "writes": [
+        "s|fk|comms.game_offer.game_offer_session_id_session_id_fkey",
+        "n|fk|comms.game_offer.game_offer_session_id_session_id_fkey",
+        "e|fk|comms.game_offer.game_offer_session_id_session_id_fkey",
+        "n|con|comms.game_offer.game_offer_session_id_session_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.game_offer",
+        "n|sch|comms",
+        "n|tbl|scheduling.session",
+        "n|sch|scheduling",
+        "n|col|comms.game_offer.session_id",
+        "n|col|scheduling.session.id",
+        "e|uniqueness|scheduling.session.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "name": "game_offer",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "admin_state",
+        "name": "muted_offers",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "community_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "starts_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "tg_user_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "due_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "draft",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "game_offer_community_id_community_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "community_id"
+        ],
+        "schemaTo": "org",
+        "tableTo": "community",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "game_offer_session_id_session_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "session_id"
+        ],
+        "schemaTo": "scheduling",
+        "tableTo": "session",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "game_offer",
+        "name": "game_offer_pkey",
+        "columns": [
+          "community_id",
+          "starts_at"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

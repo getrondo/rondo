@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { AwaitingEnum, SessionIdSchema } from '@rondo/contracts';
-import { refusedAsNone } from '@rondo/core';
+import { quoted, refusedAsNone } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -26,6 +26,16 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
     const { liveDraftElsewhere, continueNewGame, openNewGame } = yield* GameDraftService;
     const { gameCardPage, gamesScreen, pastGamesScreen, rulesPage } = yield* GameListService;
     const { showScreen } = yield* PrivateChatService;
+
+    if (tap.screen === 'offers' && tap.id === user.communityId) {
+        yield* dialogService.setOffers(user, true);
+        const home = yield* homeScreen(user);
+        yield* showScreen(user.chatId, messageId, home);
+        const confirmation = isDefined(user.communityName)
+            ? menuText(user.locale, 'offerResumedGroup', { group: quoted(user.locale, user.communityName) })
+            : menuText(user.locale, 'offerResumed');
+        return Option.some(confirmation);
+    }
 
     yield* dialogService.clear(user.tgUserId, { messageId, now: user.now });
     const { screen, id, args } = tap;

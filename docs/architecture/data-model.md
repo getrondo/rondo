@@ -138,6 +138,8 @@ A list also has a `game_card` message reference in the chat of the original poll
 
 ### `comms`: Telegram I/O
 
+`game_offer` reserves each community and kickoff before a private send. The callback identifies that claim by community and kickoff. Only the original recipient, while still the approver, may act on it. The first edit saves a normal 30-minute dialog and clears the offer draft atomically. The claim survives a lost Telegram response. The first game created at the offered kickoff links through `session_id` so its scheduled `due_at` counts toward the next suggestion, including after an edit or manual creation. The scheduler’s actual run time does not affect that calculation. Erasure clears the recipient and draft. Maintenance removes the claim 85 days after kickoff, once the game has left the history window. The private dialog in `admin_state` keeps the community IDs where that admin muted offers in `muted_offers`.
+
 `processed_update.promoted_person_ids` is null until a poll answer promotes players. The vote transaction stores their person IDs. A retry resolves current names and accounts for players still in the game. An atomic update replaces those IDs with an empty array before sending to the poll audience. A lost reply leaves that claim in place.
 
 `message_ref(chat_id, message_id, purpose (game_card/lineup/announcement), entity_type, entity_id)`: which Telegram message renders which entity (edited in place);

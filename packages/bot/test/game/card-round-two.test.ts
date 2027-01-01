@@ -32,7 +32,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
             const notice = String(postsIn(-18_001).at(-1)?.payload.text);
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-            expect(card.text).toContain('Поки ніхто не записався · 22 місця · мінімум 10');
+            expect(card.text).toContain('Поки ніхто не записався · 22 місця · мінімум\u00A010');
             expect(card.text).not.toContain('📣 Опитування:');
             expect(sizes[0]).toEqual(['−1', 'Макс. 22', '+1']);
             expect(ask.text).toMatch(/<blockquote>[\s\S]*👥 Місць: 22 → 20[\s\S]*<\/blockquote>/u);

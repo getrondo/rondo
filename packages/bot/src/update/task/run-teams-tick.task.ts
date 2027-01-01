@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { DecisionOutcomeService } from '../../approval/service/decision-outcome.service.ts';
+import { offerUsualGames } from '../../game/handler/offer-usual-games.handler.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
 import { RecordPostService } from '../../record/service/record-post.service.ts';
 import { proposeTeamsFor } from '../../team/handler/propose-teams-for.handler.ts';
@@ -54,6 +55,7 @@ export const runTeamsTick = Effect.fn('Bot.runTeamsTick')(function* (now: Date) 
         Effect.andThen(
             offerPosts(now).pipe(Effect.catchCause(cause => Effect.logError('record_offer_failed', failureDetails(cause), { now })))
         ),
+        Effect.andThen(offerUsualGames(now).pipe(Effect.catchCause(cause => Effect.logError('game_offers_failed', failureDetails(cause))))),
         Effect.andThen(teamsTick),
         Effect.tap(({ failed }) => notifyOwnersOfFailure('ownerTeamsFailed', failed, now)),
         Effect.tapCause(() => notifyOwnersOfFailure('ownerTeamsFailed', 1, now)),

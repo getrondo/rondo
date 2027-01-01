@@ -66,7 +66,7 @@ const countLine = ({
     if (signed === 0) {
         const places = isDefined(game.capacityMax) ? [countOf(user.locale, 'place', game.capacityMax)] : [];
 
-        const minimum = `${message(user.locale, 'minimumWord').toLowerCase()} ${minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)}`;
+        const minimum = `${message(user.locale, 'minimumWord').toLowerCase()}\u00A0${minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)}`;
 
         return [menuText(user.locale, 'nobodyYet'), ...places, minimum].join(' · ');
     }

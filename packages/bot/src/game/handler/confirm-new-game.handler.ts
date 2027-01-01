@@ -8,6 +8,8 @@ import { PrivateChatService } from '../../@generic/service/private-chat.service.
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { DecisionOutcomeService } from '../../approval/service/decision-outcome.service.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
+import { gameOfferScreen } from '../screen/game-offer.screen.ts';
+import { offerReceipt } from '../screen/offer-receipt.screen.ts';
 import { plainReceipt } from '../screen/plain-receipt.screen.ts';
 import { GameCreationService } from '../service/game-creation.service.ts';
 import { GameDraftService } from '../service/game-draft.service.ts';
@@ -18,7 +20,6 @@ import { actionOf } from '../util/action-of.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { SessionIdType, DraftSchema } from '@rondo/contracts';
-import type { adminState } from '@rondo/db';
 
 interface FailedOutcome {
     readonly _tag: 'failed';
@@ -86,38 +87,34 @@ const resultLines = Effect.fn('Bot.resultLines')(function* (
 
 export const confirmNewGame = Effect.fn('Bot.confirmNewGame')(function* ({
     user,
-    row,
     draft,
     tap
 }: {
     readonly user: MenuUserInterface;
-    readonly row: typeof adminState.$inferSelect;
     readonly draft: typeof DraftSchema.cases.new.Type;
-    readonly tap: { readonly withPoll: boolean; readonly messageId: number };
+    readonly tap:
+        | { readonly withPoll: true; readonly messageId: number; readonly offerAt: Date }
+        | { readonly withPoll: boolean; readonly messageId: number; readonly revision: string; readonly expected: number };
 }) {
     const { runConfirmed } = yield* DecisionOutcomeService;
-    const { rememberDone, showAfterSuccess, showSelfReceipt, replyStale } = yield* ReceiptService;
+    const { rememberDone, showAfterSuccess, showSelfReceipt } = yield* ReceiptService;
     const { loadNewGameData } = yield* GameCreationService;
 
     const { homeScreen } = yield* HomeService;
     const { showScreen } = yield* PrivateChatService;
     const { gameCardPage } = yield* GameListService;
-    const { presentNewGame } = yield* GameDraftService;
-
-    const dialogService = yield* DialogService;
-
-    const consumed = yield* dialogService.consume(user, row.revision);
-
-    if (Option.isNone(consumed)) {
-        return yield* replyStale(user, tap.messageId, String(row.revision));
-    }
+    const { presentNewGame, previewOf } = yield* GameDraftService;
+    const { restoreOffer } = yield* DialogService;
 
     const data = yield* loadNewGameData(user);
     const { messageId, withPoll } = tap;
+    const offerAt = 'offerAt' in tap ? tap.offerAt : null;
     const [first] = draft.targets;
     const self = withPoll && (first?.id ?? data.selfChatId) === data.selfChatId;
     const target = { where: quoted(user.locale, first?.title ?? ''), isPrivate: self };
-    const outcome = yield* runConfirmed(user, actionOf(draft, withPoll, data), { summary: withPoll ? draft.summary : null, target });
+    const action = actionOf(draft, withPoll, data);
+    const request = isDefined(offerAt) && action._tag === 'create_session' ? { ...action, offered: true } : action;
+    const outcome = yield* runConfirmed(user, request, { summary: withPoll ? draft.summary : null, target });
 
     if (outcome._tag === 'asked') {
         const rest = draft.targets.length > 1 ? [menuText(user.locale, 'askedRest')] : [];
@@ -131,26 +128,47 @@ export const confirmNewGame = Effect.fn('Bot.confirmNewGame')(function* ({
     }
 
     const existing = outcome._tag === 'failed' && outcome.failure.code === 'game_exists' ? outcome.failure.sessionId : null;
-    const at = { messageId, expected: consumed.value.revision };
+    const receipt = (card: ReturnType<typeof plainReceipt>, sessionId: SessionIdType) =>
+        isDefined(offerAt) ? offerReceipt(user, card.text, sessionId) : card;
 
     if (isDefined(existing)) {
-        yield* rememberDone(user, at, { sessionId: existing, created: false, self: false, revision: String(row.revision) });
-        const card = yield* gameCardPage(user, existing, { header: { text: menuText(user.locale, 'gameExists'), saysPoll: false } });
-        yield* showScreen(user.chatId, messageId, card);
+        if ('revision' in tap) {
+            yield* rememberDone(user, tap, { sessionId: existing, created: false, self: false, revision: tap.revision });
+        }
+        const text = isDefined(offerAt) ? menuText(user.locale, 'offerExists') : menuText(user.locale, 'gameExists');
+        const card = yield* gameCardPage(user, existing, { header: { text, saysPoll: false } });
+        yield* showScreen(user.chatId, messageId, receipt(card, existing));
 
         return Option.none<string>();
     }
+
+    // A definite refusal can be retried on the offer without taking over an unrelated dialog
+    const showFailedOffer = Effect.fn('Bot.showFailedOffer')(function* ({ text, uncertain }: FailedOutcome) {
+        if (uncertain || !isDefined(offerAt)) {
+            yield* showScreen(user.chatId, messageId, { text, keyboard: [] });
+            return;
+        }
+        const preview = yield* previewOf(user, draft);
+        const screen = gameOfferScreen({ user, draft, data, startsAt: offerAt, preview });
+        yield* restoreOffer(user, offerAt, draft);
+        yield* showScreen(user.chatId, messageId, { ...screen, text: `${text}\n\n${screen.text}` });
+    });
 
     if (outcome._tag === 'failed' || !isDefined(outcome.sessionId)) {
-        yield* presentNewGame({ user, draft: { ...draft, ...failureOf(outcome) }, data, at });
-
+        if ('revision' in tap) {
+            yield* presentNewGame({ user, draft: { ...draft, ...failureOf(outcome) }, data, at: tap });
+        } else if (outcome._tag === 'failed') {
+            yield* showFailedOffer(outcome);
+        }
         return Option.none<string>();
     }
 
-    const done = { sessionId: outcome.sessionId, created: !isDefined(draft.sessionId), revision: String(row.revision) };
+    const done = { sessionId: outcome.sessionId, created: !isDefined(draft.sessionId) };
 
+    if ('revision' in tap) {
+        yield* rememberDone(user, tap, { ...done, self, revision: tap.revision });
+    }
     if (self) {
-        yield* rememberDone(user, at, { ...done, self: true });
         const status = done.created ? 'receiptMe' : 'sentMe';
         yield* showAfterSuccess({
             user,
@@ -162,17 +180,14 @@ export const confirmNewGame = Effect.fn('Bot.confirmNewGame')(function* ({
         return Option.none<string>();
     }
 
-    yield* rememberDone(user, at, { ...done, self: false });
     const lines = withPoll ? yield* resultLines(user, draft, outcome.sessionId) : [menuText(user.locale, 'createdQuiet')];
-    const card = gameCardPage(user, outcome.sessionId, { header: { text: lines.join('\n'), saysPoll: withPoll } });
+    const text = lines.join('\n');
+    const card = gameCardPage(user, outcome.sessionId, { header: { text, saysPoll: withPoll } });
     yield* showAfterSuccess({
         user,
         messageId,
-        shown: card.pipe(Effect.flatMap(screen => showScreen(user.chatId, messageId, screen))),
-        fallback: {
-            ...plainReceipt(user, outcome.sessionId, 'changedDone'),
-            text: lines.join('\n')
-        }
+        shown: card.pipe(Effect.flatMap(screen => showScreen(user.chatId, messageId, receipt(screen, done.sessionId)))),
+        fallback: receipt({ ...plainReceipt(user, done.sessionId, 'changedDone'), text }, done.sessionId)
     });
 
     return Option.none<string>();

@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 
 import { handleGameTap } from '../../game/handler/handle-game-tap.handler.ts';
 import { newGameTap } from '../../game/handler/new-game-tap.handler.ts';
+import { offerTap } from '../../game/handler/offer-tap.handler.ts';
 import { handleGroupTap } from '../../group/handler/handle-group-tap.handler.ts';
 import { handleTeamsTap } from '../../team/handler/handle-teams-tap.handler.ts';
 
@@ -21,6 +22,9 @@ export const handleMenuTap = Effect.fn('Bot.handleMenuTap')(function* (
         }
         case 'm': {
             return yield* navigate(user, tap, messageId);
+        }
+        case 'o': {
+            return yield* offerTap(user, tap, messageId);
         }
         case 'n': {
             return yield* newGameTap(user, tap, messageId);

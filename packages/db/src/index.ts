@@ -8,6 +8,7 @@ export { ImportedPollKindEnum } from './chat/enum/imported-poll-kind.enum.ts';
 export { MessagePurposeEnum } from './chat/enum/message-purpose.enum.ts';
 export { PendingActionStatusEnum } from './chat/enum/pending-action-status.enum.ts';
 export { adminState } from './chat/table/admin-state.table.ts';
+export { gameOffer } from './chat/table/game-offer.table.ts';
 export { assistantMessage } from './chat/table/assistant-message.table.ts';
 export { importedPoll } from './chat/table/imported-poll.table.ts';
 export { messageRef } from './chat/table/message-ref.table.ts';

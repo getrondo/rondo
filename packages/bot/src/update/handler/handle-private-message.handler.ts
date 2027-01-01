@@ -48,7 +48,7 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
         return noFollowUp;
     }
 
-    const user = yield* menuUserOf(sender, locale);
+    const user = yield* menuUserOf(sender, locale, { dialog: !isDefined(command) });
 
     if (Option.isNone(user)) {
         yield* showScreen(message.chat.id, null, memberScreen(locale));
