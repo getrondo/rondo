@@ -64,7 +64,9 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('the priva
             expect((yield* service.load(sessionId)).entries).toHaveLength(2);
             yield* group.tap(playerNumbered(2), '⏳ Прибрати матч 1?');
             expect(group.card().text).toContain('🔵 перемогли 🔴');
+            const start = recorder.calls.length;
             yield* group.tapCard(playerNumbered(2), 'Прибрати');
+            expect(recorder.calls.slice(start).filter(call => call.method === 'deleteEphemeralMessage')).toHaveLength(1);
             expect(group.toast()).toBe('Матч 1 прибрано');
             expect((yield* service.load(sessionId)).record.matches).toHaveLength(0);
         })

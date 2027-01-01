@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { type SessionIdType, type PersonIdType, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { TelegramAccountService } from '@rondo/core';
+import { SignupService, TelegramAccountService } from '@rondo/core';
 import { DbService, signup, rating, attendance, person, AttendanceOutcomeEnum, RatingModelEnum } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
@@ -37,58 +37,94 @@ const statusOf = Effect.fn('test.statusOf')(function* (sessionId: SessionIdType,
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and the roster in the team editor', it => {
-    it.effect('adds guests of a host in three taps, by «Name +2» and by a typed name, all counted in the limit', () =>
+    it.effect('adds a guest in two taps, by «Name +2» and by a typed name, all counted in the limit', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-guests', { groupChatId: -3101, adminId: 311, players: 12 });
             const admin = conversation(recorder, adminNumbered(311));
             yield* openEditor(admin);
             const host = (yield* draftTeams(sessionId)).teams[0]?.[0] ?? '';
             yield* admin.press(playerData(admin.screen(), host));
-            yield* admin.press(buttonData(admin.screen(), `➕ Гість від ${host}`));
-            const counts = admin.screen();
-            yield* admin.press(buttonData(counts, '+2'));
+            yield* admin.press(buttonData(admin.screen(), `➕ ${host} +1`));
             const placed = yield* draftTeams(sessionId);
-            yield* admin.type('Bohdan +1');
+            expect(admin.taps()).toBe(6);
+            yield* admin.type('Bohdan +2');
+            expect(admin.labels().flat()).not.toContain('↩️ Скасувати');
             const typed = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(admin.screen(), '➕ Хтось прийшов'));
+            yield* admin.press(buttonData(admin.screen(), 'Хтось прийшов'));
             yield* admin.press(buttonData(admin.screen(), '✍️ Інший — напиши імʼя'));
             const prompt = admin.screen();
             yield* admin.type('Friend Mark');
             const named = yield* draftTeams(sessionId);
             const guests = (yield* seats(sessionId)).filter(seat => seat.isGuest);
 
-            expect(counts.text).toContain(`➕ Скільки гостей у ${host}?`);
-            expect(teamLabels(counts)[0]).toEqual(['+1', '+2', '+3']);
-            expect(placed.teams[0]?.filter(name => name.startsWith(`${host} +`))).toHaveLength(2);
-            expect(typed.teams.flat().filter(name => name.startsWith('Bohdan +'))).toHaveLength(1);
+            expect(placed.teams[0]).toContain(`${host} +1`);
+            expect(typed.teams.flat()).toEqual(expect.arrayContaining(['Bohdan +1', 'Bohdan +2']));
             expect(prompt.text).toContain('✍️ Напиши імʼя гравця, який прийшов.');
             expect(named.teams.flat()).toContain('Friend Mark');
             expect(named.row.state.joined).toEqual([]);
             expect(guests.map(seat => seat.status)).toEqual(['in', 'in', 'in', 'in']);
+            yield* admin.tap('↩️ Скасувати');
+            expect((yield* draftTeams(sessionId)).teams.flat()).not.toContain('Friend Mark');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest && seat.status === SignupStatusEnum.IN)).toHaveLength(3);
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })
     );
 
-    it.effect('stops waiting for a guest name when the admin changes language', () =>
+    it.effect('sends a guest with the teams in seven taps and never adds or withdraws one twice', () =>
         recordTelegram(function* ({ recorder }) {
-            for (const id of [3876, 3877]) {
-                const { sessionId } = yield* teamsGame(`teams-guest-language-${id}`, { groupChatId: -id, adminId: id, players: 8 });
-                const admin = conversation(recorder, id);
-                yield* admin.type('/start');
-                const start = admin.screen();
-                yield* openEditor(admin);
-                yield* admin.tap('➕ Хтось прийшов');
-                yield* admin.tap('✍️ Інший');
-                if (id === 3876) {
-                    yield* admin.type('/language');
-                    yield* admin.tap('English');
-                } else {
-                    yield* admin.tapOn(start, '🌐 Мова');
+            const { sessionId } = yield* teamsGame('guest-one', { groupChatId: -3191, adminId: 3191, players: 10 });
+            const admin = conversation(recorder, 3191);
+            yield* openEditor(admin);
+            yield* admin.tap('Lev');
+            yield* admin.tap('➕ Lev +1');
+            expect(admin.screen().text).toContain('➕ Lev +1');
+            expect(admin.screen().text).not.toContain('👆');
+            yield* admin.tap('✅ Надіслати в «Games»');
+            expect(admin.taps()).toBe(7);
+            const posts = recorder.calls.filter(call => call.payload.chat_id === -3191 && call.method === 'sendMessage');
+            expect(posts).toHaveLength(1);
+            expect(posts[0]?.payload.text).toContain('Lev');
+            expect(posts[0]?.payload.text).toContain('+1');
+            yield* admin.tap('✏️ Змінити склади');
+            yield* admin.tap('Lev');
+            const add = admin.screen();
+            yield* admin.tap('➕ Lev +2');
+            yield* admin.tapOn(add, '➕ Lev +2');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(2);
+            const undoGuest = admin.screen();
+            yield* admin.tap('↩️ Скасувати');
+            expect(admin.screen().text).toContain('↩️ Lev +2 більше не в списку');
+            yield* admin.tapOn(undoGuest, '↩️ Скасувати');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest && seat.status === SignupStatusEnum.IN)).toHaveLength(1);
+            expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Lev +1');
+            expect((yield* draftTeams(sessionId)).teams.flat()).not.toContain('Lev +2');
+        })
+    );
+
+    it.effect('undo withdraws the exact queued guest even after another guest joined the same queue', () =>
+        recordTelegram(function* ({ recorder }) {
+            const signups = yield* SignupService;
+            const { sessionId, communityId, people } = yield* teamsGame('queued-guests', {
+                groupChatId: -3192,
+                adminId: 3192,
+                players: 22
+            });
+            const admin = conversation(recorder, 3192);
+            yield* openEditor(admin);
+            yield* admin.tap('Bohdan');
+            yield* admin.tap('➕ Bohdan');
+            yield* admin.tap('⏳ Додати в чергу');
+            const [later] = yield* signups.addGuests(
+                { communityId, sessionId, actorPersonId: null },
+                {
+                    hostPersonId: requiredId(people[1]),
+                    count: 1,
+                    name: null
                 }
-                yield* admin.type('Who is playing?');
-                expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toEqual([]);
-                expect((yield* draftTeams(sessionId)).teams.flat()).toHaveLength(8);
-            }
+            );
+            yield* admin.tap('↩️ Скасувати');
+            expect(yield* statusOf(sessionId, requiredId(later?.personId))).toBe('waitlisted');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest && seat.status === SignupStatusEnum.OUT)).toHaveLength(1);
         })
     );
 
@@ -125,7 +161,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const other = requiredId((yield* seasonFixture.gamesOn(communityId, '2026-11-20'))[0]?.id);
             const admin = conversation(recorder, 3875);
             yield* openEditor(admin);
-            yield* admin.tap('➕ Хтось прийшов');
+            yield* admin.tap('Хтось прийшов');
             yield* admin.tap('✍️ Інший');
             const input = admin.type('Max');
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
@@ -162,7 +198,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             yield* db.update(signup).set({ status: SignupStatusEnum.IN }).where(eq(signup.sessionId, sessionId));
             yield* db.insert(signup).values({ sessionId, personId: waiting, status: SignupStatusEnum.WAITLISTED });
             yield* admin.press(playerData(admin.screen(), host));
-            yield* admin.press(buttonData(admin.screen(), '➡️ до Червоних'));
+            yield* admin.press(buttonData(admin.screen(), '➡️ Червоні ·'));
             const moveAsk = admin.screen();
             yield* admin.press(buttonData(moveAsk, '👥 Разом'));
             const movedTogether = yield* draftTeams(sessionId);
@@ -171,7 +207,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const removeAsk = admin.screen();
             yield* admin.press(buttonData(removeAsk, '🗑 Разом з гостями'));
             const removed = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(admin.screen(), '➕ Хтось прийшов'));
+            yield* admin.press(buttonData(admin.screen(), 'Хтось прийшов'));
             const joiners = admin.screen();
             yield* admin.press(buttonData(joiners, host));
             const joined = yield* draftTeams(sessionId);
@@ -197,14 +233,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const noLevels = admin.screen().text;
             const absent = (yield* draftTeams(sessionId)).teams[0]?.[0] ?? '';
             yield* admin.press(playerData(admin.screen(), absent));
-            yield* admin.press(buttonData(admin.screen(), '🚫 Raus'));
-            yield* admin.press(buttonData(admin.screen(), '🚫 Nicht erschienen'));
+            yield* admin.press(buttonData(admin.screen(), '🚫 Fehlt'));
+            expect(admin.taps()).toBe(6);
             const after = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(admin.screen(), '⚙️ Stärke und Farben'));
+            yield* admin.press(buttonData(admin.screen(), '⚙️ Stärke, Farben, Teams'));
             const tiers = admin.screen();
             const someone = requiredId(after.teams[1]?.[0]);
             yield* admin.press(buttonData(tiers, someone));
-            yield* admin.press(buttonData(admin.screen(), someone));
             const cycled = admin.screen();
             const stored = yield* db
                 .select({ mu: rating.mu })
@@ -216,7 +251,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             expect(noLevels).not.toContain('keine Spielstärke');
             expect(after.teams.flat()).not.toContain(absent);
             expect(after.teams.map(members => members.length)).toEqual([6, 6]);
-            expect(tiers.text).toContain('nur für dich sichtbar');
+            expect(tiers.text).toContain('Nur du siehst die Stärke');
             expect(teamLabels(cycled).flat()).toContain(`💪 ${someone}`);
             expect(stored.map(row => row.mu)).toContain(8);
             expect(withLevels).toMatch(/⚖️ (Die Teams sind gleich stark|Die Teams sind fast gleich stark|Ein Team ist stärker)\./u);
@@ -277,12 +312,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const admin = conversation(recorder, adminNumbered(361));
             yield* testClock.setNow(Date.parse('2026-11-27T17:00:00Z'));
             yield* openEditor(admin);
-            yield* admin.tap('➕ Хтось прийшов');
+            yield* admin.tap('Хтось прийшов');
             yield* admin.tap('Latecomer');
             const asked = admin.screen();
             yield* admin.press(buttonData(asked, '⏳ Додати в чергу'));
             const queued = yield* statusOf(sessionId, late);
-            yield* admin.tap('➕ Хтось прийшов');
+            yield* admin.tap('Хтось прийшов');
             yield* admin.tap('Latecomer');
             yield* admin.press(buttonData(admin.screen(), '➕ Додати понад ліміт'));
             const over = yield* statusOf(sessionId, late);
@@ -296,6 +331,49 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
         })
     );
 
+    it.effect('undoes a live no-show without taking a promoted seat back', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { sessionId, people } = yield* teamsGame('undo-no-show', { groupChatId: -3691, adminId: 3691, players: 22 });
+            const admin = conversation(recorder, 3691);
+            yield* testClock.setNow(testClock.kickOff);
+            yield* openEditor(admin);
+            yield* admin.type('Lev +1');
+            const player = requiredId(people[1]);
+            yield* admin.tap('Bohdan');
+            const selected = admin.screen();
+            yield* admin.tap('🚫 Не прийшов');
+            expect(admin.screen().text).toContain('🚫 Bohdan не прийшов, грає Lev +1');
+            yield* admin.tapOn(selected, '🚫 Не прийшов');
+            expect(yield* statusOf(sessionId, player)).toBe('out');
+            expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Lev +1');
+            const undo = admin.screen();
+            yield* admin.tap('↩️ Bohdan у чергу');
+            expect(admin.screen().text).toContain('Lev +1 лишається, Bohdan у черзі');
+            expect(recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text).toBeUndefined();
+            yield* admin.tapOn(undo, '↩️ Bohdan у чергу');
+            expect(yield* statusOf(sessionId, player)).toBe('waitlisted');
+            expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Lev +1');
+            expect(yield* db.select().from(attendance).where(eq(attendance.sessionId, sessionId))).toEqual([]);
+        })
+    );
+
+    it.effect('undoes a guest no-show on the field and restores the original teams', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId } = yield* teamsGame('undo-guest-no-show', { groupChatId: -3692, adminId: 3692, players: 10 });
+            const admin = conversation(recorder, 3692);
+            yield* testClock.setNow(testClock.kickOff);
+            yield* openEditor(admin);
+            yield* admin.type('Lev +1');
+            const before = yield* draftTeams(sessionId);
+            yield* admin.tap('Lev +1');
+            yield* admin.tap('🚫 Не прийшов');
+            expect((yield* draftTeams(sessionId)).teams.flat()).not.toContain('Lev +1');
+            yield* admin.tap('↩️ Скасувати');
+            expect((yield* draftTeams(sessionId)).teams).toEqual(before.teams);
+        })
+    );
+
     it.effect('asks after the kick-off whether a player did not come or left, and lets a no-show who came after all join again', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
@@ -305,17 +383,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             yield* openEditor(admin);
             const absent = (yield* draftTeams(sessionId)).teams[0]?.[0] ?? '';
             yield* admin.press(playerData(admin.screen(), absent));
-            yield* admin.press(buttonData(admin.screen(), '🚫 Не грає'));
             const asked = teamLabels(admin.screen()).flat();
             yield* admin.press(buttonData(admin.screen(), '🚫 Не прийшов'));
-            yield* admin.tap('➕ Хтось прийшов');
+            yield* admin.tap('Хтось прийшов');
             yield* admin.tap(absent);
             const marks = yield* db
                 .select()
                 .from(attendance)
                 .where(and(eq(attendance.sessionId, sessionId), eq(attendance.outcome, AttendanceOutcomeEnum.NO_SHOW)));
 
-            expect(asked).toEqual(expect.arrayContaining(['🚫 Не прийшов на гру', '🗑 Відмовився заздалегідь']));
+            expect(asked).toEqual(expect.arrayContaining(['🚫 Не прийшов', '🗑 Зняти з гри']));
             expect((yield* draftTeams(sessionId)).teams.flat()).toContain(absent);
             expect(marks).toEqual([]);
         })
@@ -352,8 +429,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const admin = conversation(recorder, adminNumbered(316));
             yield* openEditor(admin);
             yield* admin.tap('Lev P.');
-            yield* admin.tap('➕ Гість від Lev P.');
-            yield* admin.tap('+2');
+            yield* admin.tap('➕ Lev P.');
+            yield* admin.tap('Lev P.');
+            yield* admin.tap('➕ Lev P.');
             const guests = teamLabels(admin.screen())
                 .flat()
                 .filter(label => label.includes(' +'));
@@ -381,7 +459,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
                 const typeName = (name: string) =>
                     Effect.gen(function* () {
                         yield* openEditor(admin);
-                        yield* admin.press(buttonData(admin.screen(), '➕ Хтось прийшов'));
+                        yield* admin.press(buttonData(admin.screen(), 'Хтось прийшов'));
                         yield* admin.press(buttonData(admin.screen(), '✍️ Інший'));
                         yield* admin.type(name);
 

@@ -1,11 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type PasteSchema, type DraftSchema, type DraftStateSchema, SignupStatusEnum } from '@rondo/contracts';
 import {
     TelegramAccountService,
     TeamDraftService,
     SignupService,
-    teamIndexOf,
-    movePlayers,
     LineupPasteService,
     openQuestion,
     withChange,
@@ -26,12 +23,14 @@ import { failureText } from '../../@generic/util/failure-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
 import { questionScreen } from '../screen/question.screen.ts';
+import { placeGuests } from '../util/place-guests.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
 
 import { TeamRosterService } from './team-roster.service.ts';
 import { TeamViewService } from './team-view.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
+import type { SessionIdType, PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contracts';
 
 interface TypedTeams {
     readonly draft: typeof DraftSchema.cases.teams.Type;
@@ -112,14 +111,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
                     actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
                 };
                 const added = yield* signupService.addGuests(change, guest);
-                const seated = added.filter(entry => entry.status === SignupStatusEnum.IN).map(entry => entry.personId);
-                yield* changeLatest(user, sessionId, state => {
-                    const hostTeam = isDefined(guest.hostPersonId) ? teamIndexOf(state, guest.hostPersonId) : -1;
-                    const sizes = state.teams.map(members => members.length);
-                    const team = hostTeam >= 0 ? hostTeam : sizes.indexOf(Math.min(...sizes));
-
-                    return movePlayers(state, seated, team);
-                });
+                yield* changeLatest(user, sessionId, state => placeGuests(state, state, { added, host: guest.hostPersonId }));
                 yield* saveReceipt(row);
 
                 return true;
@@ -150,23 +142,29 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
                 addUnknown ?? false
             );
             yield* changeLatest(user, sessionId, state => {
-                const playing = new Set([...state.teams.flat(), ...state.pending, ...placed.teams.flat()]);
-                const teams = placed.teams.map(members => members.filter(personId => playing.has(personId)));
+                const {
+                    teams,
+                    added: [guest]
+                } = placed;
                 const mentioned = new Set(teams.flat());
                 const next: typeof DraftStateSchema.Type = {
                     ...withChange(state, {
                         teams,
-                        pending: [...playing].filter(personId => !mentioned.has(personId)),
+                        ...(isDefined(guest)
+                            ? { roster: { _tag: 'guest' as const, personId: guest.personId, version: guest.version } }
+                            : {}),
+                        pending: playersOf(state).filter(personId => !mentioned.has(personId)),
                         keepers: [...new Set([...state.keepers, ...placed.keepers])],
                         locks: []
                     }),
                     keeperEdits: [...new Set([...(state.keeperEdits ?? []), ...placed.keepers])]
                 };
 
-                return placed.colours.reduce(
+                const coloured = placed.colours.reduce(
                     (current, colour, team) => (isDefined(colour) && team < teams.length ? setColour(current, team, colour) : current),
                     next
                 );
+                return { ...coloured, history: placed.added.length > 1 ? [] : next.history };
             });
 
             return {

@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
+import { type SessionIdType, SessionStatusEnum } from '@rondo/contracts';
 import { GamePostKindEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
@@ -12,11 +12,9 @@ import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
 import { formatSessionLabel } from '../../@generic/util/format-session-label.util.ts';
 import { PostDeliveryService } from '../../chat/service/post-delivery.service.ts';
 import { CommunityService } from '../../community/service/community.service.ts';
-import { SquadService } from '../../lineup/service/squad.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { listHeadline } from '../util/list-headline.util.ts';
-import { queueOf } from '../util/queue-of.util.ts';
 
 import { SeatService } from './seat.service.ts';
 import { SignupService } from './signup.service.ts';
@@ -27,7 +25,6 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
     make: Effect.gen(function* () {
         const gamePostService = yield* GamePostService;
         const seatService = yield* SeatService;
-        const squadService = yield* SquadService;
         const communityService = yield* CommunityService;
         const sessionService = yield* SessionService;
         const postDeliveryService = yield* PostDeliveryService;
@@ -45,16 +42,11 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             const game = { ...found, status: closing ?? found.status };
             const { communityId } = game;
             const locale = yield* communityService.groupLocaleOf(communityId);
-            const signed = yield* seatService.roster(sessionId);
-            const squad = yield* squadService.unsigned(sessionId);
             const absent = yield* signupService.markedNoShows(sessionId);
-            const seated = [...signed.filter(entry => entry.status === SignupStatusEnum.IN), ...squad].filter(
-                entry => !absent.has(entry.personId)
-            );
-            const waiting = queueOf(signed);
-            const taken = seated.filter(entry => entry.role === SignupRoleEnum.FIELD).length;
+            const { signed: field, keepers, waiting } = yield* seatService.players(sessionId, absent);
+            const taken = field.length;
             const headline = listHeadline({ locale, game, taken, now });
-            const nameOf = (entry: (typeof seated)[number]) => {
+            const nameOf = (entry: (typeof field)[number]) => {
                 const name = safeName(entry.displayName);
                 const host = 'hostName' in entry && isDefined(entry.hostName) ? safeName(entry.hostName) : null;
                 const suffix = / (\+\d+)$/u.exec(name)?.[1];
@@ -67,9 +59,7 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             const limit = isDefined(game.capacityMax) ? ` ${{ uk: 'з', en: 'of', de: 'von' }[locale]} ${game.capacityMax}` : '';
             const count = isRecruiting
                 ? `${{ uk: 'Хто грає', en: 'Players', de: 'Dabei' }[locale]} · ${taken}${limit}`
-                : `<b>${{ uk: 'Склад', en: 'Lineup', de: 'Aufstellung' }[locale]} · ${seated.length}</b>`;
-            const field = seated.filter(entry => entry.role === SignupRoleEnum.FIELD);
-            const keepers = seated.filter(entry => entry.role === SignupRoleEnum.GK);
+                : `<b>${{ uk: 'Склад', en: 'Lineup', de: 'Aufstellung' }[locale]} · ${taken + keepers.length}</b>`;
             const names = [
                 ...(isNotEmptyArray(field) ? [field.map(nameOf).join(', ')] : []),
                 ...(isNotEmptyArray(keepers) ? [`🧤 ${keepers.map(nameOf).join(', ')}`] : [])

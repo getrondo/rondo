@@ -47,7 +47,7 @@ layer(BotTestLayer(silentModel), { timeout: 60_000 })('usual game offers', it =>
             yield* admin.tap('✅ Надіслати');
             expect(polls()).toHaveLength(1);
             expect(admin.labels()).toEqual(receiptButtons);
-            expect(admin.screen().text).toContain('мінімум\u00A010');
+            expect(admin.screen().text).toContain('🏁 Мінімум: 10 гравців');
             yield* admin.tap('⚙️ Керувати грою');
             expect(admin.labels().flat()).toContain('✖️ Скасувати гру');
             expect(yield* seasonFixture.gamesOn(communityId, '2026-11-27')).toMatchObject([

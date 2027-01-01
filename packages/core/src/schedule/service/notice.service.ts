@@ -1,7 +1,5 @@
-import { isNotEmptyArray, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { type LocaleEnum, SignupStatusEnum } from '@rondo/contracts';
-import { DbService, person, signup } from '@rondo/db';
-import { and, asc, eq, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -10,8 +8,9 @@ import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
 import { text } from '../../@generic/util/text.util.ts';
 import { ChatService } from '../../chat/service/chat.service.ts';
-import { primaryAccount } from '../../person/util/primary-account.util.ts';
+import { TelegramAccountService } from '../../person/service/telegram-account.service.ts';
 import { PollPostService } from '../../post/service/poll-post.service.ts';
+import { SeatService } from '../../signup/service/seat.service.ts';
 import { sessionNoticeHtml } from '../util/session-notice-html.util.ts';
 
 import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
@@ -30,7 +29,8 @@ const privately = '👤';
 
 export class NoticeService extends Context.Service<NoticeService>()('@rondo/core/NoticeService', {
     make: Effect.gen(function* () {
-        const db = yield* DbService;
+        const accounts = yield* TelegramAccountService;
+        const seats = yield* SeatService;
         const chatService = yield* ChatService;
         const pollPostService = yield* PollPostService;
 
@@ -38,29 +38,26 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
             input: Exclude<Parameters<typeof sessionNoticeHtml>[0], { promotion: unknown }>
         ) {
             const sessionId = 'target' in input ? input.target.id : input.after.id;
-            const account = primaryAccount(db, sessionId);
-            const rows = yield* db
-                .select({ tgUserId: account.tgUserId, displayName: person.displayName })
-                .from(signup)
-                .innerJoin(person, eq(person.id, signup.personId))
-                .innerJoin(account, eq(account.personId, signup.personId))
-                .where(and(eq(signup.sessionId, sessionId), inArray(signup.status, [SignupStatusEnum.IN, SignupStatusEnum.WAITLISTED])))
-                .orderBy(asc(signup.createdAt), asc(signup.id));
-
-            return sessionNoticeHtml(input, rows);
+            const { rows, signed } =
+                'minimum' in input ? yield* seats.players(sessionId) : { rows: yield* seats.roster(sessionId), signed: [] };
+            const mentions = rows.flatMap(({ status, tgUserId, displayName }) =>
+                status !== SignupStatusEnum.OUT && isDefined(tgUserId) ? [{ tgUserId, displayName }] : []
+            );
+            return sessionNoticeHtml(input, mentions, signed.length);
         });
 
         const postHtml = Effect.fn('NoticeService.postHtml')(function* (
             target: GroupTargetInterface,
             html: string,
-            { locale, approval }: { readonly locale: LocaleEnum; readonly approval: ApprovalType }
+            approval: ApprovalType
         ) {
+            const reader = target.chatId > 0n ? yield* accounts.localeOf(target.chatId, null) : null;
             return yield* chatService.write({
                 target,
                 approval,
                 content: {
                     _tag: 'text',
-                    html: target.chatId > 0n ? `${html}\n\n${text(locale, 'forwardHint')}` : html,
+                    html: isDefined(reader) ? `${html}\n\n${text(reader, 'forwardHint')}` : html,
                     hasLinkPreview: true
                 }
             });
@@ -70,8 +67,8 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
             readonly target: SessionViewInterface;
             readonly promoted: readonly PromotedPlayerInterface[];
             readonly expanded?: boolean;
-            readonly groups: readonly GroupTargetInterface[];
             readonly locale: LocaleEnum;
+            readonly groups: readonly GroupTargetInterface[];
         }) {
             if (!isNotEmptyArray(input.promoted)) {
                 return false;
@@ -83,7 +80,7 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
             );
             let sent = isNotEmptyArray(input.groups);
             for (const group of input.groups) {
-                const delivered = yield* postHtml(group, html, { locale: input.locale, approval: { _tag: 'mention' } }).pipe(
+                const delivered = yield* postHtml(group, html, { _tag: 'mention' }).pipe(
                     Effect.as(true),
                     Effect.catch(error =>
                         Effect.logWarning('promotion_notice_failed', causeCodes(error), {
@@ -111,7 +108,7 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
             const outcomes: { readonly chatId: bigint; readonly status: 'sent' | 'refused' | 'uncertain' }[] = [];
 
             for (const { chatId, topicId } of notice.targets) {
-                const status = yield* postHtml({ chatId, topicId }, notice.html, notice).pipe(
+                const status = yield* postHtml({ chatId, topicId }, notice.html, notice.approval).pipe(
                     Effect.as('sent' as const),
                     Effect.catchTags({
                         EffectDrizzleQueryError: error =>

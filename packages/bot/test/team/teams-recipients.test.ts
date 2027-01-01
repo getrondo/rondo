@@ -174,7 +174,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('who gets t
             yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
             yield* teamDraftService.markRosterChanged(sessionId, at('17:20'));
             const noted = yield* notifyRosterChange(sessionId, at('17:30'));
-            yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
+            yield* admin.press(buttonData(admin.screen(), '⬅️ Назад'));
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
             const posted = String(reached(-3409).at(-1)?.payload.text);

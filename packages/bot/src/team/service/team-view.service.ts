@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type DraftSchema, AwaitingEnum, SignupStatusEnum } from '@rondo/contracts';
+import { type SessionIdType, type DraftSchema, AwaitingEnum, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
     toShortId,
     type ActionFailedError,
@@ -10,6 +10,7 @@ import {
     TeamInputService,
     TeamScheduleService,
     SeatService,
+    SignupService,
     PersonService,
     rebalanced,
     queueOf
@@ -34,7 +35,7 @@ import type { ScreenInterface } from '../../@generic/interface/screen.interface.
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 
 type Loaded = Pick<EditorViewInterface, 'row' | 'inputs'>;
-type ViewOptions = Partial<Pick<EditorViewInterface, 'page' | 'notes' | 'after'>>;
+type ViewOptions = Partial<Pick<EditorViewInterface, 'page' | 'notes' | 'after'>> & { readonly undo?: boolean };
 
 export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/bot/TeamViewService', {
     make: Effect.gen(function* () {
@@ -45,6 +46,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
         const teamInputService = yield* TeamInputService;
         const teamScheduleService = yield* TeamScheduleService;
         const seatService = yield* SeatService;
+        const signupService = yield* SignupService;
         const personService = yield* PersonService;
         const dialogService = yield* DialogService;
 
@@ -75,7 +77,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             const { seats } = loaded.inputs;
             const changed = seated.length !== seats.size || seated.some(entry => seats.get(entry.personId) !== entry.role);
             let opened = loaded;
-            if (changed) {
+            if (changed && options.undo !== true) {
                 const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
                 opened = yield* teamDraftService.open(user.communityId, sessionId, actor);
             }
@@ -88,9 +90,11 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
                 row: opened.row,
                 inputs: opened.inputs,
                 plan,
+                roster,
                 waiting: queueOf(roster).map(entry => entry.displayName),
                 joinedNames: opened.row.state.joined.map(personId => names.get(personId) ?? '?'),
                 leftNames: opened.row.state.left.map(personId => names.get(personId) ?? '?'),
+                noShows: opened.inputs.game.status === SessionStatusEnum.PLAYED ? yield* signupService.markedNoShows(sessionId) : null,
                 selected: null,
                 page: Math.min(options.page ?? 0, pages - 1),
                 notes: options.notes ?? [],
@@ -105,9 +109,13 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             options: ViewOptions & { readonly place?: boolean; readonly offerLevels?: boolean; readonly rebuildVersion?: number } = {}
         ) {
             const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
-            if (isDefined(options.rebuildVersion)) {
+            // Syncing an old Undo screen before the guarded write can itself change the draft
+            if (options.undo === true || isDefined(options.rebuildVersion)) {
                 const inputs = yield* teamInputService.load(user.communityId, sessionId);
-                const row = yield* teamDraftService.create(inputs, actor, options.rebuildVersion);
+                const row =
+                    options.undo === true
+                        ? yield* teamDraftService.requireDraft(sessionId)
+                        : yield* teamDraftService.create(inputs, actor, options.rebuildVersion);
                 return yield* viewOf(user, { row, inputs }, options);
             }
             const loaded = yield* teamDraftService.open(user.communityId, sessionId, actor);

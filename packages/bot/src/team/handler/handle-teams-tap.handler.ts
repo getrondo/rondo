@@ -1,10 +1,11 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { playersOf, SessionService } from '@rondo/core';
+import { playersOf, SessionService, syncByAdmin } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
+import { editorScreen } from '../screen/editor.screen.ts';
 import { TeamNoticeService } from '../service/team-notice.service.ts';
 import { TeamPublishService } from '../service/team-publish.service.ts';
 import { TeamViewService } from '../service/team-view.service.ts';
@@ -27,6 +28,7 @@ const isDirectRemoval = (user: MenuUserInterface, view: EditorViewInterface, tap
 
     return (
         tap.op === 'r' &&
+        !isDefined(view.noShows) &&
         tap.version === view.row.version &&
         !view.inputs.members.some(member => member.isGuest && member.hostId === selected) &&
         !isNotEmptyArray(view.waiting) &&
@@ -75,6 +77,7 @@ const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUserInterface, t
 
     const view = yield* loadView(user, tap.sessionId, {
         page: tap.page,
+        undo: tap.op === 'u',
         offerLevels: tap.op === 'O',
         place: tap.op === 'O',
         ...(tap.op === 'RB' ? { rebuildVersion: tap.version } : {})
@@ -91,25 +94,32 @@ const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUserInterface, t
     const direct = isDirectRemoval(user, view, tap) ? { ...tap, op: 'R', args: [tap.args[0] ?? '', '0'] } : tap;
 
     if (changingOps.has(direct.op)) {
-        const changed = yield* changeScreen(user, view, direct);
-        yield* showTeams(user, messageId, { sessionId: tap.sessionId, screen: changed.screen });
+        const screen = yield* changeScreen(user, view, direct);
+        if (!isDefined(screen)) {
+            const state = syncByAdmin(
+                view.row.state,
+                view.inputs.members.map(member => member.personId)
+            );
+            const stale = editorScreen(user, { ...view, row: { ...view.row, state }, notes: [teamsText(user.locale, 'undoChanged')] });
+            yield* showTeams(user, messageId, { sessionId: tap.sessionId, screen: stale });
+            return null;
+        }
+        yield* showTeams(user, messageId, { sessionId: tap.sessionId, screen });
 
-        return Option.fromNullishOr(changed.toast);
+        return Option.none<string>();
     }
 
-    const isStale = tap.version !== view.row.version && !['e', 'O', 'RB'].includes(tap.op);
-    const isGuestStep = (tap.op === 'G' || tap.op === 'g') && !isStale;
+    const isStale = tap.version !== view.row.version && !['e', 'O', 'RB', 'Y'].includes(tap.op);
+    const isGuestStep = tap.op === 'g' && !isStale;
     const shown = isStale ? { ...view, notes: [teamsText(user.locale, 'changedByOther')] } : view;
     const screen = yield* tapScreen(user, shown, isStale ? { ...tap, op: 'e' } : tap);
     yield* showTeams(user, messageId, {
         sessionId: tap.sessionId,
         screen,
-        draft: isGuestStep
-            ? { step: 'guest', host: tap.op === 'G' ? (playersOf(view.row.state)[Number(tap.args[0])] ?? 'n') : 'n' }
-            : { step: 'editor', host: null }
+        draft: isGuestStep ? { step: 'guest', host: playersOf(view.row.state)[Number(tap.args[0])] ?? 'n' } : { step: 'editor', host: null }
     });
 
-    return isStale ? Option.some(teamsText(user.locale, 'changedByOther')) : Option.none<string>();
+    return Option.none<string>();
 });
 
 export const handleTeamsTap = Effect.fn('Bot.handleTeamsTap')(function* (

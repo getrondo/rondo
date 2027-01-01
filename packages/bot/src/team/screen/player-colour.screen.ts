@@ -30,7 +30,7 @@ export const playerColourScreen = (user: MenuUserInterface, view: EditorViewInte
                     callback_data: teamsCallback.build(baseOf(view), 'Z', [position, 'auto'])
                 }
             ],
-            [{ text: teamsText(user.locale, 'toSettings'), callback_data: teamsCallback.build(baseOf(view), 's', [position]) }]
+            [{ text: teamsText(user.locale, 'back'), callback_data: teamsCallback.build(baseOf(view), 's', [position]) }]
         ]
     };
 };

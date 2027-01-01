@@ -1,7 +1,6 @@
 import { isNotEmptyArray, isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type PersonIdType, type ActionSchema, type DraftSchema, VenueKindEnum } from '@rondo/contracts';
+import { type ActionSchema, type DraftSchema, VenueKindEnum } from '@rondo/contracts';
 import { CommunityService, GroupSettingsService, GameHistoryService, addDays, VenueService, TelegramAccountService } from '@rondo/core';
-import { VenueStatusEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -98,29 +97,6 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
             return { draft, data };
         });
 
-        const placeOfName = Effect.fn('GameCreationService.placeOfName')(function* (
-            user: MenuUserInterface,
-            name: string,
-            actorPersonId: PersonIdType | null
-        ) {
-            const known = yield* venueService.findByName(user.communityId, name);
-
-            if (isDefined(known)) {
-                if (known.status !== VenueStatusEnum.ACTIVE) {
-                    yield* venueService.update({
-                        communityId: user.communityId,
-                        venueId: known.id,
-                        patch: { active: true },
-                        actorPersonId
-                    });
-                }
-
-                return known.id;
-            }
-
-            return yield* venueService.create({ communityId: user.communityId, name, actorPersonId });
-        });
-
         const applyPlaceInput = Effect.fn('GameCreationService.applyPlaceInput')(function* (
             user: MenuUserInterface,
             draft: typeof DraftSchema.cases.new.Type,
@@ -132,7 +108,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
             if (draft.view === 'venue_name') {
                 const name = input.text?.trim() ?? '';
 
-                return yield* placeOfName(user, name, actorPersonId).pipe(
+                return yield* venueService.placeOfName(user.communityId, name, actorPersonId).pipe(
                     Effect.map(venueId => {
                         const located = data.venues.find(entry => entry.id === venueId)?.located ?? false;
 
@@ -153,7 +129,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
             return applyOp(draft, { op: 'ms', arg: '' }, data);
         });
 
-        return { loadNewGameData, draftFromAction, placeOfName, applyPlaceInput };
+        return { loadNewGameData, draftFromAction, applyPlaceInput };
     })
 }) {
     static readonly layer = Layer.effect(GameCreationService, GameCreationService.make);

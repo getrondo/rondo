@@ -27,7 +27,7 @@ export const fullAsk = (
         teamsText(user.locale, 'fullAsk', {
             taken: ask.taken,
             limit: ask.limit,
-            name: escapeHtml(ask.op === 'P' ? teamsText(user.locale, 'guestsOf', { count: Number(ask.args[1]), name: ask.who }) : ask.who)
+            name: escapeHtml(ask.who)
         }),
         ...queueLine(user.locale, view.waiting)
     ].join('\n'),

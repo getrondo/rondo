@@ -254,7 +254,30 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
             return known.id;
         });
 
-        return { list, findByName, withKnown, attach, create, require, update, learnPin };
+        const placeOfName = Effect.fn('VenueService.placeOfName')(function* (
+            communityId: CommunityIdType,
+            name: string,
+            actorPersonId: PersonIdType | null
+        ) {
+            const known = yield* findByName(communityId, name);
+
+            if (isDefined(known)) {
+                if (known.status !== VenueStatusEnum.ACTIVE) {
+                    yield* update({
+                        communityId,
+                        venueId: known.id,
+                        patch: { active: true },
+                        actorPersonId
+                    });
+                }
+
+                return known.id;
+            }
+
+            return yield* create({ communityId, name, actorPersonId });
+        });
+
+        return { placeOfName, list, findByName, withKnown, attach, create, require, update, learnPin };
     })
 }) {
     static readonly layer = Layer.effect(VenueService, VenueService.make);

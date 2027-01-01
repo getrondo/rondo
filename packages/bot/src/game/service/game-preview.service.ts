@@ -8,6 +8,7 @@ import {
     changedCapacity,
     PollTemplateService,
     isNoticeAction,
+    isMinimumNotice,
     PollAudienceService,
     TelegramAccountService,
     SessionService
@@ -26,7 +27,6 @@ import { confirmationScreen } from '../screen/confirmation.screen.ts';
 import { pollHtml } from '../util/poll-html.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { GameTargetInterface } from '../interface/game-target.interface.ts';
 import type { SessionIdType, ActionSchema } from '@rondo/contracts';
 
@@ -93,22 +93,26 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
             game: SessionViewInterface,
             action: typeof ActionSchema.cases.update_session.Type
         ) {
-            const changedPlaces = changedCapacity(game, action).capacityMax !== game.capacityMax;
-            const changes: [boolean, MenuKeyType][] = [
-                [isDefined(action.localTime) && action.localTime !== game.localTime, 'oldTime'],
-                [isDefined(action.localDate) && action.localDate !== game.localDate, 'oldDate'],
-                [isDefined(action.venueId) && action.venueId !== game.venueId, 'oldPlace'],
-                [changedPlaces, 'oldPlaces']
-            ];
-            const stale = changes.filter(([changed]) => changed).map(([, key]) => menuText(user.locale, key));
-            const hasPoll = yield* pollPostService.hasOpenPoll(game.id);
-
+            const open = yield* pollPostService.hasOpenPoll(game.id);
+            const audience = open ? [] : yield* pollAudienceService.audience(game.id);
+            const hasPoll = open || isNotEmptyArray(audience);
+            if (
+                hasPoll &&
+                ((isDefined(action.localTime) && action.localTime !== game.localTime) ||
+                    (isDefined(action.localDate) && action.localDate !== game.localDate) ||
+                    isDefined(action.newVenueName) ||
+                    ('venueId' in action && action.venueId !== game.venueId))
+            ) {
+                return [menuText(user.locale, 'pollBeforeEdit')];
+            }
             const list = yield* postDeliveryService.rowOf(game.id, GamePostKindEnum.LIST);
             const follows = list?.status === LineupDeliveryStatusEnum.SENT ? [menuText(user.locale, 'listFollows')] : [];
 
-            const isStale = hasPoll && isNotEmptyArray(stale);
+            const isStale = hasPoll && changedCapacity(game, action).capacityMax !== game.capacityMax;
 
-            return isStale ? [[menuText(user.locale, 'staleIn', { what: stale.join(', ') }), ...follows].join(' ')] : follows;
+            return isStale
+                ? [[menuText(user.locale, 'staleIn', { what: menuText(user.locale, 'oldPlaces') }), ...follows].join(' ')]
+                : follows;
         });
 
         const groupHtml = Effect.fn('GamePreviewService.groupHtml')(function* (
@@ -209,7 +213,7 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
             const game = yield* sessionService.require(user.communityId, sessionId);
             const target = yield* targetOfAction(user, action, sessionId);
             const outlook = yield* pollPostService.closureOutlook('closes' in action ? (action.closes ?? null) : null, user.locale);
-            const notes = action._tag === 'update_session' ? yield* changeNotes(user, game, action) : [];
+            const notes = action._tag === 'update_session' && !isMinimumNotice(action) ? yield* changeNotes(user, game, action) : [];
             const html = action._tag === 'delete_session' ? '' : yield* groupHtml(user, game, action);
             return confirmationScreen({ user, game, action, target, revision, notice, notes, outlook, html });
         });

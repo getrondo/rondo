@@ -101,9 +101,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams edit
             yield* openEditor(admin);
             yield* openEditor(other);
             yield* other.tap('Bohdan');
-            yield* other.tap('➕ Гість від');
             const before = yield* draftTeams(sessionId);
-            const add = other.tap('+2');
+            const add = other.tap('➕');
             const services = yield* Effect.context<Effect.Services<typeof add>>();
 
             yield* admin.tap('🔀 Перемішати').pipe(
@@ -116,8 +115,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams edit
             const after = yield* draftTeams(sessionId);
             expect(after.row.version).toBe(before.row.version + 1);
             expect(admin.screen().text).toContain('Склади змінив інший адмін');
-            expect(admin.labels().flat()).toContain('Bohdan +2');
-            expect(other.labels().flat()).toContain('Bohdan +2');
+            expect(admin.labels().flat()).toContain('Bohdan +1');
+            expect(other.labels().flat()).toContain('Bohdan +1');
         })
     );
 });

@@ -11,7 +11,22 @@ export const DraftStateSchema = Schema.Struct({
     variants: Schema.Array(teams),
     reasons: Schema.Array(Schema.String),
     variant: Schema.Int,
-    history: Schema.Array(snapshot),
+    history: Schema.Array(
+        Schema.Struct({
+            ...snapshot.fields,
+            roster: Schema.optional(
+                Schema.TaggedUnion({
+                    guest: { version: Schema.String, personId: PersonIdSchema },
+                    no_show: {
+                        version: Schema.String,
+                        personId: PersonIdSchema,
+                        promoted: Schema.optional(PersonIdSchema)
+                    },
+                    attendance: { personId: PersonIdSchema }
+                })
+            )
+        })
+    ),
     joined: players,
     left: players,
     lastTap: Schema.NullOr(Schema.String),

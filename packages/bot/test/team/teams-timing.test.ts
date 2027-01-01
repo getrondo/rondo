@@ -27,7 +27,6 @@ const sendThenOpenCard = (admin: ReturnType<typeof conversation>) =>
         yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
         yield* testClock.setNow(at('21:30').getTime());
         yield* admin.type('/games');
-        yield* admin.tap('Пт 27.11');
     });
 
 const vote = (pollId: string, userId: number, option: number) =>
@@ -86,7 +85,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             expect(String(proposal[0]?.payload.text)).toMatch(
                 /^<b>Склади: Пт 27\.11 19:00 · North Arena<\/b>\n\n🔴 <b>Червоні · 6<\/b>\n/u
             );
-            expect(String(proposal[0]?.payload.text)).toContain('Поки нічого не надіслано.');
+            expect(String(proposal[0]?.payload.text)).toContain('Ще не надіслано в «Games».');
             expect(proposal[0]?.payload.disable_notification).toBe(true);
             expect(few.map(call => String(call.payload.text))).toEqual([
                 '👕 На Пт 27.11 19:00 · North Arena поки записалося 6 — замало для команд. Запропоную, коли буде 8.'
@@ -154,13 +153,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             const { sessionId } = yield* teamsGame('teams-result', { groupChatId: -3321, adminId: 351, players: 12 });
             const admin = conversation(recorder, 351);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('👕 Склади');
             const two = teamLabels(admin.screen());
             const extra = yield* teamsGame('teams-result-more', { groupChatId: -3322, adminId: 352, players: 18 });
             const more = conversation(recorder, 352);
             yield* more.type('/games');
-            yield* more.tap('Пт 27.11 19:00');
             yield* more.tap('👕 Склади');
             const three = yield* draftTeams(extra.sessionId);
             yield* sendThenOpenCard(admin);
@@ -175,12 +172,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             const learned = yield* db.select().from(rating).where(eq(rating.model, RatingModelEnum.OPENSKILL_PL));
             const ranks = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(team.ordinal);
 
-            expect(two.flat()).not.toContain('🔢 Зробити 3 команди');
+            expect(two.flat()).not.toContain('3 команди');
             expect(three.teams).toHaveLength(3);
-            expect(card).toEqual([['🔴 Червоні', '🔵 Сині'], ['🤝 Нічия'], ['📣 Допис', '⚙️ Правила'], ['✏️ Хто грав', '🏠 Меню']]);
+            expect(card).toEqual([['🔴 Червоні', '🔵 Сині'], ['🤝 Нічия'], ['📣 Допис', '⚙️ Правила'], ['✏️ Хто грав', '⬅️ Усі ігри']]);
             expect(cardText).toMatch(/^⚽ <b>[^<]+<\/b>\n\n🏆 Як зіграли\?$/u);
             expect(saved).toMatch(/^⚽ <b>[^<]+<\/b>\n\n🏆 Записав: Червоні виграли\.$/u);
-            expect(savedLabels).toEqual([['↩️ Змінити результат'], ['📣 Допис', '⚙️ Правила'], ['✏️ Хто грав', '🏠 Меню']]);
+            expect(savedLabels).toEqual([['↩️ Змінити результат'], ['📣 Допис', '⚙️ Правила'], ['✏️ Хто грав', '⬅️ Усі ігри']]);
             expect(corrected.text).toContain('🏆 Записав: Сині виграли.');
             expect(ranks.map(row => row.rank)).toEqual([2, 1]);
             expect(learned.length).toBeGreaterThanOrEqual(12);
@@ -196,8 +193,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             yield* german.press('m:h');
             yield* runTeamsTick(at('17:05'));
 
-            expect(String(privateTo(361).at(-1)?.payload.text)).toContain('Noch nichts gesendet.');
-            expect(String(privateTo(362).at(-1)?.payload.text)).toContain('Поки нічого не надіслано.');
+            expect(String(privateTo(361).at(-1)?.payload.text)).toContain('Noch nicht an „Games“ gesendet.');
+            expect(String(privateTo(362).at(-1)?.payload.text)).toContain('Ще не надіслано в «Games».');
         })
     );
 

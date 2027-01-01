@@ -48,7 +48,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
         record(function* ({ postedGame, recorder, voters }) {
             const refused = yield* postedGame('r3-delete-refused', 2201, -22_001);
             yield* refused.admin.type('/games');
-            yield* refused.admin.tap('Пт 27.11 19:00');
             yield* refused.admin.tap('🗑 Видалити');
             recorder.failures.set('stopPoll', refusal('stopPoll', "Bad Request: message can't be edited"));
             yield* refused.admin.tap('🗑 Видалити назавжди');
@@ -57,7 +56,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
             const keptRefused = yield* seasonFixture.gamesOn(refused.communityId, '2026-11-27');
             const unseen = yield* postedGame('r3-delete-unseen', 2202, -22_002);
             yield* unseen.admin.type('/games');
-            yield* unseen.admin.tap('Пт 27.11 19:00');
             yield* unseen.admin.tap('🗑 Видалити');
             voters.total = 2;
             yield* unseen.admin.tap('🗑 Видалити назавжди');
@@ -88,7 +86,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
                 raw: 'Somebody'
             });
             yield* lined.admin.type('/games');
-            yield* lined.admin.tap('Пт 27.11 19:00');
             const withLineup = lined.admin.screen();
             yield* seasonFixture.seedSeason('r3-delete-saved', { groupChatId: -22_004, adminId: 2204 });
             const saver = conversation(recorder, adminNumbered(2204));
@@ -118,7 +115,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
             });
             const admin = conversation(recorder, adminNumbered(2205));
             yield* admin.type('/games');
-            yield* admin.tap('Сб 28.11 18:00');
             yield* admin.tap('📣 Надіслати в «Games»');
             yield* admin.tap('✅ Надіслати в «Games»');
             const card = admin.screen();
@@ -132,7 +128,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
         record(function* ({ postedGame, recorder }) {
             const closed = yield* postedGame('r5-delete-closed', 2206, -22_006);
             yield* closed.admin.type('/games');
-            yield* closed.admin.tap('Пт 27.11 19:00');
             yield* closed.admin.tap('🗑 Видалити гру');
             recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Request: poll has already been closed'));
             yield* closed.admin.tap('🗑 Видалити назавжди');

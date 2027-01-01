@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { type SessionIdType, type ActionSchema, DraftSchema } from '@rondo/contracts';
-import { promotionText, refusedAsNone } from '@rondo/core';
+import { isMinimumNotice, promotionText, refusedAsNone } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -27,6 +27,7 @@ const changesPoll = (action: typeof ActionSchema.cases.update_session.Type) =>
     isDefined(action.localTime) ||
     isDefined(action.localDate) ||
     'venueId' in action ||
+    'newVenueName' in action ||
     ('capacityMax' in action && action.capacityMax !== action.seen?.capacityMax);
 
 const raisedLimit = (action: typeof ActionSchema.cases.update_session.Type) =>
@@ -80,7 +81,7 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
             const { where } = target;
 
             if (action._tag === 'delete_session') {
-                const games = yield* gamesScreen(user);
+                const games = yield* gamesScreen(user, true);
                 yield* showScreen(user.chatId, messageId, { ...games, text: `${menuText(user.locale, 'deleted')}\n\n${games.text}` });
 
                 return;
@@ -100,7 +101,7 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
                 const key = `${prefix}${loud ? audience : 'Quiet'}` as const;
                 const listed = loud && !toMe ? target.reached : null;
                 const text = isDefined(listed)
-                    ? menuText(user.locale, `${prefix}ToList`, { where: escapeHtml(listed.told) })
+                    ? menuText(user.locale, isMinimumNotice(action) ? 'sentToList' : `${prefix}ToList`, { where: escapeHtml(listed.told) })
                     : menuText(user.locale, key, { where: escapeHtml(where) });
                 const receipt =
                     action._tag === 'update_session' &&
@@ -108,7 +109,11 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
                         ? escapeHtml(promotionText(user.locale, action).receipt(promotionSent === true))
                         : `${text}${note}`;
                 const card = yield* gameCardPage(user, sessionId, {
-                    header: { text: receipt, saysPoll: false, pollChanged: action._tag === 'update_session' && changesPoll(action) }
+                    header: {
+                        text: receipt,
+                        saysPoll: false,
+                        pollChanged: action._tag === 'update_session' && changesPoll(action)
+                    }
                 });
 
                 if (toMe) {

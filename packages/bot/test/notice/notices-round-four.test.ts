@@ -105,10 +105,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('notice aud
             yield* admin.type('/newgame');
             yield* admin.tap('✅ Надіслати опитування мені');
             yield* other.type('/games');
-            yield* other.tap('Пт 27.11 19:00');
             yield* other.tap('✅ Надіслати опитування ще раз');
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             const { confirmation, receipt } = yield* changeTimeLoudly(admin);
 
             expect(confirmation.text.split('\n')[0]).toBe('Якщо повідомити, так буде у Admin 2914 і в тебе:');

@@ -111,14 +111,15 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
             }
         });
 
-        const hasOffer = Effect.fn('ApprovalService.hasOffer')(function* (
+        const openOffer = Effect.fn('ApprovalService.openOffer')(function* (
             action: typeof ActionSchema.Type,
             sessionId: SessionIdType,
             tgUserId: bigint
         ) {
             const now = yield* DateTime.nowAsDate;
-            const offers = yield* db
-                .select({ id: pendingAction.id })
+            const identity = action._tag === 'publish_teams' ? { version: action.version, fingerprint: action.fingerprint } : {};
+            const [offer] = yield* db
+                .select({ actionId: pendingAction.id, approverTgUserId: pendingAction.approverTgUserId })
                 .from(pendingAction)
                 .where(
                     and(
@@ -126,11 +127,11 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                         eq(pendingAction.status, PendingActionStatusEnum.PROPOSED),
                         eq(pendingAction.requestedByTgUserId, tgUserId),
                         gte(pendingAction.expiresAt, now),
-                        sql`${pendingAction.payload} @> ${JSON.stringify({ sessionId, ...('isClosure' in action ? { isClosure: true } : {}) })}::jsonb`
+                        sql`${pendingAction.payload} @> ${JSON.stringify({ sessionId, ...identity, ...('isClosure' in action ? { isClosure: true } : {}) })}::jsonb`
                     )
                 );
 
-            return isNotEmptyArray(offers);
+            return offer;
         });
 
         // The gate kept the poll of a game open: the approver gets one button that closes it, and nothing more is written
@@ -169,7 +170,9 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
 
                 const actionId = yield* db.withCommunityLock(
                     { id: communityId },
-                    hasOffer(action, sessionId, tgUserId).pipe(Effect.flatMap(isOffered => (isOffered ? Effect.succeed(null) : propose)))
+                    openOffer(action, sessionId, tgUserId).pipe(
+                        Effect.flatMap(offer => (isDefined(offer) ? Effect.succeed(null) : propose))
+                    )
                 );
 
                 if (!isDefined(actionId)) {
@@ -242,7 +245,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
             );
         });
 
-        return { proposeToAdmin, actionContextFor, showPoll, offerClosure, sendRequest };
+        return { openOffer, proposeToAdmin, actionContextFor, showPoll, offerClosure, sendRequest };
     })
 }) {
     static readonly layer = Layer.effect(ApprovalService, ApprovalService.make);

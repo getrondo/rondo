@@ -194,8 +194,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             yield* approver.tap('✅ Надіслати');
             yield* linkGroup(communityId, { chatId: -42_042, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const start = sentTo(-42_041).length;
-            const openCard = (time: string) => helper.type('/games').pipe(Effect.andThen(helper.tap(`Fri 27 Nov ${time}`)));
-            yield* openCard('19:00');
+            yield* helper.type('/games');
             yield* helper.tap('🕖 Time');
             yield* helper.tap('19:30');
             yield* helper.tap('✅ Change and send to “Games”');
@@ -203,13 +202,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             const untouched = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
             yield* approver.tap('✅ Надіслати в «Games»');
             const notice = sentTo(-42_041).findLast(call => call.method === 'sendMessage');
-            yield* openCard('19:30');
+            yield* helper.type('/games');
             yield* helper.tap('📣 Also send to “Second”');
             yield* helper.tap('✅ Send to “Second”');
             const previewed = recorded.forwardsTo(recorder, 4241).length;
             const early = writesTo(-42_042);
             yield* approver.tap('✅ Надіслати в «Second»');
-            yield* openCard('19:30');
+            yield* helper.type('/games');
             yield* helper.tap('✖️ Cancel game');
             yield* helper.tap('Weather');
             yield* helper.tap('Cancel without notifying');
@@ -241,8 +240,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             const helper = conversation(recorder, 4252);
             yield* openOverview(helper);
             const preview = helper.screen().text.split('\n').slice(0, 4).join('\n');
-            yield* helper.press(buttonData(helper.screen(), '✅ Надіслати в «Games»'));
+            const send = buttonData(helper.screen(), '✅ Надіслати в «Games»');
+            yield* helper.press(send);
             const waiting = helper.screen().text;
+            yield* helper.press(send);
+            expect(helper.screen().text).toBe(waiting);
+            const db = yield* DbService;
+            expect(yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId))).toHaveLength(1);
+            expect(sentTo(4251)).toHaveLength(1);
             const request = approver.screen();
             const early = sentTo(-42_051).length;
             yield* approver.tap('✅ Надіслати в «Games»');
@@ -291,7 +296,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* approver.tap('✅ Надіслати');
             yield* linkGroup(communityId, { chatId: -44_002, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* approver.type('/games');
-            yield* approver.tap('Пт 27.11 19:00');
             const card = approver.screen();
             recorder.failures.set('forwardMessage', refusal('forwardMessage', 'Bad Request: message to forward not found'));
             yield* approver.tap('📣 Надіслати ще в «Second»');
@@ -335,11 +339,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
             yield* linkGroup(communityId, { chatId: -44_022, title: 'Second', purpose: ChatPurposeEnum.OTHER });
-            const card = (time: string) => approver.type('/games').pipe(Effect.andThen(approver.tap(`Пт 27.11 ${time}`)));
-            yield* card('19:00');
+            yield* approver.type('/games');
             yield* approver.tap('📣 Надіслати ще в «Second»');
             yield* approver.tap('✅ Надіслати в «Second»');
-            yield* card('19:00');
+            yield* approver.type('/games');
             yield* approver.tap('🕖 Час');
             yield* approver.tap('19:30');
             blocked.add(-44_022);
@@ -347,7 +350,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             blocked.clear();
             const partial = approver.screen().text;
             yield* linkGroup(communityId, { chatId: -44_022, title: 'Second', purpose: ChatPurposeEnum.OTHER, isPosting: false });
-            yield* card('19:30');
+            yield* approver.type('/games');
             yield* approver.tap('✖️ Скасувати гру');
             yield* approver.tap('Погода');
             yield* approver.tap('Скасувати гру без повідомлення');
@@ -364,7 +367,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
             yield* helper.type('/games');
-            yield* helper.tap('Fri 27 Nov 19:00');
             yield* helper.tap('🕖 Time');
             yield* helper.tap('19:30');
             yield* helper.tap('✅ Change and send to “Games”');
@@ -491,7 +493,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
             yield* db.update(telegramChat).set({ isPosting: false }).where(eq(telegramChat.chatId, -43_011n));
             const start = sentTo(-43_011).length;
             yield* approver.type('/games');
-            yield* approver.tap('Пт 27.11 19:00');
             yield* approver.tap('🕖 Час');
             yield* approver.tap('19:30');
             yield* approver.tap('✅ Змінити й надіслати мені');

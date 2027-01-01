@@ -90,7 +90,8 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
                 ? yield* menuUserOf({ id: origin.chatId }, origin.locale).pipe(Effect.map(Option.getOrElse(() => origin)))
                 : origin;
             const profile = yield* communityService.profile(user.communityId);
-            const [next] = yield* upcomingGames(user);
+            const games = yield* upcomingGames(user);
+            const [next] = games;
             const name = Option.match(profile, { onNone: () => '', onSome: value => value.name });
             const nextLine = yield* nextGameLine(user, next);
             const groups = [
@@ -105,7 +106,7 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
                         { text: menuText(user.locale, 'newGame'), callback_data: menuCallback.build('ng') },
                         { text: menuText(user.locale, 'games'), callback_data: menuCallback.build('gl') }
                     ],
-                    ...(isDefined(next)
+                    ...(games.length > 1 && isDefined(next)
                         ? [
                               [
                                   {

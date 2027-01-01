@@ -1,11 +1,18 @@
 import { isDefined } from '@rnw-community/shared';
-import { SessionStatusEnum } from '@rondo/contracts';
-import { TelegramAccountService, SignupService, SeatService, playersOf, TeamPreferenceService, badges, type TierType } from '@rondo/core';
+import {
+    TelegramAccountService,
+    SignupService,
+    SeatService,
+    playersOf,
+    TeamDraftService,
+    TeamPreferenceService,
+    badges,
+    type TierType
+} from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
 import { colourScreen } from '../screen/colour.screen.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
-import { guestCountScreen } from '../screen/guest-count.screen.ts';
 import { joinersScreen } from '../screen/joiners.screen.ts';
 import { namePrompt } from '../screen/name-prompt.screen.ts';
 import { playerColourScreen } from '../screen/player-colour.screen.ts';
@@ -18,7 +25,7 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 
-const nextTier: Readonly<Record<TierType | 'none', TierType>> = { none: 'normal', normal: 'strong', strong: 'new', new: 'normal' };
+const nextTier: Readonly<Record<TierType | 'none', TierType>> = { none: 'strong', normal: 'strong', strong: 'new', new: 'normal' };
 
 const tierTap = Effect.fn('Bot.tierTap')(function* (user: MenuUserInterface, view: EditorViewInterface, tap: TeamsTapInterface) {
     const teamPreferenceService = yield* TeamPreferenceService;
@@ -27,14 +34,25 @@ const tierTap = Effect.fn('Bot.tierTap')(function* (user: MenuUserInterface, vie
     const personId = playersOf(view.row.state)[Number(tap.args[0])];
     const member = view.inputs.members.find(entry => entry.personId === personId);
 
-    if (isDefined(member) && !member.isGuest) {
-        yield* teamPreferenceService.setSeedRating({
-            communityId: user.communityId,
-            personId: member.personId,
-            tier: nextTier[member.tier ?? 'none'],
-            actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
-        });
+    const drafts = yield* TeamDraftService;
+    if (tap.version !== view.row.version || !isDefined(member) || member.isGuest) {
+        return settingsScreen(user, view);
     }
+
+    const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
+    // Claim this version before advancing the cycle, even if two callbacks race
+    yield* drafts.change(
+        { sessionId: tap.sessionId, version: tap.version, key: `${user.tgUserId}:Y:${tap.args[0]}`, actorPersonId },
+        state =>
+            teamPreferenceService
+                .setSeedRating({
+                    communityId: user.communityId,
+                    personId: member.personId,
+                    tier: nextTier[member.tier ?? 'none'],
+                    actorPersonId
+                })
+                .pipe(Effect.as({ ...state }))
+    );
 
     const fresh = yield* loadView(user, tap.sessionId, { page: tap.page });
 
@@ -82,10 +100,7 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
             return playerColourScreen(user, view, selected);
         }
         case 'g': {
-            return namePrompt(user, view);
-        }
-        case 'G': {
-            return guestCountScreen(user, view, tap.args[0] ?? '');
+            return namePrompt(user, view, selected);
         }
         case 'L': {
             return settingsScreen(user, view);
@@ -99,6 +114,9 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
             if (!isDefined(selected)) {
                 return editorScreen(user, view);
             }
+            if (isDefined(view.noShows)) {
+                return editorScreen(user, { ...view, selected });
+            }
             const taken = yield* seatService.taken(view.row.sessionId);
             const limit = view.inputs.game.capacityMax;
             const isKeeper = view.inputs.members.some(member => member.personId === selected && member.isGk);
@@ -109,11 +127,7 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
                 personId: selected,
                 guests: (yield* signupService.guestsOf(view.row.sessionId, selected)).length,
                 waiting: isFreed ? (view.waiting[0] ?? null) : null,
-                hasStarted: user.now.getTime() >= view.inputs.game.startsAt.getTime(),
-                noShow:
-                    view.inputs.game.status === SessionStatusEnum.PLAYED
-                        ? (yield* signupService.markedNoShows(view.row.sessionId)).has(selected)
-                        : null
+                hasStarted: user.now.getTime() >= view.inputs.game.startsAt.getTime()
             });
         }
         case 'RB':

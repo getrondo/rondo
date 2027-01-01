@@ -248,6 +248,22 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
                 .where(eq(teamDraft.sessionId, sessionId));
         });
 
+        const protectRoster = Effect.fn('TeamDraftService.protectRoster')(function* (sessionId: SessionIdType, publishedAt?: Date) {
+            yield* lockedVersion(sessionId);
+            const { state, version } = yield* requireDraft(sessionId);
+            // Keep later edits, but never let Undo withdraw a player after the group has seen the lineup
+            const boundary = state.history.findIndex(entry => isDefined(entry.roster));
+            if (boundary === -1 && !isDefined(publishedAt)) {
+                return;
+            }
+            const next = { ...state, history: state.history.slice(0, boundary) };
+            const patch = boundary === -1 ? {} : { state: yield* encodeState(next).pipe(Effect.orDie), version: version + 1 };
+            yield* db
+                .update(teamDraft)
+                .set({ ...patch, publishedAt })
+                .where(eq(teamDraft.sessionId, sessionId));
+        });
+
         const markRosterChanged = Effect.fn('TeamDraftService.markRosterChanged')(function* (sessionId: SessionIdType, now: Date) {
             yield* db.update(teamDraft).set({ changedAt: now }).where(eq(teamDraft.sessionId, sessionId));
         });
@@ -286,6 +302,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             change,
             prepareProposal,
             reseed,
+            protectRoster,
             markRosterChanged
         };
     })

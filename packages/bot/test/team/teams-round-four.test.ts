@@ -58,9 +58,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
                 const { row } = yield* draftTeams(sessionId);
                 yield* admin.press(teamsCallback.build({ sessionId, version: row.version, page: 0 }, 'e'));
                 yield* admin.press(playerData(admin.screen(), 'Bohdan'));
-                yield* admin.press(buttonData(admin.screen(), '🚫 Не грає'));
-                const asked = teamLabels(admin.screen());
-                const tap = admin.press(admin.screen().buttons[0]?.[0]?.callback_data ?? 'm:gone');
+                const asked = teamLabels(admin.screen()).flat();
+                const tap = admin.press(buttonData(admin.screen(), asked.includes('🚫 Не прийшов') ? '🚫 Не прийшов' : '↩️ Все ж прийшов'));
                 yield* interruptSend(tap, 'editMessageText');
                 yield* tap;
                 expect((yield* draftTeams(sessionId)).row.version).toBe(row.version + 1);
@@ -82,10 +81,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
                 .from(signup)
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, absent)));
 
-            expect(marked).toEqual([['🚫 Не прийшов на гру'], ['⬅️ До складів']]);
+            expect(marked).toContain('🚫 Не прийшов');
+            expect(marked).not.toContain('🚫 Не грає');
             expect(missed.map(row => [row.outcome, row.source])).toEqual([['no_show', 'manual']]);
-            expect(unmarked).toEqual([['↩️ Все ж прийшов'], ['⬅️ До складів']]);
+            expect(unmarked).toContain('↩️ Все ж прийшов');
             expect(back.map(row => [row.outcome, row.source])).toEqual([['attended', 'bot']]);
+            yield* admin.tap('↩️ Скасувати');
+            const [undone] = yield* db.select().from(attendance).where(eq(attendance.sessionId, sessionId));
+            expect(undone?.outcome).toBe('no_show');
             expect(seat?.status).toBe('in');
             expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Bohdan');
         })
@@ -129,8 +132,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             yield* openEditor(admin);
             const { teams } = yield* draftTeams(sessionId);
             const mover = teams[0]?.[1] ?? '';
+            const pager = admin.labels().findIndex(row => row.includes('🟢🟡 Далі ▶'));
+            expect(pager).toBeGreaterThan(0);
             yield* admin.press(playerData(admin.screen(), mover));
-            yield* admin.press(buttonData(admin.screen(), 'Інші дві команди'));
+            expect(admin.labels()[pager]).toEqual(['🟢🟡 Далі ▶']);
+            expect(admin.labels().at(-1)).toEqual(['✖️ Скасувати вибір']);
+            yield* admin.press(buttonData(admin.screen(), 'Далі ▶'));
             const other = admin.screen();
             yield* admin.press(titleData(other, 0));
             const after = yield* draftTeams(sessionId);

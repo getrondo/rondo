@@ -6,6 +6,7 @@ import {
     timeChoices,
     dayChoices,
     rankVenues,
+    minimumLine,
     minimumOf,
     placeSizes,
     text as message,
@@ -150,7 +151,7 @@ const rowsOf: Readonly<Record<GameListViewType, (context: ListContext) => MenuBu
 const prompts: Readonly<Record<GameListViewType, MenuKeyType>> = {
     time: 'pickTime',
     day: 'pickDay',
-    place: 'pickPlace',
+    place: 'pickGamePlace',
     venues: 'allPlaces',
     venue_name: 'newPlaceName',
     size: 'pickSize',
@@ -161,26 +162,44 @@ export const gameListScreen = ({
     user,
     game,
     data,
-    list
+    list,
+    revision
 }: {
+    readonly revision: number;
     readonly user: MenuUserInterface;
     readonly game: SessionViewInterface;
     readonly data: NewGameDataInterface;
-    readonly list: { readonly view: GameListViewType; readonly page: number; readonly notice: MenuKeyType | null };
+    readonly list: {
+        readonly view: GameListViewType;
+        readonly page: number;
+        readonly notice: MenuKeyType | 'minimumSaved' | null;
+    };
 }): ScreenInterface => {
     const id = toShortId(game.id);
+    const maximum = `${menuText(user.locale, 'maximumWord')} ${game.capacityMax ?? '♾'}`;
+    const minimum = minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned);
     const button: ButtonOf = (text, pick, arg) => ({
         text,
-        callback_data: gameCallback.build(pick, id, ...(isNotEmptyString(arg) ? [arg] : []))
+        callback_data: gameCallback.build(
+            pick,
+            id,
+            ...(isNotEmptyString(arg) ? [arg] : []),
+            ...(pick === 'zi' ? [revision, minimum, game.capacityMax ?? 0] : [])
+        )
     });
     const back = list.view === 'venues' || list.view === 'venue_name' ? gameCallback.build('v', id) : menuCallback.build('g', id);
 
     return {
         text: [
+            ...(list.notice === 'minimumSaved' ? [`${minimumLine(user.locale, game, '✅')} · ${maximum}`] : []),
             `⚽ <b>${escapeHtml(formatSessionLabel(user.locale, game))}</b>`,
-            menuText(user.locale, list.notice ?? prompts[list.view]),
-            ...(list.view === 'size' && !isDefined(list.notice) ? [menuText(user.locale, 'minimumHint')] : [])
+            ...(list.notice === 'minimumSaved' ? [] : [menuText(user.locale, list.notice ?? prompts[list.view])]),
+            ...(list.view === 'size' && !isDefined(list.notice) ? [`${maximum} · ${message(user.locale, 'minimumWord')} ${minimum}`] : [])
         ].join('\n'),
-        keyboard: [...rowsOf[list.view]({ user, game, data, page: list.page, button }), navRow(user.locale, back)]
+        keyboard: [
+            ...(list.notice === 'minimumSaved' ? [[button(menuText(user.locale, 'minimumNotice'), 'zm', '')]] : []),
+            ...rowsOf[list.view]({ user, game, data, page: list.page, button }),
+            navRow(user.locale, back)
+        ]
     };
 };

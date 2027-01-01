@@ -1,16 +1,5 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { type LocaleEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
-import {
-    quoted,
-    countOf,
-    text as message,
-    minimumOf,
-    isClosed,
-    queueOf,
-    formatSessionLabel,
-    type SessionViewInterface,
-    type SeatService
-} from '@rondo/core';
+import { quoted, countOf, minimumLine, minimumOf, isClosed, formatSessionLabel, type SessionViewInterface } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
@@ -25,9 +14,10 @@ import type { ScreenInterface } from '../../@generic/interface/screen.interface.
 import type { CardHeaderInterface } from '../interface/card-header.interface.ts';
 import type { CardStateInterface } from '../interface/card-state.interface.ts';
 import type { resultOf } from '../util/result-of.util.ts';
-import type * as Effect from 'effect/Effect';
+import type { LocaleEnum } from '@rondo/contracts';
 import type * as Predicate from 'effect/Predicate';
 
+type Names = readonly { readonly displayName: string }[];
 type ClosedStatus = Predicate.Refinement.Out<typeof isClosed>;
 
 const closedText: Readonly<Record<LocaleEnum, Record<ClosedStatus, string>>> = {
@@ -63,15 +53,13 @@ const countLine = ({
     readonly signedLine: string;
     readonly signed: number;
 }): string => {
+    const minimum = minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned);
     if (signed === 0) {
         const places = isDefined(game.capacityMax) ? [countOf(user.locale, 'place', game.capacityMax)] : [];
-
-        const minimum = `${message(user.locale, 'minimumWord').toLowerCase()}\u00A0${minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)}`;
-
-        return [menuText(user.locale, 'nobodyYet'), ...places, minimum].join(' · ');
+        return [menuText(user.locale, 'nobodyYet'), ...places].join(' · ');
     }
 
-    const missing = minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned) - signed;
+    const missing = minimum - signed;
     if (missing > 0 && !isClosed(game.status)) {
         return [capitalized(signedLine), menuText(user.locale, 'belowMinimum', { missing })].join(' · ');
     }
@@ -89,17 +77,23 @@ const countLine = ({
 export const gameCardScreen = ({
     user,
     game,
-    roster,
+    signed,
+    keepers,
+    waiting,
     result,
     state: details,
     audience,
     header,
     signedLine,
-    recording
+    recording,
+    isUpcoming
 }: {
+    readonly isUpcoming: boolean;
     readonly user: MenuUserInterface;
     readonly game: SessionViewInterface;
-    readonly roster: Effect.Success<ReturnType<SeatService['Service']['roster']>>;
+    readonly signed: Names;
+    readonly keepers: Names;
+    readonly waiting: Names;
     readonly result: ReturnType<typeof resultOf>;
     readonly state: Omit<CardStateInterface, 'signed'>;
     readonly audience: readonly bigint[];
@@ -107,15 +101,11 @@ export const gameCardScreen = ({
     readonly signedLine: string;
     readonly recording: ScreenInterface['keyboard'];
 }) => {
-    const signed = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.FIELD);
     const state = { ...details, signed: signed.length };
-    const isUpcoming = game.localDate >= user.today && !isClosed(game.status);
-    const waiting = queueOf(roster);
-    const keepers = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.GK);
     const closed = isClosed(game.status) ? closedText[user.locale][game.status] : null;
 
     let room = 3000 - (header?.text.length ?? 0);
-    const names = (entries: readonly { readonly displayName: string }[]) => {
+    const names = (entries: Names) => {
         const shown: string[] = [];
         for (const { displayName } of entries) {
             if (displayName.length + 2 > room) {
@@ -144,6 +134,7 @@ export const gameCardScreen = ({
               ...(isDefined(closed) ? [closed] : []),
               ...(isUpcoming && header?.saysPoll !== true ? pollLine(user, state, audience) : []),
               countLine({ user, game, signedLine, signed: signed.length }),
+              ...(isUpcoming ? [minimumLine(user.locale, game)] : []),
               ...(isNotEmptyArray(signed) ? [names(signed)] : []),
               ...(isNotEmptyArray(waiting) ? [`${menuText(user.locale, 'waiting')}: ${names(waiting)}`] : []),
               ...(isNotEmptyArray(keepers) ? [`${menuText(user.locale, 'keepers')}: ${names(keepers)}`] : [])
@@ -153,6 +144,9 @@ export const gameCardScreen = ({
         text: lines.join('\n'),
         keyboard: isDefined(result)
             ? [...result.rows.slice(0, -1), ...recording, ...result.rows.slice(-1)]
-            : [...(isUpcoming ? actionRows(user, game, { ...state, recording }) : []), navRow(user.locale, menuCallback.build('gl'))]
+            : [
+                  ...(isUpcoming ? actionRows(user, game, { ...state, recording }) : []),
+                  navRow(user.locale, menuCallback.build('ga'), isUpcoming ? 'allGames' : 'back')
+              ]
     } satisfies ScreenInterface;
 };

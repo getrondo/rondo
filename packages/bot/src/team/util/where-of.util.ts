@@ -1,9 +1,9 @@
 import { teamsText } from './teams-text.util.ts';
 
-import type { PlannedDeliveryType } from '../type/planned-delivery.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
+import type { PlannedDeliveryInterface } from '@rondo/core';
 
-type Destination = Pick<PlannedDeliveryType, 'chatId' | 'title'>;
+type Destination = Pick<PlannedDeliveryInterface, 'chatId' | 'title'>;
 
 export const whereOf = (locale: LocaleEnum, deliveries: readonly Destination[], form: 'to' | 'at'): string =>
     new Intl.ListFormat(locale).format(

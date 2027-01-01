@@ -27,7 +27,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const admin = conversation(recorder, 394);
             const toggle = Effect.fn('test.togglePitches')(function* () {
                 yield* admin.type('/games');
-                yield* admin.tap('Пт 27.11 19:00');
                 yield* admin.tap(admin.labels().flat().includes('✓ 1 поле') ? '2 поля' : '1 поле');
                 yield* openEditor(admin);
                 return yield* draftTeams(sessionId);
@@ -52,10 +51,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const admin = conversation(recorder, 395);
             yield* openEditor(admin);
             const before = yield* draftTeams(sessionId);
-            yield* admin.tap('👌 Готово');
+            yield* admin.tap('⬅️ Назад');
             yield* admin.tap('✅ Надіслати');
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('2 поля');
             yield* openEditor(admin);
             const after = yield* draftTeams(sessionId);
@@ -70,12 +68,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const admin = conversation(recorder, 301);
             yield* openEditor(admin);
             const start = yield* draftTeams(sessionId);
+            expect(admin.labels().slice(-5, -3)).toEqual([['➕ Хтось прийшов'], ['🔀 Перемішати']]);
             const first = requiredId(start.teams[0]?.[2]);
             const second = requiredId(start.teams[1]?.[2]);
             yield* admin.press(playerData(admin.screen(), first));
             const selected = admin.screen();
             yield* admin.press(playerData(admin.screen(), second));
             const swapped = yield* draftTeams(sessionId);
+            expect(admin.screen().text.split('\n')).toContain(`${first} ↔ ${second}`);
+            expect(admin.labels().slice(-5, -3)).toEqual([['➕Хтось прийшов', '↩️ Скасувати'], ['🔀 Перемішати']]);
+            expect(admin.screen().text).not.toContain('👆');
             yield* admin.press(playerData(admin.screen(), first));
             yield* admin.press(titleData(admin.screen(), 0));
             const moved = yield* draftTeams(sessionId);
@@ -86,9 +88,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             yield* admin.press(playerData(admin.screen(), locked));
             yield* admin.press(buttonData(admin.screen(), '🔒 Не чіпати'));
             const lockedScreen = admin.screen();
-            yield* admin.press(buttonData(admin.screen(), '🔀 Перемішати інших'));
+            yield* admin.press(buttonData(admin.screen(), '🔀 Мішати решту'));
             const shuffled = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати останнє'));
+            yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати'));
             const undone = yield* draftTeams(sessionId);
             const keeper = requiredId(undone.teams[1]?.[3]);
             yield* admin.press(playerData(admin.screen(), keeper));
@@ -98,22 +100,22 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             expect(teamLabels(selected).slice(-5)).toEqual([
                 ['🧤 Воротар', '🔒 Не чіпати'],
                 ['🚫 Не грає'],
-                [`➕ Гість від ${first}`],
+                [`➕ ${first} +1`, '✍️ Імʼя гостя'],
                 ['🎽 Колір: Авто'],
                 ['✖️ Скасувати вибір']
             ]);
-            expect(teamLabels(selected)[0]).toEqual(['🔴 Червоні · 7', '➡️ до Синіх']);
+            expect(teamLabels(selected)[0]).toEqual(['🔴 Червоні · 7', '➡️ Сині · 7']);
             expect(selected.text).toContain(`Вибрано: <b>${first}</b> (Червоні)`);
             expect(
                 teamLabels(lockedScreen)
                     .flat()
                     .some(label => label.startsWith('🔒') && label.endsWith(locked))
             ).toBe(true);
-            expect(teamLabels(lockedScreen).flat()).toContain('🔀 Перемішати інших');
+            expect(teamLabels(lockedScreen).flat()).toContain('🔀 Мішати решту');
             expect(swapped.teams[0]).toContain(second);
             expect(swapped.teams[1]).toContain(first);
             expect(moved.teams.map(members => members.length)).toEqual([8, 6]);
-            expect(deselected.text).toContain('👆 Торкнись гравця');
+            expect(deselected.text).toContain('👆 Торкнись двох, щоб поміняти');
             expect(shuffled.teams[0]).toContain(locked);
             expect(shuffled.teams.map(members => members.length)).toEqual([7, 7]);
             expect(undone.teams).toEqual(moved.teams);
@@ -130,7 +132,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                 const admin = conversation(recorder, 302, 'en');
                 yield* openEditor(admin);
                 const four = admin.screen();
-                yield* admin.press(buttonData(four, '⚙️ Skills & colours'));
+                yield* admin.press(buttonData(four, '⚙️ Strength, colours, teams'));
                 const settings = admin.screen();
                 yield* admin.press(buttonData(settings, '🎨 🔵 Blue'));
                 const palette = admin.screen();
@@ -145,12 +147,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                 const back = yield* draftTeams(sessionId);
                 yield* admin.press(buttonData(admin.screen(), '↩️ Undo'));
                 const undone = yield* draftTeams(sessionId);
-                yield* admin.press(buttonData(admin.screen(), 'Other two teams ▶'));
+                yield* admin.press(buttonData(admin.screen(), 'Next ▶'));
                 const second = admin.screen();
 
                 expect(teamLabels(four)[0]).toEqual(['🔴 Red · 7', '🔵 Blue · 7']);
                 expect(teamLabels(four)[1]).toHaveLength(2);
-                expect(teamLabels(four).flat()).toContain('🟢🟡 Other two teams ▶');
+                expect(teamLabels(four).flat()).toContain('🟢🟡 Next ▶');
                 expect(palette.text).toContain('🎨 Colour for 🔵 Blue:');
                 expect(teamLabels(palette)).toEqual([
                     ['🔴 Red'],
@@ -168,7 +170,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                 expect(undone.row.state.colours).toEqual(row.state.colours);
                 expect(row.state.colours.slice(0, 2)).toEqual(['blue', 'red']);
                 expect(teamLabels(second)[0]).toEqual(['🟢 Green · 6', '🟡 Yellow · 6']);
-                expect(teamLabels(second).flat()).toContain('🔵🔴 Other two teams ▶');
+                expect(teamLabels(second).flat()).toContain('🔵🔴 Next ▶');
                 expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
             })
     );
@@ -188,7 +190,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             yield* admin.press(buttonData(admin.screen(), '✖️ Скасувати вибір'));
             yield* admin.tap('🔀 Перемішати');
             const shuffled = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
+            yield* admin.press(buttonData(admin.screen(), '⬅️ Назад'));
             const post = admin.screen().text;
             yield* openEditor(admin);
             yield* admin.press(playerData(admin.screen(), name));
@@ -196,8 +198,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const chosen = admin.screen();
             yield* admin.tap('Авто');
             const again = admin.screen();
-            yield* admin.press(buttonData(admin.screen(), '➕ Гість від'));
-            yield* admin.press(buttonData(admin.screen(), '+1'));
+            yield* admin.press(buttonData(admin.screen(), '➕'));
             yield* admin.press(playerData(admin.screen(), `${name} +1`));
             const guest = admin.screen();
 
@@ -255,7 +256,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             expect(uneven.text).toMatch(/⚠️ \S+ \d+, \S+ \d+\./u);
             expect(twice.row.version).toBe(moved.row.version);
             expect(told.text).toContain('🔄 Another admin changed the teams');
-            expect(toasts.at(-1)).toBe('🔄 Another admin changed the teams. Here’s the latest version.');
+            expect(toasts.at(-1)).toBe('');
             expect(evened.teams.map(members => members.length)).toEqual([6, 6]);
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })

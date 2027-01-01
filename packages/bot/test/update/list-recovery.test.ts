@@ -1,6 +1,6 @@
 import { layer, expect } from '@effect/vitest';
-import { PlayerListService } from '@rondo/core';
-import { DbService, gamePost, session } from '@rondo/db';
+import { PlayerListService, postStateOf } from '@rondo/core';
+import { DbService, gamePost, session, LineupDeliveryStatusEnum } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -10,6 +10,27 @@ import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { listGame } from '../@generic/util/list-game.util.ts';
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('list recovery after a claim', it => {
+    it.effect('expires a crashed list claim after 65 seconds even while votes arrive', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            recorder.failures.set('sendRichMessage', refusal('sendRichMessage', 'Bad Request'));
+            const { sessionId, vote, group } = yield* listGame(recorder, 7724, 10);
+            recorder.failures.delete('sendRichMessage');
+            const claimedAt = new Date(testClock.thursdayMorning);
+            yield* db
+                .update(gamePost)
+                .set({ status: LineupDeliveryStatusEnum.CLAIMED, updatedAt: claimedAt })
+                .where(eq(gamePost.sessionId, sessionId));
+            yield* vote(0, 'Andy', { elapsed: 30_000 });
+            yield* vote(1, 'Max', { elapsed: 30_000 });
+            const [row] = yield* db.select().from(gamePost).where(eq(gamePost.sessionId, sessionId));
+            expect(row?.updatedAt).toEqual(claimedAt);
+            expect(postStateOf(row, new Date(claimedAt.getTime() + 64_999))).toBe('busy');
+            expect(postStateOf(row, new Date(claimedAt.getTime() + 65_000))).toBe(LineupDeliveryStatusEnum.UNCERTAIN);
+            expect(group.posts()).toBe(0);
+        })
+    );
+
     it.effect('waits out a crashed deletion lease then clears it on a fresh claim', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;

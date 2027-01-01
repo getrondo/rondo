@@ -30,12 +30,26 @@ export const settingsScreen = (user: MenuUserInterface, view: EditorViewInterfac
         entry => entry !== count && entry <= Math.max(2, usualTeamCount(players.length, view.inputs.game.fieldsPlanned) + 1)
     );
 
+    const countLabel = (entry: number, index: number) => {
+        if (index > 0) {
+            return String(entry);
+        }
+        return counts.length <= 3 ? countOf(user.locale, 'team', entry) : `🔢 ${entry}`;
+    };
+
     return {
         text: [teamHeader(user, view), teamsText(user.locale, 'settingsTitle')].join('\n'),
         keyboard: fitRows([
             ...chunk(
+                counts.map((entry, index) => ({
+                    text: countLabel(entry, index),
+                    callback_data: teamsCallback.build(baseOf(view), 'n', [entry])
+                })),
+                4
+            ),
+            ...chunk(
                 members.map(member => ({
-                    text: `${isDefined(member.tier) ? `${tierMark[member.tier]} ` : ''}${labels.get(member.displayName) ?? member.displayName}`,
+                    text: labels(member.displayName, isDefined(member.tier) ? `${tierMark[member.tier]} ` : ''),
                     callback_data: teamsCallback.build(baseOf(view), 'Y', [players.indexOf(member.personId)])
                 })),
                 2
@@ -46,13 +60,6 @@ export const settingsScreen = (user: MenuUserInterface, view: EditorViewInterfac
                     callback_data: teamsCallback.build(baseOf(view), 'c', [team])
                 })),
                 2
-            ),
-            ...chunk(
-                counts.map(entry => ({
-                    text: teamsText(user.locale, 'teamCount', { count: countOf(user.locale, 'team', entry) }),
-                    callback_data: teamsCallback.build(baseOf(view), 'n', [entry])
-                })),
-                1
             ),
             editorBackRow(user, view)
         ])

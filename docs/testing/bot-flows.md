@@ -11,6 +11,36 @@ copies, pinning rights, delivery of chat member updates, and that votes on a cop
 without the bot still arrive as poll answers with public voters. For teams: that text mentions by Telegram ID survive a forward and
 open the profile, and whether editing a posted line-up notifies the mentioned players again.
 
+## Tap counts for #169
+
+The baseline comes from the code at `cf8463b9`. The update tests count one tap per button or submitted value and two for a
+Telegram command (open the command menu, pick the command). Start in the bot chat with one upcoming game unless the row
+names a different starting screen. Each group send still needs ✅. These counts assume an available spot for a guest and
+no simultaneous edits.
+
+| Flow | Before | After | Update test |
+|---|---|---|---|
+| Send teams from the proposal | 1 | 1 | teams-publish |
+| Swap two players and send from the proposal | 5 | 4 | teams-publish |
+| Add one guest and send | 10 | 7 | teams-roster |
+| Mark a player strong | 8 | 6 | teams-design-round-three |
+| Mark each further player strong | 2 | 1 | teams-design-round-three |
+| Change time, day, place or size | 6 | 5 (3 from card) | game-card, card-round-one |
+| Change only the minimum | 6 | 4 | card-round-two |
+| Mark a no-show after kickoff | 8 | 6 | teams-roster |
+| Change the number of teams and send | 9 | 7 | teams-publish |
+| Cancel a game | 6 | 5 | game-card |
+
+The minimum saves on −1 or +1. The same controls reverse it. 📣 previews the current value and ✅ sends it.
+A minimum that would also raise the maximum still gets a preview. Undo removes the exact guest or brings the missing
+player back. A promoted player keeps the spot, so the returning player may join the queue.
+
+Separate flows in the issue have their own targets. #171 covers the usual game (3 → 1) and second usual game (4 → 1)
+from a ready preview. #168 covers objections and own goals (3 → 2) and a match (4 → 1). Voting, choosing a winner,
+opening the live board, approving a request and sending the record post each have a one-tap target.
+
+## Flow matrix
+
 | # | Area | Flow | Trigger and steps | Group gets | Admin gets | Stored | Layer | Test |
 |---|---|---|---|---|---|---|---|---|
 | 1 | CREATE | Usual game in 2 taps | /newgame → ✅ | Poll with place block | Preview, then game card with ✅ | Game, poll, poll ref | update | `posts the usual Friday game with two taps and shows its card` |
@@ -72,7 +102,7 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 57 | MEMBERS | Rename | New first name in a message | — | — | Display name follows | update | `follows a member who writes, leaves, rejoins, renames and changes the username` |
 | 58 | MEMBERS | Username change | New username | — | — | Username follows | update | `follows a member who writes, leaves, rejoins, renames and changes the username` |
 | 59 | MEMBERS | Bot not admin | No member updates arrive | — | — | Members learned from messages | update | `follows a member who writes, leaves, rejoins, renames and changes the username` |
-| 60 | ADMIN AFTER | Card numbers | /games → game | — | Signed, free places, waiting list, keepers | — | update | `opens a full game to the second group later, reports a refused forward and mentions the promoted player in both` |
+| 60 | ADMIN AFTER | Card numbers | /games → choose only when several games are ahead | — | Signed, free places, waiting list, keepers | — | update | `opens a full game to the second group later, reports a refused forward and mentions the promoted player in both` |
 | 61 | ADMIN AFTER | Change with and without notice | Card → 🕖/📍/👥 → confirm | Notice only when asked, with place block | Exact group text before ✅ | Game updated | update | `changes time with a notice, place quietly and the size, each after one confirmation` |
 | 62 | ADMIN AFTER | Cancel with notice | Card → ✖️ → reason → ✅ сообщить | Cancellation with mentions | Exact group text | Game cancelled, poll closed | update | `posts the poll of a game without one, cancels with a notice and publishes teams without levels` |
 | 63 | ADMIN AFTER | Cancel without notice | cancel_session notify off | Nothing | — | Game cancelled | service | `posts a change or a cancellation in the group only when asked` |
@@ -231,30 +261,30 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 216 | IMPORT | First post and votes of a shared poll | Posted in the second chat first, no voter list in the main chat | — | — | First post and its votes | service | `stores a poll with its first post, and takes the votes of that chat when the main one has none` |
 | 217 | ADMIN AFTER | Squad without a poll in the second chat | Squad, then a cancellation and squad in the main chat | — | — | Each chat keeps its own game | update | `keeps a game without a poll with the chat that posted its squad` |
 | 218 | TEAMS | Open the editor | Card → 👕 Склади | — | The line-up as it goes out, «Поки нічого не надіслано», ✅ Надіслати в «X» · ✏️ Змінити склади · 🔀 Інший варіант · ➕ Хтось прийшов · ⬅️ До гри | Draft with three proposals | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
-| 219 | TEAMS | Swap two players | ✏️ Змінити склади, a player, another: 3 taps (+ 👌 Готово) | — | «Вибрано: name (Червоні)», same message edited | Draft version + 1 | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
-| 220 | TEAMS | Move to a team | A player, ➡️ до Синіх: 2 taps | — | Words and counts in the titles: «🔴 Червоні · 7» | Draft | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
+| 219 | TEAMS | Swap two players | ✏️ Змінити склади → a player → another → ✅ | — | «Вибрано: name (Червоні)», same message edited | Draft version + 1 | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
+| 220 | TEAMS | Move to a team | A player, ➡️ Сині · 7: 2 taps | — | Words and counts in the titles: «🔴 Червоні · 7» | Draft | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
 | 221 | TEAMS | Deselect | ✖️ Скасувати вибір or the player again | — | Prompt back to "tap a player" | — | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
-| 222 | TEAMS | Lock and shuffle the rest | ✏️, a player, 🔒 Не чіпати, 🔀 Перемішати інших: 4 taps | — | Locked player stays, others rearranged | Draft locks | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
-| 223 | TEAMS | Undo | ↩️ Скасувати останнє, only after a change | — | Previous teams | Undo history (5 steps) | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
+| 222 | TEAMS | Lock and shuffle the rest | ✏️, a player, 🔒 Не чіпати, 🔀 Мішати решту: 4 taps | — | Locked player stays, others rearranged | Draft locks | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
+| 223 | TEAMS | Undo | ↩️ Скасувати, only after a change | — | Previous teams | Undo history (5 steps) | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
 | 224 | TEAMS | Keeper | Player → 🧤 Воротар | 🧤 after the name | 🧤 on the button | Draft keepers | update | `swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper` |
-| 225 | TEAMS | Colour of a team | A title with nobody selected, or ⚙️ Рівні та кольори → 🎨 team → colour; a colour of another team swaps the two; ↩️ undoes | Badge in the post | Palette, two teams never share one | Draft colours | update | `picks colours in the settings or on a title, swaps them with the other team, undoes it and shows four teams two at a time` |
-| 226 | TEAMS | Four teams two at a time | 26 players | — | Two teams at a time, «🟢🟡 Інші дві команди ▶» | — | update | `picks colours in the settings or on a title, swaps them with the other team, undoes it and shows four teams two at a time` |
+| 225 | TEAMS | Colour of a team | A title with nobody selected, or ⚙️ Сила, кольори, команди → 🎨 team → colour; a colour of another team swaps the two; ↩️ undoes | Badge in the post | Palette, two teams never share one | Draft colours | update | `picks colours in the settings or on a title, swaps them with the other team, undoes it and shows four teams two at a time` |
+| 226 | TEAMS | Four teams two at a time | 26 players | — | Two teams at a time, «🟢🟡 Далі ▶» | — | update | `picks colours in the settings or on a title, swaps them with the other team, undoes it and shows four teams two at a time` |
 | 227 | TEAMS | Sizes two apart | A move leaves 5 and 7 | — | «⚠️ Червоних 7, Синіх 5.» and «⚖️ Вирівняти: X → Червоні» | Draft | update | `offers one tap to even out sizes two apart, ignores a double tap and tells a second admin the teams changed` |
 | 228 | TEAMS | Double tap | Same button twice | — | Second tap ignored | One change | update | `offers one tap to even out sizes two apart, ignores a double tap and tells a second admin the teams changed` |
 | 229 | TEAMS | Two admins at once | Second admin taps an old screen | — | Toast and fresh teams: changed by another admin | Only the first change | update | `offers one tap to even out sizes two apart, ignores a double tap and tells a second admin the teams changed` |
 | 230 | TEAMS | Two admins on Postgres | Eight changes and eight ✅ at once | One message | — | One change, one post | postgres | `lets one of two admins win a change of the same version and tells the other` |
 | 231 | TEAMS | Many ✅ at once | Concurrent publishes, proposal and notice claims | One message | The others: «Дані змінилися…» | One post, one claim each | postgres | `posts one line-up when ✅ is tapped many times at once and claims each proposal and notice once` |
-| 232 | GUESTS | Guest in three taps | Player → ➕ Гість від X → +2 | — | Placed with the host, in the limit | Two guests of the host, in the limit | update | `adds guests of a host in three taps, by «Name +2» and by a typed name, all counted in the limit` |
-| 233 | GUESTS | "Name +2" typed | Type "Bohdan +1" in the editor | — | Guest next to the host | Guest signup | update | `adds guests of a host in three taps, by «Name +2» and by a typed name, all counted in the limit` |
-| 234 | GUESTS | Named guest without host | ➕ Хтось прийшов → ✍️ Інший — напиши імʼя → a name nobody has | Plain name | Editor with the guest | Guest person without Telegram | update | `adds guests of a host in three taps, by «Name +2» and by a typed name, all counted in the limit` |
+| 232 | GUESTS | Guest in two taps | Player → ➕ X +1 | — | Placed with the host, undo available | One guest of the host, in the limit | update | `adds a guest in two taps, by «Name +2» and by a typed name, all counted in the limit` |
+| 233 | GUESTS | "Name +2" typed | Type "Bohdan +2" in the editor | — | Guest next to the host | Guest signup | update | `adds a guest in two taps, by «Name +2» and by a typed name, all counted in the limit` |
+| 234 | GUESTS | Named guest without host | ➕ Хтось прийшов → ✍️ Інший — напиши імʼя → a name nobody has | Plain name | Editor with the guest | Guest person without Telegram | update | `adds a guest in two taps, by «Name +2» and by a typed name, all counted in the limit` |
 | 235 | GUESTS | Moving a host asks about guests | Host → ➡️ до Червоних → 👥 Разом | — | Question, then both moved | Draft | update | `asks about guests when a host leaves or moves, gives the seat to the first waiting and places a late joiner` |
 | 236 | ROSTER | Removing a host | Host → 🚫 Не грає → with guests | — | "⏳ Waiting takes the seat" | Signups out, first waiting promoted with events and audit | update | `asks about guests when a host leaves or moves, gives the seat to the first waiting and places a late joiner` |
 | 237 | ROSTER | Late joiner on the field | ➕ Хтось прийшов → name: 2 taps | — | Regulars of this weekday first | Signup in, fewest moves | update | `asks about guests when a host leaves or moves, gives the seat to the first waiting and places a late joiner` |
-| 238 | ROSTER | No-show | After the kick-off: player → 🚫 Не грає → 🚫 Не прийшов на гру | — | Rebalanced teams | Signup out, attendance no_show | update | `records a no-show on the field and rebalances, and sets tiers by tapping, never shown in the post` |
-| 239 | LEVELS | Tiers by tapping, optional | ⚙️ Рівні та кольори → tap a name (cycle) | Never | «Bohdan S.» unset, «💪 Bohdan S.» set, then «⚖️ Сили майже рівні.» in words | organizer_seed rating | update | `records a no-show on the field and rebalances, and sets tiers by tapping, never shown in the post` |
+| 238 | ROSTER | No-show | After kickoff, player → 🚫 Не прийшов | — | Rebalanced teams | Signup out, attendance no_show | update | `records a no-show on the field and rebalances, and sets tiers by tapping, never shown in the post` |
+| 239 | LEVELS | Tiers by tapping, optional | ⚙️ Сила, кольори, команди → tap a name (💪 → 🌱 → 🙂) | Never | «Bohdan S.» unset, «💪 Bohdan S.» set, then «⚖️ Сили майже рівні.» in words | organizer_seed rating | update | `records a no-show on the field and rebalances, and sets tiers by tapping, never shown in the post` |
 | 240 | TEAMS | Paste an edited list | Paste "🔵 A, B +1 …" lines | — | One question for an ambiguous name, one for unknown names | Draft teams, colours, guests, joined players | update | `takes an edited list pasted in the usual format, asks once about an unknown name and offers buttons for an ambiguous one` |
 | 241 | POST | Post to the group | 👕 Склади → ✅ Надіслати в «Games»: one tap from the line-up | Bold header, «🔴 Червоні · 7», one player per line, mentions by ID | «✅ Склади в «Games».» | Teams, members, message ref | update | `posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice` |
-| 242 | POST | Update after posting | ✏️ → change → 👌 Готово → ✅ Оновити в «Games» | The same message edited | «Що змінилося» before ✅ | Teams replaced | update | `posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice` |
+| 242 | POST | Update after posting | ✏️ → change → ✅ Оновити в «Games» | The same message edited | «Що змінилося» before ✅ | Teams replaced | update | `posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice` |
 | 243 | POST | Refused edit | editMessageText refused | Nothing new | «⚠️ Склади в «Games» видалили. Натисни ✅ — надішлю нові.» | Old teams kept | update | `posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice` |
 | 244 | POST | Private audience | ✅ Надіслати мені | — | The clean message is the newest; «👇 Склади нижче…» on the screen above it | Teams, private text | update | `sends one clean message to forward when the audience is the admin, sends nothing again without changes and a marked new one after a change` |
 | 245 | POST | Repeated ✅ without changes | ✅ again | — | No ✅ while nothing would be sent; «📨 Склади вже …» | — | update | `sends one clean message to forward when the audience is the admin, sends nothing again without changes and a marked new one after a change` |
@@ -265,7 +295,7 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 250 | POST | Escaping, short-team note, 4096 | Long names, "&", short team | «(+1 з команди, що програла)», en “(+1 from the losing team)”, only with 3+ teams | — | — | unit | `stays under the Telegram limit by shortening long names` |
 | 251 | TIMING | Proposal an hour before | Hourly check, again, late, cancelled, made, 6 players | — | The line-up as it goes out once, quietly; gentle note for 6 | Draft proposed_at, audit note | cron | `proposes once an hour before the start, also when the trigger is late, and not for cancelled, made or small games` |
 | 252 | TIMING | Late changes | Votes after the proposal | — | One quiet note per 5 min, at once in the last 15; 👌 Прийняти places with the fewest moves and opens the line-up | changed_at, notified_at | update | `tells about late changes once per five minutes, at once near the start, and accepts the fewest moves in one tap` |
-| 253 | TEAMS | Team count proposed | ⚙️ Рівні та кольори → 🔢 Зробити 3 команди | — | 🔢 Зробити 3 команди, not forced | Draft | update | `proposes another team count when many more came, and records the winner of the evening in one tap` |
+| 253 | TEAMS | Team count proposed | ⚙️ Сила, кольори, команди → 3 команди | — | 3 команди, not forced | Draft | update | `proposes another team count when many more came, and records the winner of the evening in one tap` |
 | 254 | RESULT | Winner of the evening | Past card → «Як зіграли?» → 🏆 Червоні (or 🤝 Нічия) | — | The card text is only the game and «Як зіграли?» / «🏆 Записав: Червоні виграли.», ↩️ Змінити результат; no poll line, places, list, limit or cancel there | team.rank, openskill ratings, rating events | update | `proposes another team count when many more came, and records the winner of the evening in one tap` |
 | 255 | ASSISTANT | propose_publish_teams | Assistant proposal → ✅ | Same post as the editor | Summary without levels | Teams via the draft | service | `publishes line-ups with names, colours and the place, never levels, and mentions a promoted player` |
 | 256 | GUESTS | "+1" announced in the group proposed to the admin | — | — | — | — | planned | planned |
@@ -298,7 +328,7 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 283 | TIMING | Notes after the proposal | Changes before the proposal and within five minutes of it | — | No note, then one after the pause | notified_at | update | `sends late notes only after a proposal, five minutes after the later of the proposal and the last note` |
 | 284 | TIMING | Proposal places joiners | Draft made earlier, players joined | — | No «🆕» in the proposal | Untouched draft rebuilt | update | `places players who joined since the draft was made before proposing, rebuilding a draft nobody touched` |
 | 285 | ROSTER | Late joiner of a full game | ➕ Хтось прийшов → name | — | «Гра повна: 22 з 22. Куди …?» with the queue; ⏳ Додати в чергу · ➕ Додати понад ліміт | Waitlisted or over the limit | update | `asks before a late joiner goes over the limit of a full game and otherwise puts him in the queue` |
-| 286 | ROSTER | No-show only after the kick-off | Player selected after the kick-off → 🚫 Не грає | — | 🚫 Не прийшов на гру or 🗑 Відмовився заздалегідь | Manual no-show cleared on rejoin | update | `asks after the kick-off whether a player did not come or left, and lets a no-show who came after all join again` |
+| 286 | ROSTER | No-show only after the kick-off | Player selected after the kick-off | — | 🚫 Не прийшов or 🗑 Зняти з гри | Manual no-show cleared on rejoin | update | `asks after the kick-off whether a player did not come or left, and lets a no-show who came after all join again` |
 | 287 | PASTE | Pasted player of a full game | Paste with a new name, game full | — | «⏳ Гра повна — у черзі: …» | Waitlisted | update | `puts a pasted player of a full game in the queue and says so instead of seating him` |
 | 288 | TEAMS | Undo and proposals follow the roster | Undo after a player left; 🔀 Інший варіант with a lock and a newcomer | — | Nobody comes back, nobody dropped, locked stays, the newcomer is placed | Draft | update | `never brings back a player who left, never drops one who came and never moves a locked one` |
 | 289 | TEAMS | Draft from stored teams | Open the editor of a game with a stored line-up | — | Those teams, colours and keepers | Draft | service | `starts a new draft from the stored teams, their colours and keepers, and places the rest with the fewest moves` |
@@ -342,9 +372,9 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 327 | SEND SAFETY | New message refused too | 📨 Надіслати новим повідомленням refused | Nothing | Refusal | Old message id kept | service | `keeps the old message id when a new message instead of the refused edit is refused too` |
 | 328 | IMPORT | 💷 and 🔴 in one config | Re-import with 💷 = orange and 🔴 = red | — | — | One red colour, every squad keeps it | integration | `maps 💷 and 🔴 to the one red colour even when the config still calls 💷 orange` |
 | 329 | PASTE | Answer over changed teams | A paste question, another admin changes the teams, the answer | — | «🔄 Поки ти відповідав, склади змінилися — встав список ще раз.» | Nothing applied | update | `applies nothing from a paste answer when the teams changed meanwhile and asks for the list again` |
-| 330 | ROSTER | No-show of a played game | ✏️ Хто грав → player → 🚫 Не грає → 🚫 Не прийшов на гру / ↩️ Все ж прийшов | — | Only the no-show choice | Attendance only, sign-up and queue untouched | update | `marks and unmarks a no-show of a played game without touching the sign-up` |
+| 330 | ROSTER | No-show of a played game | ✏️ Хто грав → player → 🚫 Не прийшов / ↩️ Все ж прийшов | — | Only the no-show choice | Attendance only, sign-up and queue untouched | update | `marks and unmarks a no-show of a played game without touching the sign-up` |
 | 331 | GUESTS | Host with queued guests removed | Full game, «Lev +2» queued, Lev → 🚫 Не грає | — | 🗑 Разом з гостями (2) | — | update | `offers the queued guests too when their host is removed` |
-| 332 | TEAMS | Move to a team on the other page | Four teams: select a player → Інші дві команди ▶ → ➡️ до Зелених | — | Selection kept on the other page | Draft | update | `moves a selected player to a team on the other page` |
+| 332 | TEAMS | Move to a team on the other page | Four teams: select a player → Далі ▶ → ➡️ Зелені · 6 | — | Selection kept on the other page | Draft | update | `moves a selected player to a team on the other page` |
 | 333 | TEAMS | Home colour of a player | Player → 🎽 Колір: Авто → 🔵 Сині, later Авто; a guest has no button | — | List with ✓, the player stays selected | Colour per person, followed when shuffling | update | `fixes the home colour of a player or returns it to automatic, shows it only here and follows it when shuffling` |
 | 334 | TEAMS | Home colours learned | Draft after eight squads in one colour, a newcomer with a fixed colour | Usual colours | — | Players in their colours, keepers spread first | service | `learns home colours from earlier squads, wears the usual colours and lets the colour an admin fixed win, also for a newcomer` |
 | 335 | TEAMS | Colours never above levels | Strong players of one colour | — | — | Levels even | unit | `keeps strong players apart in their own colours and together in one, but never against the levels` |
@@ -591,3 +621,7 @@ open the profile, and whether editing a posted line-up notifies the mentioned pl
 | 576 | CHANGE | Long cancellation | Preview directly or delegate approval | — | Full notice in both previews | Approval requested | update | `keeps the complete long cancellation in delegated and direct proposals` |
 | 577 | CREATE | Busy poll receipt | Hold the game lock after Telegram sends the poll | One poll stays open | Success | Receipt saved on retry | race | `saves the poll once when the first receipt lock times out` |
 | 578 | CHANGE | Busy group switch or record | Tap during another change → redeliver the update | No writes | Localized retry advice once | Update complete | race | `settles blocked record and group switch taps once with the local retry advice` |
+| 579 | GUESTS | Busy draft | Tap +1 while another admin holds the draft | Nothing | Retry advice once | No new guest | postgres | `answers a blocked one-tap guest addition once without adding a guest` |
+| 580 | ROSTER | Interrupted group post | Add a guest → send → interrupt before the receipt → try the old undo | No repeat | Undo hidden until delivery is settled | Guest kept | update | `protects guest undo during a claimed group send and after interruption` |
+| 581 | TEAMS | Unassigned proposal | Stop before assigning the approver → send again | One lineup on approval | Same request goes to the approver | One proposal | update | `resumes the same team proposal if the previous tap stopped before assigning the approver` |
+| 582 | VOTES | Crashed list sender | Two votes arrive during a claim with no receipt | No duplicate post | — | Claim becomes uncertain after 65 seconds | update | `expires a crashed list claim after 65 seconds even while votes arrive` |

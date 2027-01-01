@@ -7,6 +7,7 @@ export interface LineupPlanInterface {
     readonly deliveries: readonly PlannedDeliveryInterface[];
     readonly diff: readonly string[];
     readonly isUpdate: boolean;
+    readonly isRosterProtected: boolean;
     readonly clearsResult: boolean;
     readonly fingerprint: string;
 }

@@ -192,6 +192,22 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
         })
     );
 
+    it.effect('passes times, dates and questions on the place screen to the assistant', () =>
+        record(function* ({ recorder }) {
+            yield* seasonFixture.seedSeason('ng-place', { groupChatId: -1059, adminId: 1059 });
+            const admin = conversation(recorder, 1059);
+            yield* admin.type('/newgame');
+            yield* admin.tap('✅ Надіслати');
+            for (const text of ['18:45', '5.12', 'Who is playing?', 'Хто грає', 'Політехнік', 'Quarry Court']) {
+                yield* admin.type('/games');
+                yield* admin.tap('📍 Місце');
+                const before = modelCalls;
+                yield* admin.type(text);
+                expect(modelCalls).toBeGreaterThan(before);
+            }
+        })
+    );
+
     it.effect('works while the AI gateway is down and hands other text to the assistant', () =>
         record(function* ({ recorder }) {
             yield* seasonFixture.seedSeason('ng-ai', { groupChatId: -1006, adminId: 106 });

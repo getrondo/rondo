@@ -118,7 +118,11 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
         return Option.none<string>();
     }
 
-    const screens: Readonly<Record<string, typeof homeScreen>> = { gl: gamesScreen, gp: pastGamesScreen };
+    const screens: Readonly<Record<string, typeof gamesScreen>> = {
+        gl: gamesScreen,
+        ga: () => gamesScreen(user, true),
+        gp: pastGamesScreen
+    };
     const shown = yield* (screens[screen] ?? homeScreen)(user);
     yield* showScreen(user.chatId, messageId, shown);
 

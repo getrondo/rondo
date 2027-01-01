@@ -70,6 +70,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
         const startPublish = Effect.fn('LineupPublishService.startPublish')(function* (
             input: PlanInputInterface & { readonly version: number; readonly fingerprint: string }
         ) {
+            yield* teamDraftService.lockedVersion(input.sessionId);
             const plan = yield* lineupPlanService.plan(input);
             const now = yield* DateTime.nowAsDate;
 
@@ -131,7 +132,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
             }
 
             yield* lineupRepository.storeSquad(input.communityId, input.sessionId, plan.teams);
-            yield* lineupRepository.markPublished(input.sessionId, now);
+            yield* teamDraftService.protectRoster(input.sessionId, now);
             yield* auditService.record({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
@@ -154,6 +155,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
             const delivered: DeliveryOutcomeInterface[] = [];
 
             for (const claim of claims) {
+                const protect = claim.delivery.chatId < 0n ? teamDraftService.protectRoster(input.sessionId) : Effect.void;
                 const outcome = yield* lineupDeliveryService
                     .deliver({
                         ...input,
@@ -163,9 +165,23 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
                     })
                     .pipe(
                         Effect.onInterrupt(() =>
-                            lineupRepository.interrupt(input.sessionId, claims.slice(delivered.length)).pipe(Effect.orDie)
+                            db
+                                .withCommunityLock(
+                                    { id: input.communityId },
+                                    protect.pipe(
+                                        Effect.andThen(lineupRepository.interrupt(input.sessionId, claims.slice(delivered.length)))
+                                    )
+                                )
+                                .pipe(Effect.orDie)
                         )
                     );
+                if (outcome.status === LineupDeliveryStatusEnum.UNCERTAIN && outcome.chatId < 0n) {
+                    // The uncertain delivery itself already blocks an undo, so a busy lock must not stop the other groups
+                    yield* db.withCommunityLock({ id: input.communityId }, protect).pipe(
+                        Effect.tapError(() => Effect.logWarning('roster_protection_failed', { sessionId: input.sessionId })),
+                        Effect.ignore
+                    );
+                }
                 delivered.push(outcome);
             }
 

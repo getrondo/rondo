@@ -53,27 +53,33 @@ const record = recordingTest(() => {
         const admin = conversation(recorder, adminNumbered(id, locale));
         const word = (uk: string, en: string, de: string) => ({ uk, en, de })[locale];
         yield* openEditor(admin);
+        const initial = admin.screen().text;
         yield* admin.press(gridButton(admin.screen(), 2, 0));
         yield* admin.press(titleData(admin.screen(), 1));
-        yield* admin.press(buttonData(admin.screen(), word('Інші дві команди', 'Other two teams', 'Andere zwei Teams')));
+        yield* admin.press(buttonData(admin.screen(), word('Далі ▶', 'Next ▶', 'Weiter ▶')));
         yield* admin.press(gridButton(admin.screen(), 1, 0));
-        yield* admin.press(buttonData(admin.screen(), word('➕ Гість від', '➕', '➕')));
-        yield* admin.press(buttonData(admin.screen(), '+2'));
+        yield* admin.press(buttonData(admin.screen(), '➕'));
         yield* admin.press(firstButton(admin.screen()));
-        yield* admin.press(buttonData(admin.screen(), word('⚙️ Рівні та кольори', '⚙️ Skills & colours', '⚙️ Stärke und Farben')));
+        yield* admin.press(
+            buttonData(admin.screen(), word('⚙️ Сила, кольори, команди', '⚙️ Strength, colours, teams', '⚙️ Stärke, Farben, Teams'))
+        );
         yield* admin.press(buttonData(admin.screen(), '🎨'));
         yield* admin.tap(toEditor);
         yield* admin.press(gridButton(admin.screen(), 1, 0));
         yield* admin.press(buttonData(admin.screen(), '🎽'));
         yield* admin.tap(word('🟠 Помаранчеві', '🟠 Orange', '🟠 Orange'));
         yield* admin.press(buttonData(admin.screen(), word('✖️ Скасувати вибір', '✖️ Deselect', '✖️ Abwählen')));
-        yield* admin.press(buttonData(admin.screen(), word('➕ Хтось прийшов', '➕ Add player', '➕ Spieler dazu')));
+        yield* admin.press(buttonData(admin.screen(), word('Хтось прийшов', '➕ Add player', '➕ Spieler dazu')));
         yield* admin.tap(toEditor);
+        yield* testClock.setNow(testClock.kickOff);
+        const before = admin.labels();
         yield* admin.press(gridButton(admin.screen(), 1, 1));
-        yield* admin.press(buttonData(admin.screen(), word('🚫 Не грає', '🚫 Out', '🚫 Raus')));
+        const selected = admin.labels();
+        yield* admin.press(buttonData(admin.screen(), word('🗑 Прибрати з гри', '🗑 Remove from game', '🗑 Aus dem Spiel nehmen')));
         yield* admin.tap(toEditor);
-        yield* admin.press(buttonData(admin.screen(), word('👌 Готово', '👌 Done', '👌 Fertig')));
+        yield* admin.press(buttonData(admin.screen(), word('⬅️ Назад', '⬅️ Back', '⬅️ Zurück')));
         yield* admin.press(buttonData(admin.screen(), '✅'));
+        return { before, selected, initial };
     });
     const labels = () => recorder.calls.flatMap(call => rowsOf(call.payload.reply_markup).flatMap(row => row.map(button => button.text)));
 
@@ -88,21 +94,35 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team butto
                 ['en', 392],
                 ['de', 393]
             ] as const) {
-                yield* walkTeams(locale, id);
+                const { before, selected, initial } = yield* walkTeams(locale, id);
+                expect(initial).toContain('A very long group name for football friends');
+                expect(before.at(-7)?.[0]).toMatch(/(Далі|Next|Weiter) ▶$/u);
+                expect(before.at(-6)?.[0]).toMatch(/^➕/u);
+                expect(before.at(-6)?.[1]).toMatch(/^↩/u);
+                expect(before.at(-5)?.[0]).toMatch(/^🔀/u);
+                expect(selected.at(-7)).toEqual(before.at(-7));
+                expect(selected.at(-6)?.[0]).toMatch(/^🚫/u);
             }
 
             expect(overflowing()).toEqual([]);
+            expect(labels()).toContainEqual(expect.stringMatching(/^▶ .*… L\.$/u));
             expect(labels()).toEqual(
                 expect.arrayContaining([
-                    '🚫 Не грає',
-                    '🚫 Out',
-                    '🚫 Raus',
+                    '✍️ Імʼя гостя',
+                    '✍️ Guest name',
+                    '✍️ Gastname',
+                    '🚫 Не прийшов',
+                    '🚫 No-show',
+                    '🚫 Fehlt',
+                    '🗑 Прибрати з гри',
+                    '🗑 Remove from game',
+                    '🗑 Aus dem Spiel nehmen',
                     '⏳ Додати в чергу',
                     '⏳ Add to waitlist',
                     '⏳ Auf die Warteliste',
-                    '✅ Надіслати в «A very long group…',
-                    expect.stringContaining('✅ Send to “A very'),
-                    expect.stringContaining('✅ Teams an „A very')
+                    expect.stringContaining('✅ Надіслати 4 команди в «A very'),
+                    expect.stringContaining('✅ Send 4 teams to “A very'),
+                    expect.stringContaining('✅ 4 Teams an „A very')
                 ])
             );
         })

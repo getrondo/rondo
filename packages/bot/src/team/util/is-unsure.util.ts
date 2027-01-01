@@ -1,6 +1,6 @@
 import { LineupDeliveryStatusEnum } from '@rondo/db';
 
-import type { PlannedDeliveryType } from '../type/planned-delivery.type.ts';
+import type { PlannedDeliveryInterface } from '@rondo/core';
 
-export const isUnsure = (delivery: PlannedDeliveryType): boolean =>
+export const isUnsure = (delivery: PlannedDeliveryInterface): boolean =>
     delivery.stored === LineupDeliveryStatusEnum.CLAIMED || delivery.stored === LineupDeliveryStatusEnum.UNCERTAIN;

@@ -42,23 +42,44 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
             yield* admin.type('/newgame');
             yield* admin.tap('✅ Надіслати');
             yield* voteIn(lastPoll(-16_001), [9601, 9602, 9603, 9604, 9605, 9606, 9607, 9608, 9609, 9610], [0]);
+            const start = admin.taps();
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             const first = admin.screen();
             yield* admin.tap('📅 День');
             yield* admin.tap('Сб 28.11');
             const confirmation = admin.screen().text;
             yield* admin.tap('✅ Змінити й написати в «Games»');
+            expect(admin.taps() - start).toBe(5);
             const [moved] = yield* seasonFixture.gamesOn(communityId, '2026-11-28');
 
+            expect(first.buttons[0]?.map(button => button.text)).toEqual(['👕 Склади']);
             expect(first.text).toContain('📣 Опитування: «Games»');
             expect(first.text).toContain('Player 9608, Player 9609, Player 9610');
             expect(first.buttons.flat().some(button => button.text.includes('▶️'))).toBe(false);
             expect(confirmation.startsWith('Якщо повідомити, так буде в «Games»:')).toBe(true);
-            expect(confirmation).toContain(
-                'Опитування в чаті не зміниться, там залишиться стара дата. Список під опитуванням оновиться сам.'
-            );
+            expect(confirmation).toContain('В опитуванні лишаться старі дані.');
             expect(moved).toBeDefined();
+        })
+    );
+
+    it.effect('keeps the notice in Ukrainian and gives its English reader the forwarding hint in English', () =>
+        record(function* ({ recorder, sentTo }) {
+            yield* seasonFixture.seedSeason('notice-reader', { groupChatId: null, adminId: 1608 });
+            const admin = conversation(recorder, adminNumbered(1608));
+            yield* admin.type('/newgame');
+            yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
+            yield* admin.tap('👤 Надіслати опитування мені');
+            yield* admin.tap('✅ Надіслати опитування мені');
+            yield* admin.type('/language');
+            yield* admin.tap('English');
+            yield* admin.type('/games');
+            yield* admin.tap('🕖 Time');
+            yield* admin.tap('19:00');
+            yield* admin.tap('✅ Change and send to me');
+            const notice = sentTo(1608, 'sendMessage').findLast(call => String(call.payload.text).includes('📢'));
+
+            expect(notice?.payload.text).toContain('📢 Зміни');
+            expect(notice?.payload.text).toContain('↪️ Forward this to the group.');
         })
     );
 
@@ -79,7 +100,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
             const resent = sentTo(1602, 'forwardMessage');
             yield* voteIn(lastPoll(1602), [9701, 9702, 9703, 9704], [0]);
             yield* admin.type('/games');
-            yield* admin.tap('Сб 28.11 18:30');
             yield* admin.tap('👕 Склади');
             const teamsAsk = admin.screen();
             yield* admin.tap('✅ Надіслати мені');
