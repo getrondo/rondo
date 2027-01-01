@@ -109,8 +109,8 @@ it.effect('shows the final score and scorers after a reload and starts a fresh c
             );
         const final = {
             labels: [
-                'Гол у новому матчі: Червоні, Кінець матчу, Червоні 1, Білі 0, №7',
-                'Гол у новому матчі: Білі, Кінець матчу, Червоні 1, Білі 0'
+                'Гол у новому матчі: Червоні, Кінець матчу, Червоні 1, Зелені 0, №7',
+                'Гол у новому матчі: Зелені, Кінець матчу, Червоні 1, Зелені 0'
             ],
             scores: ['1', '0'],
             scorers: ['№7'],
@@ -121,7 +121,7 @@ it.effect('shows the final score and scorers after a reload and starts a fresh c
         };
         const finished = yield* pitch();
         expect(finished).toMatchObject(final);
-        yield* Effect.promise(() => page.click('button[aria-label^="Гол у новому матчі: Білі"]'));
+        yield* Effect.promise(() => page.click('button[aria-label^="Гол у новому матчі: Зелені"]'));
         const earlyGoal = yield* pitch();
         expect(earlyGoal).toMatchObject({ scores: ['0', '1'], sheet: 'Новий матч. Хто забив?' });
         yield* Effect.promise(() => page.click('[data-single] button:first-child'));
@@ -137,7 +137,7 @@ it.effect('shows the final score and scorers after a reload and starts a fresh c
 
         yield* Effect.promise(() => page.reload());
         yield* Effect.promise(() => page.click('[data-idle="false"]'));
-        yield* Effect.promise(() => page.click('button[aria-label^="Гол у новому матчі: Білі"]'));
+        yield* Effect.promise(() => page.click('button[aria-label^="Гол у новому матчі: Зелені"]'));
         const scored = yield* pitch();
         expect(scored).toMatchObject({ scores: ['0', '1'], matches: ['0:0', '1:0'] });
     }).pipe(Effect.scoped)

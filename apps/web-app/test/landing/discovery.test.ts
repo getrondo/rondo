@@ -35,6 +35,10 @@ it.effect('publishes the visible answers as structured data and plain text', () 
         expect(answers).toMatch(/«Почати».*додай бота до групи/u);
         expect(answers).toContain(landing.posting);
         expect(answers).toContain(landing.guide);
+        expect(answers).toContain('Для 3–5 команд за замовчуванням');
+        expect(answers).toContain('другий гол або спливають 7 хвилин');
+        expect(summary).toContain('https://t.me/rondo_vienna_bot');
+        expect(answers).toContain(landing.telegram);
         expect(landing.jsonLd).not.toContain('<');
         const data: unknown = JSON.parse(landing.jsonLd);
         expect(data).toMatchObject({

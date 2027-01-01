@@ -28,10 +28,13 @@
     content: '';
     visibility: visible;
     position: absolute;
-    inset: -90px 0 calc(100svh - 100lvh - 90px);
+    inset: -90px -24px calc(100svh - 100lvh - 90px);
+    transform: translate3d(var(--pan, 0), var(--rise, 0), 0);
     background:
-        linear-gradient(var(--ink) 90px, transparent 200px, transparent calc(100% - 205px), var(--ink) calc(100% - 90px)),
-        radial-gradient(ellipse at 75% 48%, #9f503942, transparent 56%), linear-gradient(#211625, #332236 42%, #211625);
+        linear-gradient(#130e1cd9, transparent 32%, transparent 64%, #130b1adb calc(100% - 75px)),
+        var(--shade, linear-gradient(90deg, #180e20fa, #1d1025d9 31%, #21162545 61%, #21162511)),
+        url('/landing/night.webp') center / cover no-repeat,
+        var(--ink);
 }
 .story[data-now] [data-scene] {
     position: absolute;
@@ -69,8 +72,9 @@
         scroll-snap-stop: always;
     }
 }
-@media (max-width: 800px) and (orientation: portrait) {
+@media (max-width: 1100px) and (orientation: portrait) {
     .story {
+        --shade: linear-gradient(#1b1022ee 9%, #1b1022db 37%, #1b10223d 61%, transparent);
         --pitch-width: 100vw;
         --pitch-height: min(83vw, 100svh - var(--copy-end) - 48px);
         --pitch-right: 0px;
@@ -118,8 +122,14 @@
         padding-inline: 9px;
     }
     .story .actions {
+        font-size: 14px;
+        gap: 12px;
+    }
+}
+@media (max-width: 350px) {
+    .story .actions {
         font-size: 12px;
-        gap: 6px;
+        gap: 8px;
     }
 }
 @media (orientation: landscape) and (max-height: 480px) {
@@ -137,7 +147,11 @@
         --pitch-height: calc(100svh - 126px);
         --pitch-top: 60px;
     }
-    .actions a:last-child {
+    .story .actions {
+        font-size: 12px;
+        gap: 8px;
+    }
+    .story .actions a:last-child span {
         display: none;
     }
 }
@@ -156,7 +170,7 @@
 .story:not([data-now]) .mark {
     order: -1;
 }
-/* Let heading navigation reach the whole story. Only the hero has interactive links. */
+/* Keep chapter headings available to assistive technology while scrubbing */
 .story[data-now] .hero > div > :is(h1, p, span),
 .story[data-now] .chapters [data-scene] {
     visibility: visible;
@@ -184,4 +198,102 @@
     .story:not([data-now]) .chapters img {
         display: none;
     }
+}
+
+.story :is(h1, h2) {
+    font-weight: 900;
+    text-transform: uppercase;
+    line-height: 0.96;
+    letter-spacing: -0.055em;
+    transform: skewX(-7deg);
+    transform-origin: center left;
+    text-shadow: 0 4px 16px #21162566;
+}
+.story h1 em {
+    margin-top: 0.07em;
+    color: #ffaf51;
+    font-size: 1.17em;
+}
+.story .hero p,
+.story .chapters p {
+    color: #f5e4dd;
+    text-shadow: 0 2px 6px #160c1d;
+    max-width: 36ch;
+}
+.story .actions a:first-child {
+    gap: 8px;
+    background: #ffb456;
+    box-shadow:
+        inset 0 1px 0 #ffffffa6,
+        0 4px 18px #24102980;
+}
+.story .actions a:last-child {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+}
+@media (min-height: 701px) and (min-width: 981px) and (orientation: landscape) {
+    .story h1 {
+        font-size: clamp(47px, 5.38vw, 80px);
+    }
+}
+@media (orientation: portrait) and (max-width: 1100px) and (min-height: 701px) {
+    .story h1 {
+        font-size: min(10.95vw, 5.98svh);
+    }
+    .story h2 {
+        font-size: min(11vw, 6.4svh);
+    }
+    .story .hero p,
+    .story .chapters p {
+        font-size: clamp(15px, 2svh, 21px);
+        line-height: 1.36;
+        margin-top: 14px;
+    }
+    .story .actions {
+        gap: 8px;
+        font-size: min(3.55vw, 16px);
+        margin-top: 14px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .story:not([data-seeking]):has(input:checked) [data-active] h2 {
+        animation: enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .story:not([data-seeking]):has(input:checked) [data-active] p {
+        animation: reveal 200ms ease-out both;
+    }
+}
+@keyframes enter {
+    from {
+        transform: translateY(6px) skewX(-7deg);
+        opacity: 0.55;
+    }
+    to {
+        transform: skewX(-7deg);
+        opacity: 1;
+    }
+}
+@keyframes reveal {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (orientation: portrait) and (max-width: 1100px) and (min-height: 701px) {
+    .story[data-now] {
+        --copy-end: max(40svh, 344px);
+    }
+}
+@media (orientation: portrait) and (max-width: 600px) and (min-height: 701px) {
+    .story[data-now] [data-scene] > :last-child {
+        translate: 0 var(--lift, 0px);
+    }
+}
+
+.finish {
+    margin-top: clamp(10px, 2svh, 24px);
+}
+.story[data-now] [data-scene]:not([data-active]) .finish,
+.story[data-leaving] .finish {
+    display: none;
 }

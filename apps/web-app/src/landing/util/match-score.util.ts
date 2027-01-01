@@ -13,7 +13,12 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { goalProgress } from '../constant/goal-progress.constant.ts';
+
 import { actorTexture } from './actor-texture.util.ts';
+import { matchBall } from './match-ball.util.ts';
+import { matchChapter } from './match-chapter.util.ts';
+import { shotTrail } from './shot-trail.util.ts';
 
 const leather = () =>
     actorTexture(256, 128, context => {
@@ -74,8 +79,8 @@ const celebration = () => {
             const spread = time * (1.2 + (index % 7) * 0.28);
             const height = 1.1 + (index % 5) * 0.25;
             chip.position.set(
-                4.95 + spread * Math.cos(angle) * 0.52,
-                0.36 + (2.95 - 2.45 * time) * time * height,
+                4.58 + spread * Math.cos(angle) * 0.52,
+                0.36 + (1.94 - 1.72 * time) * time * height,
                 spread * Math.sin(angle)
             );
             chip.rotation.set(angle + 6 * time, angle * 2, angle + 8 * time);
@@ -106,16 +111,28 @@ export const matchScore = () => {
     board.add(zero, one);
     const { sparks, burst } = celebration();
     group.add(board, ball, sparks);
+    const trail = shotTrail(group);
     const update = (progress: number) => {
-        const shot = MathUtils.smoothstep(progress, 3.25, 3.7) - MathUtils.smoothstep(progress, 4.25, 4.72);
-        const finish = MathUtils.clamp((progress - 3.64) / 0.35, 0, 1);
-        ball.position.set(5.27 * shot, radius + 0.38 * Math.sin(Math.PI * shot), 0.16 * shot);
+        const finish = MathUtils.clamp((progress - goalProgress) / 0.41, 0, 1);
+        matchBall(ball.position, progress);
         ball.rotation.z = -ball.position.x / radius;
-        const scored = ball.position.x >= 5;
+        ball.rotation.x = ball.position.z / radius;
+        board.visible = progress < 3.64 || progress > goalProgress;
+        const goal = MathUtils.smoothstep(progress, 4.5, goalProgress) - MathUtils.smoothstep(progress, 5.37, 5.74);
+        const reveal = 1 - MathUtils.smoothstep(progress, 3.44, 3.64) + MathUtils.smoothstep(progress, goalProgress, 4.98);
+        board.position.set(
+            5.5 * goal - 1.45 * MathUtils.smoothstep(progress, 5.47, 5.8),
+            1.34 + 0.08 * goal + 0.92 * MathUtils.smoothstep(progress, 5.25, 5.45),
+            -3 + 0.55 * goal
+        );
+        board.rotation.y = 0.13 - 0.54 * goal;
+        board.scale.setScalar((1 - 0.29 * goal) * reveal);
+        ball.scale.setScalar(1 - MathUtils.smoothstep(progress, 5.33, 5.46) + MathUtils.smoothstep(progress, 5.5, 5.7));
+        const scored = matchChapter(progress) === 5;
         zero.visible = !scored;
         one.visible = scored;
-        board.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * finish));
         burst(finish);
+        trail(progress);
     };
     return { group, ball, update };
 };

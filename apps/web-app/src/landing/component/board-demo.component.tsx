@@ -7,6 +7,7 @@ import { useState } from 'react';
 import board from '../../@generic/style/board.module.css';
 import styles from '../style/board-demo.module.css';
 import page from '../style/landing.module.css';
+import { reserveNumber } from '../util/reserve-number.util.ts';
 
 function SampleUnavailable() {
     return <output>Не вдалося завантажити табло. Онови сторінку, щоб спробувати ще раз.</output>;
@@ -35,15 +36,15 @@ export function BoardDemo() {
     return (
         <section id="demo" className={styles.demo} data-theme="dark">
             <div>
-                <span className={page.eyebrow}>Спробуй табло</span>
-                <h2>Хто грає далі?</h2>
-                <noscript>Переможець залишається на полі. Щоб спробувати табло, увімкни JavaScript.</noscript>
-                <p>Торкнися Червоних, вибери автора гола й асистента. Помилився? Натисни «Скасувати гол».</p>
-                <p>
-                    Коли одна команда веде, вибери наступну в рядку «Далі» (якщо команд 4 чи 5). Заверши матч. Переможець залишається на
-                    полі.
-                </p>
-                <p>Для нічиєї 0:0 запусти таймер, заверши матч і вибери, хто залишить поле.</p>
+                <span className={page.eyebrow}>
+                    Спробуй табло{' '}
+                    <a className={styles.jump} href="#replay">
+                        Повтор · 9 с <span aria-hidden="true">↓</span>
+                    </a>
+                </span>
+                <h2>Запиши гол</h2>
+                <noscript>Щоб спробувати табло, увімкни JavaScript.</noscript>
+                <p>Торкнися Червоних, вибери №{reserveNumber(count)} за гол і №2 за пас.</p>
             </div>
             <div className={[board.board, styles.sample].join(' ')} data-demo-board="">
                 <fieldset className={[board.fields, styles.teams].join(' ')} aria-label="Кількість команд">
@@ -62,6 +63,32 @@ export function BoardDemo() {
                         Спочатку
                     </button>
                 </div>
+            </div>
+            <div className={styles.review}>
+                <h3 id="replay" tabIndex={-1} className={page.eyebrow}>
+                    Повтор · 9 с
+                </h3>
+                <video
+                    className={styles.replay}
+                    controls
+                    playsInline
+                    muted
+                    preload="none"
+                    poster="/landing/replay.webp"
+                    src="/landing/replay.mp4"
+                    aria-label="Повтор матчу. Сейв, пас №2 і гол №16"
+                >
+                    <track default kind="captions" srcLang="uk" src="/landing/replay.vtt" label="Українська" />
+                </video>
+                <p>Помилився? Натисни «Скасувати гол» і запиши його знову.</p>
+                <p>
+                    Якщо команд 4 чи 5 і одна з них веде, табло пропонує наступну в рядку «Далі». Щоб змінити суперника, натисни іншу
+                    команду до завершення матчу.
+                </p>
+                <p>
+                    Після другого гола однієї команди або 7 хвилин гри заверши матч. Переможець залишається на полі. Для нічиєї 0:0 спершу
+                    запусти таймер. У разі нічиєї вирішіть, хто залишить поле.
+                </p>
             </div>
         </section>
     );

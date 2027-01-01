@@ -21,9 +21,14 @@ export function GroupSetup() {
                         </li>
                         <li>Підтвердь підключення в приватному чаті. {landing.posting}</li>
                     </ol>
-                    <a className={page.primary} href={landing.guide}>
-                        Повна інструкція на GitHub <span aria-hidden="true">↗</span>
-                    </a>
+                    <div className={page.actions}>
+                        <a className={page.primary} href={landing.telegram}>
+                            Відкрити в Telegram <span aria-hidden="true">↗</span>
+                        </a>
+                        <a href={landing.guide}>
+                            Повна інструкція на GitHub <span aria-hidden="true">↗</span>
+                        </a>
+                    </div>
                 </div>
             </section>
             <section className={styles.answers} id="answers">

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 const url = 'https://rondo.im/';
+const telegram = 'https://t.me/rondo_vienna_bot';
 const guide = 'https://github.com/getrondo/rondo/blob/main/docs/runbooks/add-bot-to-group.md#кроки-для-організатора';
 const name = 'Rondo';
 const title = `${name} | Telegram-бот для організації футбольних матчів`;
@@ -26,7 +27,11 @@ const questions = [
     },
     {
         question: 'Як організувати гру на 3, 4 чи 5 команд?',
-        answer: 'На одному полі починають дві команди. Якщо переможець залишається, третя команда замінює ту, що програла. Коли чекають кілька команд, вибери наступну в рядку «Далі». На двох полях чотири команди можуть зіграти кожна з кожною за три тури.'
+        answer: 'На одному полі починають дві команди. Якщо переможець залишається, третя команда замінює ту, що програла. Якщо одна команда веде, а кілька чекають, табло пропонує наступну в рядку «Далі». До завершення матчу можна вибрати іншу. На двох полях чотири команди можуть зіграти кожна з кожною за три тури.'
+    },
+    {
+        question: 'Скільки триває матч?',
+        answer: 'Для 3–5 команд за замовчуванням матч закінчується, коли одна команда забиває другий гол або спливають 7 хвилин. Гравці записують голи й завершують матч на табло. Для своєї групи можна змінити тривалість матчу й ліміт голів.'
     },
     {
         question: 'Як записати гол і виправити рахунок?',
@@ -75,4 +80,4 @@ const jsonLd = JSON.stringify({
     }))
 }).replaceAll('<', '\\u003c');
 
-export const landing = { name, url, guide, invitation, posting, questions, metadata, jsonLd };
+export const landing = { name, url, telegram, guide, invitation, posting, questions, metadata, jsonLd };
