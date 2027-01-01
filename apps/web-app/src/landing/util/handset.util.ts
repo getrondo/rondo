@@ -58,10 +58,15 @@ export function handset(texture: Texture) {
     for (let index = 0; index < uv.count; index += 1) {
         uv.setXY(index, 0.5 + uv.getX(index) / width, 0.5 + uv.getY(index) / height);
     }
-    const screen = new Mesh(display, new MeshBasicMaterial({ map: texture, toneMapped: false }));
+    const screen = new Mesh(display, new MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
     screen.position.z = 0.179;
     // Draw the glass first during fades so the casing cannot show through it
-    screen.renderOrder = -1;
+    screen.renderOrder = -2;
     group.add(...chassis(), screen);
+    for (const layer of group.children) {
+        if (layer instanceof Mesh && layer.material instanceof MeshStandardMaterial) {
+            layer.material.transparent = true;
+        }
+    }
     return group;
 }

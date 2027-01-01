@@ -32,10 +32,6 @@ export function placePitch(
         phone.scale.setScalar(size * scale);
         for (const layer of phone.children) {
             if (layer instanceof Mesh && layer.material instanceof Material) {
-                if (layer.material.transparent !== opacity < 1) {
-                    layer.material.transparent = opacity < 1;
-                    layer.material.needsUpdate = true;
-                }
                 layer.material.opacity = opacity;
             }
         }

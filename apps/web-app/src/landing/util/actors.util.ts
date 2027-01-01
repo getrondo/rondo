@@ -1,5 +1,15 @@
 import { isDefined } from '@rnw-community/shared';
-import { Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RingGeometry } from 'three';
+import {
+    Group,
+    InstancedMesh,
+    MathUtils,
+    Mesh,
+    MeshBasicMaterial,
+    MeshStandardMaterial,
+    Object3D,
+    PlaneGeometry,
+    RingGeometry
+} from 'three';
 
 import { formation } from '../constant/formation.constant.ts';
 import { goalProgress } from '../constant/goal-progress.constant.ts';
@@ -11,6 +21,8 @@ import { lineup } from './lineup.util.ts';
 import { matchScore } from './match-score.util.ts';
 import { playerRoute } from './player-route.util.ts';
 import { signups } from './signups.util.ts';
+
+const substituteArrival = 1.8;
 
 const contact = () => {
     const map = actorTexture(64, 64, context => {
@@ -110,8 +122,8 @@ function updateBadges(
     state: { readonly bench: Mesh; readonly progress: number; readonly votes: number; readonly exit: number }
 ) {
     const { bench, progress, votes, exit } = state;
-    const enter = MathUtils.smoothstep(progress, 1.51, 1.8);
-    bench.visible = progress >= 0.91 && progress < 1.8;
+    const enter = MathUtils.smoothstep(progress, 1.51, substituteArrival);
+    bench.visible = progress >= 0.91 && progress < substituteArrival;
     for (const [index, token] of tokens.entries()) {
         const reserve = index === formation.length;
         const slot = reserve ? 4 : index;
@@ -187,14 +199,18 @@ export const actors = () => {
     const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
     const blue = material.clone();
     blue.transparent = true;
+    const contacts = new InstancedMesh(shadow.geometry, shadow.material.clone(), formation.length);
+    contacts.frustumCulled = false;
+    group.add(contacts);
+    const shade = new Object3D();
+    shade.rotation.copy(shadow.rotation);
     const pieces = formation.map((_, index) => {
         const { group: player, pose } = footballer(index, teams[Math.floor(index / 5)] ?? '#fa401e', index >= 10 ? blue : material);
         player.traverse(part => {
             part.castShadow = true;
         });
-        const shade = shadow.clone();
-        group.add(player, shade);
-        return { player, pose, shade, number: lineup(index, 0).number, unfold: 0 };
+        group.add(player);
+        return { player, pose, number: lineup(index, 0).number, unfold: 0 };
     });
     group.add(...tokens, score.group, shadow, bench);
 
@@ -209,7 +225,7 @@ export const actors = () => {
         const close = MathUtils.smoothstep(progress, 3.4, 3.65) - MathUtils.smoothstep(progress, 5.41, 5.51);
         blue.opacity = 1 - close;
         for (const [index, piece] of pieces.entries()) {
-            const { player, shade } = piece;
+            const { player } = piece;
             const path = playerRoute(index, progress);
             const { waiting } = path;
             const start = progress < 3 ? lineup(index, progress) : path;
@@ -226,15 +242,19 @@ export const actors = () => {
             if (fold < 1) {
                 movement(piece, index, { progress, seconds, path });
             }
-            const departing = index === 4 ? exit : 0;
+            const departing = index === 4 && progress < substituteArrival ? exit : 0;
             shade.scale.setScalar(Math.max(scale * (1 - fold), badgeSize * (1 - departing)));
             if (index === 2 || index === 7) {
                 shade.scale.y *= 1 + 0.88 * pulse(progress, index === 2 ? 4 : 5, 0.31);
             }
             player.visible = fold < 1 && (index < 10 || close < 1);
-            shade.visible = index < 10 || close < 0.5;
-            shade.position.set(player.position.x, 0.015, player.position.z + (progress < 2 ? 1.5 * departing : 0));
+
+            shade.position.set(player.position.x, 0.015, player.position.z + 1.5 * departing);
+            shade.updateMatrix();
+            contacts.setMatrixAt(index, shade.matrix);
         }
+        contacts.count = close < 0.5 ? pieces.length : 10;
+        contacts.instanceMatrix.needsUpdate = true;
         updateBadges(tokens, pieces, { bench, progress, votes, exit });
     };
     return { group, update };

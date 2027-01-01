@@ -72,12 +72,18 @@ function telegram(context: CanvasRenderingContext2D, step: number) {
     fill(context, [128, 820, 134, 6, 3], ink);
 }
 
-function poll(context: CanvasRenderingContext2D, votes: number) {
-    label(context, 'Хто грає?', [41, 303, 49]);
-    label(context, 'П’ятниця · 19:00', [43, 348, 40, '#c2daee', 298]);
+function tally(context: CanvasRenderingContext2D, votes: number) {
     label(context, `${votes} / 15`, [38, 438, 83, ink, 295]);
     fill(context, [44, 459, 288, 13, 6], '#102032');
     fill(context, [44, 459, (288 * votes) / 15, 13, 6], blue);
+}
+
+function poll(context: CanvasRenderingContext2D, votes: number) {
+    label(context, 'Хто грає?', [41, 303, 49]);
+    label(context, 'П’ятниця · 19:00', [43, 348, 40, '#c2daee', 298]);
+    if (votes > 0) {
+        tally(context, votes);
+    }
     fill(context, [44, 496, 40, 40, 20], '#199de5');
     context.strokeStyle = ink;
     context.lineWidth = 5;
@@ -147,28 +153,43 @@ function conversation(
     context.fillRect(0, 0, 390, 840);
 }
 
+// Four screens share one atlas. Only the narrow tally strip varies during signups.
 export function phoneScreen(mascot: HTMLImageElement | null) {
-    let paint: ((step: number, votes: number, image: HTMLImageElement | null) => void) | null = null;
-    const texture = actorTexture(780, 1680, context => {
-        context.scale(2, 2);
+    let painted = false;
+    const paint = (context: CanvasRenderingContext2D) => {
+        const image = mascot?.complete && mascot.naturalWidth > 0 ? mascot : null;
+        painted = isDefined(image);
         context.lineJoin = 'round';
         context.lineCap = 'round';
-        paint = (step, votes, image) => conversation(context, { step, votes, mascot: image });
-    });
-    let lastStep = -1;
-    let lastVotes = 0;
-    let wasReady = false;
-    const update = (progress: number) => {
-        const votes = Math.max(5, Math.round(signups(progress)));
-        const step = matchChapter(progress);
-        const ready = mascot instanceof HTMLImageElement && mascot.complete && mascot.naturalWidth > 0;
-        if (step !== lastStep || votes !== lastVotes || ready !== wasReady) {
-            wasReady = ready;
-            paint?.(step, votes, ready ? mascot : null);
-            texture.needsUpdate = true;
-            lastStep = step;
-            lastVotes = votes;
+        for (const [index, step] of [0, 1, 5, 6].entries()) {
+            context.save();
+            context.translate((index % 2) * 390, Math.floor(index / 2) * 840);
+            conversation(context, { step, votes: step === 0 ? 0 : 15, mascot: image });
+            context.restore();
         }
     };
-    return { texture, update };
+    const texture = actorTexture(780, 1680, paint);
+    const counts = actorTexture(340, 140 * 11, context => {
+        context.translate(-24, -350);
+        for (let votes = 5; votes <= 15; votes += 1) {
+            tally(context, votes);
+            context.translate(0, 140);
+        }
+    });
+    texture.repeat.set(0.5, 0.5);
+    counts.repeat.y = 1 / 11;
+    const update = (progress: number) => {
+        if (!painted && mascot?.complete && mascot.naturalWidth > 0) {
+            const context = texture.image.getContext('2d');
+            if (isDefined(context)) {
+                paint(context);
+                texture.needsUpdate = true;
+            }
+        }
+        const step = matchChapter(progress);
+        texture.offset.set(step === 1 || step === 6 ? 0.5 : 0, step >= 5 ? 0 : 0.5);
+        counts.offset.y = (15 - Math.max(5, Math.round(signups(progress)))) / 11;
+        return step === 0;
+    };
+    return { texture, counts, update };
 }

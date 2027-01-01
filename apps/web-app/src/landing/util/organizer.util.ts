@@ -4,6 +4,7 @@ import { Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, type Perspect
 import { organizerExit } from '../constant/organizer-exit.constant.ts';
 
 import { actorTexture } from './actor-texture.util.ts';
+import { eyeOpening } from './eye-opening.util.ts';
 
 export function organizer(model: Group, camera: PerspectiveCamera) {
     const group = new Group();
@@ -39,9 +40,9 @@ export function organizer(model: Group, camera: PerspectiveCamera) {
         group.scale.setScalar(size * (1 - reveal));
         group.rotation.y = -0.18 + 0.17 * x - 1.48 * reveal;
         const breath = Math.sin(time * 2.6);
-        const blink = Math.abs(((time + 0.4) % 3.2) - 1.6);
+        const opening = eyeOpening(time);
         for (const eye of eyes) {
-            eye?.scale.setY(0.08 + 0.92 * MathUtils.smoothstep(blink, 0, 0.105));
+            eye?.scale.setY(opening);
         }
         if (head) {
             head.rotation.set(0.06 * y + breath * 0.035 + 0.25 * reveal, 0.19 * x - 0.18 * reveal, 0.045 * Math.sin(time * 1.7) + 0.05);

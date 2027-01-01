@@ -256,10 +256,10 @@
     }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .story:has(input:checked) [data-active] h2 {
+    .story:not([data-seeking]):has(input:checked) [data-active] h2 {
         animation: enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    .story:has(input:checked) [data-active] p {
+    .story:not([data-seeking]):has(input:checked) [data-active] p {
         animation: reveal 200ms ease-out both;
     }
 }
@@ -285,8 +285,8 @@
     }
 }
 @media (orientation: portrait) and (max-width: 600px) and (min-height: 701px) {
-    .story[data-now] .frame {
-        --pitch-top: calc(var(--lift, 0px) + var(--copy-end) + (100svh - var(--copy-end) - 48px - var(--pitch-height)) / 2);
+    .story[data-now] [data-scene] > :last-child {
+        translate: 0 var(--lift, 0px);
     }
 }
 

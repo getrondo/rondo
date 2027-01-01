@@ -1,3 +1,4 @@
+import { isDefined } from '@rnw-community/shared';
 import {
     Group,
     MathUtils,
@@ -7,6 +8,8 @@ import {
     InstancedMesh,
     Mesh,
     PerspectiveCamera,
+    PlaneGeometry,
+    MeshBasicMaterial,
     Scene,
     WebGLRenderer
 } from 'three';
@@ -39,6 +42,36 @@ function floodlights(scene: Scene, renderer: WebGLRenderer) {
     return { key, rim };
 }
 
+function phoneLayers(mascot: HTMLImageElement | null) {
+    const display = phoneScreen(mascot);
+    const phone = handset(display.texture);
+    const tally = new Mesh(
+        new PlaneGeometry(3.26 * (340 / 390), 7.02 * (140 / 840)),
+        new MeshBasicMaterial({ map: display.counts, transparent: true, toneMapped: false })
+    );
+    tally.position.set(-3.26 / 390, 0, 0.18);
+    tally.renderOrder = -1;
+    phone.add(tally);
+    return { phone, tally, display };
+}
+
+function disposeScene(scene: Scene) {
+    scene.traverse(object => {
+        if (object instanceof InstancedMesh) {
+            object.dispose();
+        }
+        if (isMesh(object)) {
+            object.geometry.dispose();
+            for (const material of [object.material].flat()) {
+                if ('map' in material && material.map instanceof Texture) {
+                    material.map.dispose();
+                }
+                material.dispose();
+            }
+        }
+    });
+}
+
 export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, mascot: HTMLImageElement | null) {
     const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
     const scene = new Scene();
@@ -48,9 +81,8 @@ export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext
         host = organizer(model, camera);
     };
     const cast = actors();
-    const display = phoneScreen(mascot);
+    const { phone, tally, display } = phoneLayers(mascot);
     const portrait = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
-    const phone = handset(display.texture);
     camera.add(phone);
     const field = new Group();
     const { group: ground, impact } = stadium();
@@ -70,7 +102,11 @@ export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext
         const width = Math.max(canvas.clientWidth, 1);
         const height = Math.max(canvas.clientHeight, 1);
         const scale = Math.min(window.devicePixelRatio, 2, 1550 / width);
-        renderer.setSize(Math.round(width * scale), Math.round(height * scale), false);
+        const pixels = Math.round(width * scale);
+        const lines = Math.round(height * scale);
+        if (canvas.width !== pixels || canvas.height !== lines) {
+            renderer.setSize(pixels, lines, false);
+        }
         camera.aspect = width / height;
     }
 
@@ -94,28 +130,29 @@ export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext
         }
         placePitch({ camera, field, phone, compact: portrait.matches }, progress, [x, y]);
         if (phone.visible) {
-            display.update(progress);
+            tally.visible = display.update(progress);
+        }
+        // Three.js updates hidden children’s world matrices, so detach the idle squad during the intro
+        if (field.visible && !isDefined(field.parent)) {
+            scene.add(field);
+        } else if (!field.visible && field.parent === scene) {
+            scene.remove(field);
         }
         renderer.render(scene, camera);
     }
 
     function dispose() {
-        scene.traverse(object => {
-            if (object instanceof InstancedMesh) {
-                object.dispose();
-            }
-            if (isMesh(object)) {
-                object.geometry.dispose();
-                for (const material of [object.material].flat()) {
-                    if ('map' in material && material.map instanceof Texture) {
-                        material.map.dispose();
-                    }
-                    material.dispose();
-                }
-            }
-        });
+        scene.add(field);
+        disposeScene(scene);
         key.shadow.dispose();
         renderer.dispose();
     }
-    return { resize, draw, dispose, attach };
+    // A real draw also uploads buffers and textures that compileAsync alone would miss
+    function prepare(position: number) {
+        renderer.setScissor(0, 0, 1, 1);
+        renderer.setScissorTest(true);
+        draw(position, [0, 0], 0);
+        renderer.setScissorTest(false);
+    }
+    return { resize, draw, dispose, attach, prepare };
 }

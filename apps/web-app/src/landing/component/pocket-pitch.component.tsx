@@ -8,6 +8,12 @@ export function PocketPitch() {
     return (
         <div className={styles.stage}>
             <canvas ref={ref} aria-hidden="true" />
+            <output className={styles.warmup} aria-label="Розминка… Завантаження анімації">
+                Розминка…
+            </output>
+            <a className={styles.kickoff} href="#match">
+                Гортай ↓
+            </a>
             <a className={styles.skip} href="#demo">
                 До табло ↓
             </a>

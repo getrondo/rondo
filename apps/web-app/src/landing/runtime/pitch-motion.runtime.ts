@@ -1,10 +1,12 @@
+import { isDefined, isEmptyArray, isNotEmptyArray, isNumber } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 import { LoadingManager } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+import { goalProgress } from '../constant/goal-progress.constant.ts';
 import { organizerExit } from '../constant/organizer-exit.constant.ts';
 import { pitchTilt } from '../provider/pitch-tilt.provider.ts';
-import { chapterSpeed } from '../util/chapter-speed.util.ts';
+import { pitchPlayback } from '../util/pitch-playback.util.ts';
 
 import { pitch } from './pitch.runtime.ts';
 
@@ -12,53 +14,11 @@ interface MotionControls {
     readonly stage: HTMLElement;
     readonly button: HTMLButtonElement;
     readonly signal: AbortSignal;
-    readonly show: (value: number) => void;
+    readonly finish: () => void;
+    readonly show: (value: number, catchingUp?: boolean) => void;
 }
 
-function playback() {
-    let desired = 0;
-    let progress = 0;
-    let x = 0;
-    let y = 0;
-    let horizontal = 0;
-    let vertical = 0;
-    let last = 0;
-    let elapsed = 0;
-
-    const advance = (time: number) => {
-        const seconds = last === 0 ? 1 / 60 : Math.max(0, Math.min((time - last) / 1000, 0.12));
-        elapsed += seconds;
-        const ease = 1 - Math.exp(-10 * seconds);
-        const speed = chapterSpeed(progress);
-        const delta = Math.min(Math.max(speed, (Math.abs(desired - progress) - 1) * 5) * seconds, Math.abs(desired - progress) * ease);
-        progress += Math.sign(desired - progress) * delta;
-        x += (horizontal - x) * ease;
-        y += (vertical - y) * ease;
-        const moving = Math.abs(desired - progress) + Math.abs(horizontal - x) + Math.abs(vertical - y) > 0.001;
-        last = time;
-        if (!moving) {
-            progress = desired;
-        }
-        return { progress, x, y, elapsed, moving };
-    };
-    const seek = (value: number, resize: boolean) => {
-        desired = value;
-        if (resize || Math.abs(value - progress) > 2) {
-            progress = value;
-        }
-    };
-    const tilt = (wake: () => void) => (left: number, top: number) => {
-        if (Math.abs(horizontal - left) + Math.abs(vertical - top) < 0.003) {
-            return;
-        }
-        horizontal = left;
-        vertical = top;
-        wake();
-    };
-    return { advance, seek, tilt };
-}
-
-function loadOrganizer(signal: AbortSignal, view: ReturnType<typeof pitch>, ready: () => void) {
+function loadOrganizer({ signal, finish }: MotionControls, view: ReturnType<typeof pitch>, ready: () => void) {
     const manager = new LoadingManager();
     signal.addEventListener(
         'abort',
@@ -77,63 +37,112 @@ function loadOrganizer(signal: AbortSignal, view: ReturnType<typeof pitch>, read
                 ready();
             })
         ),
-        Effect.ignore
+        Effect.catchTag('OrganizerUnavailable', () => Effect.sync(finish))
     );
     Effect.runFork(load, { signal });
 }
 
+function showStill(stage: HTMLElement) {
+    stage.parentElement?.style.removeProperty('--pan');
+    stage.parentElement?.style.removeProperty('--rise');
+    delete stage.dataset.live;
+}
+
+function presenter(view: ReturnType<typeof pitch>, controls: MotionControls) {
+    const { stage } = controls;
+    let lastStop = -1;
+    let drawn = false;
+    return (state: ReturnType<ReturnType<typeof pitchPlayback>['advance']>, hasModel: boolean) => {
+        const { progress, x, y, elapsed, moving, awake } = state;
+        const animate = moving || (awake && (progress >= 3 || (progress < organizerExit && hasModel)));
+        const changed = lastStop !== progress;
+        if (changed) {
+            controls.show(progress, state.catchingUp);
+            lastStop = progress;
+        }
+        const live = hasModel || progress >= organizerExit;
+        if (!live) {
+            if (drawn) {
+                drawn = false;
+                showStill(stage);
+            }
+            return animate;
+        }
+        if (moving || changed || !drawn) {
+            stage.parentElement?.style.setProperty('--pan', `${-x * 16 + Math.sin(progress * 1.2) * 6}px`);
+            stage.parentElement?.style.setProperty('--rise', `${-y * 10 - progress * 3}px`);
+        }
+        view.draw(progress, [x, y], elapsed);
+        // Keep the still until the browser has had a frame to composite the full-size draw
+        if (drawn) {
+            if (!isDefined(stage.dataset.live)) {
+                stage.dataset.live = '';
+                controls.finish();
+            }
+        } else {
+            drawn = true;
+            return true;
+        }
+        return animate;
+    };
+}
+
 export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, controls: MotionControls) {
     const { stage, button, signal } = controls;
-    const clock = playback();
+    const clock = pitchPlayback();
     let frame = 0;
     let visible = true;
-    let lastPaint = -100;
-    let lastStop = -1;
     const mascot = stage.closest('#top')?.querySelector<HTMLImageElement>('img[data-rondo-mascot]') ?? null;
     const view = pitch(canvas, context, mascot);
+    const present = presenter(view, controls);
     let hasModel = false;
+    let needsResize = false;
+    // Poll, teams, shot trail, celebration and finally the hero
+    const warmup = [1, 3, 3.75, (goalProgress + 5) / 2, 0];
+    let heroPending = false;
     const render = (time: number) => {
         frame = 0;
         if (signal.aborted || document.hidden || !visible) {
             return;
         }
-        const { progress, x, y, elapsed, moving } = clock.advance(time);
-        const animate = moving || progress >= 3 || (progress < organizerExit && hasModel);
-        if (animate) {
+        if (needsResize) {
+            view.resize();
+            needsResize = false;
+        }
+        // Yield to scroll and input between uploads. The matching still stays visible
+        const position = warmup.shift();
+        if (isNumber(position)) {
+            view.prepare(position);
+            frame = requestAnimationFrame(render);
+            return;
+        }
+        // Upload late assets and restore the full frame in the same paint
+        if (heroPending && hasModel) {
+            heroPending = false;
+            view.prepare(0);
+        }
+        if (present(clock.advance(time), hasModel)) {
             frame = requestAnimationFrame(render);
         }
-        if (animate && !moving && time - lastPaint < 50 && progress === lastStop) {
-            return;
-        }
-        if (lastStop !== progress) {
-            controls.show(progress);
-            lastStop = progress;
-        }
-        const live = hasModel || progress >= organizerExit;
-        stage.toggleAttribute('data-live', live);
-        if (!live) {
-            return;
-        }
-        lastPaint = time;
-        stage.parentElement?.style.setProperty('--pan', `${-x * 16 + Math.sin(progress * 1.2) * 6}px`);
-        stage.parentElement?.style.setProperty('--rise', `${-y * 10 - progress * 3}px`);
-        view.draw(progress, [x, y], elapsed);
     };
     const wake = () => {
         if (visible && !document.hidden && frame === 0) {
             frame = requestAnimationFrame(render);
         }
     };
-    loadOrganizer(signal, view, () => {
-        hasModel = true;
+    const refreshHero = () => {
+        heroPending = isEmptyArray(warmup);
         wake();
+    };
+    loadOrganizer(controls, view, () => {
+        hasModel = true;
+        refreshHero();
     });
-    mascot?.addEventListener('load', wake, { once: true, signal });
+    mascot?.addEventListener('load', refreshHero, { once: true, signal });
     const observer = new IntersectionObserver(entries => {
         visible = entries.at(-1)?.isIntersecting ?? false;
         wake();
     });
-    stage.dataset.ready = '';
     observer.observe(stage.parentElement ?? stage);
     document.addEventListener('visibilitychange', wake, { signal });
     pitchTilt(button, clock.tilt(wake), signal);
@@ -141,18 +150,17 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         observer.disconnect();
         cancelAnimationFrame(frame);
         view.dispose();
-        stage.parentElement?.style.removeProperty('--pan');
-        stage.parentElement?.style.removeProperty('--rise');
-        delete stage.dataset.ready;
-        delete stage.dataset.live;
+        showStill(stage);
     });
     return (value: number, resize: boolean) => {
-        clock.seek(value, resize);
+        if (isNotEmptyArray(warmup)) {
+            controls.show(value);
+        }
+        clock.seek(value, resize || isNotEmptyArray(warmup) || !visible);
         if (resize) {
             cancelAnimationFrame(frame);
-            lastStop = -1;
-            view.resize();
-            render(performance.now());
+            needsResize = true;
+            frame = requestAnimationFrame(render);
         } else {
             wake();
         }

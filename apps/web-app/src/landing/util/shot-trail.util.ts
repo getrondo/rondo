@@ -15,7 +15,7 @@ export function shotTrail(group: Group) {
         );
         ribbon.frustumCulled = false;
         group.add(ribbon);
-        return ribbon;
+        return { ribbon, vertices: ribbon.geometry.getAttribute('position') };
     });
     return (progress: number) => {
         const strength =
@@ -23,22 +23,28 @@ export function shotTrail(group: Group) {
             MathUtils.smoothstep(progress, 3.86, 3.94) +
             MathUtils.smoothstep(progress, 4.06, 4.13) -
             MathUtils.smoothstep(progress, goalProgress, 4.96);
-        for (const [index, band] of bands.entries()) {
-            band.visible = strength > 0;
-            if (!band.visible) {
-                continue;
+        for (const { ribbon, vertices } of bands) {
+            ribbon.visible = strength > 0;
+            if (ribbon.visible) {
+                ribbon.material.opacity = strength * 0.87;
+                vertices.needsUpdate = true;
             }
-            band.material.opacity = strength * 0.87;
-            const vertices = band.geometry.getAttribute('position');
-            for (let step = 0; step <= count; step += 1) {
-                const t = step / count;
-                matchBall(point, progress - (0.11 + 0.146 * MathUtils.smoothstep(progress, 4.02, 4.57)) * (1 - t));
-                const width = 0.065 * Math.sqrt(t);
-                const y = point.y + width * (index - 1) + 0.064 * Math.sin(t * 7 - progress * 28) * (1 - t);
+        }
+        if (strength <= 0) {
+            return;
+        }
+        const duration = 0.11 + 0.146 * MathUtils.smoothstep(progress, 4.02, 4.57);
+        for (let step = 0; step <= count; step += 1) {
+            const t = step / count;
+            matchBall(point, progress - duration * (1 - t));
+            const width = 0.065 * Math.sqrt(t);
+            const center = point.y + 0.064 * Math.sin(t * 7 - progress * 28) * (1 - t);
+            let y = center - width;
+            for (const { vertices } of bands) {
                 vertices.setXYZ(step, point.x, y + width * 0.5, point.z);
                 vertices.setXYZ(step + count + 1, point.x, y - width * 0.5, point.z);
+                y += width;
             }
-            vertices.needsUpdate = true;
         }
     };
 }

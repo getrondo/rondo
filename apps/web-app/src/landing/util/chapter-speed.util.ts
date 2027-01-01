@@ -1,21 +1,12 @@
+import { smoothstep } from 'three/src/math/MathUtils.js';
+
 import { goalProgress } from '../constant/goal-progress.constant.ts';
 
-// Chapter units per second. A single swipe should give the pass as much time as the replay.
+// Ease into the substitution, save and shot so a single swipe leaves each action readable
 export function chapterSpeed(progress: number) {
-    if (progress < 1) {
-        return 0.93;
-    }
-    if (progress < 2) {
-        return 0.46;
-    }
-    if (progress < 3.25) {
-        return 0.83;
-    }
-    if (progress < goalProgress) {
-        return 0.32;
-    }
-    if (progress < 5) {
-        return 0.18;
-    }
-    return 0.43;
+    const substitution = smoothstep(progress, 1.09, 1.24) - smoothstep(progress, 1.84, 1.99);
+    const match = smoothstep(progress, 3.4, 3.55);
+    const counter = smoothstep(progress, 4, 4.15) - smoothstep(progress, 4.2, 4.34);
+    const rotation = smoothstep(progress, goalProgress, 5);
+    return 1.3 - 0.84 * substitution - 0.98 * match + 0.83 * counter + 0.11 * rotation;
 }

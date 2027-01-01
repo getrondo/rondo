@@ -58,7 +58,6 @@ function portrait(part: ReturnType<typeof footballerPart>, skin: string, index: 
         oval(ink, [0, 470, 218], [38, 12, 7]);
     }
 
-    // The undercut follows the back of the skull, leaving a clear brow in profile
     sweep(
         hair,
         [

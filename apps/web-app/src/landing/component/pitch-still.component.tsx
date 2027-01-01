@@ -11,6 +11,8 @@ export function PitchStill({ step }: { readonly step: number }) {
             width={1290}
             height={1001}
             preload={step === 0}
+            loading={step <= 1 ? 'eager' : 'lazy'}
+            decoding={step === 1 ? 'sync' : 'async'}
             unoptimized
             alt=""
         />

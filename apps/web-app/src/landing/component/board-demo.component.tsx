@@ -7,6 +7,7 @@ import { useState } from 'react';
 import board from '../../@generic/style/board.module.css';
 import styles from '../style/board-demo.module.css';
 import page from '../style/landing.module.css';
+import { reserveNumber } from '../util/reserve-number.util.ts';
 
 function SampleUnavailable() {
     return <output>Не вдалося завантажити табло. Онови сторінку, щоб спробувати ще раз.</output>;
@@ -43,7 +44,7 @@ export function BoardDemo() {
                 </span>
                 <h2>Запиши гол</h2>
                 <noscript>Щоб спробувати табло, увімкни JavaScript.</noscript>
-                <p>Торкнися Червоних, вибери №{count * 5 + 1} за гол і №2 за пас.</p>
+                <p>Торкнися Червоних, вибери №{reserveNumber(count)} за гол і №2 за пас.</p>
             </div>
             <div className={[board.board, styles.sample].join(' ')} data-demo-board="">
                 <fieldset className={[board.fields, styles.teams].join(' ')} aria-label="Кількість команд">
