@@ -11,6 +11,7 @@ import { landing } from '../../src/landing/constant/landing.constant.ts';
 it('lists only the public page and uses its canonical URL for sharing and installation', () => {
     const { alternates, openGraph, title, description } = landing.metadata;
     const home = alternates.canonical;
+    expect(home).toBe('https://rondo.im/');
     expect(sitemap()).toStrictEqual([{ url: home, alternates: { languages: { uk: home, 'x-default': home } } }]);
     expect(robots()).toMatchObject({ sitemap: new URL('/sitemap.xml', home).href, rules: { disallow: '/api/' } });
     expect(openGraph.url).toBe(home);
