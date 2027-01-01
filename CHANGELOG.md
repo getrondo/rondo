@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0](https://github.com/getrondo/rondo/compare/v1.2.1...v1.3.0) (2027-01-01)
+
+
+### Features
+
+* **bot:** invite helpers and sign up weekly players ([#199](https://github.com/getrondo/rondo/issues/199)) ([e2ee086](https://github.com/getrondo/rondo/commit/e2ee086051ad1f9d71e1e0109488eb597d58fec1))
+* **bot:** offer last year's result in the game post ([#203](https://github.com/getrondo/rondo/issues/203)) ([bbd7bb3](https://github.com/getrondo/rondo/commit/bbd7bb394a6d4257f7e38e39158befc6f987e77d))
+* **web-app:** bring a Telegram match to life on the landing page ([#204](https://github.com/getrondo/rondo/issues/204)) ([9767742](https://github.com/getrondo/rondo/commit/97677420ba6d755291114d12a5983e1c0ea73984))
+
 ## [1.2.1](https://github.com/getrondo/rondo/compare/v1.2.0...v1.2.1) (2027-01-01)
 
 
