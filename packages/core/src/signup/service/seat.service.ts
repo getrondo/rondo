@@ -1,4 +1,4 @@
-import { isDefined } from '@rnw-community/shared';
+import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import {
     PersonIdSchema,
     RecordSourceEnum,
@@ -138,7 +138,10 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
         });
 
         const setStatus = Effect.fn('SeatService.setStatus')(function* (
-            change: Pick<RosterChangeInterface, 'sessionId' | 'actorPersonId'> & { readonly role?: SignupRoleEnum },
+            change: Pick<RosterChangeInterface, 'sessionId' | 'actorPersonId'> & {
+                readonly role?: SignupRoleEnum;
+                readonly expectedVersion?: string;
+            },
             personId: PersonIdType,
             status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED
         ) {
@@ -147,6 +150,9 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
                 .from(signup)
                 .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, personId)));
 
+            if (isDefined(change.expectedVersion) && previous?.version !== change.expectedVersion) {
+                return null;
+            }
             // Keep the queue order on repeated yes votes. Another no still supersedes a manual change.
             const squad = !isDefined(previous) && status === SignupStatusEnum.OUT ? yield* squadService.unsigned(change.sessionId) : [];
             const role = change.role ?? previous?.role ?? squad.find(member => member.personId === personId)?.role ?? SignupRoleEnum.FIELD;
@@ -221,7 +227,32 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             );
             const signed = seated.filter(entry => entry.role === SignupRoleEnum.FIELD);
             const keepers = seated.filter(entry => entry.role === SignupRoleEnum.GK);
-            return { rows, signed, keepers, waiting: queueOf(rows) };
+            const known = new Set([...rows, ...squad].map(row => row.personId));
+            return { rows, signed, keepers, waiting: queueOf(rows), known };
+        });
+
+        // The caller holds the session lock and has excluded anyone already on the roster or in the queue
+        const seatFree = Effect.fn('SeatService.seatFree')(function* (
+            { id: sessionId, capacityMax }: Pick<typeof session.$inferSelect, 'id' | 'capacityMax'>,
+            current: Effect.Success<ReturnType<typeof players>>,
+            candidates: readonly PersonIdType[]
+        ) {
+            const available = isDefined(capacityMax) ? Math.max(0, capacityMax - current.signed.length) : candidates.length;
+            const status = SignupStatusEnum.IN;
+            const free = isEmptyArray(current.waiting) ? candidates.slice(0, available) : [];
+            if (isEmptyArray(free)) {
+                return new Map<PersonIdType, string>();
+            }
+            const stored = yield* db
+                .insert(signup)
+                .values(free.map(personId => ({ sessionId, personId, status })))
+                .returning({ signupId: signup.id, personId: signup.personId, version: signupVersion });
+            yield* db
+                .insert(signupEvent)
+                .values(stored.map(({ signupId, personId }) => ({ signupId, actorPersonId: personId, toStatus: status })));
+            yield* clearNoShows(sessionId, free);
+            yield* fill(sessionId, capacityMax);
+            return new Map(stored.map(row => [row.personId, row.version]));
         });
 
         const joinCandidates = Effect.fn('SeatService.joinCandidates')(function* (
@@ -252,7 +283,7 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             return rows.map(row => ({ personId: row.person_id, displayName: row.display_name }));
         });
 
-        return { players, setStatus, clearNoShows, taken, promotions, fill, lockSession, roster, joinCandidates };
+        return { players, seatFree, setStatus, clearNoShows, taken, promotions, fill, lockSession, roster, joinCandidates };
     })
 }) {
     static readonly layer = Layer.effect(SeatService, SeatService.make);

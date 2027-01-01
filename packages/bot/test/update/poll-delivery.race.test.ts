@@ -4,7 +4,6 @@ import { requiredId } from '@rondo/contracts/testing';
 import { SeatService, SessionDeletionService, failureOf } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
 import { adminState, DbService, processedUpdate, session, telegramPoll, venue } from '@rondo/db';
-import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Deferred from 'effect/Deferred';
@@ -17,34 +16,11 @@ import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { RaceMenuLayer } from '../@generic/layer/race-menu.layer.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
+import { holdReply } from '../@generic/util/hold-reply.util.ts';
 import { listGame } from '../@generic/util/list-game.util.ts';
 import { startUpdatesAt } from '../@generic/util/start-updates-at.util.ts';
 
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
-
-const holdReply = Effect.fn('Test.holdReply')(function* <Value, Failure, Requirements>(
-    method: string,
-    work: Effect.Effect<Value, Failure, Requirements>
-) {
-    const received = yield* Deferred.make<boolean>();
-    const resume = yield* Deferred.make<boolean>();
-    const fiber = yield* work.pipe(
-        Effect.updateService(TelegramService, telegram => ({
-            ...telegram,
-            call: (name, request, options) =>
-                telegram
-                    .call(name, request, options)
-                    .pipe(
-                        Effect.tap(() =>
-                            name === method ? Deferred.succeed(received, true).pipe(Effect.andThen(Deferred.await(resume))) : Effect.void
-                        )
-                    )
-        })),
-        Effect.forkChild
-    );
-    yield* Deferred.await(received);
-    return () => Deferred.succeed(resume, true).pipe(Effect.andThen(Fiber.join(fiber)));
-});
 
 const nextAdmin = Random.nextIntBetween(3_000_000, 3_900_000).pipe(Effect.tap(id => startUpdatesAt(id * 1000)));
 

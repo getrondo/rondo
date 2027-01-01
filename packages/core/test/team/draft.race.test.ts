@@ -1,7 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
 import { LocaleEnum, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
-import { requireStored, DbService, lineupDelivery, signup, teamDraft, LineupDeliveryStatusEnum } from '@rondo/db';
+import { requireStored, DbService, lineupDelivery, signup, teamDraft, telegramPoll, LineupDeliveryStatusEnum } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -14,6 +14,8 @@ import * as Random from 'effect/Random';
 import {
     TelegramAccountService,
     SignupService,
+    VoteService,
+    SeatService,
     LineupPlanService,
     LineupPublishService,
     TeamDraftService,
@@ -79,6 +81,57 @@ const plannedGame = Effect.fn('test.plannedGame')(function* (slug: string) {
 const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 
 layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team drafts on a real Postgres', it => {
+    it.effect.skipIf(withoutPostgres)('lets a vote finish while the team editor adds a guest', () =>
+        recordTelegram(function* () {
+            const db = yield* DbService;
+            const drafts = yield* TeamDraftService;
+            const seats = yield* SeatService;
+            const votes = yield* VoteService;
+            const signups = yield* SignupService;
+            const pair = Effect.fn('test.editorAndVote')(function* () {
+                const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
+                const game = yield* gameWithPlayers('editor-vote', base);
+                const { sessionId, communityId } = game;
+                const { row } = yield* drafts.open(communityId, sessionId, null);
+                yield* db
+                    .insert(telegramPoll)
+                    .values({ sessionId, pollId: sessionId, chatId: -BigInt(base), messageId: 1, options: ['in', 'out'] });
+                const editing = yield* Deferred.make<boolean>();
+                const voting = yield* Deferred.make<boolean>();
+                // Start each write only once both transactions hold their first row
+                const edit = drafts.change({ sessionId, version: row.version, key: 'guest', actorPersonId: null }, state =>
+                    Deferred.succeed(editing, true).pipe(
+                        Effect.andThen(Deferred.await(voting)),
+                        Effect.andThen(
+                            signups.addGuests({ ...game, actorPersonId: null }, { hostPersonId: null, count: 1, name: 'Guest' })
+                        ),
+                        Effect.as(state)
+                    )
+                );
+                const vote = db.transaction(() =>
+                    seats.lockSession(sessionId).pipe(
+                        Effect.andThen(Deferred.succeed(voting, true)),
+                        Effect.andThen(Deferred.await(editing)),
+                        Effect.andThen(
+                            votes.applyAnswer({
+                                pollId: sessionId,
+                                user: { id: BigInt(base + 12), firstName: 'Voter' },
+                                optionIds: [0]
+                            })
+                        )
+                    )
+                );
+                yield* Effect.all([edit, vote], { concurrency: 2 });
+                return yield* seats.taken(sessionId);
+            });
+            const counts = yield* Effect.all(
+                Array.from({ length: racers }, () => pair()),
+                { concurrency: 4 }
+            );
+            expect(counts).toEqual(Array.from({ length: racers }, () => 14));
+        })
+    );
+
     it.effect.skipIf(withoutPostgres)('lets one of two admins win a change of the same version and tells the other', () =>
         recordTelegram(function* () {
             const teamDraftService = yield* TeamDraftService;

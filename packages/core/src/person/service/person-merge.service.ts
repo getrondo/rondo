@@ -7,7 +7,19 @@ import {
     type CommunityIdType,
     type PersonIdType
 } from '@rondo/contracts';
-import { DbService, personAlias, aliasLink, community, gameEntry, person, telegramAccount } from '@rondo/db';
+import {
+    DbService,
+    personAlias,
+    aliasLink,
+    community,
+    gameEntry,
+    person,
+    telegramAccount,
+    signup,
+    SignupNoticeKindEnum,
+    signupNotice,
+    signupPreference
+} from '@rondo/db';
 import { and, eq, inArray, ne, isNotNull, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
@@ -77,6 +89,13 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
                 { id: input.communityId },
                 Effect.gen(function* () {
                     const people = [input.fromPersonId, input.intoPersonId];
+                    // Enrollment takes these locks before the person foreign keys. merge_person locks both people.
+                    yield* db
+                        .select({ id: signupPreference.id })
+                        .from(signupPreference)
+                        .where(inArray(signupPreference.personId, people))
+                        .orderBy(signupPreference.id)
+                        .for('update');
                     const accounts = yield* db.select().from(telegramAccount).where(inArray(telegramAccount.personId, people));
                     const confirmed = yield* db
                         .select({ id: personAlias.id })
@@ -130,12 +149,60 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
                     yield* db.execute(sql`delete from play_private.home_colour gone using play_private.home_colour kept
                 where gone.person_id = ${input.fromPersonId}::uuid and kept.person_id = ${input.intoPersonId}::uuid
                     and kept.activity_id = gone.activity_id`);
+                    // Moving a signup changes xmin. Only carry ownership across for untouched automatic seats.
+                    const automatic = yield* db
+                        .select({ id: signup.sessionId })
+                        .from(signup)
+                        .innerJoin(
+                            signupNotice,
+                            and(eq(signupNotice.sessionId, signup.sessionId), eq(signupNotice.personId, signup.personId))
+                        )
+                        .where(and(eq(signup.personId, input.fromPersonId), sql`${signup}.xmin::text = ${signupNotice.automaticVersion}`))
+                        .for('update', { of: signup });
+                    const owned = inArray(
+                        signupNotice.sessionId,
+                        automatic.map(row => row.id)
+                    );
+                    // An automatic seat still belongs to the account that received its skip button
+                    if (isNotEmptyArray(automatic)) {
+                        yield* db
+                            .delete(signupNotice)
+                            .where(
+                                and(
+                                    eq(signupNotice.personId, input.intoPersonId),
+                                    eq(signupNotice.kind, SignupNoticeKindEnum.WEEKLY),
+                                    owned
+                                )
+                            );
+                    }
+                    // Keep the destination account's consent and at most one answer per game
+                    yield* db.execute(sql`delete from comms.signup_notice gone using comms.signup_notice kept
+                        where gone.person_id = ${input.fromPersonId}::uuid and kept.person_id = ${input.intoPersonId}::uuid
+                        and (gone.session_id, gone.kind) = (kept.session_id, kept.kind)`);
+                    yield* db.execute(sql`delete from comms.signup_preference gone using comms.signup_preference kept
+                        where gone.person_id = ${input.fromPersonId}::uuid and kept.person_id = ${input.intoPersonId}::uuid
+                        and (gone.community_id, gone.weekday) = (kept.community_id, kept.weekday)`);
                     yield* db.execute(sql`select identity.merge_person(${input.fromPersonId}::uuid, ${input.intoPersonId}::uuid)`).pipe(
                         Effect.catchIf(
                             ({ cause }) => Cause.isCause(cause) && isMergeConflict(Cause.squash(cause)),
                             () => ActionFailedError.make({ failure: { code: 'records_conflict' } })
                         )
                     );
+                    if (isNotEmptyArray(automatic)) {
+                        yield* db
+                            .update(signupNotice)
+                            .set({ automaticVersion: sql`${signup}.xmin::text` })
+                            .from(signup)
+                            .where(
+                                and(
+                                    eq(signupNotice.personId, input.intoPersonId),
+                                    eq(signup.personId, signupNotice.personId),
+                                    eq(signup.sessionId, signupNotice.sessionId),
+                                    isNotNull(signupNotice.automaticVersion),
+                                    owned
+                                )
+                            );
+                    }
                     // The database function moves columns only, and an entry names its players in its body
                     const renamed = yield* db
                         .update(gameEntry)

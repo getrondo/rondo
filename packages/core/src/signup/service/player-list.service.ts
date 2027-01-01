@@ -15,14 +15,17 @@ import { CommunityService } from '../../community/service/community.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { listHeadline } from '../util/list-headline.util.ts';
+import { signupCounts } from '../util/signup-counts.util.ts';
 
 import { SeatService } from './seat.service.ts';
 import { SignupService } from './signup.service.ts';
+import { VoteService } from './vote.service.ts';
 
 const safeName = (name: string) => escapeHtml(name.replaceAll('@', '＠').replaceAll(/\s+/gu, ' ').trim());
 
 export class PlayerListService extends Context.Service<PlayerListService>()('@rondo/core/PlayerListService', {
     make: Effect.gen(function* () {
+        const votes = yield* VoteService;
         const gamePostService = yield* GamePostService;
         const seatService = yield* SeatService;
         const communityService = yield* CommunityService;
@@ -60,12 +63,15 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             const count = isRecruiting
                 ? `${{ uk: 'Хто грає', en: 'Players', de: 'Dabei' }[locale]} · ${taken}${limit}`
                 : `<b>${{ uk: 'Склад', en: 'Lineup', de: 'Aufstellung' }[locale]} · ${taken + keepers.length}</b>`;
+            const voted = new Set(isRecruiting && taken > 0 ? (yield* votes.signedUp(sessionId)).map(row => row.personId) : []);
+            const yes = field.filter(row => voted.has(row.personId)).length;
+            const explanation = isRecruiting && yes < taken ? [signupCounts(locale, yes, taken - yes)] : [];
             const names = [
                 ...(isNotEmptyArray(field) ? [field.map(nameOf).join(', ')] : []),
                 ...(isNotEmptyArray(keepers) ? [`🧤 ${keepers.map(nameOf).join(', ')}`] : [])
             ];
             const players = [
-                [...title, count],
+                [...title, count, ...explanation],
                 ...(isNotEmptyArray(names) ? [names] : []),
                 ...(isRecruiting && isNotEmptyArray(waiting)
                     ? [[`⏳ ${{ uk: 'Черга', en: 'Waitlist', de: 'Warteliste' }[locale]}: ${waiting.map(nameOf).join(', ')}`]]
@@ -118,9 +124,10 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             effect: Effect.Effect<Value, Failure, Requirements>
         ) {
             const lists = new Set<SessionIdType>();
-            const value = yield* effect.pipe(Effect.provideService(GamePostService.changedLists, lists));
+            const polls = new Set<SessionIdType>();
+            const value = yield* effect.pipe(Effect.provideService(GamePostService.changedLists, { lists, polls }));
 
-            return { value, lists };
+            return { value, lists, polls };
         });
 
         const refreshLists = Effect.fn('PlayerListService.refreshLists')(function* (lists: ReadonlySet<SessionIdType>) {

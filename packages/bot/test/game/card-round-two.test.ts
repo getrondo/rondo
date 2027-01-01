@@ -154,7 +154,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
             yield* db.update(session).set({ capacityMin: 12 }).where(eq(session.id, id));
             yield* admin.tap('📣 Повідомити про мінімум');
             expect(admin.screen().text).toContain('🏁 Мінімум: 12 гравців · бракує ще 8');
-            expect(admin.screen().text).toContain('Записались: <a');
+            expect(admin.screen().text).toContain('Записалися: <a');
             yield* db.update(session).set({ capacityMin: 13 }).where(eq(session.id, id));
             yield* admin.tap('✅ Надіслати в «Games»');
             expect(postsIn(-18_010)).toHaveLength(before);

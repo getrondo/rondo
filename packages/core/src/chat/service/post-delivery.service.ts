@@ -280,10 +280,10 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                     )
                 );
                 if (outcome === LineupDeliveryStatusEnum.SENT && !(yield* confirm)) {
-                    const lists = yield* GamePostService.changedLists;
+                    const changes = yield* GamePostService.changedLists;
                     // The approver's tap does not wait for a burst of votes
-                    yield* kind === GamePostKindEnum.LIST && isDefined(lists)
-                        ? Effect.sync(() => lists.add(sessionId))
+                    yield* kind === GamePostKindEnum.LIST && isDefined(changes)
+                        ? Effect.sync(() => changes.lists.add(sessionId))
                         : refreshPost(sessionId);
                 }
 

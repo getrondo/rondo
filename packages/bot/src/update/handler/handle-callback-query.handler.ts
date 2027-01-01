@@ -10,6 +10,7 @@ import { actionCallback } from '../../@generic/util/action-callback.util.ts';
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { parseMenuTap } from '../../@generic/util/parse-menu-tap.util.ts';
+import { signupCallback } from '../../@generic/util/signup-callback.util.ts';
 import { outcomeText } from '../../approval/screen/outcome-text.screen.ts';
 import { ApprovalService } from '../../approval/service/approval.service.ts';
 import { DecisionOutcomeService } from '../../approval/service/decision-outcome.service.ts';
@@ -18,6 +19,7 @@ import { GameListService } from '../../game/service/game-list.service.ts';
 import { handleRecordTap } from '../../record/handler/handle-record-tap.handler.ts';
 
 import { handleMenuCallback } from './handle-menu-callback.handler.ts';
+import { handleSignupTap } from './handle-signup-tap.handler.ts';
 
 const handleTap = Effect.fn('Bot.handleTap')(function* (query: CallbackQueryType, locale: LocaleEnum) {
     const { actionContextFor } = yield* ApprovalService;
@@ -38,6 +40,12 @@ const handleTap = Effect.fn('Bot.handleTap')(function* (query: CallbackQueryType
 
     if (query.data?.startsWith('r:') === true) {
         yield* handleRecordTap(query, locale);
+        return;
+    }
+
+    const signup = signupCallback.parse(query.data ?? '');
+    if (isDefined(signup) && query.message?.chat.type === 'private' && query.message.chat.id === query.from.id) {
+        yield* handleSignupTap(signup, locale, { chatId: query.from.id, messageId: query.message.message_id, queryId: query.id });
         return;
     }
 

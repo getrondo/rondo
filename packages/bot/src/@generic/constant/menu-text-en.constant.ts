@@ -1,8 +1,10 @@
 import { gameEditTextEn } from './game-edit-text-en.constant.ts';
 import { offerTextEn } from './offer-text-en.constant.ts';
+import { signupTextEn } from './signup-text-en.constant.ts';
 
 export const menuTextEn = {
     ...gameEditTextEn,
+    ...signupTextEn,
     ...offerTextEn,
     language: '🌐 Language',
     groupLanguage: '🌐 Language for all groups',

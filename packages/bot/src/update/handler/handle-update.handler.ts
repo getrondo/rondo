@@ -1,10 +1,9 @@
-import { isDefined } from '@rnw-community/shared';
-import { PlayerListService } from '@rondo/core';
+import { isDefined, isObject, isString, isNumber } from '@rnw-community/shared';
+import { PlayerListService, GamePostService } from '@rondo/core';
 import { type TelegramUpdateType, TelegramUpdateSchema } from '@rondo/telegram';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
@@ -13,6 +12,7 @@ import { noFollowUp } from '../../@generic/constant/no-follow-up.constant.ts';
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { handleGroupMessage } from '../../group/handler/handle-group-message.handler.ts';
 import { MembershipService } from '../../group/service/membership.service.ts';
+import { SignupDeliveryService } from '../../notice/service/signup-delivery.service.ts';
 import { UpdateFailedError } from '../error/update-failed.error.ts';
 import { UpdateLeaseService } from '../service/update-lease.service.ts';
 
@@ -48,10 +48,8 @@ const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
 
 // Names of fields only: the messages of the issues carry the values
 const updateShape = (payload: unknown, issue: SchemaIssue.Issue): { readonly kind: string; readonly path: string } => {
-    const kind = Predicate.isObject(payload) ? Object.keys(payload).find(key => key !== 'update_id' && /^[a-z_]{1,40}$/u.test(key)) : null;
-    const paths = issuesOf(issue).issues.map(entry =>
-        (entry.path ?? []).filter(part => Predicate.isString(part) || Predicate.isNumber(part))
-    );
+    const kind = isObject(payload) ? Object.keys(payload).find(key => key !== 'update_id' && /^[a-z_]{1,40}$/u.test(key)) : null;
+    const paths = issuesOf(issue).issues.map(entry => (entry.path ?? []).filter(part => isString(part) || isNumber(part)));
     const path = paths.find(entry => entry[0] === kind) ?? [];
 
     return { kind: isDefined(kind) ? kind : 'none', path: path.join('.') };
@@ -92,7 +90,15 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
     }
 
     const isGroupMessage = 'message' in update && update.message.chat.type !== 'private';
+    const { deliver } = yield* SignupDeliveryService;
     const { value, lists } = yield* playerListService.collect(route(update, claim.value)).pipe(
+        // Let the organizer see the confirmation first. A refusal can still change the group list
+        Effect.tap(changes =>
+            Effect.all(
+                Array.from(changes.polls, id => deliver(id)),
+                { concurrency: 1, discard: true }
+            ).pipe(Effect.provideService(GamePostService.changedLists, changes))
+        ),
         settleUpdate(claim.value),
         Effect.tapCause(cause => Effect.logError('update_failed', failureDetails(cause), { updateId: update.update_id })),
         Effect.catchCause(cause =>

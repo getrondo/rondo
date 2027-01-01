@@ -220,7 +220,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const reply = recorder.calls.at(-1);
 
             expect(modelCalls).toBe(before);
-            expect(String(reply?.payload.text)).toContain('Поки що я працюю з адміністраторами');
+            expect(String(reply?.payload.text)).toContain('Можу записувати тебе на гру');
         })
     );
 

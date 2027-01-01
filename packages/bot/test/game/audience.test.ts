@@ -134,7 +134,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
             yield* vote(9301, []);
             const mentions = [-4021, -4022].map(chatId => callsTo(chatId, 'sendMessage').at(-1)?.payload.text);
 
-            expect(card.text).toContain('Записались 2 з 2 · вільно 0');
+            expect(card.text).toContain('Записалися 2 з 2 · вільно 0');
             expect(choices).toEqual(['👤 Тільки мені', '«Games»', '«Second»', '✓ «Games» і «Second»', '⬅️ Назад']);
             expect(confirmation).toContain('Так буде в «Second»:');
             expect(refused.text).toContain('Telegram не прийняв');

@@ -19,13 +19,14 @@ import { previewOf } from '../util/preview-of.util.ts';
 import { PlayerListService } from './player-list.service.ts';
 import { PollTemplateService } from './poll-template.service.ts';
 import { SeatService } from './seat.service.ts';
+import { SignupNoticeService } from './signup-notice.service.ts';
 
-import type { ApprovalType } from '../../chat/type/approval.type.ts';
+type GroupWrite = Parameters<ChatService['Service']['write']>[0];
 
 interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements> {
     readonly communityId: CommunityIdType;
-    readonly group: Parameters<ChatService['Service']['write']>[0]['target'];
-    readonly approval: ApprovalType;
+    readonly group: GroupWrite['target'];
+    readonly approval: NonNullable<GroupWrite['approval']>;
     readonly note: string | null | undefined;
     readonly approvedSummary: string | null;
     readonly prepare: SessionIdType | Effect.Effect<SessionIdType, PrepareFailure, PrepareRequirements>;
@@ -37,6 +38,7 @@ interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, S
 export class PollService extends Context.Service<PollService>()('@rondo/core/PollService', {
     make: Effect.gen(function* () {
         const playerListService = yield* PlayerListService;
+        const notices = yield* SignupNoticeService;
         const seatService = yield* SeatService;
         const chatService = yield* ChatService;
         const db = yield* DbService;
@@ -52,7 +54,7 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
             const { group: target, approval } = input;
             const { chatId } = target;
             let sentMessage: number | null = null;
-            let isWritten = false;
+            const receipt = { written: false, seated: false };
 
             const uncertain = ActionFailedError.make({ failure: { code: 'result_uncertain' } });
             const claim = Effect.gen(function* () {
@@ -120,7 +122,7 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                 }
 
                 // Only the commit can have failed, and it may still go through
-                if (isWritten) {
+                if (receipt.written) {
                     return yield* uncertain;
                 }
 
@@ -178,9 +180,10 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                                 set: target,
                                 setWhere: isNull(gamePost.status)
                             });
+                        receipt.seated = yield* notices.seatWeekly(game);
                     }
                     yield* input.settle({ sessionId, messageId, pollId });
-                    isWritten = true;
+                    receipt.written = true;
                     return { sessionId, messageId };
                 });
                 const send = Effect.gen(function* () {
@@ -210,8 +213,14 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
             });
             const result = yield* Effect.uninterruptibleMask(deliver);
             if (chatId < 0n) {
+                const now = yield* DateTime.nowAsDate;
+                if (receipt.seated) {
+                    yield* notices
+                        .markWeekly(result.sessionId, now)
+                        .pipe(Effect.catchCause(cause => Effect.logWarning('weekly_draft_update_failed', causeCodes(cause))));
+                }
                 yield* playerListService
-                    .publishPost({ sessionId: result.sessionId, target, approval, now: yield* DateTime.nowAsDate })
+                    .publishPost({ sessionId: result.sessionId, target, approval, now })
                     .pipe(Effect.catchCause(cause => Effect.logWarning('[list] not published', causeCodes(cause))));
                 yield* chatService
                     .write({ target, approval, content: { _tag: 'pin', messageId: result.messageId } })
