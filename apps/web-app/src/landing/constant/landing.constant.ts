@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-const url = 'https://rondo-alpha.vercel.app/';
+const url = 'https://rondo.im/';
 const guide = 'https://github.com/getrondo/rondo/blob/main/docs/runbooks/add-bot-to-group.md#кроки-для-організатора';
 const name = 'Rondo';
 const title = `${name} | Telegram-бот для організації футбольних матчів`;
