@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { SessionIdSchema, type ActionIdType, type ActionSchema, type ActionFailureSchema, type LocaleEnum } from '@rondo/contracts';
-import { addMillis, ActionSummaryService, causeCodes, DecisionService, ProposalService } from '@rondo/core';
+import { addMillis, ActionSummaryService, causeCodes, DecisionService, ProposalService, GamePostService } from '@rondo/core';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
@@ -19,7 +19,6 @@ import { ApprovalService } from './approval.service.ts';
 
 import type { FailureTargetInterface } from '../../@generic/interface/failure-target.interface.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { ApprovalRequestType } from '../type/approval-request.type.ts';
 import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
 
 const waitingFor = (locale: LocaleEnum, actionId: ActionIdType, name: string) => ({
@@ -28,6 +27,7 @@ const waitingFor = (locale: LocaleEnum, actionId: ActionIdType, name: string) =>
 });
 
 const proposalTextLifetimeMs = 30 * 24 * 60 * 60_000;
+const hasPoll = Schema.is(Schema.Struct({ sessionId: SessionIdSchema, pollId: Schema.String }));
 const hasSession = Schema.is(Schema.Struct({ sessionId: SessionIdSchema }));
 
 export class DecisionOutcomeService extends Context.Service<DecisionOutcomeService>()('@rondo/bot/DecisionOutcomeService', {
@@ -91,6 +91,10 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                 .where(eq(pendingAction.id, actionId));
 
             const sessionId = hasSession(row?.result) ? row.result.sessionId : null;
+            if (outcome._tag === 'done' && hasPoll(row?.result)) {
+                const changes = yield* GamePostService.changedLists;
+                changes?.polls.add(row.result.sessionId);
+            }
             const approver = row?.approver;
             yield* offerAfter(outcome, row?.payload);
 
@@ -134,7 +138,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
         });
 
         const askApprover = Effect.fn('DecisionOutcomeService.askApprover')(function* (
-            request: ApprovalRequestType,
+            request: Parameters<typeof sendRequest>[0],
             locale: LocaleEnum,
             isRefresh = false
         ) {

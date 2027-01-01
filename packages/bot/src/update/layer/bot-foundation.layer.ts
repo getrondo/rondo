@@ -9,6 +9,7 @@ import { GameListService } from '../../game/service/game-list.service.ts';
 import { GroupMenuService } from '../../group/service/group-menu.service.ts';
 import { MembershipService } from '../../group/service/membership.service.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
+import { SignupDeliveryService } from '../../notice/service/signup-delivery.service.ts';
 import { RecordMenuService } from '../../record/service/record-menu.service.ts';
 import { RecordPostService } from '../../record/service/record-post.service.ts';
 import { UpdateLeaseService } from '../service/update-lease.service.ts';
@@ -24,6 +25,7 @@ const base = Layer.mergeAll(
 const delivery = Layer.mergeAll(GroupMenuService.layer, AdminNoticeService.layer, RecordMenuService.layer).pipe(Layer.provideMerge(base));
 
 export const BotFoundationLayer = Layer.mergeAll(
+    SignupDeliveryService.layer,
     ApprovalService.layer,
     GameListService.layer,
     MembershipService.layer,

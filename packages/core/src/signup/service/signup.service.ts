@@ -230,7 +230,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                         diff: { removed, promoted: promoted.map(({ personId }) => personId) }
                     });
 
-                    return { removed, promoted, version };
+                    return { removed, promoted, version: yield* requireStored(version) };
                 })
             );
         });

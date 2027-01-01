@@ -1,6 +1,18 @@
 import { isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { type CommunityIdType, type PersonIdType, AliasResolutionEnum, MembershipStatusEnum } from '@rondo/contracts';
-import { DbService, gamePost, homeColour, membership, person, personAlias, roleGrant, telegramAccount, GamePostKindEnum } from '@rondo/db';
+import {
+    DbService,
+    signupPreference,
+    signupNotice,
+    gamePost,
+    homeColour,
+    membership,
+    person,
+    personAlias,
+    roleGrant,
+    telegramAccount,
+    GamePostKindEnum
+} from '@rondo/db';
 import { and, inArray, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -43,7 +55,12 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
                 return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
             }
 
-            yield* erasureRepository.stopPublishing(communityId);
+            yield* db
+                .select({ id: signupPreference.id })
+                .from(signupPreference)
+                .where(sql`${signupPreference.personId} in ${mergedInto(personId)}`)
+                .orderBy(signupPreference.id)
+                .for('update');
             // Accounts before people, the order in which a live update locks them
             const accounts = yield* db
                 .select()
@@ -55,6 +72,12 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
                 .from(person)
                 .where(sql`${person.id} in ${mergedInto(personId)}`);
             const personIds = people.map(({ id }) => id);
+            yield* db
+                .update(membership)
+                .set({ status: MembershipStatusEnum.LEFT, leftAt: sql`coalesce(${membership.leftAt}, now())` })
+                .where(and(inArray(membership.personId, personIds), ne(membership.status, MembershipStatusEnum.REMOVED)));
+            yield* db.delete(signupPreference).where(inArray(signupPreference.personId, personIds));
+            yield* erasureRepository.stopPublishing(communityId);
             yield* gamePostService.markStale(
                 sql`${gamePost.sessionId} in (select game.id from scheduling.session game where game.community_id = ${communityId}::uuid
                     or game.community_id in (select community_id from org.membership where person_id = any(${sql.param(personIds)}::uuid[])))`,
@@ -104,12 +127,9 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
                 ...authors,
                 ...nicknames.map(({ alias }) => alias)
             ]);
+            yield* db.delete(signupNotice).where(inArray(signupNotice.personId, personIds));
             yield* db.delete(homeColour).where(inArray(homeColour.personId, personIds));
             yield* db.delete(roleGrant).where(inArray(roleGrant.personId, personIds));
-            yield* db
-                .update(membership)
-                .set({ status: MembershipStatusEnum.LEFT, leftAt: sql`coalesce(${membership.leftAt}, now())` })
-                .where(and(inArray(membership.personId, personIds), ne(membership.status, MembershipStatusEnum.REMOVED)));
             const erased = {
                 people: people.length,
                 accounts: accounts.length,

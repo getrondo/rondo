@@ -2,6 +2,7 @@ import { isDefined, isNotEmptyArray, isString } from '@rnw-community/shared';
 import { type SessionIdType, type LocaleEnum, SessionStatusEnum } from '@rondo/contracts';
 import {
     canChangeFields,
+    SignupNoticeService,
     toShortId,
     type SessionViewInterface,
     formatSessionLabel,
@@ -47,6 +48,7 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
     make: Effect.gen(function* () {
         const sessionService = yield* SessionService;
         const seatService = yield* SeatService;
+        const helpers = yield* SignupNoticeService;
         const sessionDeletionService = yield* SessionDeletionService;
         const pollAudienceService = yield* PollAudienceService;
         const squadService = yield* SquadService;
@@ -139,7 +141,9 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
                 teamCount: stored.length,
                 hasStarted: !canChangeFields(game, user.now)
             });
-            return gameCardScreen({ user, game, ...roster, result, state, audience, header, signedLine, recording, isUpcoming });
+            const helperCount = yield* helpers.candidates(game, user.now, { adminId: user.tgUserId, roster });
+            const data = { user, game, ...roster, result, state, audience, header, signedLine, recording, isUpcoming };
+            return gameCardScreen({ ...data, helperCount });
         });
 
         const gamesScreen = Effect.fn('GameListService.gamesScreen')(function* (user: MenuUserInterface, listOnly?: boolean) {

@@ -7,6 +7,7 @@ import {
     addDays,
     CommunityService,
     AccessService,
+    SignupPreferenceService,
     GroupSettingsService
 } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
@@ -21,6 +22,7 @@ import { groupCallback } from '../../@generic/util/group-callback.util.ts';
 import { languageButton } from '../../@generic/util/language-button.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
+import { signupCallback } from '../../@generic/util/signup-callback.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { buttonWidth } from '../constant/button-width.constant.ts';
 
@@ -38,6 +40,12 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
         const communityService = yield* CommunityService;
         const groupSettingsService = yield* GroupSettingsService;
 
+        const preferences = yield* SignupPreferenceService;
+        const settingsRow = Effect.fn('HomeService.settingsRow')(function* ({ locale, tgUserId }: MenuUserInterface) {
+            const me = { text: menuText(locale, 'signupPersonal'), callback_data: signupCallback.open() };
+            const member = yield* preferences.member(tgUserId);
+            return [...(isDefined(member) ? [me] : []), languageButton(locale)];
+        });
         const { signedUpLine, upcomingGames } = yield* GameListService;
 
         const nextGameLine = Effect.fn('HomeService.nextGameLine')(function* (
@@ -79,7 +87,7 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
                 keyboard: [
                     [{ text: menuText(user.locale, 'newGame'), callback_data: menuCallback.build('ng') }, ...games],
                     ...(yield* resumeRow(user)),
-                    [languageButton(user.locale)]
+                    yield* settingsRow(user)
                 ]
             } satisfies ScreenInterface;
         });
@@ -120,7 +128,7 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
                         ? [[{ text: menuText(user.locale, 'groupsButton'), callback_data: groupCallback.build('a') }]]
                         : []),
                     ...(yield* resumeRow(user)),
-                    [languageButton(user.locale)]
+                    yield* settingsRow(user)
                 ]
             } satisfies ScreenInterface;
         });

@@ -12,6 +12,7 @@ import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { paddedColours } from '../../@generic/util/padded-colours.util.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { freshState } from '../util/fresh-state.util.ts';
+import { markRosterChanged as markChanged } from '../util/mark-roster-changed.util.ts';
 import { seededState } from '../util/seeded-state.util.ts';
 import { syncDraft } from '../util/sync-draft.util.ts';
 import { syncRoster } from '../util/sync-roster.util.ts';
@@ -265,7 +266,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
         });
 
         const markRosterChanged = Effect.fn('TeamDraftService.markRosterChanged')(function* (sessionId: SessionIdType, now: Date) {
-            yield* db.update(teamDraft).set({ changedAt: now }).where(eq(teamDraft.sessionId, sessionId));
+            yield* markChanged(db, sessionId, now);
         });
 
         // Someone joined or left since the screen was drawn, or a newcomer is not placed yet: the admin sees the change first

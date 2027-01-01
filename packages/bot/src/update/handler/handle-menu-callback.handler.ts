@@ -6,7 +6,6 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { languageScreen } from '../../@generic/screen/language.screen.ts';
-import { memberScreen } from '../../@generic/screen/member.screen.ts';
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { isLocale } from '../../@generic/type-guard/is-locale.type-guard.ts';
 import { failureText } from '../../@generic/util/failure-text.util.ts';
@@ -15,6 +14,7 @@ import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { HomeService } from '../../game/service/home.service.ts';
+import { SignupDeliveryService } from '../../notice/service/signup-delivery.service.ts';
 
 import { handleMenuTap } from './handle-menu-tap.handler.ts';
 import { registerCommands } from './register-commands.handler.ts';
@@ -62,7 +62,10 @@ export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* 
         }
 
         yield* telegramAccountService.chooseLanguage(BigInt(query.from.id), choice);
-        const screen = Option.isSome(user) ? yield* homeScreen({ ...user.value, locale: choice }) : memberScreen(choice);
+        const { greeting } = yield* SignupDeliveryService;
+        const screen = Option.isSome(user)
+            ? yield* homeScreen({ ...user.value, locale: choice })
+            : yield* greeting(BigInt(query.from.id), choice);
         yield* showScreen(chatId, messageId, screen);
         yield* answer();
         yield* registerCommands(chatId, choice, Option.isSome(user));

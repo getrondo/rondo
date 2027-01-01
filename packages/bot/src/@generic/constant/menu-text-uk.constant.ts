@@ -1,8 +1,10 @@
 import { gameEditTextUk } from './game-edit-text-uk.constant.ts';
 import { offerTextUk } from './offer-text-uk.constant.ts';
+import { signupTextUk } from './signup-text-uk.constant.ts';
 
 export const menuTextUk = {
     ...gameEditTextUk,
+    ...signupTextUk,
     ...offerTextUk,
     language: '🌐 Мова',
     groupLanguage: '🌐 Мова всіх груп',
@@ -10,8 +12,8 @@ export const menuTextUk = {
     groupLanguagePicker: '🌐 Мова всіх груп\nДля нових дописів.',
     home: '🏠 <b>Rondo</b> · {name}',
     nextGame: 'Наступна гра',
-    signedUp: 'записались {count}',
-    signedUpOf: 'записались {count} з {max}',
+    signedUp: 'записалися {count}',
+    signedUpOf: 'записалися {count} з {max}',
     noGames: 'Попереду ігор немає.',
     newGame: '➕ Нова гра',
     games: '📅 Ігри',

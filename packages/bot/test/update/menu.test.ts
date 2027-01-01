@@ -156,7 +156,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
             const commands = recorder.calls.findLast(call => call.method === 'setMyCommands')?.payload;
             yield* stranger.type('/start');
 
-            expect(home.text).toContain('Наступна гра: <b>Пт 27.11 19:00 · North Arena</b>, записались 0 з 22');
+            expect(home.text).toContain('Наступна гра: <b>Пт 27.11 19:00 · North Arena</b>, записалися 0 з 22');
             expect(home.buttons.flat()).toHaveLength(4);
             expect(start.text).toBe(
                 'Привіт, Admin 301. Зберемо гру за пару дотиків. Спершу покажу опитування, без твого ✅ нічого не надішлю.'

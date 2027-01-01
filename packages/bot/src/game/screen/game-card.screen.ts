@@ -2,6 +2,7 @@ import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
 import { quoted, countOf, minimumLine, minimumOf, isClosed, formatSessionLabel, type SessionViewInterface } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
+import { signupScreen } from '../../@generic/screen/signup.screen.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { quotedTitles } from '../../@generic/util/quoted-titles.util.ts';
@@ -75,6 +76,7 @@ const countLine = ({
 };
 
 export const gameCardScreen = ({
+    helperCount = 0,
     user,
     game,
     signed,
@@ -89,6 +91,7 @@ export const gameCardScreen = ({
     isUpcoming
 }: {
     readonly isUpcoming: boolean;
+    readonly helperCount?: number;
     readonly user: MenuUserInterface;
     readonly game: SessionViewInterface;
     readonly signed: Names;
@@ -145,6 +148,7 @@ export const gameCardScreen = ({
         keyboard: isDefined(result)
             ? [...result.rows.slice(0, -1), ...recording, ...result.rows.slice(-1)]
             : [
+                  ...(helperCount > 0 ? [[signupScreen.ask(user.locale, game.id, { count: helperCount, card: true })]] : []),
                   ...(isUpcoming ? actionRows(user, game, { ...state, recording }) : []),
                   navRow(user.locale, menuCallback.build('ga'), isUpcoming ? 'allGames' : 'back')
               ]

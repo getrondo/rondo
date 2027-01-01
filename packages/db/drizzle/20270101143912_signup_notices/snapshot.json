@@ -1,0 +1,873 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "04e80ed2-c02f-4981-b96f-67338788aa94",
+  "prevIds": [
+    "27dac36d-20f8-47cb-a077-28cfdf659815"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_notice"
+      ],
+      "writes": [
+        "s|tbl|comms.signup_notice",
+        "n|tbl|comms.signup_notice",
+        "e|tbl|comms.signup_notice",
+        "n|rel|comms.signup_notice",
+        "n|type|comms.signup_notice",
+        "n|rel|comms.signup_notice_pkey"
+      ],
+      "reads": [
+        "n|sch|comms"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_preference"
+      ],
+      "writes": [
+        "s|tbl|comms.signup_preference",
+        "n|tbl|comms.signup_preference",
+        "e|tbl|comms.signup_preference",
+        "n|rel|comms.signup_preference",
+        "n|type|comms.signup_preference",
+        "n|rel|comms.signup_preference_pkey"
+      ],
+      "reads": [
+        "n|sch|comms"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "comms",
+        "signup_notice",
+        "signup_notice_prompt_uq"
+      ],
+      "writes": [
+        "s|idx|comms.signup_notice_prompt_uq",
+        "n|idx|comms.signup_notice_prompt_uq",
+        "e|idx|comms.signup_notice_prompt_uq",
+        "n|rel|comms.signup_notice_prompt_uq"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_notice",
+        "n|sch|comms",
+        "n|col|comms.signup_notice.session_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "comms",
+        "signup_notice",
+        "signup_notice_person_idx"
+      ],
+      "writes": [
+        "s|idx|comms.signup_notice_person_idx",
+        "n|idx|comms.signup_notice_person_idx",
+        "e|idx|comms.signup_notice_person_idx",
+        "n|rel|comms.signup_notice_person_idx"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_notice",
+        "n|sch|comms",
+        "n|col|comms.signup_notice.person_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "comms",
+        "signup_notice",
+        "signup_notice_preference_idx"
+      ],
+      "writes": [
+        "s|idx|comms.signup_notice_preference_idx",
+        "n|idx|comms.signup_notice_preference_idx",
+        "e|idx|comms.signup_notice_preference_idx",
+        "n|rel|comms.signup_notice_preference_idx"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_notice",
+        "n|sch|comms",
+        "n|col|comms.signup_notice.preference_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "comms",
+        "signup_preference",
+        "signup_preference_person_idx"
+      ],
+      "writes": [
+        "s|idx|comms.signup_preference_person_idx",
+        "n|idx|comms.signup_preference_person_idx",
+        "e|idx|comms.signup_preference_person_idx",
+        "n|rel|comms.signup_preference_person_idx"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_preference",
+        "n|sch|comms",
+        "n|col|comms.signup_preference.person_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "comms",
+        "signup_preference",
+        "signup_preference_slot_uq"
+      ],
+      "writes": [
+        "s|idx|comms.signup_preference_slot_uq",
+        "n|idx|comms.signup_preference_slot_uq",
+        "e|idx|comms.signup_preference_slot_uq",
+        "n|rel|comms.signup_preference_slot_uq"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_preference",
+        "n|sch|comms",
+        "n|col|comms.signup_preference.community_id",
+        "n|col|comms.signup_preference.weekday",
+        "n|col|comms.signup_preference.person_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_notice"
+      ],
+      "writes": [
+        "s|fk|comms.signup_notice.signup_notice_session_id_session_id_fkey",
+        "n|fk|comms.signup_notice.signup_notice_session_id_session_id_fkey",
+        "e|fk|comms.signup_notice.signup_notice_session_id_session_id_fkey",
+        "n|con|comms.signup_notice.signup_notice_session_id_session_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_notice",
+        "n|sch|comms",
+        "n|tbl|scheduling.session",
+        "n|sch|scheduling",
+        "n|col|comms.signup_notice.session_id",
+        "n|col|scheduling.session.id",
+        "e|uniqueness|scheduling.session.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_notice"
+      ],
+      "writes": [
+        "s|fk|comms.signup_notice.signup_notice_person_id_person_id_fkey",
+        "n|fk|comms.signup_notice.signup_notice_person_id_person_id_fkey",
+        "e|fk|comms.signup_notice.signup_notice_person_id_person_id_fkey",
+        "n|con|comms.signup_notice.signup_notice_person_id_person_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_notice",
+        "n|sch|comms",
+        "n|tbl|identity.person",
+        "n|sch|identity",
+        "n|col|comms.signup_notice.person_id",
+        "n|col|identity.person.id",
+        "e|uniqueness|identity.person.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_notice"
+      ],
+      "writes": [
+        "s|fk|comms.signup_notice.signup_notice_preference_id_signup_preference_id_fkey",
+        "n|fk|comms.signup_notice.signup_notice_preference_id_signup_preference_id_fkey",
+        "e|fk|comms.signup_notice.signup_notice_preference_id_signup_preference_id_fkey",
+        "n|con|comms.signup_notice.signup_notice_preference_id_signup_preference_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_notice",
+        "n|sch|comms",
+        "n|tbl|comms.signup_preference",
+        "n|sch|comms",
+        "n|col|comms.signup_notice.preference_id",
+        "n|col|comms.signup_preference.id",
+        "e|uniqueness|comms.signup_preference.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_preference"
+      ],
+      "writes": [
+        "s|fk|comms.signup_preference.signup_preference_community_id_community_id_fkey",
+        "n|fk|comms.signup_preference.signup_preference_community_id_community_id_fkey",
+        "e|fk|comms.signup_preference.signup_preference_community_id_community_id_fkey",
+        "n|con|comms.signup_preference.signup_preference_community_id_community_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_preference",
+        "n|sch|comms",
+        "n|tbl|org.community",
+        "n|sch|org",
+        "n|col|comms.signup_preference.community_id",
+        "n|col|org.community.id",
+        "e|uniqueness|org.community.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "comms",
+        "signup_preference"
+      ],
+      "writes": [
+        "s|fk|comms.signup_preference.signup_preference_person_id_person_id_fkey",
+        "n|fk|comms.signup_preference.signup_preference_person_id_person_id_fkey",
+        "e|fk|comms.signup_preference.signup_preference_person_id_person_id_fkey",
+        "n|con|comms.signup_preference.signup_preference_person_id_person_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|comms.signup_preference",
+        "n|sch|comms",
+        "n|tbl|identity.person",
+        "n|sch|identity",
+        "n|col|comms.signup_preference.person_id",
+        "n|col|identity.person.id",
+        "e|uniqueness|identity.person.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "name": "signup_notice",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "name": "signup_preference",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "person_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "preference_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "tg_user_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "starts_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "poll_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "claimed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "retired",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "refused",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "message_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "answered_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "automatic_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "skipped",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "community_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "person_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "tg_user_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "enabled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "weekday",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_prompt_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"kind\" = 'prompt'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_person_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "person_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_preference_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "preference_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "signup_preference_person_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "person_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "signup_preference_slot_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "community_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "weekday",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "person_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_session_id_session_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "session_id"
+        ],
+        "schemaTo": "scheduling",
+        "tableTo": "session",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_person_id_person_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "person_id"
+        ],
+        "schemaTo": "identity",
+        "tableTo": "person",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_preference_id_signup_preference_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "preference_id"
+        ],
+        "schemaTo": "comms",
+        "tableTo": "signup_preference",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "signup_preference_community_id_community_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "community_id"
+        ],
+        "schemaTo": "org",
+        "tableTo": "community",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "signup_preference_person_id_person_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "person_id"
+        ],
+        "schemaTo": "identity",
+        "tableTo": "person",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_notice",
+        "name": "signup_notice_pkey",
+        "columns": [
+          "session_id",
+          "kind",
+          "person_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "signup_preference_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "signup_preference",
+        "name": "signup_preference_weekday_ck",
+        "value": "\"weekday\" between -1 and 6",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -18,7 +18,12 @@ import { firstListDue } from '../util/first-list-due.util.ts';
 
 import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 
-const changedLists = Context.Reference<Set<SessionIdType> | null>('@rondo/core/ChangedLists', { defaultValue: () => null });
+interface UpdatePosts {
+    readonly lists: Set<SessionIdType>;
+    readonly polls: Set<SessionIdType>;
+}
+
+const changedLists = Context.Reference<UpdatePosts | null>('@rondo/core/ChangedLists', { defaultValue: () => null });
 
 export class GamePostService extends Context.Service<GamePostService>()('@rondo/core/GamePostService', {
     make: Effect.gen(function* () {
@@ -50,10 +55,10 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
                     )
                 )
                 .returning({ id: gamePost.sessionId, kind: gamePost.kind });
-            const lists = yield* changedLists;
+            const changes = yield* changedLists;
             for (const row of changed) {
                 if (row.kind === GamePostKindEnum.LIST) {
-                    lists?.add(row.id);
+                    changes?.lists.add(row.id);
                 }
             }
         });

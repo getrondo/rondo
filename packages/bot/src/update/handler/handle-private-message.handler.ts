@@ -6,11 +6,11 @@ import * as Option from 'effect/Option';
 import { noFollowUp } from '../../@generic/constant/no-follow-up.constant.ts';
 import { toTelegramUser } from '../../@generic/mapper/to-telegram-user.mapper.ts';
 import { languageScreen } from '../../@generic/screen/language.screen.ts';
-import { memberScreen } from '../../@generic/screen/member.screen.ts';
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
+import { SignupDeliveryService } from '../../notice/service/signup-delivery.service.ts';
 import { TeamEntryService } from '../../team/service/team-entry.service.ts';
 import { decodeReply } from '../util/decode-reply.util.ts';
 
@@ -64,7 +64,9 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
     });
 
     if (Option.isNone(user)) {
-        yield* showScreen(message.chat.id, null, memberScreen(locale));
+        const { greeting } = yield* SignupDeliveryService;
+        const screen = yield* greeting(BigInt(sender.id), locale);
+        yield* showScreen(message.chat.id, null, screen);
         if (isDefined(command)) {
             yield* registerCommands(message.chat.id, locale, false);
         }
