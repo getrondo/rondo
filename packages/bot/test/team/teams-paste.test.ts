@@ -2,7 +2,7 @@ import { layer, expect } from '@effect/vitest';
 import { MembershipStatusEnum, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService, SignupService } from '@rondo/core';
-import { DbService, session, signup } from '@rondo/db';
+import { DbService, processedUpdate, session, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -53,6 +53,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             yield* openEditor(admin);
             yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* admin.type('Andriy +1');
+            const receipts = yield* db.select().from(processedUpdate).where(eq(processedUpdate.guestSessionId, sessionId));
+
+            expect(receipts).toEqual([]);
+            expect(yield* guestSignups(sessionId)).toEqual([]);
 
             expect(admin.screen().text).toContain('⚠️ Гра вже завершена або скасована, нічого не надіслано.');
             expect(admin.screen().text).toContain('✏️ <b>Склади');

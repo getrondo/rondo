@@ -1,4 +1,4 @@
-import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
+import { isDefined } from '@rnw-community/shared';
 import { addMillis, requestLeaseMs } from '@rondo/core';
 import { DbService, processedUpdate } from '@rondo/db';
 import { TelegramApiError, TelegramService } from '@rondo/telegram';
@@ -22,7 +22,7 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
 
         const claimUpdate = Effect.fn('UpdateLeaseService.claimUpdate')(function* (updateId: number) {
             const at = yield* DateTime.nowAsDate;
-            const rows = yield* db
+            const [claimed] = yield* db
                 .insert(processedUpdate)
                 .values({ updateId, at })
                 .onConflictDoUpdate({
@@ -32,10 +32,10 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                 and ${lt(processedUpdate.attempts, maxAttempts)}
                 and ${lte(processedUpdate.at, addMillis(at, -requestLeaseMs))}`
                 })
-                .returning({ updateId: processedUpdate.updateId });
+                .returning({ guestSessionId: processedUpdate.guestSessionId });
 
-            if (isNotEmptyArray(rows)) {
-                return true;
+            if (isDefined(claimed)) {
+                return yield* Effect.succeedSome(claimed);
             }
 
             const [running] = yield* db
@@ -50,7 +50,7 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                     )
                 );
 
-            return isDefined(running) ? yield* UpdateInProgressError.make({ updateId }) : false;
+            return yield* isDefined(running) ? UpdateInProgressError.make({ updateId }) : Effect.succeedNone;
         });
 
         // A replay after a lost Telegram answer could send a second copy

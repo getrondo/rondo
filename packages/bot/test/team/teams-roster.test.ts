@@ -7,12 +7,13 @@ import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
+import { teamsCallback } from '../../src/@generic/util/teams-callback.util.ts';
+import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
-import { deliver } from '../@generic/util/deliver.util.ts';
 import { draftTeams } from '../@generic/util/draft-teams.util.ts';
 import { openEditor } from '../@generic/util/open-editor.util.ts';
 import { playerData } from '../@generic/util/player-data.util.ts';
@@ -70,14 +71,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
     it.effect('reopens the editor only for the message whose guests were saved before a refused reply', () =>
         recordTelegram(function* ({ recorder }) {
-            const from = adminNumbered(3874);
-            const { sessionId } = yield* teamsGame('teams-retry-input', { groupChatId: -3874, adminId: from.id, players: 12 });
-            const admin = conversation(recorder, from);
+            const { sessionId } = yield* teamsGame('teams-retry-input', { groupChatId: -3874, adminId: 3874, players: 12 });
+            const admin = conversation(recorder, 3874);
             yield* openEditor(admin);
-            const chat = { id: from.id, type: 'private' as const, first_name: from.first_name };
-            const input = { update_id: 387_401, message: { from, chat, date: 0, message_id: 19, text: 'Bohdan +2' } };
+            const editor = admin.screen();
+            const input = admin.type('Bohdan +2');
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
-            const failed = yield* Effect.exit(deliver(input));
+            const failed = yield* Effect.exit(input);
             recorder.failures.delete('sendMessage');
             expect(failed._tag).toBe('Failure');
             expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(2);
@@ -85,13 +85,39 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const before = recorder.calls.length;
             yield* admin.type('Bohdan +2');
             expect(recorder.calls.slice(before).some(call => call.method === 'sendChatAction')).toBe(true);
+            yield* admin.tapOn(editor, 'Bohdan');
             const retry = recorder.calls.length;
-            yield* deliver(input);
+            yield* input;
 
             expect(recorder.calls.slice(retry).map(call => call.method)).toEqual(['sendMessage']);
             expect(admin.labels().flat()).toContain('Bohdan +2');
             expect(admin.labels().flat()).toContain('🔀 Перемішати');
             expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(2);
+        })
+    );
+
+    it.effect('reopens the original game after a named guest was saved and the admin opened another editor', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId, communityId } = yield* teamsGame('teams-guest-switch', { groupChatId: -3875, adminId: 3875, players: 8 });
+            const other = requiredId((yield* seasonFixture.gamesOn(communityId, '2026-11-20'))[0]?.id);
+            const admin = conversation(recorder, 3875);
+            yield* openEditor(admin);
+            yield* admin.tap('➕ Хтось прийшов');
+            yield* admin.tap('✍️ Інший');
+            const input = admin.type('Max');
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
+            const failed = yield* Effect.exit(input);
+            recorder.failures.delete('sendMessage');
+            expect(failed._tag).toBe('Failure');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(1);
+
+            yield* admin.press(teamsCallback.build({ sessionId: other, version: 0, page: 0 }, 'e'));
+            expect(teamsCallback.parse(buttonData(admin.screen(), '🔀 Перемішати'))?.sessionId).toBe(other);
+            yield* input;
+
+            expect(teamsCallback.parse(buttonData(admin.screen(), 'Max'))?.sessionId).toBe(sessionId);
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(1);
+            expect((yield* seats(other)).filter(seat => seat.isGuest)).toEqual([]);
         })
     );
 

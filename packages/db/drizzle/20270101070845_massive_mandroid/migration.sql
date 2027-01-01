@@ -1,0 +1,1 @@
+ALTER TABLE "comms"."processed_update" ADD COLUMN "guest_session_id" uuid;

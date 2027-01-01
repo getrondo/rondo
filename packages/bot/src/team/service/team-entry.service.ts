@@ -14,8 +14,9 @@ import {
     playersOf,
     isSameName
 } from '@rondo/core';
-import { DbService } from '@rondo/db';
+import { DbService, processedUpdate, requireStored } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
+import { and, eq, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -35,7 +36,7 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 interface TypedTeams {
     readonly draft: typeof DraftSchema.cases.teams.Type;
     readonly revision: number;
-    readonly inputMessageId: number;
+    readonly updateId: number;
 }
 
 const hostWithGuests = /^(?<name>[^\n+]*[^\s+])\s*\+\s*(?<count>[1-9])$/u;
@@ -69,6 +70,27 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             );
         });
 
+        const claimTyped = Effect.fn('TeamEntryService.claimTyped')(function* (user: MenuUserInterface, row: TypedTeams) {
+            const claimed = yield* dialogService.consume(user, row.revision);
+            if (Option.isNone(claimed)) {
+                return false;
+            }
+
+            // Match paste taps and guest buttons: lock the draft before changing the roster
+            yield* teamDraftService.lockedVersion(row.draft.sessionId);
+
+            return true;
+        });
+
+        const saveReceipt = Effect.fn('TeamEntryService.saveReceipt')(function* ({ updateId, draft }: TypedTeams) {
+            const [receipt] = yield* db
+                .update(processedUpdate)
+                .set({ guestSessionId: draft.sessionId })
+                .where(and(eq(processedUpdate.updateId, updateId), isNull(processedUpdate.guestSessionId)))
+                .returning({ updateId: processedUpdate.updateId });
+            yield* requireStored(receipt);
+        });
+
         const addTypedGuests = Effect.fn('TeamEntryService.addTypedGuests')(
             function* ({
                 user,
@@ -80,13 +102,10 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
                 readonly guest: Parameters<SignupService['Service']['addGuests']>[1];
             }) {
                 const { sessionId } = row.draft;
-                const claimed = yield* dialogService.consume(user, row.revision, row.inputMessageId);
-                if (Option.isNone(claimed)) {
+                if (!(yield* claimTyped(user, row))) {
                     return false;
                 }
 
-                // Lock the draft before the roster, in the same order as a guest button
-                yield* teamDraftService.lockedVersion(sessionId);
                 const change = {
                     communityId: user.communityId,
                     sessionId,
@@ -101,6 +120,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
 
                     return movePlayers(state, seated, team);
                 });
+                yield* saveReceipt(row);
 
                 return true;
             },
@@ -217,13 +237,8 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
 
             if (isDefined(typed) && isDefined(host)) {
                 const count = Number(typed.groups?.count);
-                if (
-                    yield* addTypedGuests({
-                        user,
-                        row,
-                        guest: { hostPersonId: host.personId, count, name: null }
-                    })
-                ) {
+                const guest = { hostPersonId: host.personId, count, name: null };
+                if (yield* addTypedGuests({ user, row, guest })) {
                     const names = escapeHtml(`${host.displayName} +${count}`);
                     yield* showEditor({ user, sessionId, messageId: null, notes: [teamsText(user.locale, 'guestsAdded', { names })] });
                 }
@@ -238,8 +253,30 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             }
 
             const paste = yield* lineupPasteService.resolve(user.communityId, sessionId, teams);
-            const outcome = yield* placePaste({ user, sessionId, paste, addUnknown: null });
-            yield* showPasted({ user, sessionId, messageId: null, outcome });
+            const question = questionScreen(user, paste, { sessionId, version: view.row.version, page: 0 });
+            if (isDefined(question)) {
+                yield* showTeams(user, null, { sessionId, screen: question, draft: { paste } });
+
+                return true;
+            }
+
+            const outcome = yield* db.transaction(() =>
+                Effect.gen(function* () {
+                    if (!(yield* claimTyped(user, row))) {
+                        return null;
+                    }
+
+                    const placed = yield* placePaste({ user, sessionId, paste, addUnknown: null });
+                    if (placed._tag === 'placed') {
+                        yield* saveReceipt(row);
+                    }
+
+                    return placed;
+                })
+            );
+            if (isDefined(outcome)) {
+                yield* showPasted({ user, sessionId, messageId: null, outcome });
+            }
 
             return true;
         });
