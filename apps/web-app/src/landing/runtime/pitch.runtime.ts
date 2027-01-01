@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import * as Effect from 'effect/Effect';
 import {
     Group,
     MathUtils,
@@ -15,6 +16,7 @@ import {
 } from 'three';
 
 import { goalProgress } from '../constant/goal-progress.constant.ts';
+import { prepareShaders } from '../task/prepare-shaders.task.ts';
 import { actors } from '../util/actors.util.ts';
 import { handset } from '../util/handset.util.ts';
 import { organizer } from '../util/organizer.util.ts';
@@ -28,6 +30,9 @@ function isMesh(object: unknown): object is Mesh {
 }
 
 function floodlights(scene: Scene, renderer: WebGLRenderer) {
+    // On touch devices the contact shadows keep the pieces grounded without a second geometry pass
+    renderer.shadowMap.enabled = !window.matchMedia('(pointer: coarse)').matches;
+    renderer.shadowMap.autoUpdate = false;
     const key = new DirectionalLight(0xff_eb_ce, 2.15);
     key.position.set(-4, 7, -5);
     key.castShadow = renderer.shadowMap.enabled;
@@ -72,13 +77,36 @@ function disposeScene(scene: Scene) {
     });
 }
 
+function resizePitch(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+    const canvas = renderer.domElement;
+    const width = Math.max(canvas.clientWidth, 1);
+    const height = Math.max(canvas.clientHeight, 1);
+    const scale = Math.min(window.devicePixelRatio, 2, 1550 / width);
+    const pixels = Math.round(width * scale);
+    const lines = Math.round(height * scale);
+    if (canvas.width !== pixels || canvas.height !== lines) {
+        renderer.setSize(pixels, lines, false);
+    }
+    camera.aspect = width / height;
+}
+
 export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, mascot: HTMLImageElement | null) {
     const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
     const scene = new Scene();
     const camera = new PerspectiveCamera(30, 1, 0.1, 70);
-    let host: ReturnType<typeof organizer> | null = null;
+    const compile = (target: Group | Scene = scene) =>
+        Effect.tryPromise({
+            try: () => renderer.compileAsync(target, camera, scene),
+            catch: () => ({ _tag: 'CompileUnavailable' }) as const
+        });
+    let host: ReturnType<typeof organizer>['update'] | null = null;
     const attach = (model: Group) => {
-        host = organizer(model, camera);
+        const { group, update } = organizer(model, camera);
+        // Keep the model in the disposal tree without drawing it while the match continues
+        group.visible = false;
+        return prepareShaders(compile(group), () => {
+            host = update;
+        });
     };
     const cast = actors();
     const { phone, tally, display } = phoneLayers(mascot);
@@ -90,25 +118,10 @@ export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext
         part.receiveShadow = true;
     });
     field.add(ground, cast.group);
-    // On touch devices the contact shadows keep the pieces grounded without a second geometry pass
-    renderer.shadowMap.enabled = !window.matchMedia('(pointer: coarse)').matches;
-    renderer.shadowMap.autoUpdate = false;
     let lastProgress = -1;
     let feather = -1;
     scene.add(camera, field);
     const { key, rim } = floodlights(scene, renderer);
-
-    function resize() {
-        const width = Math.max(canvas.clientWidth, 1);
-        const height = Math.max(canvas.clientHeight, 1);
-        const scale = Math.min(window.devicePixelRatio, 2, 1550 / width);
-        const pixels = Math.round(width * scale);
-        const lines = Math.round(height * scale);
-        if (canvas.width !== pixels || canvas.height !== lines) {
-            renderer.setSize(pixels, lines, false);
-        }
-        camera.aspect = width / height;
-    }
 
     function draw(progress: number, [x, y]: readonly [number, number], time: number) {
         const zoom = pitchCamera(camera, progress, [x, y]);
@@ -154,5 +167,5 @@ export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext
         draw(position, [0, 0], 0);
         renderer.setScissorTest(false);
     }
-    return { resize, draw, dispose, attach, prepare };
+    return { resize: () => resizePitch(renderer, camera), draw, dispose, attach, prepare, compile };
 }

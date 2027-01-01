@@ -1,5 +1,5 @@
 import { isArray } from '@rnw-community/shared';
-import { Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, type PerspectiveCamera } from 'three';
+import { Group, Material, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, type PerspectiveCamera } from 'three';
 
 import { organizerExit } from '../constant/organizer-exit.constant.ts';
 
@@ -22,6 +22,10 @@ export function organizer(model: Group, camera: PerspectiveCamera) {
     camera.add(group);
     const head = model.getObjectByName('Head');
     const scarf = model.getObjectByName('Scarf');
+    // Three waits on one shader program per material. Only the scarf uses morph targets
+    if (scarf instanceof Mesh && scarf.material instanceof Material) {
+        scarf.material = scarf.material.clone();
+    }
     const arm = model.getObjectByName('ArmL');
     const fist = model.getObjectByName('ArmR');
     const eyes = [model.getObjectByName('EyeL'), model.getObjectByName('EyeR')];
@@ -62,5 +66,5 @@ export function organizer(model: Group, camera: PerspectiveCamera) {
             fist.rotation.z = 0.09 * Math.sin(2.6 * time + 1) + 0.38 * reveal;
         }
     };
-    return update;
+    return { group, update };
 }

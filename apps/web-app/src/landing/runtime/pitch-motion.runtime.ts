@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { goalProgress } from '../constant/goal-progress.constant.ts';
 import { organizerExit } from '../constant/organizer-exit.constant.ts';
 import { pitchTilt } from '../provider/pitch-tilt.provider.ts';
+import { prepareShaders } from '../task/prepare-shaders.task.ts';
 import { pitchPlayback } from '../util/pitch-playback.util.ts';
 
 import { pitch } from './pitch.runtime.ts';
@@ -31,12 +32,8 @@ function loadOrganizer({ signal, finish }: MotionControls, view: ReturnType<type
         try: () => new GLTFLoader(manager).loadAsync('/landing/rondo.glb'),
         catch: () => ({ _tag: 'OrganizerUnavailable' }) as const
     }).pipe(
-        Effect.tap(asset =>
-            Effect.sync(() => {
-                view.attach(asset.scene);
-                ready();
-            })
-        ),
+        Effect.flatMap(asset => view.attach(asset.scene)),
+        Effect.andThen(Effect.sync(ready)),
         Effect.catchTag('OrganizerUnavailable', () => Effect.sync(finish))
     );
     Effect.runFork(load, { signal });
@@ -91,7 +88,7 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     const { stage, button, signal } = controls;
     const clock = pitchPlayback();
     let frame = 0;
-    let visible = true;
+    let visible = false;
     const mascot = stage.closest('#top')?.querySelector<HTMLImageElement>('img[data-rondo-mascot]') ?? null;
     const view = pitch(canvas, context, mascot);
     const present = presenter(view, controls);
@@ -143,7 +140,8 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         visible = entries.at(-1)?.isIntersecting ?? false;
         wake();
     });
-    observer.observe(stage.parentElement ?? stage);
+    const start = prepareShaders(view.compile(), () => observer.observe(stage.parentElement ?? stage));
+    Effect.runFork(start, { signal });
     document.addEventListener('visibilitychange', wake, { signal });
     pitchTilt(button, clock.tilt(wake), signal);
     signal.addEventListener('abort', () => {

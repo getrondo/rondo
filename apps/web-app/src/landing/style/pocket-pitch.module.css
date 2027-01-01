@@ -178,6 +178,13 @@
         animation: prepare 11.5s 500ms cubic-bezier(0.1, 0.75, 0.15, 1) both;
     }
 }
+/* Let the loader paint before Safari starts preparing the first WebGL frame */
+@media (prefers-reduced-motion: no-preference) and (pointer: coarse) {
+    :global([data-now='0']) .stage[data-loading] .warmup {
+        animation: none;
+        visibility: visible;
+    }
+}
 @keyframes waiting {
     to {
         visibility: visible;
