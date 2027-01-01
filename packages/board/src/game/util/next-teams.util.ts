@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DrawRuleEnum } from '@rondo/contracts';
+import { DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
 
 import { restingTeams } from './resting-teams.util.ts';
 
@@ -80,16 +80,46 @@ const roundRobinPair = (input: {
     return rounds[played % rounds.length]?.[match.field === 2 ? 1 : 0] ?? null;
 };
 
+// The queue is oldest first. Among pairs with the same number of meetings that order breaks ties
+const leastPlayed = (matches: readonly RotationMatch[], free: readonly number[], current: PairType): PairType => {
+    let fewest = Infinity;
+    let pair = current;
+    for (const [index, left] of free.entries()) {
+        for (const right of free.slice(index + 1)) {
+            const met = matches.filter(({ teams }) => teams.includes(left) && teams.includes(right)).length;
+            if (met < fewest) {
+                pair = [left, right];
+                fewest = met;
+            }
+        }
+    }
+    return pair;
+};
+
+const won = ({ score, teams }: RotationMatch, team: number) => score[0] !== score[1] && teams[score[0] > score[1] ? 0 : 1] === team;
+
+const atLimit = (winRule: WinRuleEnum, matches: readonly RotationMatch[], match: RotationMatch) => {
+    if (winRule === WinRuleEnum.WINNER_STAYS || isDraw(match)) {
+        return false;
+    }
+    const winner = match.teams[match.score[0] > match.score[1] ? 0 : 1];
+    const limit = winRule === WinRuleEnum.TWO_IN_A_ROW ? 2 : 3;
+    const run = matches.filter(prior => prior.field === match.field).slice(-limit);
+    return run.length === limit && run.every(prior => won(prior, winner));
+};
+
 export const nextTeams = (input: {
+    readonly winRule?: WinRuleEnum;
+    readonly busy: readonly number[];
     readonly teams: readonly number[];
     readonly matches: readonly RotationMatch[];
     readonly match: RotationMatch;
     readonly rule: DrawRuleEnum;
     readonly fieldCount: number;
 }): NextTeamsType => {
-    const { match, matches, rule } = input;
+    const { match, matches, rule, winRule = WinRuleEnum.WINNER_STAYS } = input;
     const [left, right] = match.teams;
-    const resting = restingTeams(input.teams, matches, input.fieldCount);
+    const resting = restingTeams(input.teams, matches, input.busy);
     const [comes, second] = resting;
     const round = roundRobinPair(input);
 
@@ -97,12 +127,18 @@ export const nextTeams = (input: {
         return { kind: 'pair', teams: round };
     }
 
+    if (winRule === WinRuleEnum.ROUND_ROBIN) {
+        return { kind: 'pair', teams: leastPlayed(matches, [...resting, left, right], match.teams) };
+    }
     if (isDraw(match) && rule === DrawRuleEnum.UNTIL_LOSS && !isDefined(match.leaves)) {
         return { kind: 'play_on' };
     }
-
     if (!isNotEmptyArray(resting) || !isDefined(comes)) {
         return { kind: 'pair', teams: match.teams };
+    }
+
+    if (atLimit(winRule, matches, match)) {
+        return { kind: 'pair', teams: isDefined(second) ? [comes, second] : [match.score[0] > match.score[1] ? right : left, comes] };
     }
 
     if (isDraw(match) && rule === DrawRuleEnum.BOTH_LEAVE && isDefined(second)) {

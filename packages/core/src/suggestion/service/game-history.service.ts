@@ -1,4 +1,4 @@
-import { type CommunityIdType, SessionStatusEnum, SportEnum, type VenueKindEnum } from '@rondo/contracts';
+import { type CommunityIdType, SessionStatusEnum, type VenueKindEnum } from '@rondo/contracts';
 import {
     session,
     DbService,
@@ -16,6 +16,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import { closedStatuses } from '../../session/constant/closed-statuses.constant.ts';
+import { footballSession } from '../../session/constant/football-session.constant.ts';
 import { localTimeOf } from '../../session/util/local-time-of.util.ts';
 
 import type { PastGameInterface } from '../interface/past-game.interface.ts';
@@ -58,17 +59,10 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                     >`array(select ${messageRef.chatId}::text from ${messageRef} where ${messageRef.entityId} = ${session.id} and ${messageRef.purpose} = 'poll' order by ${messageRef.createdAt}, ${messageRef.messageId}) || ${importedChatIds}`
                 })
                 .from(session)
-                .innerJoin(activity, eq(activity.id, session.activityId))
+                .innerJoin(activity, footballSession)
                 .innerJoin(community, eq(community.id, session.communityId))
                 .innerJoin(venue, eq(venue.id, session.venueId))
-                .where(
-                    and(
-                        eq(session.communityId, communityId),
-                        eq(activity.sport, SportEnum.FOOTBALL),
-                        gte(session.localDate, since),
-                        inArray(venue.kind, [...kinds])
-                    )
-                )
+                .where(and(eq(session.communityId, communityId), gte(session.localDate, since), inArray(venue.kind, [...kinds])))
                 .orderBy(desc(session.startsAt))
                 .limit(historyLimit);
 
@@ -93,11 +87,10 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                 or exists (select 1 from comms.imported_poll poll where poll.session_id = ${session.id} and poll.kind = 'participation')`
                 })
                 .from(session)
-                .innerJoin(activity, eq(activity.id, session.activityId))
+                .innerJoin(activity, footballSession)
                 .where(
                     and(
                         eq(session.communityId, communityId),
-                        eq(activity.sport, SportEnum.FOOTBALL),
                         gte(session.localDate, from),
                         notInArray(session.status, [...closedStatuses, SessionStatusEnum.DRAFT])
                     )

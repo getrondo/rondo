@@ -177,19 +177,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
 
             expect(two.flat()).not.toContain('🔢 Зробити 3 команди');
             expect(three.teams).toHaveLength(3);
-            expect(card).toEqual([
-                ['🔴 Червоні', '🔵 Сині'],
-                ['🤝 Нічия'],
-                ['📣 Допис для групи', '⚙️ Правила матчів'],
-                ['✏️ Хто грав', '🏠 Меню']
-            ]);
+            expect(card).toEqual([['🔴 Червоні', '🔵 Сині'], ['🤝 Нічия'], ['📣 Допис', '⚙️ Правила'], ['✏️ Хто грав', '🏠 Меню']]);
             expect(cardText).toMatch(/^⚽ <b>[^<]+<\/b>\n\n🏆 Як зіграли\?$/u);
             expect(saved).toMatch(/^⚽ <b>[^<]+<\/b>\n\n🏆 Записав: Червоні виграли\.$/u);
-            expect(savedLabels).toEqual([
-                ['↩️ Змінити результат'],
-                ['📣 Допис для групи', '⚙️ Правила матчів'],
-                ['✏️ Хто грав', '🏠 Меню']
-            ]);
+            expect(savedLabels).toEqual([['↩️ Змінити результат'], ['📣 Допис', '⚙️ Правила'], ['✏️ Хто грав', '🏠 Меню']]);
             expect(corrected.text).toContain('🏆 Записав: Сині виграли.');
             expect(ranks.map(row => row.rank)).toEqual([2, 1]);
             expect(learned.length).toBeGreaterThanOrEqual(12);

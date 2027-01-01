@@ -1,6 +1,8 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { addDays, weekdayOf } from '@rondo/core';
 
+import { ruleChoice } from '../../record/util/rule-choice.util.ts';
+
 import { advance } from './advance.util.ts';
 import { isPastToday } from './is-past-today.util.ts';
 import { parseDate } from './parse-date.util.ts';
@@ -146,5 +148,20 @@ const typedBy: Partial<
     })
 };
 
-export const applyText = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameDataInterface): TypedOutcomeType =>
-    typedBy[draft.view]?.(draft, text, data) ?? { _tag: 'pass' };
+export const applyText = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameDataInterface): TypedOutcomeType => {
+    if ((draft.rule === 'm' || draft.rule === 'l') && isDefined(draft.settings)) {
+        const input = ruleChoice.numeric(text);
+        if (!isDefined(input)) {
+            return { _tag: 'pass' };
+        }
+        const kind = draft.rule === 'm' ? 'm' : 'l';
+        const chosen = ruleChoice.readMinutes({ kind, locale: data.locale, duration: draft.settings.duration }, input);
+        if (!isDefined(chosen.patch)) {
+            return { _tag: 'draft', draft: { ...draft, rule: kind, notice: chosen.notice } };
+        }
+        const { rule: _rule, ...main } = draft;
+        const inputRule = { locale: data.locale, rules: draft.settings, kind, teamCount: 0, fields: draft.fields ?? 1 };
+        return { _tag: 'draft', draft: { ...main, ...ruleChoice.draftChange(inputRule, chosen.patch) } };
+    }
+    return typedBy[draft.view]?.(draft, text, data) ?? { _tag: 'pass' };
+};

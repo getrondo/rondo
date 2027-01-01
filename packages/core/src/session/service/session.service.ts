@@ -28,12 +28,16 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
+import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { closedStatuses } from '../constant/closed-statuses.constant.ts';
+import { gameDurationMinutes } from '../constant/game-duration-minutes.constant.ts';
 import { gameTimes } from '../util/game-times.util.ts';
 import { instantOf } from '../util/instant-of.util.ts';
 import { localTimeOf } from '../util/local-time-of.util.ts';
+
+import { GameRulesService } from './game-rules.service.ts';
 
 import type { CreateSessionInputInterface } from '../interface/create-session-input.interface.ts';
 import type { SessionViewInterface } from '../interface/session-view.interface.ts';
@@ -44,6 +48,8 @@ const selection = {
     sport: activity.sport,
     localDate: session.localDate,
     startsAt: session.startsAt,
+    endsAt: session.endsAt,
+    customCapacity: session.customCapacity,
     status: session.status,
     venueId: session.venueId,
     venueName: venue.name,
@@ -62,9 +68,13 @@ const selection = {
     timezone: community.timezone
 };
 
-type SessionRow = { readonly timezone: string } & Omit<SessionViewInterface, 'localTime'>;
+type SessionRow = { readonly timezone: string } & Omit<SessionViewInterface, 'localTime' | 'endTime'>;
 
-const toView = ({ timezone, ...row }: SessionRow): SessionViewInterface => ({ ...row, localTime: localTimeOf(row.startsAt, timezone) });
+const toView = ({ timezone, ...row }: SessionRow): SessionViewInterface => ({
+    ...row,
+    localTime: localTimeOf(row.startsAt, timezone),
+    endTime: localTimeOf(row.endsAt ?? addMillis(row.startsAt, gameDurationMinutes * 60_000), timezone)
+});
 
 const baseQuery = (db: DatabaseType) =>
     db
@@ -79,6 +89,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
         const db = yield* DbService;
         const auditService = yield* AuditService;
         const gamePostService = yield* GamePostService;
+        const rules = yield* GameRulesService;
 
         const get = Effect.fn('SessionService.get')(function* (sessionId: SessionIdType) {
             const [row] = yield* baseQuery(db).where(eq(session.id, sessionId));
@@ -158,35 +169,46 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
             return Option.fromNullishOr(found?.id);
         });
 
-        const create = Effect.fn('SessionService.create')(function* (input: CreateSessionInputInterface) {
-            const activityId = yield* footballActivity(input.communityId);
-            const [row] = yield* db
-                .insert(session)
-                .values({
+        const create = Effect.fn('SessionService.create')(
+            function* (input: CreateSessionInputInterface) {
+                const activityId = yield* footballActivity(input.communityId);
+                const fieldsPlanned = input.fieldsPlanned ?? null;
+                const [row] = yield* db
+                    .insert(session)
+                    .values({
+                        communityId: input.communityId,
+                        activityId,
+                        venueId: input.venueId,
+                        ...gameTimes.create({ ...input, duration: input.settings?.duration ?? gameDurationMinutes }),
+                        customCapacity: input.customCapacity,
+                        status: SessionStatusEnum.OPEN,
+                        capacityMin: input.capacityMin,
+                        capacityMax: input.capacityMax,
+                        fieldsPlanned,
+                        title: input.title,
+                        source: RecordSourceEnum.BOT
+                    })
+                    .returning({ id: session.id });
+                const sessionId = yield* requireStored(row?.id);
+                yield* rules.setRules({
+                    game: { id: sessionId, communityId: input.communityId, fieldsPlanned },
+                    teamCount: null,
+                    patch: input.settings ?? {},
+                    actorPersonId: input.actorPersonId
+                });
+                yield* auditService.record({
                     communityId: input.communityId,
-                    activityId,
-                    venueId: input.venueId,
-                    ...gameTimes(input.localDate, input.localTime, input.timezone),
-                    status: SessionStatusEnum.OPEN,
-                    capacityMin: input.capacityMin,
-                    capacityMax: input.capacityMax,
-                    fieldsPlanned: input.fieldsPlanned,
-                    title: input.title,
-                    source: RecordSourceEnum.BOT
-                })
-                .returning({ id: session.id });
-            const sessionId = yield* requireStored(row?.id);
-            yield* auditService.record({
-                communityId: input.communityId,
-                actorPersonId: input.actorPersonId,
-                action: 'session.create',
-                entityType: 'session',
-                entityId: sessionId,
-                diff: input
-            });
+                    actorPersonId: input.actorPersonId,
+                    action: 'session.create',
+                    entityType: 'session',
+                    entityId: sessionId,
+                    diff: input
+                });
 
-            return sessionId;
-        });
+                return sessionId;
+            },
+            work => db.transaction(() => work)
+        );
 
         const cancel = Effect.fn('SessionService.cancel')(function* (
             target: SessionViewInterface,

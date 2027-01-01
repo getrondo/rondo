@@ -41,7 +41,7 @@ const doubleActionMs = 500;
 const tapNow = () => ({ now: Date.now(), newId: () => crypto.randomUUID() });
 
 // The same two teams come again only because the others still play on the other pitch
-const isRematch = ({ isBegun, busy, teams }: FieldViewInterface, last: Done | undefined): boolean =>
+const isRematch = ({ isBegun, busy, teams }: FieldViewInterface, last: Done | null): boolean =>
     !isBegun && isNotEmptyArray(busy) && last?.kind === 'end' && last.teams.join('-') === teams.join('-');
 
 interface LiveFieldProps {
@@ -127,7 +127,7 @@ const useField = ({ change: update, phone, board, field }: LiveFieldProps) => {
             setPanel({ kind: 'pairs' });
         } else if (isDefined(nextPair)) {
             finish(isDefined(incoming) ? { pair: nextPair } : {});
-        } else if (isNotEmptyArray(view.resting)) {
+        } else if (view.next.kind !== 'shared' && isNotEmptyArray(view.resting)) {
             setPanel({ kind: 'leaves' });
         } else {
             finish();

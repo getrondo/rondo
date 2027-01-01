@@ -9,6 +9,5 @@ export interface CardStateInterface {
     readonly closedTo: readonly { readonly chatId: bigint; readonly title: string }[];
     readonly unknownTo: readonly { readonly chatId: bigint; readonly title: string; readonly token: string }[];
     readonly retry: RetryTargetType | null;
-    readonly page: number;
     readonly hasTeams: boolean;
 }

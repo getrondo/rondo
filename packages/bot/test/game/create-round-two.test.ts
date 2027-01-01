@@ -29,6 +29,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             yield* admin.tap('Park Field');
             yield* admin.tap('⬅️ Назад');
             const place = admin.screen().text;
+            yield* admin.tap('Park Field');
+            yield* admin.type('18:30');
+            expect(admin.labels().flat()).toContain('Макс. 18');
             const before = recorder.calls.filter(call => call.method === 'answerCallbackQuery').length;
             yield* admin.type('/newgame');
             yield* admin.tap('📍 North Arena');
@@ -77,7 +80,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
         })
     );
 
-    it.effect('names the other likely game in full when its button cannot hold it and adds a poll line from the preview', () =>
+    it.effect('offers another game by date and time and adds a poll line from the preview', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
             const { park } = yield* seasonFixture.seedSeason('r2-long', { groupChatId: -19_003, adminId: 1903 });
@@ -85,19 +88,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             const admin = conversation(recorder, adminNumbered(1903));
             yield* admin.type('/newgame');
             const preview = admin.screen();
-            yield* admin.tap('📝 Рядок');
+            yield* admin.tap('📝 Примітка');
             const ask = admin.screen().text;
             yield* admin.type('Bring a dark and a light shirt');
             yield* admin.tap('✅ Надіслати');
             const poll = recorder.calls.findLast(call => call.method === 'sendPoll' && call.payload.chat_id === -19_003);
 
-            expect(preview.text).toContain('↔️ Інша гра: Пн 30.11 18:30 · Riverside Community Sports Ground');
-            expect(
-                recorded
-                    .labelsOf(preview)
-                    .find(label => label.startsWith('↔️'))
-                    ?.endsWith('…')
-            ).toBe(true);
+            expect(preview.text).not.toContain('Riverside Community Sports Ground');
+            expect(recorded.labelsOf(preview)).toContainEqual(expect.stringMatching(/^↔️ Пн 30\.11 18:30 · Riverside.*…$/u));
             expect(ask).toContain('📝 Напиши рядок, він стане в кінець опитування.');
             expect(JSON.stringify(poll?.payload)).toContain('Bring a dark and a light shirt');
         })

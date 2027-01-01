@@ -15,7 +15,6 @@ import { escapeHtml } from '@rondo/telegram';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { quotedTitles } from '../../@generic/util/quoted-titles.util.ts';
-import { namesPerPage } from '../constant/names-per-page.constant.ts';
 import { navRow } from '../util/nav-row.util.ts';
 
 import { actionRows } from './action-rows.screen.ts';
@@ -34,8 +33,6 @@ const closedText: Readonly<Record<LocaleEnum, Record<ClosedStatus, string>>> = {
     uk: { played: 'Зіграно', cancelled: 'Скасовано', moved: 'Перенесено' },
     ru: { played: 'Сыграно', cancelled: 'Отменено', moved: 'Перенесено' }
 };
-
-const names = (entries: readonly { readonly displayName: string }[]) => entries.map(entry => escapeHtml(entry.displayName)).join(', ');
 
 const pollLine = (user: MenuUserInterface, state: CardStateInterface, audience: readonly bigint[]): string[] => {
     const groups = state.chats.filter(chat => audience.includes(chat.chatId)).map(chat => chat.title);
@@ -72,6 +69,13 @@ const countLine = ({
         return [menuText(user.locale, 'nobodyYet'), ...places, minimum].join(' · ');
     }
 
+    const missing = minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned) - signed;
+    if (missing > 0 && !isClosed(game.status)) {
+        return [capitalized(signedLine), menuText(user.locale, 'belowMinimum', { missing })].join(' · ');
+    }
+    if (isDefined(game.capacityMax) && signed > game.capacityMax && !isClosed(game.status)) {
+        return [capitalized(signedLine), menuText(user.locale, 'overLimit', { count: signed - game.capacityMax })].join(' · ');
+    }
     const free =
         isDefined(game.capacityMax) && !isClosed(game.status)
             ? [menuText(user.locale, 'free', { free: Math.max(0, game.capacityMax - signed) })]
@@ -101,7 +105,6 @@ export const gameCardScreen = ({
     readonly signedLine: string;
     readonly recording: ScreenInterface['keyboard'];
 }) => {
-    const { page } = details;
     const signed = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.FIELD);
     const state = { ...details, signed: signed.length };
     const isUpcoming = game.localDate >= user.today && !isClosed(game.status);
@@ -109,12 +112,27 @@ export const gameCardScreen = ({
     const keepers = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.GK);
     const closed = isClosed(game.status) ? closedText[user.locale][game.status] : null;
 
-    const shown = signed.slice(page * namesPerPage, page * namesPerPage + namesPerPage);
+    let room = 3000 - (header?.text.length ?? 0);
+    const names = (entries: readonly { readonly displayName: string }[]) => {
+        const shown: string[] = [];
+        for (const { displayName } of entries) {
+            if (displayName.length + 2 > room) {
+                shown.push(menuText(user.locale, 'moreNames', { count: entries.length - shown.length }));
+                break;
+            }
+            shown.push(escapeHtml(displayName));
+            room -= displayName.length + 2;
+        }
+        return shown.join(', ');
+    };
     const title = `⚽ <b>${escapeHtml(formatSessionLabel(user.locale, game))}</b>`;
+    const headerLines = isDefined(header)
+        ? [header.text, ...(state.hasPoll && header.pollChanged === true ? [menuText(user.locale, 'pollUnchanged')] : []), '']
+        : [];
     const lines = isDefined(result)
-        ? [...(isDefined(header) ? [header.text, ''] : []), title, '', result.line]
+        ? [...headerLines, title, '', result.line]
         : [
-              ...(isDefined(header) ? [header.text, ''] : []),
+              ...headerLines,
               ...(isUpcoming
                   ? state.unknownTo
                         .map(chat => menuText(user.locale, 'uncertainForward', { where: escapeHtml(`«${chat.title}»`) }))
@@ -124,7 +142,7 @@ export const gameCardScreen = ({
               ...(isDefined(closed) ? [closed] : []),
               ...(isUpcoming && header?.saysPoll !== true ? pollLine(user, state, audience) : []),
               countLine({ user, game, signedLine, signed: signed.length }),
-              ...shown.map((entry, index) => `${page * namesPerPage + index + 1}. ${escapeHtml(entry.displayName)}`),
+              ...(isNotEmptyArray(signed) ? [names(signed)] : []),
               ...(isNotEmptyArray(waiting) ? [`${menuText(user.locale, 'waiting')}: ${names(waiting)}`] : []),
               ...(isNotEmptyArray(keepers) ? [`${menuText(user.locale, 'keepers')}: ${names(keepers)}`] : [])
           ];
@@ -133,10 +151,6 @@ export const gameCardScreen = ({
         text: lines.join('\n'),
         keyboard: isDefined(result)
             ? [...result.rows.slice(0, -1), ...recording, ...result.rows.slice(-1)]
-            : [
-                  ...(isUpcoming ? actionRows(user, game, state) : []),
-                  ...(isUpcoming && state.hasTeams ? recording : []),
-                  navRow(user.locale, menuCallback.build('gl'))
-              ]
+            : [...(isUpcoming ? actionRows(user, game, { ...state, recording }) : []), navRow(user.locale, menuCallback.build('gl'))]
     } satisfies ScreenInterface;
 };

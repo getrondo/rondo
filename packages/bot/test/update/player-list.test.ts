@@ -60,7 +60,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* testClock.advanceNow(3000);
             yield* admin.tap('👥 Ліміт');
             yield* admin.tap('+1');
-            yield* admin.tap('Змінити без повідомлення');
+            expect(admin.screen().text).toContain('D зайде у склад. Напишу про це в «Games».');
+            yield* admin.tap('Так, до 3 місць');
+            expect(admin.screen().text).toContain('Написав у «Games», що D у складі.');
             expect(group.post().text).toContain('✅ Повний склад</b><br>Хто грає · 3 з 3');
             expect(group.post().text).toContain('B, C, D');
             expect(group.posts()).toBe(1);
@@ -301,7 +303,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* admin.tap('🗑 Видалити гру');
             yield* admin.tap('🗑 Видалити назавжди');
             expect(yield* seasonFixture.gamesOn(communityId, '2026-11-27')).toEqual([]);
-            expect(group.post().text).toBe('<p><b>❌ Гру скасовано</b></p><p>Пт 27.11 19:00 · North Arena</p>');
+            expect(group.post().text).toBe('<p><b>❌ Гру скасовано</b></p><p>Пт 27.11 19:00–20:30 · North Arena</p>');
         })
     );
 
@@ -408,7 +410,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             const db = yield* DbService;
             yield* testClock.advanceNow(3000);
             yield* admin.tap('👥 Ліміт');
-            yield* admin.tap('+1');
+            yield* admin.tap('−1');
             yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* admin.tap('✅ Змінити й написати');
             const notices = recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);

@@ -27,7 +27,7 @@ const board = {
     isAdmin: false,
     teams: [{ ordinal: 1, badge: 'red', name: 'A' }],
     players: [{ personId, name: 'B', team: null }],
-    rules: { minutes: 8, goalLimit: null, drawRule: 'players_decide', fieldCount: 2 },
+    rules: { minutes: 8, goalLimit: null, drawRule: 'players_decide', winRule: 'winner_stays', fieldCount: 2 },
     entries: [{ id, by: personId, isAdmin: true, body: bodies[2] }]
 };
 const idle = { clock: { startedAt: null, spentMs: 0 }, pair: null };

@@ -13,7 +13,7 @@ type Done = (typeof PhoneSchema.Type)['done'][number];
 interface LiveActionsProps {
     readonly board: typeof BoardViewSchema.Type;
     readonly view: FieldViewInterface;
-    readonly last: Done | undefined;
+    readonly last: Done | null;
     readonly nextPair: PairType | null;
     readonly isUrgent: boolean;
     readonly isChoosing: boolean;

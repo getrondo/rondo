@@ -10,7 +10,9 @@ import { teamsGame } from './teams-game.util.ts';
 const colours = [
     { name: 'red', emoji: '🔴' },
     { name: 'blue', emoji: '🔵' },
-    { name: 'green', emoji: '🟢' }
+    { name: 'green', emoji: '🟢' },
+    { name: 'yellow', emoji: '🟡' },
+    { name: 'white', emoji: '⚪' }
 ];
 
 // A game that has started with its teams posted: four players each, the first of every team in goal

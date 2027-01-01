@@ -20,12 +20,13 @@ import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { cancelReasonText } from '../../@generic/util/cancel-reason-text.util.ts';
 import { countOf } from '../../@generic/util/count-of.util.ts';
 import { formatSessionLabel } from '../../@generic/util/format-session-label.util.ts';
-import { plainText } from '../../@generic/util/plain-text.util.ts';
 import { PollPostService } from '../../post/service/poll-post.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
+import { gameRuleText } from '../../session/util/game-rule-text.util.ts';
 import { PollTemplateService } from '../../signup/service/poll-template.service.ts';
 import { previewOf } from '../../signup/util/preview-of.util.ts';
 import { actionWords } from '../constant/action-words.constant.ts';
+import { noticeText } from '../util/notice-text.util.ts';
 
 const noVenue = {
     venueName: null,
@@ -46,12 +47,6 @@ const sizeOf = (locale: LocaleEnum, { fieldsPlanned, capacityMin, capacityMax }:
 ];
 
 type ClosingAction = Extract<typeof ActionSchema.Type, { _tag: 'cancel_session' | 'delete_session' | 'close_poll' }>;
-
-const noticeText = (action: Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>, word: string): string => {
-    const shown = isDefined(action.preview) ? `:\n\n${plainText(action.preview.html)}` : '';
-
-    return action.notify ? ` (${word})${shown}` : '';
-};
 
 export class ActionSummaryService extends Context.Service<ActionSummaryService>()('@rondo/core/ActionSummaryService', {
     make: Effect.gen(function* () {
@@ -153,16 +148,26 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         ) {
             const word = actionWords[locale];
             const display = yield* requireDisplay(action.venueId, communityId);
-            const summary = `${word.create}: ${[formatSessionLabel(locale, { ...action, ...display }), ...sizeOf(locale, action)].join(', ')}`;
+            const { settings, fieldsPlanned } = action;
+            const size = sizeOf(locale, isDefined(settings) ? { ...action, fieldsPlanned: null } : action);
+            const summary = `${word.create}: ${[formatSessionLabel(locale, { ...action, ...display }), ...size].join(', ')}`;
+            const details = isDefined(settings)
+                ? [
+                      gameRuleText.label(locale, settings),
+                      ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
+                      gameRuleText.rotation(locale, settings)
+                  ].join(' · ')
+                : '';
 
             if (!action.announce) {
-                return summary;
+                return [summary, details].filter(isNotEmptyString).join('\n');
             }
 
             const game = { ...action, ...display, fieldsPlanned: action.fieldsPlanned ?? null };
             const poll = yield* pollTemplateService.format(communityId, game, action.note);
 
-            return `${summary} ${word.announce}${yield* placeOfPoll(action, locale)}:\n\n${previewOf(poll)}`;
+            const heading = `${summary} ${word.announce}${yield* placeOfPoll(action, locale)}:`;
+            return `${[heading, details].filter(isNotEmptyString).join('\n')}\n\n${previewOf(poll)}`;
         });
 
         const closureText = Effect.fn('ActionSummaryService.closureText')(function* (action: ClosingAction, locale: LocaleEnum) {
@@ -204,10 +209,10 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                     );
                     const changes = [Option.getOrElse(after, () => '?'), ...sizeOf(locale, action)].join(', ');
 
-                    return `${word.update}: ${yield* sessionLabel(locale, action.sessionId)} → ${changes}${noticeText(action, word.notify)}`;
+                    return `${word.update}: ${yield* sessionLabel(locale, action.sessionId)} → ${changes}${noticeText(action, locale, word.notify)}`;
                 }
                 case 'cancel_session': {
-                    return `${word.cancel}: ${yield* sessionLabel(locale, action.sessionId)} — ${cancelReasonText(locale, action.reason)}${yield* closureText(action, locale)}${noticeText(action, word.notify)}`;
+                    return `${word.cancel}: ${yield* sessionLabel(locale, action.sessionId)} — ${cancelReasonText(locale, action.reason)}${yield* closureText(action, locale)}${noticeText(action, locale, word.notify)}`;
                 }
                 case 'announce_session': {
                     const target = yield* sessionService.require(communityId, action.sessionId);

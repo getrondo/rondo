@@ -6,7 +6,6 @@ import { nextOn } from './next-on.util.ts';
 import { onWeekdayOf } from './on-weekday-of.util.ts';
 import { patternOf } from './pattern-of.util.ts';
 import { rankBy } from './rank-by.util.ts';
-import { sizeAt } from './size-at.util.ts';
 import { usualWeekdays } from './usual-weekdays.util.ts';
 
 import type { GamePlanInterface } from '../interface/game-plan.interface.ts';
@@ -34,7 +33,6 @@ export const predictGames = (
                   localDate,
                   localTime: sample.localTime,
                   venueId: sample.venueId,
-                  ...sizeAt(games, sample.venueId, localDate),
                   audience: audienceOn(pattern, localDate)
               }
             : null;

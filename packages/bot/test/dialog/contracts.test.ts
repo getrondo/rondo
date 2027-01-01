@@ -97,7 +97,14 @@ it.effect('keeps a broken action on its game screen and a topic draft without a 
 
 it.effect('covers every released text prompt, including both size prompts', () =>
     Effect.sync(() => {
-        const prompts = new Set(['group_topic', 'teams', ...Object.values(awaitingOfView)]);
+        expect(Schema.is(DraftSchema.cases.new)({ ...emptyDraft, rule: 'unknown' })).toBe(false);
+        const prompts = new Set([
+            'group_topic',
+            'teams',
+            awaitingOf({ ...emptyDraft, rule: 'l' }),
+            awaitingOf({ ...emptyDraft, rule: 'm' }),
+            ...Object.values(awaitingOfView)
+        ]);
         for (const view of DraftSchema.cases.new.fields.view.literals) {
             const prompt = awaitingOf({ ...emptyDraft, view });
             if (isDefined(prompt)) {

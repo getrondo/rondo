@@ -14,8 +14,6 @@ const dayMs = 24 * 60 * 60_000;
 
 const closePollsMs = 20_000;
 
-const finishAfterMs = 2 * 60 * 60_000;
-
 const isDone = <Value, Failure, Requirements>(name: string, step: Effect.Effect<Value, Failure, Requirements>) =>
     step.pipe(
         Effect.as(true),
@@ -60,7 +58,7 @@ export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Da
         { concurrency: 1 }
     );
     const games = yield* scheduleService
-        .finishPast(addMillis(now, -finishAfterMs))
+        .finishPast(now)
         .pipe(
             Effect.catchCause(cause =>
                 Effect.logError('game_finish_failed', failureDetails(cause), { now }).pipe(Effect.as({ finished: 0, failed: 1 }))

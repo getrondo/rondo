@@ -1,4 +1,4 @@
-import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
 import { DbService } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -66,8 +66,14 @@ export class SessionActionService extends Context.Service<SessionActionService>(
 
             const before = yield* sessions.require(communityId, action.sessionId);
             let openIn = '';
+            let promotionSent: boolean | undefined;
             if (action._tag === 'update_session') {
-                yield* scheduleService.update({ before, patch: action, timezone: context.timezone, actorPersonId });
+                const groups = (action.promotion?.targets ?? []).map(({ chatId, topicId }) => ({ chatId: BigInt(chatId), topicId }));
+                const { promoted } = yield* scheduleService.update({ before, patch: action, timezone: context.timezone, actorPersonId });
+                if (isNotEmptyArray(promoted) && isNotEmptyArray(groups)) {
+                    const target = yield* sessions.require(communityId, action.sessionId);
+                    promotionSent = yield* noticeService.notifyPromoted({ target, promoted, groups, locale, expanded: true });
+                }
             } else {
                 yield* sessions.cancel(before, action.reason, actorPersonId);
                 openIn = yield* pollClosureService.close(before.id, { ...approval, closes: action.closes });
@@ -81,7 +87,11 @@ export class SessionActionService extends Context.Service<SessionActionService>(
                     targets: shown.map(target => ({ chatId: BigInt(target.chatId), topicId: target.topicId }))
                 });
             }
-            return { sessionId: action.sessionId, ...(isNotEmptyString(openIn) ? { openIn } : {}) };
+            return {
+                sessionId: action.sessionId,
+                ...(isDefined(promotionSent) ? { promotionSent } : {}),
+                ...(isNotEmptyString(openIn) ? { openIn } : {})
+            };
         });
 
         const remove = Effect.fn('SessionActionService.remove')(function* (

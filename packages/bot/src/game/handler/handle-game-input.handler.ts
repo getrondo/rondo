@@ -6,6 +6,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { DialogService } from '../../dialog/service/dialog.service.ts';
+import { GameActionService } from '../service/game-action.service.ts';
 import { GameCreationService } from '../service/game-creation.service.ts';
 import { GameEditService } from '../service/game-edit.service.ts';
 import { decodeGameDraft } from '../util/decode-game-draft.util.ts';
@@ -107,6 +108,7 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (
     row: typeof adminState.$inferSelect,
     text: string
 ) {
+    const { changeCapacity } = yield* GameActionService;
     const { loadNewGameData } = yield* GameCreationService;
     const { showGameList, showConfirm, newPlace } = yield* GameEditService;
     const dialogService = yield* DialogService;
@@ -161,9 +163,24 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (
         return true;
     }
 
+    const proposed: typeof ActionSchema.cases.update_session.Type = {
+        _tag: 'update_session',
+        sessionId: game.value.id,
+        notify: true,
+        ...typed.change
+    };
+    if (
+        isDefined(row.messageId) &&
+        isDefined(proposed.capacityMax) &&
+        isDefined(game.value.capacityMax) &&
+        proposed.capacityMax > game.value.capacityMax
+    ) {
+        yield* changeCapacity(user, proposed, row.messageId);
+        return true;
+    }
     yield* showConfirm({
         user,
-        proposed: { _tag: 'update_session', sessionId: game.value.id, notify: true, ...typed.change },
+        proposed,
         at: { messageId: null, expected: taken.value.revision }
     });
 

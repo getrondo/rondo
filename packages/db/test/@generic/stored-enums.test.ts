@@ -61,6 +61,7 @@ it.effect('preserves the released labels and order of all 46 PostgreSQL enums', 
         expect(telegramChat.kind.enumValues).toStrictEqual(['group', 'supergroup', 'channel', 'private']);
         expect(telegramChat.purpose.enumValues).toStrictEqual(['main', 'activity', 'squad', 'staff', 'other']);
         expect(competition.kind.enumValues).toStrictEqual(['league', 'cup', 'tournament', 'friendly']);
+        expect(gameRules.winRule.enumValues).toStrictEqual(['winner_stays', 'two_in_a_row', 'three_in_a_row', 'round_robin']);
         expect(gameRules.drawRule.enumValues).toStrictEqual([
             'players_decide',
             'until_loss',

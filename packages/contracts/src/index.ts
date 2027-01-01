@@ -48,6 +48,8 @@ export { MatchIdSchema } from './record/schema/match.id-schema.ts';
 export type { EntryIdType } from './record/type/entry-id.type.ts';
 export type { MatchIdType } from './record/type/match-id.type.ts';
 export { CancelReasonEnum } from './session/enum/cancel-reason.enum.ts';
+export { WinRuleEnum } from './session/enum/win-rule.enum.ts';
+export { GameSettingsSchema } from './session/schema/game-settings.schema.ts';
 export { DrawRuleEnum } from './session/enum/draw-rule.enum.ts';
 export { PollChoiceEnum } from './session/enum/poll-choice.enum.ts';
 export { SessionStatusEnum } from './session/enum/session-status.enum.ts';

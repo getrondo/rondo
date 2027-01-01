@@ -65,15 +65,17 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
         const showConfirm = Effect.fn('GameEditService.showConfirm')(function* ({
             user,
             proposed,
+            prepared = false,
             at,
             notice = null
         }: {
             readonly user: MenuUserInterface;
             readonly proposed: typeof ActionSchema.Type;
+            readonly prepared?: boolean;
             readonly at: ScreenAtInterface;
             readonly notice?: string | null;
         }) {
-            const action = yield* withPreview(user, proposed);
+            const action = prepared ? proposed : yield* withPreview(user, proposed);
             const sessionId = sessionOf(action);
             if (!isDefined(sessionId)) {
                 return;

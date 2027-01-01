@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type SessionViewInterface, type PollPostService, formatSessionLabel, minimumOf } from '@rondo/core';
+import { type SessionViewInterface, type PollPostService, formatSessionLabel, minimumOf, promotionText } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
@@ -119,6 +119,13 @@ export const confirmationScreen = ({
     });
     const nav = [{ text: menuText(user.locale, 'back'), callback_data: menuCallback.build('g', toShortId(sessionId)) }];
 
+    if (action._tag === 'update_session' && isDefined(action.promotion)) {
+        const { question, button } = promotionText(user.locale, action);
+        return {
+            text: [...(isDefined(notice) ? [notice] : []), escapeHtml(question)].join('\n'),
+            keyboard: [[{ ...ok(false), text: button }, ...nav]]
+        } satisfies ScreenInterface;
+    }
     const where = escapeHtml(outlook.where);
     const closedIn = isNotEmptyString(where) ? [menuText(user.locale, 'closesIn', { where })] : [];
     const closes = outlook.isBlocked

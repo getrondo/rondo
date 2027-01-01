@@ -1,3 +1,4 @@
+import { isDefined } from '@rnw-community/shared';
 import { AwaitingEnum, type DraftSchema } from '@rondo/contracts';
 
 import type { DraftViewType } from '../type/draft-view.type.ts';
@@ -13,4 +14,9 @@ const awaitingByView: Partial<Record<DraftViewType, AwaitingEnum>> = {
     address: AwaitingEnum.VENUE_MAP
 };
 
-export const awaitingOf = (draft: typeof DraftSchema.cases.new.Type): AwaitingEnum | null => awaitingByView[draft.view] ?? null;
+export const awaitingOf = (draft: typeof DraftSchema.cases.new.Type): AwaitingEnum | null => {
+    if (isDefined(draft.rule)) {
+        return draft.rule === 'm' || draft.rule === 'l' ? AwaitingEnum.DURATION : null;
+    }
+    return awaitingByView[draft.view] ?? null;
+};

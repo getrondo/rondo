@@ -36,7 +36,7 @@ export const resultTap = Effect.fn('Bot.resultTap')(function* (user: MenuUserInt
                       failure.failure.code === 'squad_changed' ? Effect.succeed(false) : Effect.fail(failure)
                   )
               );
-    const card = yield* gameCardPage(user, tap.sessionId, { page: 0, isChoosing });
+    const card = yield* gameCardPage(user, tap.sessionId, { isChoosing });
     yield* showScreen(user.chatId, messageId, card);
 
     if (recorded && !isChoosing) {

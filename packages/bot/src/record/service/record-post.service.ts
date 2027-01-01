@@ -10,10 +10,11 @@ import {
     refusedAsNone,
     GameRecordService,
     PlayerListService,
+    gameDurationMinutes,
     addMillis
 } from '@rondo/core';
 import { DbService, gamePost, telegramChat, session, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
-import { and, eq, isNotNull, or, isNull, lte, inArray, gt } from 'drizzle-orm';
+import { sql, and, eq, isNotNull, or, isNull, lte, inArray, gt } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -26,7 +27,7 @@ import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts
 import { postScreenIn } from '../screen/post-screen-in.screen.ts';
 import { recordPost } from '../screen/record-post.screen.ts';
 
-const askForMs = 6 * 60 * 60_000;
+const askForMs = 18 * 60 * 60_000;
 
 export class RecordPostService extends Context.Service<RecordPostService>()('@rondo/bot/RecordPostService', {
     make: Effect.gen(function* () {
@@ -132,7 +133,8 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
 
         // Asks the approver once per game
         const offerPosts = Effect.fn('RecordPostService.offerPosts')(function* (now: Date) {
-            const started = yield* db
+            const endsAt = sql<Date>`coalesce(${session.endsAt},${session.startsAt} + ${gameDurationMinutes} * interval '1 minute')`;
+            const ended = yield* db
                 .select({ id: session.id, communityId: session.communityId })
                 .from(session)
                 .leftJoin(gamePost, and(eq(gamePost.sessionId, session.id), eq(gamePost.kind, GamePostKindEnum.RECORD)))
@@ -145,14 +147,14 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
                             SessionStatusEnum.LOCKED,
                             SessionStatusEnum.PLAYED
                         ]),
-                        gt(session.startsAt, addMillis(now, -askForMs)),
-                        lte(session.startsAt, now)
+                        gt(endsAt, addMillis(now, -askForMs).toISOString()),
+                        lte(endsAt, now.toISOString())
                     )
                 )
                 .limit(50);
 
             yield* Effect.all(
-                Array.from(started, game => offerPost(game)),
+                Array.from(ended, game => offerPost(game)),
                 { concurrency: 1, discard: true }
             );
         });

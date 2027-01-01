@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
 import { VenueIdSchema, type DraftSchema } from '@rondo/contracts';
-import { sizeAt } from '@rondo/core';
 
 import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
 import { emptyDraft } from '../constant/empty-draft.constant.ts';
@@ -81,6 +80,9 @@ const restoreOf = (draft: typeof DraftSchema.cases.new.Type): (typeof DraftSchem
     sized: draft.sized,
     custom: draft.custom,
     note: draft.note,
+    settings: draft.settings,
+    chosenFields: draft.chosenFields,
+    chosenRules: draft.chosenRules,
     sessionId: draft.sessionId
 });
 
@@ -99,12 +101,6 @@ const ops: Readonly<
     'p+': (draft, _arg, data) => stepPlaces(draft, data, 1),
     pz: draft => ({ ...draft, view: 'size', notice: null }),
     ps: (draft, arg) => withPlaces(draft, arg === '0' ? null : Number(arg)),
-    pf: (draft, arg, data) => {
-        const fields = Number(arg);
-        const suggested = sizeAt(data.history, draft.venueId, draft.localDate ?? data.today).places;
-        const places = !draft.custom && !isDefined(suggested) && isDefined(draft.places) ? fields * 15 : draft.places;
-        return { ...draft, fields, places, minimum: draft.custom ? draft.minimum : null, summary: null };
-    },
     t: draft => ({ ...draft, view: 'time', notice: null }),
     ts: (draft, arg, data) => {
         const localTime = `${arg.slice(0, 2)}:${arg.slice(2, 4)}`;
@@ -113,10 +109,10 @@ const ops: Readonly<
     },
     v: draft => ({ ...draft, view: 'place', page: 0, notice: null }),
     vl: (draft, arg) => ({ ...draft, view: 'venues', page: Number(arg), notice: null }),
-    vs: (draft, arg, data) => {
+    vs: (draft, arg) => {
         const venueId = fromShortId(arg, VenueIdSchema);
 
-        return isDefined(venueId) ? withVenue({ draft, venueId, data, view: null }) : draft;
+        return isDefined(venueId) ? withVenue({ draft, venueId, view: null }) : draft;
     },
     vn: draft => ({ ...draft, view: 'venue_name', notice: null }),
     ms: draft => advance(draft),

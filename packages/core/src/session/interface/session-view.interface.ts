@@ -8,6 +8,8 @@ export interface SessionViewInterface extends Readonly<
         | 'communityId'
         | 'localDate'
         | 'startsAt'
+        | 'endsAt'
+        | 'customCapacity'
         | 'status'
         | 'venueId'
         | 'fieldsPlanned'
@@ -20,6 +22,7 @@ export interface SessionViewInterface extends Readonly<
 > {
     readonly sport: SportEnum;
     readonly localTime: string;
+    readonly endTime: string;
     readonly venueName: string | null;
     readonly venueShortName: string | null;
     readonly venueStation: string | null;

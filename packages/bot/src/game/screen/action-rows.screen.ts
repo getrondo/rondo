@@ -1,37 +1,26 @@
-import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined } from '@rnw-community/shared';
 
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { gameCallback } from '../../@generic/util/game-callback.util.ts';
-import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
 import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { buttonWidth } from '../constant/button-width.constant.ts';
-import { namesPerPage } from '../constant/names-per-page.constant.ts';
 import { retryLabel } from '../util/retry-label.util.ts';
 import { retryRoom } from '../util/retry-room.util.ts';
 
 import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
+import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { CardStateInterface } from '../interface/card-state.interface.ts';
 import type { SessionViewInterface } from '@rondo/core';
 
-const pageButtons = (user: MenuUserInterface, state: CardStateInterface, id: string) => {
-    const pages = Math.ceil(state.signed / namesPerPage);
-    const paging = [
-        ...(state.page > 0
-            ? [{ text: menuText(user.locale, 'previousPlayers'), callback_data: menuCallback.build('g', id, state.page - 1) }]
-            : []),
-        ...(state.page + 1 < pages
-            ? [{ text: menuText(user.locale, 'nextPlayers'), callback_data: menuCallback.build('g', id, state.page + 1) }]
-            : [])
-    ];
-
-    return paging;
-};
-
-export const actionRows = (user: MenuUserInterface, game: SessionViewInterface, state: CardStateInterface): MenuButtonInterface[][] => {
+export const actionRows = (
+    user: MenuUserInterface,
+    game: SessionViewInterface,
+    state: CardStateInterface & { readonly recording: ScreenInterface['keyboard'] }
+): ScreenInterface['keyboard'] => {
     const id = toShortId(game.id);
     const button = (key: MenuKeyType, op: string): MenuButtonInterface => ({
         text: menuText(user.locale, key),
@@ -80,7 +69,6 @@ export const actionRows = (user: MenuUserInterface, game: SessionViewInterface, 
             callback_data: gameCallback.build('f', id, chat.chatId)
         }
     ]);
-    const paging = pageButtons(user, state, id);
     return [
         ...postRows,
         ...resend,
@@ -88,6 +76,7 @@ export const actionRows = (user: MenuUserInterface, game: SessionViewInterface, 
         ...openRows,
         [button('time', 't'), button('day', 'dd')],
         [button('place', 'v'), button('size', 'z')],
+        ...state.recording,
         ...(state.signed >= 2 || state.hasTeams
             ? [
                   [
@@ -101,7 +90,6 @@ export const actionRows = (user: MenuUserInterface, game: SessionViewInterface, 
               ]
             : []),
         [button('cancelGame', 'x')],
-        ...(state.canDelete ? [[button('deleteGame', 'd')]] : []),
-        ...(isNotEmptyArray(paging) ? [paging] : [])
+        ...(state.canDelete ? [[button('deleteGame', 'd')]] : [])
     ];
 };

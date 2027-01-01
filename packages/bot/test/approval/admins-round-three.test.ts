@@ -46,8 +46,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('two admins
             const today = yield* seasonFixture.gamesOn(communityId, '2026-11-26');
             const spring = yield* seasonFixture.gamesOn(communityId, '2027-03-28');
 
-            expect(late.text.split('\n').at(-1)).toBe('⚠️ Час гри вже минув, нічого не надіслано. Обери інший час або день.');
-            expect(skipped.text.split('\n').at(-1)).toBe('⚠️ Такого часу цього дня немає: годинник переводять. Обери інший час.');
+            expect(late.text.split('\n')[0]).toBe('⚠️ Час гри вже минув, нічого не надіслано. Обери інший час або день.');
+            expect(skipped.text.split('\n')[0]).toBe('⚠️ Такого часу цього дня немає: годинник переводять. Обери інший час.');
             expect(today).toEqual([]);
             expect(spring).toEqual([]);
             expect(recorded.pollsTo(recorder, -27_001)).toEqual([]);

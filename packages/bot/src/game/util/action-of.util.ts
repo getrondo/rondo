@@ -25,6 +25,8 @@ export const actionOf = (
               capacityMin: draftMinimum(draft, data),
               capacityMax: draft.places,
               fieldsPlanned: draft.fields,
+              settings: draft.settings,
+              customCapacity: draft.custom,
               title: null,
               note: draft.note,
               announce,

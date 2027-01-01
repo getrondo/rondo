@@ -1,5 +1,5 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { dayChoices, placeSizes, text as message, countOf } from '@rondo/core';
+import { dayChoices, placeSizes, text as message } from '@rondo/core';
 
 import { dayLabel } from '../../@generic/util/day-label.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
@@ -64,8 +64,7 @@ const sizeRows = ({ draft, data, locale, button }: KeyboardInputInterface): Rows
             sizes.map(size => button(marked(`👥 ${size}`, draft.sized && size === draft.places), 'ps', String(size))),
             3
         ),
-        [button(marked(menuText(locale, 'noLimit'), draft.sized && !isDefined(draft.places)), 'ps', '0')],
-        [1, 2, 3].map(count => button(marked(countOf(locale, 'field', count), draft.fields === count), 'pf', String(count)))
+        [button(marked(menuText(locale, 'noLimit'), draft.sized && !isDefined(draft.places)), 'ps', '0')]
     ];
 };
 

@@ -183,6 +183,15 @@ const isAboutSomething = (fold: Fold, body: typeof EntryBodySchema.Type): boolea
 };
 
 const settle = (fold: Fold, key: string, said: Said) => {
+    // On parallel pitches, the waiting team goes to the first match to finish, regardless of who scored first
+    if (said.body.kind === 'score' && !fold.owned.has(key)) {
+        const { matchId } = said.body;
+        const match = fold.matches.get(matchId);
+        if (isDefined(match)) {
+            fold.matches.delete(matchId);
+            fold.matches.set(matchId, match);
+        }
+    }
     fold.owned.set(key, said);
     fold.waiting = fold.waiting.filter(entry => entry.key !== key);
 

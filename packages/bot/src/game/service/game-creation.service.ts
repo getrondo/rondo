@@ -67,6 +67,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
                 chats,
                 selfChatId: String(user.tgUserId),
                 lastChatId,
+                locale: user.locale,
                 typingHint: created < 3
             } satisfies NewGameDataInterface;
         });
@@ -83,10 +84,13 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
                 localTime: action.localTime,
                 venueId: action.venueId,
                 fields: action.fieldsPlanned ?? null,
+                settings: action.settings,
+                chosenFields: true,
+                chosenRules: true,
                 minimum: action.capacityMin,
                 places: action.capacityMax,
                 sized: true,
-                custom: true,
+                custom: action.customCapacity ?? true,
                 note: action.note ?? null,
                 audience
             };
@@ -132,7 +136,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
                     Effect.map(venueId => {
                         const located = data.venues.find(entry => entry.id === venueId)?.located ?? false;
 
-                        return withVenue({ draft, venueId, data, view: located ? null : 'map' });
+                        return withVenue({ draft, venueId, view: located ? null : 'map' });
                     }),
                     Effect.catchTag('ActionFailedError', () => Effect.succeed({ ...draft, notice: 'newPlaceName' }))
                 );

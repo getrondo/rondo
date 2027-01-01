@@ -8,6 +8,7 @@ import { RosterService } from '../../lineup/service/roster.service.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { PollPostService } from '../../post/service/poll-post.service.ts';
+import { GameRulesService } from '../../session/service/game-rules.service.ts';
 import { ParticipationService } from '../../statistic/service/participation.service.ts';
 import { GameHistoryService } from '../../suggestion/service/game-history.service.ts';
 
@@ -17,6 +18,7 @@ export const DatabaseServicesLayer = Layer.mergeAll(
     PollPostService.layer,
     ParticipationService.layer,
     GameHistoryService.layer,
+    GameRulesService.layer,
     AccessService.layer,
     CommunityService.layer,
     RosterService.layer,

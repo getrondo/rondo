@@ -20,7 +20,8 @@ export const proposeAs = Effect.fn('Testing.proposeAs')(function* (
     const communityService = yield* CommunityService;
 
     const group = yield* groupFor(communityId);
-    const context = { communityId, group, groupLocale: yield* communityService.groupLocaleOf(communityId) };
+    const profile = yield* communityService.profile(communityId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
+    const context = { communityId, group, groupLocale: profile.locale, timezone: profile.timezone };
     const shown = yield* noticePreviewService.withNotice(action, context);
     const summary = yield* actionSummaryService.describe(shown, LocaleEnum.UK, communityId);
 

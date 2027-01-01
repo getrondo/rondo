@@ -47,7 +47,7 @@ export class ActionTargetService extends Context.Service<ActionTargetService>()(
                     return pollChat(action.chatId, context);
                 }
                 case 'update_session': {
-                    return noticeChats(action);
+                    return [...noticeChats(action), ...(action.promotion?.targets.map(target => target.chatId) ?? [])];
                 }
                 case 'cancel_session': {
                     return [...noticeChats(action), ...(yield* pollPostService.closureOf(action.sessionId)).chatIds];

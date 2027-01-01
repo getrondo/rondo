@@ -76,7 +76,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             expect(group.post().text).toContain('Хто грає · 12');
 
             yield* testClock.setNow(testClock.kickOff);
-            yield* runTeamsTick(new Date(testClock.kickOff));
+            yield* runTeamsTick(new Date(testClock.kickOff + 90 * 60_000));
             yield* admin.tap('✅ Надіслати в «Games»');
             expect(recorded.pollsTo(recorder, groupId)).toHaveLength(1);
             expect(group.posts()).toBe(2);
@@ -84,7 +84,8 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             yield* testClock.setNow(testClock.kickOff + 2 * 60 * 60_000);
             yield* group.tap(first, 'Матч');
             yield* group.tapCard(first, '🔴 – 🔵');
-            yield* group.tapCard(first, '🔴 2:1 🔵');
+            yield* group.tapCard(first, '2');
+            yield* group.tapCard(first, '1');
             expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
             yield* group.tap(second, 'Мої голи');
             yield* group.tapCard(second, '2');
@@ -118,7 +119,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             const db = yield* DbService;
             const { sessionId } = yield* matchNight('evening-again', { adminId: 612, groupChatId: -6120, teams: 2 });
             const admin = conversation(recorder, adminNumbered(612));
-            yield* runTeamsTick(new Date(testClock.kickOff));
+            yield* runTeamsTick(new Date(testClock.kickOff + 90 * 60_000));
             yield* admin.tap('✅ Надіслати в «Games»');
             const group = gameGroup(recorder, -6120);
             const data = group.post().buttons.find(({ text }) => text.includes('Сині'))?.callback_data ?? '';
@@ -151,7 +152,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             const group = gameGroup(recorder, groupId);
             const roll = dice(seed);
             let holder = 0;
-            yield* runTeamsTick(new Date(testClock.kickOff));
+            yield* runTeamsTick(new Date(testClock.kickOff + 90 * 60_000));
             yield* admin.tap('✅ Надіслати в «Games»');
             const before = recorder.calls.length;
 

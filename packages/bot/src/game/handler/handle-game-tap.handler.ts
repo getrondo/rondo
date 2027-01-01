@@ -14,6 +14,7 @@ import { GameActionService } from '../service/game-action.service.ts';
 import { GameCreationService } from '../service/game-creation.service.ts';
 import { GameDraftService } from '../service/game-draft.service.ts';
 import { GameEditService } from '../service/game-edit.service.ts';
+import { canChangeFields } from '../util/can-change-fields.util.ts';
 import { retryLabel } from '../util/retry-label.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
@@ -135,7 +136,7 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
     tap: NonNullable<ReturnType<typeof gameCallback.parse>>,
     messageId: number
 ) {
-    const { confirmTap, runGameAction, forwardForRetry } = yield* GameActionService;
+    const { confirmTap, runGameAction, changeCapacity, forwardForRetry } = yield* GameActionService;
     const venueService = yield* VenueService;
     const { showConfirm } = yield* GameEditService;
 
@@ -162,6 +163,17 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
         return Option.none<string>();
     }
 
+    if (op === 'pf') {
+        const current = game.value;
+        if (!canChangeFields(current, user.now) || !['1', '2'].includes(arg)) {
+            return Option.some(menuText(user.locale, 'stale'));
+        }
+        const fieldsPlanned = Number(arg);
+        if (fieldsPlanned === (current.fieldsPlanned ?? 1)) {
+            return Option.none<string>();
+        }
+        return yield* changeCapacity(user, { _tag: 'update_session', sessionId: current.id, fieldsPlanned, notify: false }, messageId);
+    }
     if (op === 'fr') {
         const forward = yield* forwardForRetry(game.value.id, arg);
 
@@ -190,6 +202,14 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
         return Option.some(menuText(user.locale, 'stale'));
     }
 
+    if (
+        action._tag === 'update_session' &&
+        isDefined(game.value.capacityMax) &&
+        op === 'zs' &&
+        (!isDefined(action.capacityMax) || action.capacityMax > game.value.capacityMax)
+    ) {
+        return yield* changeCapacity(user, action, messageId);
+    }
     const venue =
         action._tag === 'update_session' && isDefined(action.venueId)
             ? yield* venueService.require(user.communityId, action.venueId).pipe(refusedAsNone)

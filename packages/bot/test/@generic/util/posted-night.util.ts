@@ -20,7 +20,7 @@ export const postedNight = Effect.fn('test.postedNight')(function* (
     const groupChatId = -adminId * 10;
     const game = yield* matchNight(slug, { adminId, groupChatId, teams });
     const admin = conversation(recorder, adminNumbered(adminId));
-    yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe(testClock.kickOff)));
+    yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe(testClock.kickOff + 90 * 60_000)));
     yield* admin.tap('✅ Надіслати в «Games»');
 
     return { ...game, admin, group: gameGroup(recorder, groupChatId), playerNumbered: (index: number) => adminId * 100 + index };

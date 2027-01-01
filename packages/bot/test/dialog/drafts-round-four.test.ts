@@ -59,7 +59,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('live draft
             yield* seasonFixture.seedSeason('r4-too-long', { groupChatId: -32_003, adminId: 3203 });
             const uk = conversation(recorder, adminNumbered(3203));
             yield* uk.type('/newgame');
-            yield* uk.tap('📝 Рядок');
+            yield* uk.tap('📝 Примітка');
             yield* uk.type('x'.repeat(280));
             const long = uk.screen();
             yield* seasonFixture.seedSeason('r4-too-long-ru', { groupChatId: -32_004, adminId: 3204 });
@@ -68,9 +68,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('live draft
             yield* ru.tap('📝 Строка');
             yield* ru.type('x'.repeat(280));
 
-            expect(long.text.split('\n').at(-1)).toMatch(/^⚠️ Опитування задовге: \d{3} символів із 300\. Скороти рядок\.$/u);
+            expect(long.text.split('\n')[0]).toMatch(/^⚠️ Опитування задовге: \d{3} символів із 300\. Скороти рядок\.$/u);
             expect(recorded.labelsOf(long).some(label => label.startsWith('✅'))).toBe(false);
-            expect(ru.screen().text.split('\n').at(-1)).toMatch(/^⚠️ Опрос слишком длинный: \d{3} символов из 300\. Сократи строку\.$/u);
+            expect(ru.screen().text.split('\n')[0]).toMatch(/^⚠️ Опрос слишком длинный: \d{3} символов из 300\. Сократи строку\.$/u);
         })
     );
 

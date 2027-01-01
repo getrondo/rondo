@@ -1,7 +1,8 @@
 import { describe, expect, it } from '@effect/vitest';
-import { type BoardViewSchema, type PhoneSchema, DrawRuleEnum } from '@rondo/contracts';
+import { BoardViewSchema, PhoneSchema, DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 
 import {
     addGoal,
@@ -17,22 +18,9 @@ import {
     toggleClock,
     undoLast
 } from '../../src/index.ts';
+import { boardWith } from '../@generic/util/board-with.util.ts';
 
 import type { TapInterface } from '../../src/phone/interface/tap.interface.ts';
-
-const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['rules']> = {}): typeof BoardViewSchema.Type => ({
-    title: 'Fri 19:00',
-    me: testId.person('p11'),
-    isAdmin: false,
-    teams: Array.from({ length: teams }, (_, index) => ({ ordinal: index + 1, badge: '⚽', name: `Team ${index + 1}` })),
-    players: Array.from({ length: teams * 2 }, (_, index) => ({
-        personId: testId.person(`p${Math.floor(index / 2) + 1}${(index % 2) + 1}`),
-        name: `P${index}`,
-        team: Math.floor(index / 2) + 1
-    })),
-    rules: { minutes: 7, goalLimit: 2, drawRule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1, ...rules },
-    entries: []
-});
 
 const tapAt = (() => {
     let next = 0;
@@ -126,9 +114,104 @@ describe('the live board on one phone', () => {
                 }
             }
 
-            const undone = undoLast(addGoal(2, 1, testId.entry(tapAt().newId()))(phone, board, tapAt()), tapAt(), 1);
+            const active = addGoal(2, 1, testId.entry(tapAt().newId()))(phone, board, tapAt());
+            const undone = undoLast(active, tapAt(), 1);
             expect(fieldView(undone, board, 2).score).toStrictEqual([0, 1]);
+            expect(fieldView(undone, board, 1).teams).toStrictEqual([1, 2]);
+            expect(undone).toBe(active);
+            const entries = active.pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }));
+            const stale = choosePair({ ...phone, board }, 1, [1, 4]);
+            const synced = receive(stale, phone.pending, { mark: 'live', board: { ...board, entries } });
+            expect(fieldView(synced, synced.board ?? board, 1).teams).toStrictEqual([1, 2]);
+            expect(fieldView(synced, synced.board ?? board, 2).teams).toStrictEqual([3, 4]);
+            expect(undoLast(synced, tapAt(), 1)).toBe(synced);
             expect(new Set(pairs.map(pair => pair.join('-')))).toStrictEqual(new Set(['1-2', '3-4', '1-3', '2-4', '1-4', '2-3']));
+        })
+    );
+
+    it.effect('keeps both phones’ goals but shows a shared team on just one pitch after sync', () =>
+        Effect.sync(() => {
+            const board = boardWith(5, { fieldCount: 2 });
+            const left = goal(choosePair(emptyPhone, 1, [1, 5]), board, 0);
+            const right = addGoal(2, 1, testId.entry('other'))(choosePair(emptyPhone, 2, [3, 5]), board, tapAt());
+            const entries = [...right.pending, ...left.pending].map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }));
+            const merged = { ...board, entries };
+
+            for (const phone of [left, right]) {
+                const synced = receive(phone, phone.pending, { mark: 'live', board: merged });
+                const first = fieldView(synced, merged, 1);
+                const second = fieldView(synced, merged, 2);
+                expect(new Set([...first.teams, ...second.teams]).size).toBe(4);
+                expect(first).toMatchObject({ teams: [1, 5], match: { teams: [1, 5] }, score: [1, 0] });
+                expect(second).toMatchObject({ teams: [3, 4], match: null, score: [0, 0] });
+                const replacement = addGoal(2, 0, testId.entry(tapAt().newId()))(synced, merged, tapAt());
+                const finished = end(replacement, merged);
+                const again = addGoal(2, 1, testId.entry(tapAt().newId()))(finished, merged, tapAt());
+                expect(fieldView(again, merged, 2)).toMatchObject({ teams: [3, 4], score: [1, 1] });
+                const done = endMatch(2, 3)(again, merged, tapAt());
+                expect(fieldView(done, merged, 2).match).toBeNull();
+                const history = recordOf(merged, done.pending).matches;
+                expect(history).toContainEqual(expect.objectContaining({ teams: [3, 5], score: [0, 1], isFinal: false }));
+                expect(history).toContainEqual(expect.objectContaining({ teams: [3, 4], score: [1, 1], isFinal: true }));
+                expect(recordOf(merged, synced.pending).matches.map(match => match.teams)).toEqual([
+                    [3, 5],
+                    [1, 5]
+                ]);
+            }
+        })
+    );
+
+    it.effect('keeps the newer match on both phones when a disabled pitch returns with a shared team', () =>
+        Effect.sync(() => {
+            const board = boardWith(5, { fieldCount: 2 });
+            const old = addGoal(2, 1, testId.entry('old-pitch'))(choosePair(emptyPhone, 2, [3, 5]), board, tapAt());
+            const entries = old.pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }));
+            const single = { ...boardWith(5), entries };
+            const stopped = receive(old, old.pending, { mark: 'live', board: single });
+            const current = goal(choosePair(emptyPhone, 1, [1, 5]), single, 0);
+            const merged = {
+                ...board,
+                entries: [...entries, ...current.pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }))]
+            };
+            for (const phone of [stopped, current]) {
+                const synced = receive(phone, phone.pending, { mark: 'live', board: merged });
+                expect(fieldView(synced, merged, 1)).toMatchObject({ teams: [1, 5], score: [1, 0] });
+                expect(fieldView(synced, merged, 2)).toMatchObject({ teams: [3, 4], match: null });
+                expect(recordOf(merged, synced.pending).matches).toHaveLength(2);
+            }
+        })
+    );
+
+    it.effect('uses the last start in merged order when an older phone uploads late on the same pitch', () =>
+        Effect.sync(() => {
+            const board = boardWith(4);
+            const older = addGoal(1, 1, testId.entry('older'))(choosePair(emptyPhone, 1, [1, 3]), board, tapAt(100));
+            const newer = addGoal(1, 0, testId.entry('newer'))(emptyPhone, board, tapAt(200));
+            const entries = [...newer.pending, ...older.pending].map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }));
+            const merged = { ...board, entries };
+            const synced = receive(newer, newer.pending, { mark: 'live', board: merged });
+            expect(fieldView(synced, merged, 1)).toMatchObject({ teams: [1, 3], score: [0, 1] });
+            const running = toggleClock(1)(synced, merged, tapAt(300));
+            const ended = end(synced, merged);
+            const final = [...entries, ...ended.pending.map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }))];
+            const received = receive(running, [], { mark: 'live', board: { ...merged, entries: final } });
+            expect(fieldView(received, received.board ?? merged, 1)).toMatchObject({ match: null, isBegun: false });
+        })
+    );
+
+    it.effect('releases the disabled pitch on sync for rotation and undo without dropping its goals', () =>
+        Effect.sync(() => {
+            const board = boardWith(4, { fieldCount: 2 });
+            const left = end(goal(emptyPhone, board, 0), board);
+            const right = addGoal(2, 1, testId.entry('elsewhere'))(choosePair(emptyPhone, 2, [2, 3]), board, tapAt());
+            const entries = [...left.pending, ...right.pending].map(({ id, body }) => ({ id, body, by: board.me, isAdmin: false }));
+            const single = { ...boardWith(4), entries };
+            const synced = receive(left, left.pending, { mark: 'live', board: single });
+
+            expect(fieldView(synced, single, 1)).toMatchObject({ busy: [], teams: [1, 3] });
+            const reopened = undoLast(synced, tapAt(), 1);
+            expect(fieldView(reopened, single, 1)).toMatchObject({ teams: [1, 2], score: [1, 0] });
+            expect(recordOf(single, reopened.pending).matches.at(-1)).toMatchObject({ field: 2, score: [0, 1] });
         })
     );
 
@@ -256,3 +339,98 @@ describe('the live board on one phone', () => {
         })
     );
 });
+
+it.effect('opens a board and a saved phone from before win rules', () =>
+    Effect.gen(function* () {
+        const board = { ...boardWith(3), rules: { minutes: 7, goalLimit: 2, fieldCount: 1, drawRule: 'players_decide' } };
+        expect((yield* Schema.decodeUnknownEffect(BoardViewSchema)(board)).rules.winRule).toBe('winner_stays');
+        expect((yield* Schema.decodeUnknownEffect(PhoneSchema)({ ...emptyPhone, board })).board?.rules.winRule).toBe('winner_stays');
+    })
+);
+
+const scenarios = [3, 4, 5, 6].flatMap(teams =>
+    [1, 2].flatMap(booked => Object.values(WinRuleEnum).map(winRule => ({ teams, booked, winRule })))
+);
+
+it.effect.each(scenarios)('$teams teams, $booked pitches, $winRule share one queue', ({ teams, booked, winRule }) =>
+    Effect.sync(() => {
+        const fieldCount = teams < 4 ? 1 : booked;
+        const board = boardWith(teams, { fieldCount, winRule });
+        const pairs = new Set<string>();
+        const appearances = board.teams.map(() => 0);
+        const roundRobin = winRule === WinRuleEnum.ROUND_ROBIN || (teams === 4 && fieldCount === 2);
+        let phone = emptyPhone;
+        for (let turn = 0; turn < 30; turn += 1) {
+            const field = turn % fieldCount === 0 ? 1 : 2;
+            const view = fieldView(phone, board, field);
+            const other = fieldCount === 2 ? fieldView(phone, board, field === 1 ? 2 : 1).teams : [];
+            expect(new Set([...view.teams, ...view.resting, ...other]).size).toBe(teams);
+            expect(view.resting).toHaveLength(teams - fieldCount * 2);
+            const pair = view.teams.toSorted().join('-');
+            if (roundRobin && fieldCount === 1 && turn < (teams * (teams - 1)) / 2) {
+                expect(pairs.has(pair)).toBe(false);
+            }
+            pairs.add(pair);
+            for (const team of view.teams) {
+                appearances[team - 1] = (appearances[team - 1] ?? 0) + 1;
+            }
+            const scored = addGoal(field, 0, testId.entry(tapAt().newId()))(phone, board, tapAt());
+            if (fieldCount === 2) {
+                const waiting = field === 1 ? 2 : 1;
+                expect(fieldView(scored, board, waiting).teams).toStrictEqual(other);
+                const undone = undoLast(scored, tapAt(), waiting);
+                const playing = fieldView(undone, board, field);
+                expect(new Set([...playing.teams, ...playing.busy]).size).toBe(4);
+            }
+            phone = endMatch(field)(scored, board, tapAt());
+            const next = fieldView(phone, board, field);
+            if (!roundRobin) {
+                const limit = winRule === WinRuleEnum.TWO_IN_A_ROW ? 2 : 3;
+                const capped = winRule !== WinRuleEnum.WINNER_STAYS && (Math.floor(turn / fieldCount) + 1) % limit === 0;
+                expect(next.teams.includes(view.teams[0])).toBe(!capped);
+                expect(next.teams.includes(view.teams[1])).toBe(capped && view.resting.length === 1);
+                expect(next.teams).toContain(view.resting[0]);
+            }
+        }
+        if (roundRobin) {
+            expect(pairs.size).toBe((teams * (teams - 1)) / 2);
+            expect(Math.max(...appearances) - Math.min(...appearances)).toBeLessThanOrEqual(2);
+        }
+    })
+);
+
+it.effect.each([5, 6])('allocates the oldest of %i teams by finish order when both pitches score', teams =>
+    Effect.sync(() => {
+        const board = boardWith(teams, { fieldCount: 2 });
+        const first = goal(emptyPhone, board, 0);
+        const running = addGoal(2, 0, testId.entry(tapAt().newId()))(first, board, tapAt());
+        expect(fieldView(running, board, 1).next.kind).toBe('shared');
+        expect(fieldView(running, board, 2).next.kind).toBe('shared');
+        const oneOver = endMatch(2)(running, board, tapAt());
+        expect(fieldView(oneOver, board, 2).teams).toStrictEqual([3, 5]);
+        expect(fieldView(oneOver, board, 1).next.kind).toBe('pair');
+        const bothOver = end(oneOver, board);
+        expect(fieldView(bothOver, board, 2).teams).toStrictEqual([3, 5]);
+        expect(fieldView(bothOver, board, 1).teams).toStrictEqual([1, teams === 6 ? 6 : 4]);
+    })
+);
+
+it.effect.each([5, 6])('keeps waiting pairs stable with %i teams when the other pitch starts', count =>
+    Effect.sync(() => {
+        for (const winRule of [WinRuleEnum.WINNER_STAYS, WinRuleEnum.ROUND_ROBIN]) {
+            const board = boardWith(count, { fieldCount: 2, winRule });
+            let phone = emptyPhone;
+            for (let turn = 0; turn < 15; turn += 1) {
+                const field = turn % 2 === 0 ? 2 : 1;
+                const other = field === 2 ? 1 : 2;
+                const waiting = fieldView(phone, board, other).teams;
+                const started = toggleClock(field)(phone, board, tapAt(turn));
+                expect(fieldView(started, board, other).teams).toStrictEqual(waiting);
+                const scored = addGoal(field, 0, testId.entry(tapAt().newId()))(started, board, tapAt());
+                phone = endMatch(field)(scored, board, tapAt());
+                const again = toggleClock(field)(phone, board, tapAt(turn + 1));
+                expect(fieldView(again, board, other).teams).toStrictEqual(fieldView(phone, board, other).teams);
+            }
+        }
+    })
+);
