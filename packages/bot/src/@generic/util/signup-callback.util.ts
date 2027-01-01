@@ -4,9 +4,26 @@ import { toShortId } from '@rondo/core';
 
 import { fromShortId } from './from-short-id.util.ts';
 
+const parsePreference = (id: string, op: 'open' | 'on' | 'off' | 'again', day: string | undefined) => {
+    const communityId = fromShortId(id, CommunityIdSchema);
+    if (!isDefined(communityId)) {
+        return null;
+    }
+    if (op === 'open') {
+        return isDefined(day) ? null : ({ op, communityId } as const);
+    }
+    if (day === 'memories' && op !== 'again') {
+        return { op: 'memories', communityId, enabled: op === 'on' } as const;
+    }
+    return isDefined(day) && /^(?:-1|[0-6])$/u.test(day)
+        ? ({ op: 'preference', communityId, day: Number(day), enabled: op !== 'off', resume: op === 'again' } as const)
+        : null;
+};
+
 export const signupCallback = {
     open: (communityId?: CommunityIdType) => (isDefined(communityId) ? `s:${toShortId(communityId)}:open` : 's:me'),
-    preference: (communityId: CommunityIdType, day: number, op: 'again' | 'on' | 'off') => `s:${toShortId(communityId)}:${op}:${day}`,
+    preference: (communityId: CommunityIdType, day: number | 'memories', op: 'again' | 'on' | 'off') =>
+        `s:${toShortId(communityId)}:${op}:${day}`,
     ask: (sessionId: SessionIdType, count: number, card: boolean) => `s:${toShortId(sessionId)}:${card ? 'card' : 'ask'}:${count}`,
     game: (sessionId: SessionIdType, op: 'yes' | 'no' | 'skip') => `s:${toShortId(sessionId)}:${op}`,
     parse: (data: string) => {
@@ -17,15 +34,8 @@ export const signupCallback = {
         if (data === 's:me') {
             return { op: 'open', communityId: null } as const;
         }
-        if (op === 'open' && !isDefined(day)) {
-            const communityId = fromShortId(id, CommunityIdSchema);
-            return isDefined(communityId) ? ({ op, communityId } as const) : null;
-        }
-        if (op === 'on' || op === 'off' || op === 'again') {
-            const communityId = fromShortId(id, CommunityIdSchema);
-            return isDefined(communityId) && isDefined(day) && /^(?:-1|[0-6])$/u.test(day)
-                ? ({ op: 'preference', communityId, day: Number(day), enabled: op !== 'off', resume: op === 'again' } as const)
-                : null;
+        if (op === 'open' || op === 'on' || op === 'off' || op === 'again') {
+            return parsePreference(id, op, day);
         }
         const sessionId = fromShortId(id, SessionIdSchema);
         if ((op === 'ask' || op === 'card') && isDefined(sessionId) && isDefined(day) && /^[1-6]$/u.test(day)) {

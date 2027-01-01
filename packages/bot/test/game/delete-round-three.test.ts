@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { requiredId } from '@rondo/contracts/testing';
 import { SessionService } from '@rondo/core';
-import { DbService, lineupEntry, EntryResolutionEnum } from '@rondo/db';
+import { DbService, gamePost, lineupEntry, EntryResolutionEnum } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
@@ -69,6 +69,18 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
             expect(extra).toContain('⚠️ В опитуванні є голоси, яких бот не бачив. Гру не видалено, опитування закрито.');
             expect(keptUnseen).toHaveLength(1);
             expect(afterRefusal.some(label => label.startsWith('🗑'))).toBe(false);
+        })
+    );
+
+    it.effect('lets an organizer delete a test game with a monthly reservation', () =>
+        record(function* ({ postedGame }) {
+            const db = yield* DbService;
+            const { admin, sessionId, communityId } = yield* postedGame('memory-delete', 2207, -22_007);
+            yield* admin.type('/games');
+            yield* admin.tap('🗑 Видалити');
+            yield* db.insert(gamePost).values({ sessionId, memoryMonth: `${communityId}/2026-11`, memory: '🔴 1:0 🔵' });
+            yield* admin.tap('🗑 Видалити назавжди');
+            expect(yield* seasonFixture.gamesOn(communityId, '2026-11-27')).toHaveLength(0);
         })
     );
 

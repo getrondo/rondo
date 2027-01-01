@@ -1,4 +1,5 @@
-import { toShortId, type SessionViewInterface, type PostStateType, formatSessionLabel } from '@rondo/core';
+import { isDefined } from '@rnw-community/shared';
+import { digestOf, toShortId, type SessionViewInterface, type PostStateType, formatSessionLabel } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
@@ -17,12 +18,16 @@ export const postScreenIn = ({
     user,
     game,
     target,
-    state
+    state,
+    memory,
+    omitted
 }: {
     readonly user: Pick<MenuUserInterface, 'locale'>;
     readonly game: SessionViewInterface;
     readonly target: PostTargetType;
     readonly state: PostStateType;
+    readonly memory?: { readonly token: string; readonly line: string } | { readonly line: null } | null;
+    readonly omitted?: boolean;
 }): ScreenInterface => {
     const sessionId = game.id;
     const where = target.title;
@@ -35,15 +40,27 @@ export const postScreenIn = ({
     const shown = {
         none: { key: 'postAsk', rows: [send('postSend', 'rs')] },
         busy: { key: 'postBusy', rows: [send('postCheck', 'rp')] },
-        sent: { key: 'postSent', rows: [] },
+        sent: { key: omitted === true ? 'memoryOmitted' : 'postSent', rows: [] },
         uncertain: { key: 'postUnknown', rows: [send('postAgain', 'rt')] }
     } as const;
 
-    return {
-        text: recordText(user.locale, shown[state].key, {
-            where: escapeHtml(where),
-            game: escapeHtml(formatSessionLabel(user.locale, game))
-        }),
-        keyboard: [...shown[state].rows, backRow(user, sessionId)]
-    };
+    const text = recordText(user.locale, shown[state].key, {
+        where: escapeHtml(where),
+        game: escapeHtml(formatSessionLabel(user.locale, game))
+    });
+    const back = backRow(user, sessionId);
+    if (state === 'none' && isDefined(memory) && 'token' in memory) {
+        const choice = (key: 'withMemory' | 'withoutMemory', token: string) => [
+            {
+                text: recordText(user.locale, key),
+                callback_data: menuCallback.build('rs', toShortId(sessionId), digestOf(placeOf(target)), token)
+            }
+        ];
+        return {
+            text: `${text}\n<blockquote>${escapeHtml(memory.line)}</blockquote>`,
+            keyboard: [choice('withMemory', memory.token), choice('withoutMemory', '-'), back]
+        };
+    }
+
+    return { text, keyboard: [...shown[state].rows, back] };
 };

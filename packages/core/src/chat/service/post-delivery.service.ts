@@ -16,31 +16,16 @@ import { postStateOf } from '../util/post-state-of.util.ts';
 
 import { ChatService } from './chat.service.ts';
 
-import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
-import type { ChatButtonType } from '../../@generic/type/chat-button.type.ts';
-import type { ApprovalType } from '../type/approval.type.ts';
+import type { PublicationInterface } from '../interface/publication.interface.ts';
+import type { RenderedPostInterface } from '../interface/rendered-post.interface.ts';
 import type { PostStateType } from '../type/post-state.type.ts';
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
-
-interface Rendered {
-    readonly communityId: CommunityIdType;
-    readonly content: { readonly html: string; readonly keyboard: readonly (readonly ChatButtonType[])[] };
-    readonly refreshAt: Date | null;
-}
+import type { CommunityIdType, SessionIdType } from '@rondo/contracts';
 
 const postKey = (sessionId: SessionIdType, kind: GamePostKindEnum) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
 
 const notModified = /message is not modified/iu;
 
 const notFound = /message to edit not found/iu;
-
-interface Publication {
-    readonly sessionId: SessionIdType;
-    readonly target: GroupTargetInterface;
-    readonly approval: ApprovalType;
-    readonly isAgain?: boolean;
-    readonly now: Date;
-}
 
 export class PostDeliveryService extends Context.Service<PostDeliveryService>()('@rondo/core/PostDeliveryService', {
     make: Effect.gen(function* () {
@@ -73,25 +58,24 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
 
         const posts = <Failure, Requirements>(
             kind: GamePostKindEnum,
-            render: (sessionId: SessionIdType, now: Date) => Effect.Effect<Rendered, Failure, Requirements>
+            render: (sessionId: SessionIdType, now: Date) => Effect.Effect<RenderedPostInterface, Failure, Requirements>
         ) => {
             // Votes come in bursts, and Telegram limits how often a bot writes to a group
             const spacingMs = kind === GamePostKindEnum.LIST ? 3000 : 0;
 
             const confirmPost = Effect.fn('PostDeliveryService.confirmPost')(function* (
                 sessionId: SessionIdType,
-                sent: Rendered,
-                { now, nextEditAt }: { readonly now: Date; readonly nextEditAt: Date | null }
+                communityId: CommunityIdType,
+                { mark, now, nextEditAt }: { readonly mark: string; readonly now: Date; readonly nextEditAt: Date | null }
             ) {
                 const key = postKey(sessionId, kind);
                 return yield* db.withCommunityLock(
-                    { id: sent.communityId },
+                    { id: communityId },
                     Effect.gen(function* () {
                         // A concurrent vote must invalidate the receipt even if the previous mark was already null
-                        yield* db.select({ id: gamePost.sessionId }).from(gamePost).where(key).for('update');
+                        const [row] = yield* db.select({ memory: gamePost.memory }).from(gamePost).where(key).for('update');
                         const newest = yield* render(sessionId, now);
-                        const mark = digestOf(sent.content);
-                        const isCurrent = digestOf(newest.content) === mark;
+                        const isCurrent = digestOf(newest.content(row?.memory ?? null)) === mark;
                         yield* db
                             .update(gamePost)
                             .set({
@@ -141,11 +125,12 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
 
                 const at = yield* DateTime.nowAsDate;
                 const sent = yield* render(sessionId, at);
+                const content = sent.content(row.memory);
                 const refused = yield* chatService
                     .write({
                         target: { chatId: row.chatId, topicId: row.topicId },
                         approval: { _tag: 'game_post', sessionId },
-                        content: { _tag: 'game_post', ...sent.content, messageId: row.messageId }
+                        content: { _tag: 'game_post', ...content, messageId: row.messageId }
                     })
                     .pipe(
                         Effect.as(null),
@@ -153,7 +138,8 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                     );
                 const editedAt = yield* DateTime.nowAsDate;
                 if (!isDefined(refused)) {
-                    return !(yield* confirmPost(sessionId, sent, { now: editedAt, nextEditAt: addMillis(editedAt, spacingMs) }));
+                    const nextEditAt = addMillis(editedAt, spacingMs);
+                    return !(yield* confirmPost(sessionId, sent.communityId, { mark: digestOf(content), now: editedAt, nextEditAt }));
                 }
 
                 const gone = notFound.test(refused.description) ? { messageId: null, status: LineupDeliveryStatusEnum.REFUSED } : {};
@@ -175,17 +161,22 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                 );
             });
 
-            const claimPost = Effect.fn('PostDeliveryService.claimPost')(function* ({ sessionId, target, isAgain, now }: Publication) {
+            const claimPost = Effect.fn('PostDeliveryService.claimPost')(function* (input: PublicationInterface<Failure>) {
+                const { sessionId, target, isAgain, now, checkMemory } = input;
                 const row = yield* rowOf(sessionId, kind);
                 const state = postStateOf(row, now);
-                if (
-                    state === LineupDeliveryStatusEnum.SENT ||
-                    state === 'busy' ||
-                    (state === LineupDeliveryStatusEnum.UNCERTAIN && isAgain !== true)
-                ) {
-                    return { state, isClaimed: false };
+                const uncertain = state === LineupDeliveryStatusEnum.UNCERTAIN && isAgain !== true;
+                if (state === LineupDeliveryStatusEnum.SENT || state === 'busy' || uncertain) {
+                    return { state, isClaimed: false, approved: null, omitted: false };
+                }
+                // Only edits reuse a saved line. A new send keeps the old reservation but needs fresh approval
+                let approved = null;
+                if (isDefined(checkMemory) && !isDefined(row?.memoryMonth)) {
+                    approved = yield* checkMemory;
                 }
                 const claim = {
+                    memory: approved?.line ?? null,
+                    memoryMonth: approved?.month ?? row?.memoryMonth ?? null,
                     status: LineupDeliveryStatusEnum.CLAIMED,
                     editingAt: null,
                     chatId: target.chatId,
@@ -203,15 +194,16 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                         ...(kind === GamePostKindEnum.LIST ? { setWhere: firstListDue(now) } : {})
                     })
                     .returning({ id: gamePost.sessionId });
-                return { state, isClaimed: isDefined(claimed) };
+                const omitted = !isDefined(claim.memory) && (isDefined(row?.memory) || isDefined(checkMemory));
+                return { state, isClaimed: isDefined(claimed), approved, omitted };
             });
 
-            const publishPost = Effect.fn('PostDeliveryService.publishPost')(function* (input: Publication) {
+            const publishPost = Effect.fn('PostDeliveryService.publishPost')(function* (input: PublicationInterface<Failure>) {
                 const { sessionId, target, approval, now } = input;
                 const sent = yield* render(sessionId, now);
-                const { state, isClaimed } = yield* db.withCommunityLock({ id: sent.communityId }, claimPost(input));
+                const { state, isClaimed, approved, omitted } = yield* db.withCommunityLock({ id: sent.communityId }, claimPost(input));
                 if (!isClaimed) {
-                    return state;
+                    return { state, omitted: false };
                 }
 
                 const key = postKey(sessionId, kind);
@@ -220,15 +212,22 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                         Effect.flatMap(at =>
                             db
                                 .update(gamePost)
-                                .set({ status, nextEditAt: wait > 0 ? addMillis(at, wait * 1000) : null })
+                                .set({
+                                    status,
+                                    nextEditAt: wait > 0 ? addMillis(at, wait * 1000) : null,
+                                    ...(status === LineupDeliveryStatusEnum.REFUSED && isDefined(approved)
+                                        ? { memory: null, memoryMonth: null }
+                                        : {})
+                                })
                                 .where(and(key, isNull(gamePost.messageId)))
                         )
                     );
+                const content = sent.content(approved?.line ?? null);
                 const outcome = yield* chatService
                     .write({
                         target,
                         approval,
-                        content: { _tag: 'game_post', ...sent.content, messageId: null }
+                        content: { _tag: 'game_post', ...content, messageId: null }
                     })
                     .pipe(
                         Effect.tap(({ messageId }) =>
@@ -269,8 +268,8 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                         Effect.onInterrupt(() => saveFailure(LineupDeliveryStatusEnum.UNCERTAIN).pipe(Effect.orDie))
                     );
 
-                const confirmedAt = yield* DateTime.nowAsDate;
-                const confirm = confirmPost(sessionId, sent, { now: confirmedAt, nextEditAt: null }).pipe(
+                const receipt = { mark: digestOf(content), now: yield* DateTime.nowAsDate, nextEditAt: null };
+                const confirm = confirmPost(sessionId, sent.communityId, receipt).pipe(
                     Effect.onError(() =>
                         db
                             .update(gamePost)
@@ -287,7 +286,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                         : refreshPost(sessionId);
                 }
 
-                return outcome;
+                return { state: outcome, omitted };
             });
 
             return { publishPost, refreshPost };

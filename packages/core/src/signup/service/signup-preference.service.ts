@@ -35,6 +35,7 @@ export class SignupPreferenceService extends Context.Service<SignupPreferenceSer
             .select({
                 tgUserId: telegramAccount.tgUserId,
                 preferredLocale: person.preferredLocale,
+                allowMemories: person.allowMemories,
                 languageCode: telegramAccount.languageCode,
                 personId: membership.personId,
                 communityId: membership.communityId,
@@ -81,7 +82,7 @@ export class SignupPreferenceService extends Context.Service<SignupPreferenceSer
             const days = new Set([...usualWeekdays(patternOf(games, today), today), ...enabled.map(item => item.day)]);
             const weekdays = [0, 1, 2, 3, 4, 5, 6].filter(day => days.has(day) || known.some(chat => isUsualDay(chat, day)));
             const switches = [...weekdays, helperDay].map(day => ({ day, enabled: enabled.some(item => item.day === day) }));
-            return { communityId, name, switches, others: groups.filter(item => item !== group) };
+            return { communityId, name, switches, allowMemories: group.allowMemories, others: groups.filter(item => item !== group) };
         });
 
         const set = Effect.fn('SignupPreferenceService.set')(function* (

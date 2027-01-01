@@ -21,6 +21,9 @@ import { personLocale } from '../util/person-locale.util.ts';
 
 import type { TelegramUserInterface } from '../interface/telegram-user.interface.ts';
 
+const activeAccount = (tgUserId: bigint) =>
+    and(eq(telegramAccount.tgUserId, tgUserId), eq(person.id, telegramAccount.personId), isNull(person.anonymizedAt));
+
 export class TelegramAccountService extends Context.Service<TelegramAccountService>()('@rondo/core/TelegramAccountService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
@@ -183,11 +186,18 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
         });
 
         const chooseLanguage = Effect.fn('TelegramAccountService.chooseLanguage')(function* (tgUserId: bigint, locale: LocaleEnum) {
-            yield* db
+            yield* db.update(person).set({ preferredLocale: storedLocale[locale] }).from(telegramAccount).where(activeAccount(tgUserId));
+        });
+
+        const setMemories = Effect.fn('TelegramAccountService.setMemories')(function* (tgUserId: bigint, allowMemories: boolean) {
+            const [saved] = yield* db
                 .update(person)
-                .set({ preferredLocale: storedLocale[locale] })
+                .set({ allowMemories })
                 .from(telegramAccount)
-                .where(and(eq(telegramAccount.tgUserId, tgUserId), eq(person.id, telegramAccount.personId), isNull(person.anonymizedAt)));
+                .where(activeAccount(tgUserId))
+                .returning({ id: person.id });
+
+            return isDefined(saved);
         });
 
         const rememberLanguage = Effect.fn('TelegramAccountService.rememberLanguage')(function* (
@@ -212,7 +222,7 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
                 );
         });
 
-        return { upsert, ensureMembership, syncMember, personIdOf, namesOf, localeOf, chooseLanguage, rememberLanguage };
+        return { upsert, ensureMembership, syncMember, personIdOf, namesOf, localeOf, chooseLanguage, rememberLanguage, setMemories };
     })
 }) {
     static readonly layer = Layer.effect(TelegramAccountService, TelegramAccountService.make);

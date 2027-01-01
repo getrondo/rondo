@@ -153,7 +153,7 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
                 .write({
                     target: { chatId: list.chatId, topicId: list.topicId },
                     approval: { _tag: 'game_post', sessionId },
-                    content: { _tag: 'game_post', ...content, messageId: list.messageId },
+                    content: { _tag: 'game_post', ...content(), messageId: list.messageId },
                     options: pollWait
                 })
                 .pipe(

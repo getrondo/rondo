@@ -93,7 +93,7 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
         }
 
         if (screen !== 'rr') {
-            const post = yield* postScreen({ user, sessionId, op: screen, place: page });
+            const post = yield* postScreen({ user, sessionId, op: screen, place: page, token: args[1] });
             yield* showScreen(user.chatId, messageId, post);
             return Option.none<string>();
         }

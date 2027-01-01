@@ -1,4 +1,5 @@
-import { PostDeliveryService, GroupSettingsService, SessionService, ActionFailedError, postStateOf } from '@rondo/core';
+import { isDefined } from '@rnw-community/shared';
+import { digestOf, PostDeliveryService, GroupSettingsService, SessionService, ActionFailedError, postStateOf } from '@rondo/core';
 import { GamePostKindEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -18,14 +19,16 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* ({
     user,
     sessionId,
     op,
-    place
+    place,
+    token
 }: {
     readonly user: MenuUserInterface;
     readonly sessionId: SessionIdType;
     readonly op: string;
+    readonly token?: string | undefined;
     readonly place?: string | undefined;
 }) {
-    const { postTargetOf, renderRecord } = yield* RecordPostService;
+    const { postTargetOf, previewMemory, nearest, renderRecord } = yield* RecordPostService;
 
     const postDeliveryService = yield* PostDeliveryService;
     const groupSettingsService = yield* GroupSettingsService;
@@ -48,22 +51,27 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* ({
         return yield* ActionFailedError.make({ failure: { code: 'game_not_started' } });
     }
 
-    if (op === 'rp' || place !== placeOf(target)) {
+    const hasChoice = op === 'rs' && isDefined(token);
+    if (op === 'rp' || place !== (hasChoice ? digestOf(placeOf(target)) : placeOf(target))) {
         const row = yield* postDeliveryService.rowOf(sessionId);
 
-        return postScreenIn({ user, game, target, state: postStateOf(row, user.now) });
+        const state = postStateOf(row, user.now);
+        const memory = state === 'none' && !isDefined(row?.memoryMonth) ? yield* previewMemory(game) : null;
+
+        return postScreenIn({ user, game, target, state, memory });
     }
 
-    const state = yield* postDeliveryService
+    const { state, omitted } = yield* postDeliveryService
         .posts(GamePostKindEnum.RECORD, renderRecord)
         .publishPost({
             sessionId,
             target,
             approval: { _tag: 'approver', tgUserId: user.tgUserId },
             isAgain: op === 'rt',
+            checkMemory: hasChoice ? nearest(game, token) : null,
             now: user.now
         })
         .pipe(Effect.catchTag('TelegramApiError', () => ActionFailedError.make({ failure: { code: 'telegram_refused' } })));
 
-    return postScreenIn({ user, game, target, state });
+    return postScreenIn({ user, game, target, state, omitted });
 });

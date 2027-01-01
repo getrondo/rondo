@@ -1,0 +1,158 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "088b8438-f97b-4d16-88fd-e79567d3f6e3",
+  "prevIds": [
+    "04e80ed2-c02f-4981-b96f-67338788aa94"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "play",
+        "game_post",
+        "memory"
+      ],
+      "writes": [
+        "s|col|play.game_post.memory",
+        "n|col|play.game_post.memory",
+        "e|col|play.game_post.memory"
+      ],
+      "reads": [
+        "n|tbl|play.game_post",
+        "n|sch|play"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "play",
+        "game_post",
+        "memory_month"
+      ],
+      "writes": [
+        "s|col|play.game_post.memory_month",
+        "n|col|play.game_post.memory_month",
+        "e|col|play.game_post.memory_month"
+      ],
+      "reads": [
+        "n|tbl|play.game_post",
+        "n|sch|play"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "person",
+        "allow_memories"
+      ],
+      "writes": [
+        "s|col|identity.person.allow_memories",
+        "n|col|identity.person.allow_memories",
+        "e|col|identity.person.allow_memories"
+      ],
+      "reads": [
+        "n|tbl|identity.person",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "play",
+        "game_post",
+        "game_post_memory_month_uq"
+      ],
+      "writes": [
+        "s|idx|play.game_post_memory_month_uq",
+        "n|idx|play.game_post_memory_month_uq",
+        "e|idx|play.game_post_memory_month_uq",
+        "n|rel|play.game_post_memory_month_uq"
+      ],
+      "reads": [
+        "n|tbl|play.game_post",
+        "n|sch|play",
+        "n|col|play.game_post.memory_month"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "table": "game_post",
+        "name": "memory",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "table": "game_post",
+        "name": "memory_month",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "person",
+        "name": "allow_memories",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "table": "game_post",
+        "name": "game_post_memory_month_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "memory_month",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

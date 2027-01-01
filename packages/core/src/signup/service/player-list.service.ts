@@ -92,7 +92,7 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             ];
             const html = parts.map(lines => `<p>${lines.join('<br>')}</p>`).join('');
 
-            return { communityId, content: { html, keyboard: [] }, refreshAt: isRecruiting ? game.startsAt : null };
+            return { communityId, content: () => ({ html, keyboard: [] }), refreshAt: isRecruiting ? game.startsAt : null };
         });
 
         const { publishPost, refreshPost: edit } = postDeliveryService.posts(GamePostKindEnum.LIST, render);
