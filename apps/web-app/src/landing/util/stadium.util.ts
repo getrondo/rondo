@@ -1,5 +1,5 @@
+import { isArray } from '@rnw-community/shared';
 import {
-    AdditiveBlending,
     type BufferGeometry,
     type Vector3Tuple,
     CylinderGeometry,
@@ -14,7 +14,6 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { actorTexture } from './actor-texture.util.ts';
 import { turf } from './turf.util.ts';
 
 function block(size: Vector3Tuple, centre: Vector3Tuple, bevel: number) {
@@ -73,59 +72,21 @@ function goal(group: Group) {
             );
         }
     }
-    group.add(
-        new Mesh(mergeGeometries(frame), new MeshStandardMaterial({ color: 0xff_f1_d8, roughness: 0.34 })),
-        new Mesh(mergeGeometries(net), new MeshBasicMaterial({ color: 0xe7_d2_ab, transparent: true, opacity: 0.73, depthWrite: false }))
-    );
-}
-
-function halo() {
-    const map = actorTexture(128, 128, context => {
-        const glow = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-        glow.addColorStop(0, '#fff3b8c0');
-        glow.addColorStop(0.35, '#ffb46b73');
-        glow.addColorStop(0.65, '#ff81272a');
-        glow.addColorStop(1, '#ff812700');
-        context.fillStyle = glow;
-        context.fillRect(0, 0, 128, 128);
-    });
-    return new MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
-}
-
-function towers(group: Group, brass: BufferGeometry[], steel: BufferGeometry[]) {
-    const bulbs: BufferGeometry[] = [];
-    const glow: BufferGeometry[] = [];
-    for (const side of [-1, 1]) {
-        const x = side * 4.16;
-        brass.push(block([0.6, 0.14, 0.46], [x, 0.07, -3.3], 0.055));
-        steel.push(block([0.47, 0.1, 0.32], [x, 0.18, -3.3], 0.03));
-        for (const post of [x - 0.17, x + 0.17]) {
-            steel.push(rail([post, 0.21, -3.3], [post, 2.73, -3.3], 0.052));
-            brass.push(rail([post, 0.21, -3.3], [post, 0.41, -3.3], 0.067));
+    const netting = mergeGeometries(net);
+    const original = netting.getAttribute('position');
+    const ripple = original.clone();
+    for (let index = 0; index < ripple.count; index += 1) {
+        const height = ripple.getY(index);
+        const depth = ripple.getZ(index);
+        const offset = Math.max(0, 1 - ((height - 0.46) / 0.46) ** 2) * Math.max(0, 1 - depth ** 2);
+        if (ripple.getX(index) > 5.57) {
+            ripple.setX(index, ripple.getX(index) + 0.35 * offset);
         }
-        for (let index = 0; index < 7; index += 1) {
-            const y = 0.24 + index * 0.34;
-            const offset = index % 2 === 0 ? 0.17 : -0.17;
-            brass.push(rail([x + offset, y, -3.3], [x - offset, y + 0.34, -3.3], 0.024));
-        }
-        const panel = (part: BufferGeometry) =>
-            part
-                .rotateX(-0.2)
-                .rotateY(-side * 0.19)
-                .translate(x, 3.06, -3.3);
-        steel.push(panel(block([1.66, 0.99, 0.31], [0, 0, 0], 0.096)));
-        brass.push(panel(block([1.56, 0.89, 0.09], [0, 0, 0.16], 0.04)));
-        for (let row = -1; row <= 1; row += 1) {
-            for (let column = -2; column <= 2; column += 1) {
-                bulbs.push(panel(block([0.24, 0.215, 0.1], [column * 0.29, row * 0.27, 0.23], 0.045)));
-            }
-        }
-        glow.push(panel(new PlaneGeometry(4.2, 3.1).translate(0, 0, 0.31)));
     }
-    group.add(
-        new Mesh(mergeGeometries(bulbs), new MeshBasicMaterial({ color: 0xff_f4_c9, toneMapped: false })),
-        new Mesh(mergeGeometries(glow), halo())
-    );
+    netting.morphAttributes.position = [ripple];
+    const mesh = new Mesh(netting, new MeshBasicMaterial({ color: 0xe7_d2_ab, transparent: true, opacity: 0.73, depthWrite: false }));
+    group.add(new Mesh(mergeGeometries(frame), new MeshStandardMaterial({ color: 0xff_f1_d8, roughness: 0.34 })), mesh);
+    return mesh;
 }
 
 export function stadium() {
@@ -140,8 +101,7 @@ export function stadium() {
             enamel.push(block([0.33, 0.19, 0.045], [x + side * 0.165, 0.5, z], 0.018));
         }
     }
-    goal(group);
-    towers(group, brass, steel);
+    const net = goal(group);
     group.add(
         new Mesh(mergeGeometries(brass), new MeshStandardMaterial({ color: 0xe4_a3_5a, roughness: 0.33, metalness: 0.47 })),
         new Mesh(mergeGeometries(steel), new MeshStandardMaterial({ color: 0x51_36_47, roughness: 0.39, metalness: 0.32 })),
@@ -149,5 +109,11 @@ export function stadium() {
         new Mesh(block([11.65, 0.105, 7.25], [0, -0.055, 0], 0.048), new MeshStandardMaterial({ color: 0x15_34_25 })),
         new Mesh(new PlaneGeometry(11.6, 7.2).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: turf(), roughness: 1 }))
     );
-    return group;
+    const impact = (progress: number) => {
+        if (isArray(net.morphTargetInfluences)) {
+            const t = Math.max(0, Math.min(1, (progress - 4.86) / 0.19));
+            net.morphTargetInfluences[0] = Math.sin(2 * Math.PI * t) * (1 - t) ** 2 * 1.6;
+        }
+    };
+    return { group, impact };
 }

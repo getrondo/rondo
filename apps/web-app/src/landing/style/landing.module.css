@@ -159,12 +159,19 @@ html:has(.page) {
         gap: 12px 18px;
     }
 }
+.header nav a:last-child span:last-child {
+    display: none;
+}
 @media (max-width: 800px) {
     .page {
         --pad: max(20px, 6vw, env(safe-area-inset-left), env(safe-area-inset-right));
     }
-    .header nav {
+    .header nav a:first-child,
+    .header nav a:last-child span:first-child {
         display: none;
+    }
+    .header nav a:last-child span:last-child {
+        display: inline;
     }
     .header {
         font-size: 13px;
@@ -204,13 +211,15 @@ html:has(.page) {
         gap: 8px 14px;
     }
 }
-@media (max-width: 380px) {
+@media (max-width: 510px) {
     .header .flag {
         font-size: 0;
         gap: 0;
         justify-content: center;
         width: 44px;
     }
+}
+@media (max-width: 380px) {
     .actions {
         gap: 4px 10px;
         font-size: 13px;
@@ -223,4 +232,39 @@ html:has(.page) {
 }
 .footer {
     background: var(--ink);
+}
+
+.message {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    gap: 12px;
+    color: #fff;
+    background: #23374c;
+    border-radius: 20px 20px 20px 3px;
+    padding: 12px 18px 12px 10px;
+    margin-top: 20px;
+    font-size: clamp(14px, 1.25vw, 19px);
+    line-height: 1.4;
+}
+.message strong {
+    color: #77cdff;
+    display: block;
+    font-size: 0.86em;
+}
+@media (max-width: 800px), (max-height: 650px) {
+    .message {
+        margin-top: 10px;
+        padding: 7px 10px;
+        gap: 7px;
+        font-size: 13px;
+    }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+    .header {
+        background: linear-gradient(#130e1ce6, #130e1c99 65%, transparent);
+    }
+    .header .flag {
+        text-shadow: 0 1px 5px #130e1c;
+    }
 }

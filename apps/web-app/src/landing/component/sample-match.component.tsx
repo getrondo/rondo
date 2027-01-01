@@ -27,6 +27,7 @@ export function SampleMatch({ count }: { readonly count: number }) {
         }
         const picker = output.previousElementSibling?.querySelector('section[aria-label]');
         if (isDefined(picker)) {
+            // Keep the credit visible when both fit. On shorter screens the picker takes priority
             output.scrollIntoView({ block: 'nearest' });
             picker.scrollIntoView({ block: 'nearest' });
         }

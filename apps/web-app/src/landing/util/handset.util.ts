@@ -60,6 +60,8 @@ export function handset(texture: Texture) {
     }
     const screen = new Mesh(display, new MeshBasicMaterial({ map: texture, toneMapped: false }));
     screen.position.z = 0.179;
+    // Draw the glass first during fades so the casing cannot show through it
+    screen.renderOrder = -1;
     group.add(...chassis(), screen);
     return group;
 }

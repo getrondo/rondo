@@ -8,9 +8,12 @@ export function PocketPitch() {
     return (
         <div className={styles.stage}>
             <canvas ref={ref} aria-hidden="true" />
+            <a className={styles.skip} href="#demo">
+                До табло ↓
+            </a>
             <div className={styles.controls}>
-                <button type="button" hidden>
-                    Увімкнути нахил
+                <button type="button" aria-label="Нахил пристрою" hidden>
+                    Нахил
                 </button>
                 <label className={styles.pause}>
                     <input data-motion="" type="checkbox" defaultChecked /> Анімація

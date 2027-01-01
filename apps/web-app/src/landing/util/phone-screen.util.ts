@@ -1,7 +1,8 @@
-import { MathUtils } from 'three';
+import { isDefined } from '@rnw-community/shared';
 
 import { actorTexture } from './actor-texture.util.ts';
 import { matchChapter } from './match-chapter.util.ts';
+import { signups } from './signups.util.ts';
 
 const ink = '#f9fbff';
 const blue = '#55c2ff';
@@ -9,7 +10,7 @@ const accent = '#ffb46b';
 const panel = '#23374c';
 const teams = [
     ['Червоні', '#fe6245'],
-    ['Білі', '#fff1d8'],
+    ['Зелені', '#43e996'],
     ['Сині', '#3b95ff']
 ] as const;
 
@@ -47,9 +48,9 @@ function plane(context: CanvasRenderingContext2D, x: number, y: number) {
     context.fill();
 }
 
-function telegram(context: CanvasRenderingContext2D) {
+function telegram(context: CanvasRenderingContext2D, step: number) {
     fill(context, [0, 0, 390, 142, 0], '#192a3d');
-    label(context, '15:30', [35, 38, 21]);
+    label(context, step < 5 ? '15:30' : '19:07', [35, 38, 21]);
     fill(context, [133, 12, 124, 36, 18], '#03050b');
     fill(context, [227, 19, 22, 22, 11], '#191d2d');
     fill(context, [231, 22, 8, 8, 4], '#46567f');
@@ -73,7 +74,7 @@ function telegram(context: CanvasRenderingContext2D) {
 
 function poll(context: CanvasRenderingContext2D, votes: number) {
     label(context, 'Хто грає?', [41, 303, 49]);
-    label(context, 'П’ятниця · 19:00', [43, 348, 33, '#c2daee', 298]);
+    label(context, 'П’ятниця · 19:00', [43, 348, 40, '#c2daee', 298]);
     label(context, `${votes} / 15`, [38, 438, 83, ink, 295]);
     fill(context, [44, 459, 288, 13, 6], '#102032');
     fill(context, [44, 459, (288 * votes) / 15, 13, 6], blue);
@@ -87,31 +88,20 @@ function poll(context: CanvasRenderingContext2D, votes: number) {
     label(context, 'Не граю', [102, 591, 37, '#bdd3e8']);
 }
 
-function lineup(context: CanvasRenderingContext2D) {
-    label(context, 'Три команди', [40, 309, 45, ink, 302]);
-    for (const [index, [name, color]] of teams.entries()) {
-        const y = 381 + 85 * index;
-        label(context, name, [42, y, 34]);
-        for (let player = 0; player < 5; player += 1) {
-            fill(context, [43 + player * 59, y + 13, 51, 15, 7], color);
-        }
-    }
-}
-
 function match(context: CanvasRenderingContext2D, step: number) {
     const goal = step === 5;
-    label(context, goal ? 'На полі' : 'Новий матч', [42, 309, 40, ink, 292]);
+    label(context, goal ? 'Час · 00:00' : 'Новий матч', [42, 309, 48, ink, 292]);
     fill(context, [42, 378, 49, 49, 25], teams[0][1]);
     fill(context, [287, 378, 49, 49, 25], teams[goal ? 1 : 2][1]);
     label(context, goal ? '1:0' : '0:0', [106, 444, 112, ink, 166]);
     if (goal) {
-        label(context, 'Гол', [43, 524, 39]);
-        label(context, 'Пас', [43, 583, 39]);
-        label(context, '№16', [219, 524, 41, accent, 115]);
-        label(context, '№2', [219, 583, 41, blue]);
+        label(context, 'Гол', [43, 524, 47]);
+        label(context, 'Пас', [43, 583, 47]);
+        label(context, '№16', [172, 524, 53, accent, 166]);
+        label(context, '№2', [172, 583, 53, ink]);
     } else {
-        label(context, 'Червоні', [43, 524, 39]);
-        label(context, 'Сині', [43, 583, 39]);
+        label(context, teams[0][0], [43, 524, 47]);
+        label(context, teams[2][0], [43, 583, 47]);
     }
 }
 
@@ -124,10 +114,10 @@ function conversation(
     sky.addColorStop(1, '#09192b');
     context.fillStyle = sky;
     context.fillRect(0, 0, 390, 840);
-    telegram(context);
+    telegram(context, step);
     fill(context, [14, 160, 344, 460, 28], panel);
     fill(context, [36, 175, 73, 73, 37], '#211625');
-    if (mascot instanceof HTMLImageElement && mascot.complete && mascot.naturalWidth > 0) {
+    if (isDefined(mascot)) {
         context.drawImage(mascot, 41, 180, 63, 63);
     } else {
         label(context, 'R', [54, 228, 47, accent]);
@@ -135,24 +125,20 @@ function conversation(
     label(context, 'Rondo', [121, 228, 47, accent]);
     if (step <= 1) {
         poll(context, votes);
-    } else if (step === 2) {
-        label(context, 'Заміна', [42, 314, 54]);
-        label(context, '№5', [44, 409, 70, '#ff997c']);
-        label(context, 'вибув', [215, 403, 33, ink, 116]);
-        label(context, '№16', [44, 499, 70, blue, 160]);
-        label(context, 'грає', [215, 491, 33]);
-        label(context, '15 / 15', [45, 584, 48]);
-    } else if (step === 3) {
-        lineup(context);
     } else {
         match(context, step);
     }
-    const replies = ['Я в грі!', '№16 у резерві', 'Я на заміну!', 'Граємо!', '', 'Гооол!', 'Граємо далі!'];
-    fill(context, [64, 637, 311, 75, 28], '#176eaa');
-    label(context, replies[step] ?? '', [84, 686, 34, ink, 225]);
-    context.strokeStyle = '#98e5ff';
-    context.lineWidth = 4;
-    context.stroke(new Path2D('M319 678 L329 688 L347 666 M334 679 L342 688 L360 666'));
+    if (step === 1) {
+        fill(context, [14, 637, 344, 75, 28], panel);
+        label(context, '№16 у резерві', [30, 690, 45, accent, 315]);
+    } else {
+        const reply = step === 6 ? 'Граємо далі!' : 'Гооол!';
+        fill(context, [64, 637, 311, 75, 28], '#176eaa');
+        label(context, step === 0 ? 'Я в грі!' : reply, [84, 686, 34, ink, 225]);
+        context.strokeStyle = '#98e5ff';
+        context.lineWidth = 4;
+        context.stroke(new Path2D('M319 678 L329 688 L347 666 M334 679 L342 688 L360 666'));
+    }
     const glass = context.createLinearGradient(0, 0, 390, 188);
     glass.addColorStop(0, '#f3f6ff21');
     glass.addColorStop(0.65, '#bddaff08');
@@ -162,28 +148,27 @@ function conversation(
 }
 
 export function phoneScreen(mascot: HTMLImageElement | null) {
-    let paint: ((step: number, votes: number) => void) | null = null;
+    let paint: ((step: number, votes: number, image: HTMLImageElement | null) => void) | null = null;
     const texture = actorTexture(780, 1680, context => {
         context.scale(2, 2);
         context.lineJoin = 'round';
         context.lineCap = 'round';
-        paint = (step, votes) => conversation(context, { step, votes, mascot });
+        paint = (step, votes, image) => conversation(context, { step, votes, mascot: image });
     });
     let lastStep = -1;
     let lastVotes = 0;
     let wasReady = false;
     const update = (progress: number) => {
-        const votes = [5, 8, 12, 15][Math.round(3 * MathUtils.smoothstep(progress, 0.25, 0.9))] ?? 5;
+        const votes = Math.max(5, Math.round(signups(progress)));
         const step = matchChapter(progress);
         const ready = mascot instanceof HTMLImageElement && mascot.complete && mascot.naturalWidth > 0;
         if (step !== lastStep || votes !== lastVotes || ready !== wasReady) {
             wasReady = ready;
-            paint?.(step, votes);
+            paint?.(step, votes, ready ? mascot : null);
             texture.needsUpdate = true;
             lastStep = step;
             lastVotes = votes;
         }
     };
-    update(0);
     return { texture, update };
 }

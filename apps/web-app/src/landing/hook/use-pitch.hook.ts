@@ -3,8 +3,9 @@ import * as Effect from 'effect/Effect';
 import { useLayoutEffect, useRef } from 'react';
 
 import { matchChapter } from '../util/match-chapter.util.ts';
+import { snapProgress } from '../util/snap-progress.util.ts';
 
-import type { pitchMotion } from '../runtime/pitch-motion.runtime.ts';
+type Draw = (progress: number, resize: boolean) => void;
 
 function storyPosition(story: HTMLElement, anchor: HTMLElement, last: number) {
     const bounds = story.getBoundingClientRect();
@@ -16,7 +17,7 @@ function storyPosition(story: HTMLElement, anchor: HTMLElement, last: number) {
 function loadPitch(
     canvas: HTMLCanvasElement,
     { signal, show }: { readonly signal: AbortSignal; readonly show: (value: number) => void },
-    start: (draw: ReturnType<typeof pitchMotion>) => void
+    start: (draw: Draw) => void
 ) {
     const stage = canvas.parentElement;
     const button = stage?.querySelector('button');
@@ -46,6 +47,15 @@ function loadPitch(
     Effect.runFork(load, { signal });
 }
 
+function framePitch(story: HTMLElement, position: number) {
+    const wide = Math.max(0, 1 - Math.abs(position - 3) * 1.6, 0.77 - Math.abs(position - 2) * 1.5, position - 5);
+    const focus = Math.max(0, 1 - Math.abs(position - 4) * 1.8);
+    story.style.setProperty('--save', String(focus));
+    story.style.setProperty('--wide', String(wide));
+    const lift = Math.min(1, position) * Math.max(Math.min(1, 5 - position), position - 5);
+    story.style.setProperty('--lift', `${-lift * 6}svh`);
+}
+
 export function usePitch() {
     const ref = useRef<HTMLCanvasElement>(null);
     useLayoutEffect(() => {
@@ -59,11 +69,15 @@ export function usePitch() {
         }
         const { signal } = lifetime;
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const coarse = window.matchMedia('(pointer: coarse)');
         const scenes = story.querySelectorAll<HTMLElement>('[data-scene]');
         let motion = new AbortController();
-        let draw: ReturnType<typeof pitchMotion> | null = null;
+        let draw: Draw | null = null;
         const show = (value: number) => {
-            const current = String(matchChapter(value));
+            const step = matchChapter(value);
+            const current = String(step);
+            const position = isDefined(draw) ? value : step;
+            framePitch(story, position);
             if (story.dataset.now !== current) {
                 story.dataset.now = current;
                 for (const scene of scenes) {
@@ -72,7 +86,8 @@ export function usePitch() {
             }
         };
         const sync = (resize: boolean) => {
-            const value = storyPosition(story, anchor, scenes.length - 1);
+            const position = storyPosition(story, anchor, scenes.length - 1);
+            const value = coarse.matches ? snapProgress(position) : position;
             if (isDefined(draw)) {
                 draw(value, resize);
             } else {

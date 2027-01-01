@@ -3,6 +3,7 @@ import { Box3, Group, MathUtils, PerspectiveCamera, Texture, Vector3 } from 'thr
 
 import { handset } from '../../src/landing/util/handset.util.ts';
 import { matchBall } from '../../src/landing/util/match-ball.util.ts';
+import { matchChapter } from '../../src/landing/util/match-chapter.util.ts';
 import { pitchCamera } from '../../src/landing/util/pitch-camera.util.ts';
 import { placePitch } from '../../src/landing/util/place-pitch.util.ts';
 
@@ -23,8 +24,8 @@ function frameEdge(aspect: number) {
     const measure = (group: Group, points: readonly Vector3[], feather = 0) => {
         for (const point of points) {
             const pixel = point.clone().applyMatrix4(group.matrixWorld).project(camera);
-            // The CSS fade covers 2% on the left, 10% on the right and 13% vertically in a two-unit frame
-            edge = Math.max(edge, -pixel.x + 0.04 * feather, pixel.x + 0.2 * feather, Math.abs(pixel.y) + 0.26 * feather);
+            // The phone is absent during the wider save mask. Its receipt uses 5%, 10% and 13% fades
+            edge = Math.max(edge, -pixel.x + 0.1 * feather, pixel.x + 0.2 * feather, Math.abs(pixel.y) + 0.26 * feather);
         }
     };
     for (let frame = 0; frame <= 120; frame += 1) {
@@ -56,16 +57,22 @@ it('keeps the phone, ball and wide-shot pitch in frame throughout the orbit, eve
     expect(edge).toBeLessThan(1);
 });
 
-it('shows the phone for setup, the goal receipt and rotation but clears the action', () => {
+it('shows the phone for setup, the goal receipt and new match but clears the action and rotation', () => {
     const camera = new PerspectiveCamera(30, 1.34, 0.1, 70);
     const field = new Group();
     const phone = new Group();
-    for (const progress of [0, 3, 5, 5.6, 5.7, 6]) {
+    for (const progress of [0, 1, 5, 5.12, 6]) {
         placePitch({ camera, field, phone }, progress, [0, 0]);
         expect(phone.visible).toBe(true);
         expect(phone.scale.x).toBeGreaterThan(0.18);
     }
-    for (const progress of [3.55, 4, 4.82, 4.87]) {
+    const frames = Array.from({ length: 601 }, (_, index) => index / 100);
+    const visible = frames.filter(progress => {
+        placePitch({ camera, field, phone }, progress, [0, 0]);
+        return phone.visible;
+    });
+    expect([...new Set(visible.map(matchChapter))]).toEqual([0, 1, 5, 6]);
+    for (const progress of [4.82, 4.87, 5.4, 5.6, 5.7]) {
         placePitch({ camera, field, phone }, progress, [0, 0]);
         expect(phone.visible).toBe(false);
     }
@@ -85,4 +92,47 @@ it('shifts the foreground in parallax without moving the orbit target', () => {
     const right = project(1);
     expect(left.centre).toBeCloseTo(right.centre, 6);
     expect(Math.abs(left.rail - right.rail)).toBeGreaterThan(0.01);
+});
+
+it('introduces the pitch from the Telegram poll and rewinds to the organizer', () => {
+    const camera = new PerspectiveCamera(30, 1.28, 0.1, 70);
+    const field = new Group();
+    const phone = new Group();
+    const scene = { camera, field, phone };
+    placePitch(scene, 0, [0, 0]);
+    const opening = phone.position.clone();
+    expect(field.visible).toBe(false);
+    placePitch(scene, 0.57, [0, 0]);
+    expect(field.visible).toBe(true);
+    expect(phone.position.x).toBeGreaterThan(opening.x);
+    const midScale = field.scale.x;
+    placePitch(scene, 1, [0, 0]);
+    expect(field.scale.x).toBeGreaterThan(midScale);
+    expect(field.rotation.y).toBeCloseTo(0);
+    placePitch(scene, 0, [0, 0]);
+    expect(field.visible).toBe(false);
+    expect(phone.position).toEqual(opening);
+});
+
+it('keeps the whole field for the next match on portrait phones', () => {
+    const camera = new PerspectiveCamera(30, 1.2, 0.1, 70);
+    const field = new Group();
+    const phone = new Group();
+    const scene = { camera, field, phone, compact: true };
+    placePitch(scene, 5, [0, 0]);
+    expect(phone.visible).toBe(true);
+    placePitch(scene, 6, [0, 0]);
+    expect(phone.visible).toBe(false);
+    expect(field.scale.x).toBe(1);
+    expect(field.position.x).toBe(0);
+});
+
+it('retires the handset before it becomes a speck above the pitch', () => {
+    const camera = new PerspectiveCamera(30, 1.34, 0.1, 70);
+    const field = new Group();
+    const phone = new Group();
+    for (const progress of [1.4, 4.92, 5.34, 5.82]) {
+        placePitch({ camera, field, phone }, progress, [0, 0]);
+        expect(phone.visible).toBe(false);
+    }
 });

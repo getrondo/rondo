@@ -2,9 +2,9 @@ import { DrawRuleEnum, PersonIdSchema, WinRuleEnum, type BoardViewSchema } from 
 
 const teams = [
     { ordinal: 1, badge: '🔴', name: 'Червоні' },
-    { ordinal: 2, badge: '⚪', name: 'Білі' },
+    { ordinal: 2, badge: '🟢', name: 'Зелені' },
     { ordinal: 3, badge: '🔵', name: 'Сині' },
-    { ordinal: 4, badge: '🟢', name: 'Зелені' },
+    { ordinal: 4, badge: '⚪', name: 'Білі' },
     { ordinal: 5, badge: '🟡', name: 'Жовті' }
 ];
 

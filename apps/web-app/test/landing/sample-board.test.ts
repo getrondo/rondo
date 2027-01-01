@@ -8,6 +8,7 @@ import { sampleBoard } from '../../src/landing/util/sample-board.util.ts';
 it.effect.each([3, 4, 5])('rotates the sample with %i teams and lets the scorer correct a goal', count =>
     Effect.sync(() => {
         const board = sampleBoard(count);
+        expect(board.teams.map(team => team.badge)).toEqual(['🔴', '🟢', '🔵', '⚪', '🟡'].slice(0, count));
         let id = 0;
         const tap = {
             now: 0,
@@ -19,6 +20,10 @@ it.effect.each([3, 4, 5])('rotates the sample with %i teams and lets the scorer 
         const goalId = EntryIdSchema.make('sample');
         const scored = addGoal(1, 0, goalId)(emptyPhone, board, tap);
         const credited = creditGoal(scored, tap, { goalId, scorerId: board.me, assistId: null });
+        const second = addGoal(1, 0, EntryIdSchema.make('second'))(credited, board, tap);
+        expect(board.rules).toMatchObject({ minutes: 7, goalLimit: 2 });
+        expect(fieldView(credited, board, 1).isGoalLimit).toBe(false);
+        expect(fieldView(second, board, 1).isGoalLimit).toBe(true);
         const ended = endMatch(1)(credited, board, tap);
         const reopened = undoLast(ended, tap, 1);
         const corrected = undoLast(reopened, tap, 1);

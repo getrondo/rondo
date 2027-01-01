@@ -1,4 +1,4 @@
-import { Group, type MeshStandardMaterial } from 'three';
+import { Group, MathUtils, type MeshStandardMaterial } from 'three';
 
 import { footballerPart } from './footballer-part.util.ts';
 
@@ -50,7 +50,13 @@ function portrait(part: ReturnType<typeof footballerPart>, skin: string, index: 
         );
     }
     oval(skin, [0, 508, 224], [25, 18, 19]);
-    oval(ink, [0, 470, 218], [38, 12, 7]);
+    if (index === 4 || index === 1) {
+        for (let tuft = -3; tuft <= 3; tuft += 1) {
+            oval(ink, [tuft * 14, 462 + tuft * tuft * 2.4, 217], [12, 10, 8]);
+        }
+    } else {
+        oval(ink, [0, 470, 218], [38, 12, 7]);
+    }
 
     // The undercut follows the back of the skull, leaving a clear brow in profile
     sweep(
@@ -137,6 +143,14 @@ function sleeve({ material, skin, kit, trim, keeper }: Uniform, side: number) {
         [-106, 83, 87],
         [-105, 0, 0]
     ]);
+    if (trim === sun) {
+        sweep(sun, [
+            [-101, 0, 0],
+            [-99, 86, 90],
+            [-39, 90, 96],
+            [-37, 0, 0]
+        ]);
+    }
     sweep(keeper ? ink : skin, [
         [-303, 0, 0, 107],
         [-281, 49, 52, 105],
@@ -190,7 +204,8 @@ function leg({ material, kit, skin, trim }: Uniform, side: number) {
         [-44, 77, 80],
         [-43, 0, 0]
     ]);
-    lower.sweep(ink, [
+    const shoe = footballerPart(material);
+    shoe.sweep(ink, [
         [-254, 0, 0, 47],
         [-251, 85, 145, 52],
         [-232, 92, 151, 53],
@@ -199,7 +214,7 @@ function leg({ material, kit, skin, trim }: Uniform, side: number) {
         [-143, 67, 77],
         [-142, 0, 0]
     ]);
-    lower.sweep(sun, [
+    shoe.sweep(sun, [
         [-268, 0, 0, 52],
         [-266, 76, 137, 52],
         [-253, 90, 149, 53],
@@ -207,9 +222,38 @@ function leg({ material, kit, skin, trim }: Uniform, side: number) {
         [-245, 0, 0, 52]
     ]);
     const shin = lower.finish();
+    const boot = shoe.finish();
+    boot.geometry.translate(0, 0.18, 0);
+    boot.position.y = -0.18;
     shin.position.y = -0.202;
     thigh.add(shin);
-    return { thigh, shin };
+    shin.add(boot);
+    return { thigh, shin, boot };
+}
+
+interface Pose {
+    readonly step: (side: number) => readonly [number, number, number];
+    readonly drive: number;
+    readonly kick: number;
+    readonly dive: number;
+    readonly grounded: number;
+    readonly press: number;
+    readonly release: number;
+    readonly cheer: number;
+    readonly lift: number;
+    readonly breath: number;
+    readonly load: number;
+    readonly turn: number;
+}
+
+// Solve the two bone chain from the planted ankle and counter-rotate the studs onto the grass
+function plant({ thigh, shin, boot }: ReturnType<typeof leg>, [x, y, z]: readonly [number, number, number], kick: number) {
+    const down = Math.hypot(y, x);
+    const bend = Math.acos(MathUtils.clamp((down * down + z * z - 0.202 ** 2 - 0.18 ** 2) / (2 * 0.202 * 0.18), -1, 1));
+    const thighAngle = -Math.atan2(z, down) - Math.atan2(0.18 * Math.sin(bend), 0.202 + 0.18 * Math.cos(bend));
+    thigh.rotation.set(thighAngle - 0.99 * kick, 0, Math.atan2(x, y), 'ZXY');
+    shin.rotation.x = bend * (1 - Math.abs(kick)) - Math.min(0, kick);
+    boot.rotation.set(-thighAngle - bend + 0.85 * Math.abs(kick), 0, -thigh.rotation.z, 'XYZ');
 }
 
 export function footballer(index: number, kit: string, material: MeshStandardMaterial) {
@@ -217,49 +261,40 @@ export function footballer(index: number, kit: string, material: MeshStandardMat
     const hips = new Group();
     const keeper = index % 5 === 2;
     const skin = complexions[(index + Math.floor(index / 5)) % complexions.length] ?? '#ce8054';
-    const trim = index >= 5 && index < 10 ? '#55324d' : chalk;
+    const accent = index === 4 ? sun : chalk;
+    const trim = index >= 5 && index < 10 ? '#55324d' : accent;
     const uniform = { material, skin, kit, trim, keeper };
     const body = jersey(uniform, index);
     const limbs = [-1, 1].map(side => {
         const arm = sleeve(uniform, side);
         body.add(arm);
-        const { thigh, shin } = leg(uniform, side);
-        hips.add(thigh);
-        return { side, arm, thigh, shin };
+        const limb = leg(uniform, side);
+        hips.add(limb.thigh);
+        return { side, arm, ...limb };
     });
     hips.add(body);
     group.add(hips);
-    const pose = ({
-        stride,
-        kick,
-        dive,
-        cheer
-    }: {
-        readonly stride: number;
-        readonly kick: number;
-        readonly dive: number;
-        readonly cheer: number;
-    }) => {
-        const lean = 0.09 + Math.abs(stride) * 0.14 - kick * 0.21;
-        body.rotation.set(lean, stride * 0.19 - kick * 0.32, kick * 0.16);
-        hips.rotation.z = -1.32 * dive;
-        let support = 0;
-        for (const { side, arm, thigh, shin } of limbs) {
-            const swing = stride * side * (1 - kick);
+    const pose = ({ step, drive, kick, dive, grounded, press, release, cheer, lift, breath, load, turn }: Pose) => {
+        const height = 0.451 - 0.057 * drive - 0.099 * load + 0.009 * breath;
+        const tilt = 0.07 + 0.21 * drive + 0.37 * load - 0.21 * kick - 0.15 * cheer;
+        body.rotation.set(tilt, turn - kick * 0.42, kick * 0.18 + 0.036 * breath + 0.12 * grounded);
+        hips.rotation.z = -1.32 * dive - (Math.PI / 2 - 1.32) * grounded;
+        hips.position.x = 0.12 * dive + 0.11 * grounded;
+        hips.position.z = 0.17 * release;
+        const support = height * Math.cos(hips.rotation.z) - 0.19 * Math.sin(hips.rotation.z);
+        hips.position.y = Math.max(support, MathUtils.lerp(height, 0.196, grounded)) + lift;
+        for (const limb of limbs) {
+            const { arm, side } = limb;
+            const [x, up, z] = step(side);
             const strike = side < 0 ? kick : 0;
-            const thighAngle = 0.51 * swing - 1.17 * strike;
-            const knee = 0.52 * Math.max(swing, 0) + 0.12 * strike;
-            thigh.rotation.x = thighAngle;
-            shin.rotation.x = knee;
-            const shinAngle = thighAngle + knee;
-            // Keep the planted sole on the turf from heel strike through toe-off
-            const sole = 0.266 * Math.cos(shinAngle) + 0.137 * Math.abs(Math.sin(shinAngle)) + 0.052 * Math.sin(shinAngle);
-            support = Math.max(support, Math.cos(thighAngle) * 0.202 + sole);
-            arm.rotation.x = -0.51 * swing - 0.22 * kick * side + 0.08 * dive;
-            arm.rotation.z = side * (0.32 + (keeper ? 0.41 : 0) + 0.77 * kick + 2.15 * cheer + (keeper ? 2.12 : 2.53) * dive);
+            plant(limb, [x, height - 0.088 - up - (side < 0 ? 0.12 : 0) * grounded - lift * (side < 0 ? 0.54 : 0.17), z], strike);
+            const sweep = keeper ? 0.65 + load * 0.44 : 0.31;
+            const reach = index === 7 && side < 0 ? 1.04 * (dive - grounded) : 0;
+            const swing = 3.7 * z - 0.32 * kick * side - 0.15 * load + 0.08 * breath;
+            arm.rotation.x = MathUtils.lerp(swing, -1.77 - reach, dive) + 0.23 * press + (side < 0 ? 0.51 : -0.64) * release;
+            const spread = sweep + 0.77 * Math.abs(kick) + (2.04 + 0.08 * side) * cheer;
+            arm.rotation.z = side * MathUtils.lerp(spread, -0.21, dive) - 0.13 * press + 0.64 * release;
         }
-        hips.position.y = support + 0.16 * Math.sin(dive * Math.PI) - 0.03 * dive;
     };
-    pose({ stride: 0, kick: 0, dive: 0, cheer: 0 });
     return { group, pose };
 }
