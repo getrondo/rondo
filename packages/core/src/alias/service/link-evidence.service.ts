@@ -1,5 +1,16 @@
 import { isDefined } from '@rnw-community/shared';
 import {
+    AliasKindEnum,
+    AliasLinkStatusEnum,
+    AliasResolutionEnum,
+    SessionStatusEnum,
+    VoteChoiceEnum,
+    type AliasIdType,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType
+} from '@rondo/contracts';
+import {
     DbService,
     aliasLink,
     lineupEntry,
@@ -9,7 +20,8 @@ import {
     community,
     importedPoll,
     pollVote,
-    telegramPoll
+    telegramPoll,
+    EntryResolutionEnum
 } from '@rondo/db';
 import { and, asc, eq, sql, isNull, ne, desc, inArray, notExists } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -24,7 +36,6 @@ import type { EvidenceEntryInterface } from '../interface/evidence-entry.interfa
 import type { LinkDecisionsInterface } from '../interface/link-decisions.interface.ts';
 import type { LinkEvidenceInterface } from '../interface/link-evidence.interface.ts';
 import type { SquadInterface } from '../interface/squad.interface.ts';
-import type { AliasIdType, SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const timelinesOf = (
     entries: readonly EvidenceEntryInterface[],
@@ -33,7 +44,7 @@ const timelinesOf = (
     const players = new Map<AliasIdType, Map<SessionIdType, number>>();
 
     for (const { aliasId, sessionId, resolvedBy } of entries) {
-        if (isDefined(aliasId) && resolvedBy !== 'manual') {
+        if (isDefined(aliasId) && resolvedBy !== EntryResolutionEnum.MANUAL) {
             const games = players.get(aliasId) ?? new Map<SessionIdType, number>();
             games.set(sessionId, (games.get(sessionId) ?? 0) + 1);
             players.set(aliasId, games);
@@ -80,7 +91,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                 .where(
                     and(
                         eq(session.communityId, communityId),
-                        inArray(pollVote.choice, ['yes', 'no']),
+                        inArray(pollVote.choice, [VoteChoiceEnum.YES, VoteChoiceEnum.NO]),
                         ...(isMainOnly ? [isNull(importedPoll.chatId), notExists(otherChatPoll)] : [])
                     )
                 )
@@ -103,7 +114,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                     and(
                         eq(session.communityId, communityId),
                         eq(lineupEntry.isGuest, false),
-                        ne(session.status, 'cancelled'),
+                        ne(session.status, SessionStatusEnum.CANCELLED),
                         ...(isMainOnly ? [isNull(lineupEntry.chatId)] : [])
                     )
                 )
@@ -115,7 +126,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                     continue;
                 }
                 const yes = yesBySession.get(sessionId) ?? new Set();
-                yesBySession.set(sessionId, choice === 'yes' && isDefined(personId) ? yes.add(personId) : yes);
+                yesBySession.set(sessionId, choice === VoteChoiceEnum.YES && isDefined(personId) ? yes.add(personId) : yes);
             }
 
             const squadById = new Map<SessionIdType, SquadInterface>(
@@ -125,11 +136,11 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
             return {
                 squads: [...squadById.values()],
                 timelines: timelinesOf(
-                    entries.filter(({ kind }) => kind === 'nickname'),
+                    entries.filter(({ kind }) => kind === AliasKindEnum.NICKNAME),
                     squadById
                 ),
                 sharedTimelines: timelinesOf(
-                    entries.filter(({ kind }) => kind === 'placeholder'),
+                    entries.filter(({ kind }) => kind === AliasKindEnum.PLACEHOLDER),
                     squadById
                 ),
                 ...entryIndex(entries)
@@ -140,7 +151,12 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
             const open = yield* db
                 .select()
                 .from(personAlias)
-                .where(and(eq(personAlias.communityId, communityId), inArray(personAlias.resolution, ['unresolved', 'suggested'])));
+                .where(
+                    and(
+                        eq(personAlias.communityId, communityId),
+                        inArray(personAlias.resolution, [AliasResolutionEnum.UNRESOLVED, AliasResolutionEnum.SUGGESTED])
+                    )
+                );
 
             return new Map(open.map(alias => [alias.id, alias]));
         });
@@ -154,7 +170,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                 .where(
                     and(
                         eq(aliasLink.communityId, communityId),
-                        eq(aliasLink.status, 'rejected'),
+                        eq(aliasLink.status, AliasLinkStatusEnum.REJECTED),
                         sql`${aliasLink.during} @> ${session.localDate}`
                     )
                 );
@@ -162,7 +178,13 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                 .selectDistinct({ aliasId: aliasLink.aliasId, personId: aliasLink.personId })
                 .from(aliasLink)
                 .innerJoin(personAlias, eq(personAlias.id, aliasLink.aliasId))
-                .where(and(eq(aliasLink.communityId, communityId), eq(aliasLink.status, 'approved'), eq(personAlias.kind, 'nickname')));
+                .where(
+                    and(
+                        eq(aliasLink.communityId, communityId),
+                        eq(aliasLink.status, AliasLinkStatusEnum.APPROVED),
+                        eq(personAlias.kind, AliasKindEnum.NICKNAME)
+                    )
+                );
             const rejected = new Set(rejections.map(row => `${row.aliasId}|${row.personId}|${row.sessionId}`));
             const nicknames = new Map<PersonIdType, Set<AliasIdType>>();
 
@@ -183,7 +205,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
             const periods = new Map<PersonIdType, { first: string; last: string }>();
 
             for (const { personId, resolvedBy, date } of evidence.entries) {
-                if (isDefined(personId) && resolvedBy !== 'guest') {
+                if (isDefined(personId) && resolvedBy !== EntryResolutionEnum.GUEST) {
                     periods.set(personId, { first: periods.get(personId)?.first ?? date, last: date });
                 }
             }

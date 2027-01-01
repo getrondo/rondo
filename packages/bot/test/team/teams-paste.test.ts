@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { MembershipStatusEnum, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService, SignupService } from '@rondo/core';
 import { DbService, session, signup } from '@rondo/db';
@@ -50,7 +51,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             const { sessionId } = yield* teamsGame('teams-paste-cancelled', { groupChatId: -3302, adminId: 332, players: 8 });
             const admin = conversation(recorder, adminNumbered(332));
             yield* openEditor(admin);
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* admin.type('Andriy +1');
 
             expect(admin.screen().text).toContain('⚠️ Гра вже завершена або скасована, нічого не надіслано.');
@@ -110,7 +111,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             yield* admin.tap('➕ Гість від Lev');
             yield* db
                 .update(signup)
-                .set({ status: 'out' })
+                .set({ status: SignupStatusEnum.OUT })
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(people[0]))));
             yield* admin.type('Friend');
             const [guest] = yield* db
@@ -159,10 +160,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             const leaver = requiredId(start.teams[0]?.[1]);
             yield* db
                 .update(signup)
-                .set({ status: 'out' })
+                .set({ status: SignupStatusEnum.OUT })
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(start.row.state.teams[0]?.[1]))));
-            const comer = yield* telegramAccountService.syncMember(communityId, { id: 937_101n, firstName: 'Comer' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId: comer, status: 'in' });
+            const comer = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 937_101n, firstName: 'Comer' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId: comer, status: SignupStatusEnum.IN });
             yield* openEditor(admin);
             yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати останнє'));
             const undone = yield* draftTeams(sessionId);

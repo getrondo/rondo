@@ -15,7 +15,7 @@ interface Launch {
     readonly gameId: string;
     // Two accounts on one phone must not send each other's taps
     readonly userId: number;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly isDark: boolean;
 }
 

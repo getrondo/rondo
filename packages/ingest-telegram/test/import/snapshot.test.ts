@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { type SessionIdType, AliasResolutionEnum, CancelReasonEnum, RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { LinkEvidenceService } from '@rondo/core';
 import {
@@ -17,7 +18,11 @@ import {
     sessionChange,
     activity,
     team,
-    teamMember
+    teamMember,
+    AttendanceOutcomeEnum,
+    ChatKindEnum,
+    EntryResolutionEnum,
+    MessagePurposeEnum
 } from '@rondo/db';
 import { eq, and, sql } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -33,8 +38,6 @@ import { testConfig } from '../@generic/constant/test-config.constant.ts';
 import { ImportTestLayer } from '../@generic/layer/import-test.layer.ts';
 import { accountPerson } from '../@generic/util/account-person.util.ts';
 import { message } from '../@generic/util/message.util.ts';
-
-import type { SessionIdType } from '@rondo/contracts';
 
 const { games, ids, pollMessage, messages, pollIdIn, load, resolutions } = snapshotFixture;
 layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
@@ -71,16 +74,15 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 sharedEntries: 0,
                 unassignedGuestRequests: 1
             });
-            expect(members.filter(({ status }) => status === 'active')).toHaveLength(2);
-            expect(members.filter(({ status }) => status === 'left')).toHaveLength(3);
+            expect(members.map(({ status }) => status).toSorted()).toEqual(['active', 'active', 'left', 'left', 'left']);
             expect(bots).toEqual([]);
             expect(votes.map(({ choice }) => choice)).toEqual(['yes', 'yes', 'yes']);
             expect(alias('гонзо')).toMatchObject({ personId: striker, resolution: 'vote' });
             expect(shown?.displayName).toBe('Гонзо');
             const self = entries.filter(({ entry }) => entry.raw === 'Я');
             expect(self).toHaveLength(games - 1);
-            expect(self.every(({ entry }) => entry.resolvedBy === 'account')).toBe(true);
-            expect(aliases.filter(({ kind }) => kind === 'placeholder').map(({ aliasNorm }) => aliasNorm)).toEqual(['зорро']);
+            expect(self.map(({ entry }) => entry.resolvedBy)).toEqual(Array.from({ length: games - 1 }, () => 'account'));
+            expect(aliases.filter(({ kind }) => Object.is(kind, 'placeholder')).map(({ aliasNorm }) => aliasNorm)).toEqual(['зорро']);
             const placeholders = entries.filter(({ entry }) => entry.raw === 'Зорро');
             expect(placeholders).toHaveLength(games + 1);
             expect(placeholders.every(({ entry }) => !isDefined(entry.personId))).toBe(true);
@@ -122,22 +124,24 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const manual = again.entries.find(({ entry }) => entry.raw === 'Олег');
             yield* db
                 .update(lineupEntry)
-                .set({ personId: other, resolvedBy: 'manual' })
+                .set({ personId: other, resolvedBy: EntryResolutionEnum.MANUAL })
                 .where(eq(lineupEntry.id, requiredId(manual?.entry.id)));
             yield* db
                 .update(attendance)
-                .set({ outcome: 'no_show', source: 'manual' })
+                .set({ outcome: AttendanceOutcomeEnum.NO_SHOW, source: RecordSourceEnum.MANUAL })
                 .where(and(eq(attendance.sessionId, requiredId(manual?.entry.sessionId)), eq(attendance.personId, organizer)));
             yield* db
                 .update(personAlias)
-                .set({ resolution: 'guest' })
+                .set({ resolution: AliasResolutionEnum.GUEST })
                 .where(eq(personAlias.id, requiredId(again.alias('гонзо')?.id)));
-            yield* db.insert(telegramChat).values({ chatId: -900n, communityId: again.communityId, kind: 'supergroup', title: 'Test' });
+            yield* db
+                .insert(telegramChat)
+                .values({ chatId: -900n, communityId: again.communityId, kind: ChatKindEnum.SUPERGROUP, title: 'Test' });
             const live = again.entries.find(({ localDate }) => localDate === '2025-05-05');
             yield* db.insert(messageRef).values({
                 chatId: -900n,
                 messageId: live?.entry.messageId ?? 0,
-                purpose: 'lineup',
+                purpose: MessagePurposeEnum.LINEUP,
                 entityType: 'session',
                 entityId: requiredId(live?.entry.sessionId)
             });
@@ -149,7 +153,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .where(and(eq(attendance.sessionId, requiredId(manual?.entry.sessionId)), eq(attendance.personId, organizer)));
             const liveEntries = third.entries.filter(({ entry }) => entry.sessionId === live?.entry.sessionId);
 
-            expect(kept.filter(({ entry }) => entry.resolvedBy === 'manual').map(({ entry }) => entry.personId)).toEqual([other]);
+            expect(kept.filter(({ entry }) => Object.is(entry.resolvedBy, 'manual')).map(({ entry }) => entry.personId)).toEqual([other]);
             expect(noShow?.outcome).toBe('no_show');
             expect(third.alias('гонзо')?.resolution).toBe('guest');
             expect(third.stats.aliasLinks).toBe(0);
@@ -163,19 +167,25 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const db = yield* DbService;
             const slug = 'upgrade-fc';
             const before = yield* load(slug, messages);
-            const [legacy] = yield* db.insert(person).values({ displayName: 'Legacy', source: 'import' }).returning({ id: person.id });
+            const [legacy] = yield* db
+                .insert(person)
+                .values({ displayName: 'Legacy', source: RecordSourceEnum.IMPORT })
+                .returning({ id: person.id });
             yield* db
                 .update(personAlias)
-                .set({ personId: legacy?.id, guestPersonId: legacy?.id, resolution: 'suggested', occurrences: 99 })
+                .set({ personId: legacy?.id, guestPersonId: legacy?.id, resolution: AliasResolutionEnum.SUGGESTED, occurrences: 99 })
                 .where(eq(personAlias.id, requiredId(before.alias('олег')?.id)));
-            const [stale] = yield* db.insert(person).values({ displayName: 'Stale', source: 'import' }).returning({ id: person.id });
+            const [stale] = yield* db
+                .insert(person)
+                .values({ displayName: 'Stale', source: RecordSourceEnum.IMPORT })
+                .returning({ id: person.id });
             yield* db.insert(personAlias).values({
                 communityId: before.communityId,
                 personId: stale?.id,
                 guestPersonId: stale?.id,
                 alias: 'Нет такого',
                 aliasNorm: 'нет такого',
-                resolution: 'suggested'
+                resolution: AliasResolutionEnum.SUGGESTED
             });
             const after = yield* load(slug, messages);
             const leftovers = yield* db
@@ -208,7 +218,10 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .update(session)
                 .set({ localDate: '2025-06-20', startsAt, endsAt: DateTime.toDate(DateTime.makeUnsafe('2025-06-20T20:00:00Z')) })
                 .where(eq(session.id, edited));
-            yield* db.update(session).set({ status: 'cancelled', cancelReason: 'weather' }).where(eq(session.id, cancelled));
+            yield* db
+                .update(session)
+                .set({ status: SessionStatusEnum.CANCELLED, cancelReason: CancelReasonEnum.WEATHER })
+                .where(eq(session.id, cancelled));
             yield* db.insert(sessionChange).values([edited, cancelled].map(sessionId => ({ sessionId, diff: {} })));
             const again = yield* load(slug);
             const all = yield* db.select().from(session).where(eq(session.communityId, again.communityId));
@@ -254,8 +267,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                     activityId: requiredId(football?.id),
                     localDate: '2025-05-03',
                     startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-03T17:00:00Z')),
-                    status: 'played',
-                    source: 'bot'
+                    status: SessionStatusEnum.PLAYED,
+                    source: RecordSourceEnum.BOT
                 })
                 .returning({ id: session.id });
             const sessionId = requiredId(game?.id);
@@ -268,14 +281,19 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 aliasNorm: 'странник'
             });
             yield* db.insert(teamMember).values(people.map(({ id }) => ({ teamId: requiredId(oldTeam?.id), sessionId, personId: id })));
-            yield* db
-                .insert(attendance)
-                .values(people.map(({ id }) => ({ sessionId, personId: id, outcome: 'attended' as const, source: 'bot' as const })));
-            yield* db.insert(telegramChat).values({ chatId: -901n, communityId, kind: 'supergroup', title: 'Old' });
+            yield* db.insert(attendance).values(
+                people.map(({ id }) => ({
+                    sessionId,
+                    personId: id,
+                    outcome: AttendanceOutcomeEnum.ATTENDED,
+                    source: RecordSourceEnum.BOT
+                }))
+            );
+            yield* db.insert(telegramChat).values({ chatId: -901n, communityId, kind: ChatKindEnum.SUPERGROUP, title: 'Old' });
             yield* db.insert(messageRef).values({
                 chatId: -901n,
                 messageId: pollMessage(day) + 1,
-                purpose: 'lineup',
+                purpose: MessagePurposeEnum.LINEUP,
                 entityType: 'session',
                 entityId: sessionId
             });
@@ -314,7 +332,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
                 return db
                     .update(lineupEntry)
-                    .set({ personId: other, resolvedBy: 'manual' })
+                    .set({ personId: other, resolvedBy: EntryResolutionEnum.MANUAL })
                     .where(eq(lineupEntry.id, requiredId(found?.id)))
                     .returning({ sessionId: lineupEntry.sessionId });
             };
@@ -334,7 +352,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const again = yield* load(slug, partial);
             const manualIn = (sessionId: SessionIdType | undefined) =>
                 again.entries
-                    .filter(({ entry }) => entry.sessionId === sessionId && entry.resolvedBy === 'manual')
+                    .filter(({ entry }) => entry.sessionId === sessionId && Object.is(entry.resolvedBy, 'manual'))
                     .map(({ entry }) => entry.personId);
             const played = yield* db
                 .select({ sessionId: attendance.sessionId })

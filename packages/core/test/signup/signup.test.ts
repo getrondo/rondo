@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, session, signup, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -75,12 +76,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('sign-ups through the bot poll', it =>
             expect(first.pipe(Option.map(value => value.status))).toEqual(Option.some('in'));
             expect(keeper.pipe(Option.map(value => value.status))).toEqual(Option.some('in'));
             expect(kept.pipe(Option.map(value => value.status))).toEqual(Option.some('in'));
-            expect(statuses.filter(row => row.role === 'gk')).toHaveLength(1);
+            expect(statuses.filter(row => Object.is(row.role, 'gk'))).toHaveLength(1);
             expect(refused.pipe(Option.map(value => value.status))).toEqual(Option.some('out'));
             expect(third.pipe(Option.map(value => value.status))).toEqual(Option.some('waitlisted'));
             expect(full?.status).toBe('full');
             expect(leaving.pipe(Option.map(value => value.promoted.map(player => player.displayName)))).toEqual(Option.some(['Player3']));
-            expect(statuses.filter(row => row.status === 'in' && row.role === 'field')).toHaveLength(2);
+            const field = statuses.filter(row => Object.is(row.role, 'field'));
+            expect(field.map(row => row.status).toSorted()).toEqual(['in', 'in', 'out', 'out']);
         })
     );
 
@@ -153,7 +155,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('sign-ups through the bot poll', it =>
             const answer = (id: number) => voteService.applyAnswer({ pollId: 'race', user: user(id), optionIds: [0] });
             yield* Effect.all([answer(21), answer(22)], { concurrency: 'unbounded' });
             const statuses = yield* db.select({ status: signup.status }).from(signup).where(eq(signup.sessionId, sessionId));
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             const late = yield* answer(23);
 
             expect(statuses.map(row => row.status).toSorted()).toEqual(['in', 'waitlisted']);

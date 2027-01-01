@@ -17,15 +17,15 @@ import { venueLabel } from '../util/venue-label.util.ts';
 import type { KeyboardInputInterface } from '../interface/keyboard-input.interface.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { RowsType } from '../type/rows.type.ts';
-import type { LocaleEnum, DraftSchema } from '@rondo/contracts';
+import type { DraftSchema, LocaleEnum } from '@rondo/contracts';
 
-const fitted = (locale: `${LocaleEnum}`, key: Parameters<typeof menuText>[1], titles: readonly string[]): string => {
+const fitted = (locale: LocaleEnum, key: Parameters<typeof menuText>[1], titles: readonly string[]): string => {
     const room = buttonWidth - labelWidth(menuText(locale, key, { where: '' }));
 
     return menuText(locale, key, { where: fitLabel(quotedTitles(titles, locale), room) });
 };
 
-const postLabel = (draft: typeof DraftSchema.cases.new.Type, data: NewGameDataInterface, locale: `${LocaleEnum}`): string => {
+const postLabel = (draft: typeof DraftSchema.cases.new.Type, data: NewGameDataInterface, locale: LocaleEnum): string => {
     if (draft.uncertain) {
         return isSelfAudience(draft, data)
             ? menuText(locale, 'retrySendMe')

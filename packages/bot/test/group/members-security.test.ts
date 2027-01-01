@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { type ActionSchema, LocaleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { ActionSummaryService, ProposalService, SessionService } from '@rondo/core';
 import { DbService, membership, person, telegramAccount, session, venue, signup } from '@rondo/db';
@@ -14,8 +15,6 @@ import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
-
-import type { ActionSchema } from '@rondo/contracts';
 
 const member = { id: 9901, is_bot: false as const, first_name: 'Member', language_code: 'ru' };
 
@@ -93,7 +92,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
                         title: null,
                         announce: false
                     };
-                    const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
+                    const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId);
 
                     return yield* proposalService.propose({ communityId, tgUserId: 1002n, action, summary });
                 });
@@ -189,7 +188,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
                 .where(and(eq(session.communityId, communityId), eq(session.localDate, '2026-11-27')));
             yield* db
                 .update(signup)
-                .set({ status: 'in' })
+                .set({ status: SignupStatusEnum.IN })
                 .where(eq(signup.sessionId, requiredId(game?.id)));
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');

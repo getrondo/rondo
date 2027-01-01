@@ -1,3 +1,4 @@
+import { AssistantRoleEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -18,7 +19,7 @@ export class PlaceService extends Context.Service<PlaceService>()('@rondo/assist
         const extract = Effect.fn('PlaceService.extract')(function* (title: string) {
             const place = yield* gateway.generate({
                 instructions,
-                messages: [{ role: 'user', content: title }],
+                messages: [{ role: AssistantRoleEnum.USER, content: title }],
                 maxOutputTokens: 40
             });
 

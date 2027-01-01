@@ -1,8 +1,8 @@
-import type { VoteChoiceType } from '../type/vote-choice.type.ts';
+import type { VoteChoiceEnum } from '@rondo/contracts';
 
 export interface SnapshotVoteInterface {
     readonly pollId: string;
     readonly userId: number;
-    readonly choice: VoteChoiceType;
+    readonly choice: VoteChoiceEnum;
     readonly votedAt: Date;
 }

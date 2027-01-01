@@ -1,7 +1,6 @@
 import { text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { community } from '../../community/table/community.table.ts';
@@ -18,7 +17,7 @@ export const competition = league.table(
         organizer: text('organizer'),
         name: text('name').notNull(),
         season: text('season'),
-        kind: enumColumn(competitionKindEnum, 'kind').notNull(),
+        kind: competitionKindEnum('kind').notNull(),
         level: text('level'),
         createdAt: createdAt()
     },

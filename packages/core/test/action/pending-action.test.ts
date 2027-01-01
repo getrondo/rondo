@@ -1,6 +1,17 @@
 import { expect, layer } from '@effect/vitest';
+import {
+    type ActionIdType,
+    type SessionIdType,
+    type CommunityIdType,
+    type ActionSchema,
+    CancelReasonEnum,
+    LocaleEnum,
+    RecordSourceEnum,
+    SessionStatusEnum,
+    SignupStatusEnum
+} from '@rondo/contracts';
 import { requiredId, testId } from '@rondo/contracts/testing';
-import { DbService, attendance, pendingAction, person, session, signup } from '@rondo/db';
+import { DbService, attendance, pendingAction, person, session, signup, AttendanceOutcomeEnum } from '@rondo/db';
 import { interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -17,8 +28,6 @@ import { SessionService } from '../../src/session/service/session.service.ts';
 import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts';
 import { CoreTestLayer, linkGroup, seedCommunity, seedConfig, seedGame } from '../../src/testing.ts';
 
-import type { ActionIdType, SessionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
-
 const admin = 42n;
 
 const contextFor = (chatId: bigint | null) => (communityId: CommunityIdType) =>
@@ -26,7 +35,7 @@ const contextFor = (chatId: bigint | null) => (communityId: CommunityIdType) =>
         communityId,
         timezone: 'Europe/Vienna',
         group: Option.fromNullishOr(chatId).pipe(Option.map(id => ({ chatId: id, topicId: null }))),
-        groupLocale: 'uk' as const,
+        groupLocale: LocaleEnum.UK,
         actorPersonId: null
     });
 
@@ -50,7 +59,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 title: null,
                 announce: true
             };
-            const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action, summary });
             const before = yield* db.select().from(session).where(eq(session.communityId, communityId));
             const stranger = yield* decisionService.decide({ actionId, tgUserId: 7n, confirm: true, context: contextFor(-100n) });
@@ -82,7 +91,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const { communityId } = yield* seedCommunity(seedConfig('query-failure'));
             const missing = testId.session('00000000-0000-7000-8000-000000000000');
             const plan = (sessionId: SessionIdType) =>
-                lineupPlanService.plan({ sessionId, communityId, locale: 'uk', privateChatId: null, fallback: Option.none() });
+                lineupPlanService.plan({ sessionId, communityId, locale: LocaleEnum.UK, privateChatId: null, fallback: Option.none() });
             const noSession = yield* Effect.flip(sessionService.require(communityId, missing));
             expect(noSession).toMatchObject({ failure: { code: 'session_not_found' } });
             const noTeams = yield* Effect.flip(plan(missing));
@@ -154,7 +163,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const { communityId, sessionId } = yield* seedGame('action-interrupted');
             yield* linkGroup(communityId, { chatId: -2002 });
             const action: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
-            const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action, summary });
             const decide = decisionService.decide({ actionId, tgUserId: admin, confirm: true, context: contextFor(-2002n) });
             yield* interruptSend(decide, 'sendPoll');
@@ -176,7 +185,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const { communityId } = yield* seedCommunity(seedConfig('merge-offline'));
             const [first, second] = yield* db
                 .insert(person)
-                .values(['A', 'B'].map(displayName => ({ displayName, source: 'manual' as const })))
+                .values(['A', 'B'].map(displayName => ({ displayName, source: RecordSourceEnum.MANUAL })))
                 .returning();
             const failure = yield* db
                 .transaction(() =>
@@ -366,9 +375,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 { concurrency: 1 }
             );
             yield* db.insert(attendance).values([
-                { sessionId: requiredId(sessionIds[0]), personId: nicknameId, outcome: 'attended' },
-                { sessionId: requiredId(sessionIds[1]), personId: nicknameId, outcome: 'attended' },
-                { sessionId: requiredId(sessionIds[1]), personId: fullNameId, outcome: 'attended' }
+                { sessionId: requiredId(sessionIds[0]), personId: nicknameId, outcome: AttendanceOutcomeEnum.ATTENDED },
+                { sessionId: requiredId(sessionIds[1]), personId: nicknameId, outcome: AttendanceOutcomeEnum.ATTENDED },
+                { sessionId: requiredId(sessionIds[1]), personId: fullNameId, outcome: AttendanceOutcomeEnum.ATTENDED }
             ]);
 
             const merge = personMergeService.merge({
@@ -416,14 +425,19 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const ownId = yield* game(own.communityId);
             const foreignId = yield* game(foreign.communityId);
             const decide = Effect.fn('test.decide')(function* (sessionId: SessionIdType, tgUserId: bigint) {
-                const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
+                const action: typeof ActionSchema.Type = {
+                    _tag: 'cancel_session',
+                    sessionId,
+                    reason: CancelReasonEnum.WEATHER,
+                    notify: false
+                };
                 const actionId = yield* proposalService.propose({ communityId: own.communityId, tgUserId, action, summary: 'cancel' });
 
                 return yield* decisionService.decide({ actionId, tgUserId, confirm: true, context: contextFor(null) });
             });
             const formerAdmin = yield* decide(ownId, 7n);
             const otherCommunity = yield* decide(foreignId, admin);
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, ownId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, ownId));
             const over = yield* decide(ownId, admin);
             const statuses = yield* db.select({ status: session.status }).from(session).where(eq(session.id, foreignId));
 
@@ -455,7 +469,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 title: null,
                 actorPersonId: null
             });
-            yield* db.insert(signup).values(people.map(({ id }) => ({ sessionId, personId: id, status: 'in' as const })));
+            yield* db.insert(signup).values(people.map(({ id }) => ({ sessionId, personId: id, status: SignupStatusEnum.IN })));
             const [from, into] = people;
             const error = yield* Effect.flip(
                 personMergeService.merge({

@@ -1,5 +1,26 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { community, session, venue, activity, type DatabaseType, requireStored, DbService, sessionChange, attendance } from '@rondo/db';
+import {
+    RecordSourceEnum,
+    SessionStatusEnum,
+    SportEnum,
+    type VenueIdType,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType,
+    type CancelReasonEnum
+} from '@rondo/contracts';
+import {
+    community,
+    session,
+    venue,
+    activity,
+    requireStored,
+    DbService,
+    sessionChange,
+    attendance,
+    GamePostKindEnum,
+    type DatabaseType
+} from '@rondo/db';
 import { eq, asc, between, and, ne, isNull, notInArray, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -10,13 +31,12 @@ import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { closedStatuses } from '../constant/closed-statuses.constant.ts';
-import { gameEnd } from '../util/game-end.util.ts';
+import { gameTimes } from '../util/game-times.util.ts';
 import { instantOf } from '../util/instant-of.util.ts';
 import { localTimeOf } from '../util/local-time-of.util.ts';
 
 import type { CreateSessionInputInterface } from '../interface/create-session-input.interface.ts';
 import type { SessionViewInterface } from '../interface/session-view.interface.ts';
-import type { VenueIdType, SessionIdType, CommunityIdType, PersonIdType, CancelReasonEnum } from '@rondo/contracts';
 
 const selection = {
     id: session.id,
@@ -103,11 +123,11 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
         });
 
         const footballActivity = Effect.fn('SessionService.footballActivity')(function* (communityId: CommunityIdType) {
-            yield* db.insert(activity).values({ communityId, sport: 'football', name: 'football' }).onConflictDoNothing();
+            yield* db.insert(activity).values({ communityId, sport: SportEnum.FOOTBALL, name: 'football' }).onConflictDoNothing();
             const [row] = yield* db
                 .select({ id: activity.id })
                 .from(activity)
-                .where(and(eq(activity.communityId, communityId), eq(activity.sport, 'football')));
+                .where(and(eq(activity.communityId, communityId), eq(activity.sport, SportEnum.FOOTBALL)));
 
             return yield* requireStored(row?.id);
         });
@@ -130,7 +150,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                         eq(session.localDate, input.localDate),
                         eq(session.startsAt, instantOf(input.localDate, input.localTime, input.timezone)),
                         isDefined(input.venueId) ? eq(session.venueId, input.venueId) : isNull(session.venueId),
-                        ne(session.status, 'cancelled')
+                        ne(session.status, SessionStatusEnum.CANCELLED)
                     )
                 )
                 .limit(1);
@@ -140,22 +160,19 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
 
         const create = Effect.fn('SessionService.create')(function* (input: CreateSessionInputInterface) {
             const activityId = yield* footballActivity(input.communityId);
-            const startsAt = instantOf(input.localDate, input.localTime, input.timezone);
             const [row] = yield* db
                 .insert(session)
                 .values({
                     communityId: input.communityId,
                     activityId,
                     venueId: input.venueId,
-                    localDate: input.localDate,
-                    startsAt,
-                    endsAt: gameEnd(startsAt),
-                    status: 'open',
+                    ...gameTimes(input.localDate, input.localTime, input.timezone),
+                    status: SessionStatusEnum.OPEN,
                     capacityMin: input.capacityMin,
                     capacityMax: input.capacityMax,
                     fieldsPlanned: input.fieldsPlanned,
                     title: input.title,
-                    source: 'bot'
+                    source: RecordSourceEnum.BOT
                 })
                 .returning({ id: session.id });
             const sessionId = yield* requireStored(row?.id);
@@ -173,14 +190,14 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
 
         const cancel = Effect.fn('SessionService.cancel')(function* (
             target: SessionViewInterface,
-            reason: `${CancelReasonEnum}`,
+            reason: CancelReasonEnum,
             actorPersonId: PersonIdType | null
         ) {
             yield* db.transaction(() =>
                 Effect.gen(function* () {
                     const cancelled = yield* db
                         .update(session)
-                        .set({ status: 'cancelled', cancelReason: reason })
+                        .set({ status: SessionStatusEnum.CANCELLED, cancelReason: reason })
                         .where(and(eq(session.id, target.id), notInArray(session.status, [...closedStatuses])))
                         .returning({ id: session.id });
 
@@ -188,9 +205,11 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                         return yield* ActionFailedError.make({ failure: { code: 'game_over' } });
                     }
 
-                    yield* gamePostService.markStale(target.id, 'list');
+                    yield* gamePostService.markStale(target.id, GamePostKindEnum.LIST);
                     yield* db.delete(attendance).where(eq(attendance.sessionId, target.id));
-                    yield* db.insert(sessionChange).values({ sessionId: target.id, actorPersonId, diff: { status: 'cancelled', reason } });
+                    yield* db
+                        .insert(sessionChange)
+                        .values({ sessionId: target.id, actorPersonId, diff: { status: SessionStatusEnum.CANCELLED, reason } });
 
                     return yield* auditService.record({
                         communityId: target.communityId,

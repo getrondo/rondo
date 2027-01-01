@@ -1,8 +1,8 @@
+import { type VenueIdType, VenueKindEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { text, smallint, doublePrecision, boolean, jsonb, time, uniqueIndex, check } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { updatedAt } from '../../@generic/util/updated-at.util.ts';
@@ -10,8 +10,7 @@ import { community } from '../../community/table/community.table.ts';
 import { venueKindEnum } from '../constant/venue-kind-enum.constant.ts';
 import { venueSchema } from '../constant/venue-schema.constant.ts';
 import { venueStatusEnum } from '../constant/venue-status-enum.constant.ts';
-
-import type { VenueIdType } from '@rondo/contracts';
+import { VenueStatusEnum } from '../enum/venue-status.enum.ts';
 
 export const venue = venueSchema.table(
     'venue',
@@ -21,7 +20,7 @@ export const venue = venueSchema.table(
         name: text('name').notNull(),
         shortName: text('short_name'),
         station: text('station'),
-        kind: enumColumn(venueKindEnum, 'kind').notNull().default('training'),
+        kind: venueKindEnum('kind').notNull().default(VenueKindEnum.TRAINING),
         address: text('address'),
         district: smallint('district'),
         lat: doublePrecision('lat'),
@@ -33,7 +32,7 @@ export const venue = venueSchema.table(
         rules: text('rules'),
         cancellationPolicy: jsonb('cancellation_policy').notNull().default({}),
         hardEndLocal: time('hard_end_local'),
-        status: enumColumn(venueStatusEnum, 'status').notNull().default('active'),
+        status: venueStatusEnum('status').notNull().default(VenueStatusEnum.ACTIVE),
         createdAt: createdAt(),
         updatedAt: updatedAt()
     },

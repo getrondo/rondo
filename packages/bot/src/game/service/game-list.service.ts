@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type LocaleEnum, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
     type SessionViewInterface,
     formatSessionLabel,
@@ -29,18 +30,17 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { CardHeaderInterface } from '../interface/card-header.interface.ts';
 import type { CardStateInterface } from '../interface/card-state.interface.ts';
-import type { SessionIdType, LocaleEnum } from '@rondo/contracts';
 
 const pastShown = 5;
 
-const gameButton = (locale: `${LocaleEnum}`, game: SessionViewInterface): MenuButtonInterface[] => [
+const gameButton = (locale: LocaleEnum, game: SessionViewInterface): MenuButtonInterface[] => [
     {
-        text: fitLabel(`${game.status === 'cancelled' ? '✖️ ' : ''}${formatSessionLabel(locale, game)}`, buttonWidth),
+        text: fitLabel(`${game.status === SessionStatusEnum.CANCELLED ? '✖️ ' : ''}${formatSessionLabel(locale, game)}`, buttonWidth),
         callback_data: menuCallback.build('g', toShortId(game.id))
     }
 ];
 
-const openStatuses = new Set(['open', 'full', 'locked', 'draft']);
+const openStatuses = new Set([SessionStatusEnum.OPEN, SessionStatusEnum.FULL, SessionStatusEnum.LOCKED, SessionStatusEnum.DRAFT]);
 
 export class GameListService extends Context.Service<GameListService>()('@rondo/bot/GameListService', {
     make: Effect.gen(function* () {
@@ -102,7 +102,7 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
 
         const signedUpLine = Effect.fn('GameListService.signedUpLine')(function* (user: MenuUserInterface, game: SessionViewInterface) {
             const roster = yield* seatService.roster(game.id);
-            const count = roster.filter(entry => entry.status === 'in' && entry.role === 'field').length;
+            const count = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.FIELD).length;
 
             return isDefined(game.capacityMax)
                 ? menuText(user.locale, 'signedUpOf', { count, max: game.capacityMax })

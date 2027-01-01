@@ -1,5 +1,25 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, homeColour, person, playerProfile, session, signup, team, teamColor, teamMember, telegramAccount } from '@rondo/db';
+import {
+    SessionStatusEnum,
+    SignupRoleEnum,
+    SignupStatusEnum,
+    type ActivityIdType,
+    type SessionIdType,
+    type CommunityIdType
+} from '@rondo/contracts';
+import {
+    DbService,
+    homeColour,
+    person,
+    playerProfile,
+    session,
+    signup,
+    team,
+    teamColor,
+    teamMember,
+    telegramAccount,
+    PositionEnum
+} from '@rondo/db';
 import { and, asc, eq, inArray, lt, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -20,7 +40,6 @@ import { TeamPreferenceService } from './team-preference.service.ts';
 import type { ColouredRowInterface } from '../../balance/interface/coloured-row.interface.ts';
 import type { TeamInputsInterface } from '../interface/team-inputs.interface.ts';
 import type { TeamMemberInterface } from '../interface/team-member.interface.ts';
-import type { ActivityIdType, SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 export class TeamInputService extends Context.Service<TeamInputService>()('@rondo/core/TeamInputService', {
     make: Effect.gen(function* () {
@@ -46,7 +65,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
                 .innerJoin(person, eq(person.id, signup.personId))
                 .leftJoin(account, eq(account.personId, signup.personId))
                 .leftJoin(telegramAccount, eq(telegramAccount.tgUserId, account.tgUserId))
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'in')))
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.IN)))
                 .orderBy(asc(signup.createdAt), asc(signup.personId));
             const unsigned = yield* squadService.unsigned(sessionId);
             const all = [...rows, ...unsigned];
@@ -62,7 +81,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
                     displayName: row.displayName,
                     isGuest: row.isGuest,
                     hostId: row.hostId,
-                    isGk: row.role === 'gk',
+                    isGk: row.role === SignupRoleEnum.GK,
                     tgUserId: row.tgUserId ?? null,
                     username: row.username ?? null,
                     tier: isDefined(seed) ? tierOfLevel(seed) : null
@@ -85,7 +104,13 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
                 .innerJoin(team, eq(team.id, teamMember.teamId))
                 .leftJoin(teamColor, eq(teamColor.id, team.colorId))
                 .innerJoin(session, eq(session.id, teamMember.sessionId))
-                .where(and(eq(session.communityId, communityId), lt(session.localDate, before), ne(session.status, 'cancelled')));
+                .where(
+                    and(
+                        eq(session.communityId, communityId),
+                        lt(session.localDate, before),
+                        ne(session.status, SessionStatusEnum.CANCELLED)
+                    )
+                );
 
             return rows.map((row): ColouredRowInterface => ({
                 game: row.game,
@@ -122,7 +147,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
                     uncertainty: sigma,
                     isGk: member.isGk,
                     roles: [
-                        ...positions.filter(position => position !== 'any' && position !== 'gk').slice(0, 1),
+                        ...positions.filter(position => position !== PositionEnum.ANY && position !== PositionEnum.GK).slice(0, 1),
                         ...(member.tier === 'new' ? ['new'] : [])
                     ],
                     hostId: member.hostId,

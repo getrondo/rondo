@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray, isString } from '@rnw-community/shared';
-import { DbService, pendingAction } from '@rondo/db';
+import { DbService, pendingAction, PendingActionStatusEnum } from '@rondo/db';
 import { TelegramApiError } from '@rondo/telegram';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
@@ -45,8 +45,8 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
         ) {
             yield* db
                 .update(pendingAction)
-                .set({ status: 'failed', result: { failure } })
-                .where(and(eq(pendingAction.id, actionId), eq(pendingAction.status, 'proposed')));
+                .set({ status: PendingActionStatusEnum.FAILED, result: { failure } })
+                .where(and(eq(pendingAction.id, actionId), eq(pendingAction.status, PendingActionStatusEnum.PROPOSED)));
 
             return failure;
         });
@@ -56,11 +56,11 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             const decided = and(eq(pendingAction.id, actionId), decidedBy(tgUserId));
             const [cutOff] = yield* db
                 .update(pendingAction)
-                .set({ status: 'failed', result: { failure: uncertain } })
+                .set({ status: PendingActionStatusEnum.FAILED, result: { failure: uncertain } })
                 .where(
                     and(
                         decided,
-                        eq(pendingAction.status, 'confirmed'),
+                        eq(pendingAction.status, PendingActionStatusEnum.CONFIRMED),
                         lt(pendingAction.decidedAt, addMillis(now, -requestLeaseMs)),
                         isNull(pendingAction.result)
                     )
@@ -76,19 +76,19 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
                 withdrawnBy(tgUserId, actionId),
                 isNotNull(pendingAction.approverTgUserId),
                 isNull(pendingAction.decidedAt),
-                eq(pendingAction.status, 'failed'),
+                eq(pendingAction.status, PendingActionStatusEnum.FAILED),
                 sql`${pendingAction.result} #>> '{failure,code}' = 'unexpected'`
             );
             const [row] = yield* db
                 .select({ status: pendingAction.status })
                 .from(pendingAction)
-                .where(or(and(decided, eq(pendingAction.status, 'expired')), unheard));
+                .where(or(and(decided, eq(pendingAction.status, PendingActionStatusEnum.EXPIRED)), unheard));
 
-            if (row?.status === 'failed') {
+            if (row?.status === PendingActionStatusEnum.FAILED) {
                 return { _tag: 'unheard' } as const;
             }
 
-            return row?.status === 'expired' ? ({ _tag: 'expired' } as const) : ({ _tag: 'missing' } as const);
+            return row?.status === PendingActionStatusEnum.EXPIRED ? ({ _tag: 'expired' } as const) : ({ _tag: 'missing' } as const);
         });
 
         const decide = Effect.fn('DecisionService.decide')(function* <Requirements>(input: {
@@ -104,7 +104,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             const now = input.now ?? (yield* DateTime.nowAsDate);
             const decided = and(eq(pendingAction.id, input.actionId), decidedBy(input.tgUserId));
             const answered = input.confirm ? decided : or(decided, withdrawnBy(input.tgUserId, input.actionId));
-            const open = and(answered, eq(pendingAction.status, 'proposed'));
+            const open = and(answered, eq(pendingAction.status, PendingActionStatusEnum.PROPOSED));
             const [proposed] = yield* db.select().from(pendingAction).where(open);
             if (!isDefined(proposed)) {
                 return yield* reportCutOff(input.actionId, input.tgUserId, now);
@@ -135,10 +135,10 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
                 }
             }
 
-            const decision = Option.isSome(action) ? ('confirmed' as const) : ('failed' as const);
+            const decision = Option.isSome(action) ? PendingActionStatusEnum.CONFIRMED : PendingActionStatusEnum.FAILED;
             const [claimed] = yield* db
                 .update(pendingAction)
-                .set({ status: input.confirm ? decision : 'rejected', decidedAt: now })
+                .set({ status: input.confirm ? decision : PendingActionStatusEnum.REJECTED, decidedAt: now })
                 .where(open)
                 .returning();
 
@@ -149,7 +149,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             const { requestedByTgUserId: requestedBy } = claimed;
 
             if (claimed.expiresAt < now) {
-                yield* db.update(pendingAction).set({ status: 'expired' }).where(eq(pendingAction.id, claimed.id));
+                yield* db.update(pendingAction).set({ status: PendingActionStatusEnum.EXPIRED }).where(eq(pendingAction.id, claimed.id));
 
                 return { _tag: 'expired' } as const;
             }
@@ -189,7 +189,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             });
             const failed = yield* db
                 .update(pendingAction)
-                .set({ status: 'failed', result: { failure } })
+                .set({ status: PendingActionStatusEnum.FAILED, result: { failure } })
                 .where(and(eq(pendingAction.id, claimed.id), isNull(pendingAction.result)))
                 .returning({ id: pendingAction.id });
 

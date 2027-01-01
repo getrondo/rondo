@@ -1,3 +1,4 @@
+import { EntryResolutionEnum } from '@rondo/db';
 import * as Option from 'effect/Option';
 
 import type { LineupMemberInterface } from '../../message/interface/lineup-member.interface.ts';
@@ -7,7 +8,7 @@ import type { ResolvedMemberInterface } from '../interface/resolved-member.inter
 const byAccount = (
     directory: DirectoryInterface,
     tgUserId: bigint,
-    resolvedBy: 'account' | 'handle'
+    resolvedBy: EntryResolutionEnum.ACCOUNT | EntryResolutionEnum.HANDLE
 ): Option.Option<ResolvedMemberInterface> =>
     Option.fromNullishOr(directory.personIdByAccount.get(tgUserId)).pipe(Option.map(personId => ({ personId, tgUserId, resolvedBy })));
 
@@ -20,7 +21,9 @@ export const resolveAccount = (
     const handleOwner = directory.accountByHandle.get(member.handle?.toLowerCase() ?? '');
 
     return Option.fromNullishOr(userId).pipe(
-        Option.flatMap(id => byAccount(directory, BigInt(id), 'account')),
-        Option.orElse(() => Option.fromNullishOr(handleOwner).pipe(Option.flatMap(tgUserId => byAccount(directory, tgUserId, 'handle'))))
+        Option.flatMap(id => byAccount(directory, BigInt(id), EntryResolutionEnum.ACCOUNT)),
+        Option.orElse(() =>
+            Option.fromNullishOr(handleOwner).pipe(Option.flatMap(tgUserId => byAccount(directory, tgUserId, EntryResolutionEnum.HANDLE)))
+        )
     );
 };

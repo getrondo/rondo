@@ -5,7 +5,7 @@ import { badges } from '../constant/badges.constant.ts';
 import { badgeOfColour } from './badge-of-colour.util.ts';
 
 export const paddedColours = (colours: readonly string[], count: number): string[] => {
-    const valid = colours.slice(0, count).map(colour => (isDefined(badgeOfColour(colour)) ? colour : null));
+    const valid = colours.slice(0, count).map(colour => badgeOfColour(colour)?.colour);
     const spare = badges.map(entry => entry.colour).filter(colour => !valid.includes(colour));
 
     return Array.from({ length: count }, (_team, index) => {

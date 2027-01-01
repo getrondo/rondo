@@ -1,11 +1,11 @@
 import { boolean, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { person } from '../../person/table/person.table.ts';
 import { session } from '../../session/table/session.table.ts';
 import { assignedByEnum } from '../constant/assigned-by-enum.constant.ts';
 import { play } from '../constant/play.constant.ts';
+import { AssignedByEnum } from '../enum/assigned-by.enum.ts';
 
 import { team } from './team.table.ts';
 
@@ -18,7 +18,7 @@ export const teamMember = play.table(
         isGk: boolean('is_gk').notNull().default(false),
         isCaptain: boolean('is_captain').notNull().default(false),
         isNewcomer: boolean('is_newcomer').notNull().default(false),
-        assignedBy: enumColumn(assignedByEnum, 'assigned_by').notNull().default('organizer')
+        assignedBy: assignedByEnum('assigned_by').notNull().default(AssignedByEnum.ORGANIZER)
     },
     t => [primaryKey({ columns: [t.teamId, t.personId] }), uniqueIndex('team_member_session_person_uq').on(t.sessionId, t.personId)]
 );

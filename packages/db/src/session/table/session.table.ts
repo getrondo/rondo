@@ -1,8 +1,8 @@
+import { type SessionIdType, RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { uuid, date, smallint, text, numeric, index, check } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
@@ -17,10 +17,9 @@ import { scheduling } from '../constant/scheduling.constant.ts';
 import { sessionKindEnum } from '../constant/session-kind-enum.constant.ts';
 import { sessionReviewEnum } from '../constant/session-review-enum.constant.ts';
 import { sessionStatusEnum } from '../constant/session-status-enum.constant.ts';
+import { SessionKindEnum } from '../enum/session-kind.enum.ts';
 
 import { series } from './series.table.ts';
-
-import type { SessionIdType } from '@rondo/contracts';
 
 export const session = scheduling.table(
     'session',
@@ -30,11 +29,11 @@ export const session = scheduling.table(
         activityId: requiredRef('activity_id', () => activity.id, 'restrict'),
         seriesId: ref('series_id', () => series.id),
         venueId: ref('venue_id', () => venue.id),
-        kind: enumColumn(sessionKindEnum, 'kind').notNull().default('casual'),
+        kind: sessionKindEnum('kind').notNull().default(SessionKindEnum.CASUAL),
         localDate: date('local_date', { mode: 'string' }).notNull(),
         startsAt: instant('starts_at').notNull(),
         endsAt: instant('ends_at'),
-        status: enumColumn(sessionStatusEnum, 'status').notNull().default('draft'),
+        status: sessionStatusEnum('status').notNull().default(SessionStatusEnum.DRAFT),
         capacityMin: smallint('capacity_min'),
         capacityMax: smallint('capacity_max'),
         gkSlots: smallint('gk_slots').notNull().default(0),
@@ -42,11 +41,11 @@ export const session = scheduling.table(
         format: text('format'),
         signupOpensAt: instant('signup_opens_at'),
         cancelCutoffAt: instant('cancel_cutoff_at'),
-        cancelReason: enumColumn(cancelReasonEnum, 'cancel_reason'),
-        reviewReason: enumColumn(sessionReviewEnum, 'review_reason'),
+        cancelReason: cancelReasonEnum('cancel_reason'),
+        reviewReason: sessionReviewEnum('review_reason'),
         movedToSessionId: uuid('moved_to_session_id').$type<SessionIdType>(),
         title: text('title'),
-        source: enumColumn(recordSourceEnum, 'source').notNull().default('bot'),
+        source: recordSourceEnum('source').notNull().default(RecordSourceEnum.BOT),
         confidence: numeric('confidence', { precision: 3, scale: 2, mode: 'number' }),
         createdAt: createdAt(),
         updatedAt: updatedAt()

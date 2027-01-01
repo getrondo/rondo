@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { isDefined, isEmptyArray, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { DbService, importedPoll, lineupDelivery, ratingEvent, telegramChat } from '@rondo/db';
+import { DbService, importedPoll, lineupDelivery, ratingEvent, telegramChat, LineupDeliveryStatusEnum } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -42,15 +42,15 @@ const isDueBy = ({
         case 'busy': {
             return false;
         }
-        case 'claimed':
-        case 'uncertain': {
+        case LineupDeliveryStatusEnum.CLAIMED:
+        case LineupDeliveryStatusEnum.UNCERTAIN: {
             return isRetry;
         }
-        case 'sent': {
+        case LineupDeliveryStatusEnum.SENT: {
             // Posting again also saves the squad if it was lost after the send
             return storedText !== text || isUnsaved;
         }
-        case 'refused':
+        case LineupDeliveryStatusEnum.REFUSED:
         case null: {
             return true;
         }
@@ -138,7 +138,7 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                 .where(eq(ratingEvent.sessionId, input.sessionId))
                 .limit(1);
             const clean = post(false);
-            const isUpdate = stored.some(entry => entry.status === 'sent');
+            const isUpdate = stored.some(entry => entry.status === LineupDeliveryStatusEnum.SENT);
             // The admin gets the line-up to forward when the poll went to them or no group of the bot can get it
             const isToAdmin = audience.isPrivate || isEmptyArray(audience.groups);
             const self =
@@ -146,7 +146,8 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
             const now = yield* DateTime.nowAsDate;
             const deliveries = [...audience.groups, ...self].map((target): Delivery => {
                 const found = stored.find(entry => entry.chatId === target.chatId);
-                const isBusy = found?.status === 'claimed' && found.updatedAt.getTime() > now.getTime() - publishBusyMs;
+                const isBusy =
+                    found?.status === LineupDeliveryStatusEnum.CLAIMED && found.updatedAt.getTime() > now.getTime() - publishBusyMs;
                 const status = isBusy ? 'busy' : (found?.status ?? null);
                 const isPrivate = target.chatId > 0n;
                 // A post in another topic of the same chat is a new message, never an edit or a receipt of the old one

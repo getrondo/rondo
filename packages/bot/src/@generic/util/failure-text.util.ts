@@ -86,7 +86,7 @@ const plainKeys: Partial<typeof keys> = {
 };
 
 export const failureText = (
-    locale: `${LocaleEnum}`,
+    locale: LocaleEnum,
     failure: typeof ActionFailureSchema.Type,
     target?: FailureTargetInterface
 ): FailureTextInterface => {

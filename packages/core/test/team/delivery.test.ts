@@ -1,5 +1,16 @@
 import { expect, layer } from '@effect/vitest';
-import { requireStored, DbService, lineupDelivery, person, session, teamDraft, teamMember, telegramChat } from '@rondo/db';
+import { LocaleEnum, SessionStatusEnum } from '@rondo/contracts';
+import {
+    requireStored,
+    DbService,
+    lineupDelivery,
+    person,
+    session,
+    teamDraft,
+    teamMember,
+    telegramChat,
+    LineupDeliveryStatusEnum
+} from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -7,11 +18,7 @@ import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts';
-import { LineupPublishService } from '../../src/team/service/lineup-publish.service.ts';
-import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
-import { setColour } from '../../src/team/util/set-colour.util.ts';
-import { swapPlayers } from '../../src/team/util/swap-players.util.ts';
+import { LineupPlanService, LineupPublishService, TeamDraftService, setColour, swapPlayers } from '../../src/index.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { planForGroups } from '../@generic/util/plan-for-groups.util.ts';
@@ -109,7 +116,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team delivery', it => {
             const game = yield* twoGroupGame('delivery-bound', [-7301, -7302], 73_000);
             const input = {
                 ...game,
-                locale: 'uk' as const,
+                locale: LocaleEnum.UK,
                 actorPersonId: null,
                 approval: ownerApproval,
                 privateChatId: null,
@@ -160,7 +167,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team delivery', it => {
         recordLineup(function* ({ sendsTo }) {
             const db = yield* DbService;
             const game = yield* twoGroupGame('delivery-cancelled-midway', [-7911, -7912], 79_100);
-            const cancel = db.update(session).set({ status: 'cancelled' }).where(eq(session.id, game.sessionId));
+            const cancel = db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, game.sessionId));
             const { published } = yield* publishWhile(game, cancel);
 
             expect(published).toMatchObject({
@@ -200,13 +207,16 @@ layer(CoreTestLayer, { timeout: 60_000 })('team delivery', it => {
             blocked.set(-7702, new Error('socket hang up'));
             yield* publishPlanned(game);
             blocked.delete(-7702);
-            yield* db.update(lineupDelivery).set({ status: 'claimed', updatedAt: freshClaim }).where(eq(lineupDelivery.chatId, -7702n));
+            yield* db
+                .update(lineupDelivery)
+                .set({ status: LineupDeliveryStatusEnum.CLAIMED, updatedAt: freshClaim })
+                .where(eq(lineupDelivery.chatId, -7702n));
             const plan = yield* planForGroups(game);
             const ticket = (plan.deliveries.find(delivery => delivery.chatId === -7702n)?.token ?? '').slice(0, 8);
             const busy = yield* publishPlanned(game, ticket);
             yield* TestClock.adjust('61 seconds');
             const retried = yield* publishPlanned(game, ticket);
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, game.sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, game.sessionId));
             const cancelled = yield* publishPlanned(game).pipe(Effect.flip);
 
             expect(held.deliveries.map(delivery => delivery.status)).toEqual(['busy', 'busy']);

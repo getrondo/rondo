@@ -6,7 +6,7 @@ export interface PollFactInterface {
     readonly localDate: string;
     readonly localTime?: string | undefined;
     readonly venueKey?: string | undefined;
-    readonly sport: `${SportEnum}`;
+    readonly sport: SportEnum;
     readonly capacityMax?: number | undefined;
     readonly fieldsPlanned?: number | undefined;
     readonly format?: string | undefined;

@@ -1,5 +1,13 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, messageRef, session, telegramChat, telegramPoll } from '@rondo/db';
+import {
+    type ActionIdType,
+    type SessionIdType,
+    type ActionSchema,
+    CancelReasonEnum,
+    ChatPurposeEnum,
+    SessionStatusEnum
+} from '@rondo/contracts';
+import { DbService, messageRef, session, telegramChat, telegramPoll, MessagePurposeEnum } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -14,12 +22,10 @@ import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
-import type { ActionIdType, SessionIdType, ActionSchema } from '@rondo/contracts';
-
 const cancel = (id: SessionIdType): typeof ActionSchema.Type => ({
     _tag: 'cancel_session',
     sessionId: id,
-    reason: 'weather',
+    reason: CancelReasonEnum.WEATHER,
     notify: false
 });
 
@@ -38,23 +44,23 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
             ]);
             yield* db
                 .insert(messageRef)
-                .values({ chatId: -9031n, messageId: 310, purpose: 'poll', entityType: 'session', entityId: sessionId });
+                .values({ chatId: -9031n, messageId: 310, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId });
             const copied = yield* ask(cancel(sessionId));
             const awaiting = yield* answerAs(copied, 9031n, { now: decidedAt });
             const separate = yield* other.ask(cancel(other.sessionId));
             const alone = yield* answerAs(separate, 9032n, { now: decidedAt });
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
             const unapproved = sentTo(9031, 'stopPoll');
-            yield* db.update(session).set({ status: 'open' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.OPEN }).where(eq(session.id, sessionId));
             recorder.failures.set('stopPoll', refusal('stopPoll', 'Bad Gateway', { error_code: 502 }));
             yield* answerAs(copied, 42n, { now: decidedAt });
             recorder.failures.delete('stopPoll');
             const tried = sentTo(9031, 'stopPoll');
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
             const restored = sentTo(9031, 'stopPoll');
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
 
             expect(awaiting).toMatchObject({ _tag: 'awaiting', request: { groups: ['Main'] } });
@@ -73,7 +79,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
             const pollClosureService = yield* PollClosureService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-after', -9101, 9101);
-            yield* linkGroup(communityId, { chatId: -9102, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -9102, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId, chatId: '-9101' };
             const shown = yield* proposeAs(communityId, 42n, announce).pipe(Effect.flatMap(actionId => summaryOf(actionId)));
             yield* confirmAsOwner(communityId, announce);
@@ -90,23 +96,23 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
             const stops = () => sentTo(-9101, 'stopPoll');
             const copy = yield* db
                 .insert(messageRef)
-                .values({ chatId: -9102n, messageId: 910, purpose: 'poll', entityType: 'session', entityId: sessionId })
+                .values({ chatId: -9102n, messageId: 910, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId })
                 .returning();
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.communityId, communityId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.communityId, communityId));
             yield* linkGroup(communityId, { chatId: -9101, isPosting: false });
             yield* pollClosureService.closeFinished(20_000);
             const whileOff = stops();
             yield* linkGroup(communityId, { chatId: -9101 });
             yield* pollClosureService.closeFinished(20_000);
             const created = stops();
-            yield* db.update(session).set({ status: 'open' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.OPEN }).where(eq(session.id, sessionId));
             yield* db.delete(messageRef).where(eq(messageRef.chatId, -9102n));
             const forward: typeof ActionSchema.Type = { _tag: 'forward_poll', sessionId, chatId: '-9102' };
             const forwarded = yield* confirmAsOwner(communityId, forward);
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
             const cancelled = stops();
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
 
             expect(copy).toHaveLength(1);
@@ -126,7 +132,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-after-move', -9111, 9111);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9111' });
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             yield* groupService.move(-9111n, -91_110n);
             yield* linkGroup(communityId, { chatId: -91_110 }, 9111);
             yield* pollClosureService.closeFinished(20_000);
@@ -144,7 +150,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
             const { communityId, sessionId } = yield* helped('guard-off', -9041, 9041);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId });
             yield* linkGroup(communityId, { chatId: -9041, isPosting: false });
-            const done = yield* confirmAsOwner(communityId, { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false });
+            const done = yield* confirmAsOwner(communityId, {
+                _tag: 'cancel_session',
+                sessionId,
+                reason: CancelReasonEnum.WEATHER,
+                notify: false
+            });
 
             expect(done).toMatchObject({ _tag: 'done', openIn: '«Main»' });
             expect(sentTo(-9041, 'stopPoll')).toBe(0);
@@ -158,7 +169,7 @@ const copyIn = Effect.fn('test.copyIn')(function* (sessionId: SessionIdType, cha
     const db = yield* DbService;
     yield* db
         .insert(messageRef)
-        .values({ chatId: BigInt(chatId), messageId: 900, purpose: 'poll', entityType: 'session', entityId: sessionId });
+        .values({ chatId: BigInt(chatId), messageId: 900, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId });
 });
 
 const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: SessionIdType) {
@@ -189,7 +200,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the terms of a closure', it => {
             const pollClosureService = yield* PollClosureService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('terms-shown', -9211, 9211);
-            yield* linkGroup(communityId, { chatId: -9212, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -9212, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9211' });
             const shown = yield* proposeAs(communityId, 42n, cancel(sessionId));
             const row = yield* actionRow(shown);
@@ -221,7 +232,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the terms of a closure', it => {
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9221' });
             yield* db.update(telegramPoll).set({ closedAt: decidedAt }).where(eq(telegramPoll.sessionId, sessionId));
             yield* db.insert(telegramPoll).values({ pollId: 'terms-other', chatId: -9221n, messageId: 99, sessionId, options: ['in'] });
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             yield* pollClosureService.closeFinished(20_000);
 
             expect(sentTo(-9221, 'stopPoll')).toBe(0);

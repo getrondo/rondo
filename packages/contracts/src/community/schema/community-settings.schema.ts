@@ -9,7 +9,7 @@ const strings = Schema.Array(Schema.String);
 const venue = Schema.Struct({
     key: Schema.String,
     name: Schema.String,
-    kind: Schema.Enum<Record<string, `${VenueKindEnum}`>>(VenueKindEnum),
+    kind: Schema.Enum(VenueKindEnum),
     patterns: strings,
     district: Schema.optional(Schema.Int),
     lat: Schema.optional(Schema.Finite),

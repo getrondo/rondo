@@ -5,9 +5,9 @@ import { scoreLabel } from './score-label.util.ts';
 import { teamLabel } from './team-label.util.ts';
 import { wantedText } from './wanted-text.util.ts';
 
-import type { LocaleEnum, EntryBodySchema } from '@rondo/contracts';
+import type { EntryBodySchema, LocaleEnum } from '@rondo/contracts';
 
-export const currentText = (locale: `${LocaleEnum}`, view: GameViewInterface, body: typeof EntryBodySchema.Type): string | null => {
+export const currentText = (locale: LocaleEnum, view: GameViewInterface, body: typeof EntryBodySchema.Type): string | null => {
     if (body.kind === 'winner') {
         const winner = winnerOf(view);
 

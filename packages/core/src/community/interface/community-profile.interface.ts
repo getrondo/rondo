@@ -6,6 +6,6 @@ export interface CommunityProfileInterface {
     readonly slug: string;
     readonly name: string;
     readonly timezone: string;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly config: Option.Option<typeof CommunitySettingsSchema.fields.ingest.schema.Type>;
 }

@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type SessionIdType, ActionSchema, ClockTimeSchema, VenueDetailsSchema, VenueIdSchema } from '@rondo/contracts';
+import { type SessionIdType, ActionSchema, ClockTimeSchema, VenueDetailsSchema, VenueIdSchema, VenueKindEnum } from '@rondo/contracts';
 import {
     ActionSummaryService,
     GameHistoryService,
@@ -133,7 +133,9 @@ export class ToolProposalService extends Context.Service<ToolProposalService>()(
                 execute: input =>
                     Effect.gen(function* () {
                         const venueId = input.venueId ?? null;
-                        const history = yield* gameHistoryService.football(scope.communityId, addDays(input.localDate, -400), ['training']);
+                        const history = yield* gameHistoryService.football(scope.communityId, addDays(input.localDate, -400), [
+                            VenueKindEnum.TRAINING
+                        ]);
                         const suggested = sizeAt(history, venueId, input.localDate);
                         const fieldsPlanned = input.fieldsPlanned ?? suggested.fields;
                         const capacityMax = Predicate.isUndefined(input.capacityMax)

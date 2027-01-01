@@ -1,4 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
+import { type CommunitySettingsSchema, CancelReasonEnum } from '@rondo/contracts';
 import * as Option from 'effect/Option';
 
 import { instantToLocalDate } from '../../@generic/util/instant-to-local-date.util.ts';
@@ -11,14 +12,13 @@ import { resolveGameDate } from './resolve-game-date.util.ts';
 import type { CancellationFactInterface } from '../interface/cancellation-fact.interface.ts';
 import type { OrganizerContextInterface } from '../interface/organizer-context.interface.ts';
 import type { TelegramMessageType } from '../type/telegram-message.type.ts';
-import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 const cancelSignal = /отмен|отбой|не играем|не будет футбол|футбола не будет|играть .*не будем|переносим|перенос на/iu;
 const reasons: readonly (readonly [CancellationFactInterface['reason'], RegExp])[] = [
-    ['weather', /дожд|снег|погод|гроз|ливень|мороз|жара|холод/iu],
-    ['low_turnout', /мало люд|не набрал|недобор|мало плюс|мало народ/iu],
-    ['venue', /поле занято|закрыт|ремонт|занят|ключ/iu],
-    ['holiday', /праздник|выходной|пасх|рождеств|канікул|каникул/iu]
+    [CancelReasonEnum.WEATHER, /дожд|снег|погод|гроз|ливень|мороз|жара|холод/iu],
+    [CancelReasonEnum.LOW_TURNOUT, /мало люд|не набрал|недобор|мало плюс|мало народ/iu],
+    [CancelReasonEnum.VENUE, /поле занято|закрыт|ремонт|занят|ключ/iu],
+    [CancelReasonEnum.HOLIDAY, /праздник|выходной|пасх|рождеств|канікул|каникул/iu]
 ];
 
 const day = /сегодня|сьогодні|завтра|понедельник|вторник|сред|четверг|пятниц|суббот|воскресень/iu;
@@ -60,7 +60,7 @@ export const extractCancellation = (
                       messageId: message.id,
                       postedAt: sentAt,
                       localDate: cancelDate(text, explicit, instantToLocalDate(sentAt, config.timeZone)),
-                      reason: reasons.find(([, regex]) => regex.test(text))?.[0] ?? 'organizer',
+                      reason: reasons.find(([, regex]) => regex.test(text))?.[0] ?? CancelReasonEnum.ORGANIZER,
                       isExplicit: isNotEmptyArray(explicit),
                       title: text,
                       venueKey: venueOf(text)

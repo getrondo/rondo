@@ -2,6 +2,7 @@ import { layer, expect } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
 import { PostDeliveryService, SeatService } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
+import { GamePostKindEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';
@@ -26,9 +27,9 @@ layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('player li
                 concurrency: 2
             });
             const rows = yield* seatService.roster(sessionId);
-            const seated = rows.find(row => row.status === 'in' && row.displayName !== 'First');
-            const waiting = rows.find(row => row.status === 'waitlisted');
-            const row = yield* postDeliveryService.rowOf(sessionId, 'list');
+            const seated = rows.find(row => Object.is(row.status, 'in') && row.displayName !== 'First');
+            const waiting = rows.find(row => Object.is(row.status, 'waitlisted'));
+            const row = yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST);
             const edits = recorder.calls.filter(call => call.payload.chat_id === chatId && call.method === 'editMessageText');
 
             expect(rows.map(entry => entry.status).toSorted()).toEqual(['in', 'in', 'waitlisted']);
@@ -37,7 +38,9 @@ layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('player li
             expect(row?.shown).toBeTruthy();
             expect(row?.editingAt).toBeNull();
             expect(edits).toHaveLength(2);
-            expect(edits.every(call => call.payload.message_id === refs.find(ref => ref.purpose === 'game_card')?.messageId)).toBe(true);
+            const card = refs.find(ref => Object.is(ref.purpose, 'game_card'));
+            expect(card?.messageId).toEqual(expect.any(Number));
+            expect(edits.every(call => call.payload.message_id === card?.messageId)).toBe(true);
         })
     );
 });

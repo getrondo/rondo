@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { ChatPurposeEnum, LocaleEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { ProposalService, ActionSummaryService } from '@rondo/core';
 import { linkGroup } from '@rondo/core/testing';
@@ -13,7 +14,6 @@ import { recorded } from '../@generic/constant/recorded.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
-import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
@@ -43,8 +43,8 @@ const record = recordingTest(() => {
 
         return {
             ...seeded,
-            approver: conversation(recorder, adminNumbered(approverId)),
-            helper: conversation(recorder, adminNumbered(approverId + 1, 'ru'))
+            approver: conversation(recorder, approverId),
+            helper: conversation(recorder, approverId + 1, 'ru')
         };
     });
 
@@ -60,7 +60,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             const { communityId, approver, helper } = yield* twoAdmins('approval-read-failure', 4297, -42_097);
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
-            yield* linkGroup(communityId, { chatId: -42_098, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -42_098, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
             const action = { _tag: 'forward_poll', sessionId: requiredId(game?.id), chatId: '-42098' } as const;
             const propose = proposalService.propose({ communityId, tgUserId: 4298n, action, summary: 'forward' });
@@ -179,7 +179,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             const { approver, helper, communityId } = yield* twoAdmins('approve-all', 4241, -42_041);
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
-            yield* linkGroup(communityId, { chatId: -42_042, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -42_042, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const start = sentTo(-42_041).length;
             const openCard = (time: string) => helper.type('/games').pipe(Effect.andThen(helper.tap(`Пт 27.11 ${time}`)));
             yield* openCard('19:00');
@@ -224,8 +224,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
         record(function* ({ recorder, sentTo }) {
             const { communityId, sessionId } = yield* teamsGame('approve-teams', { groupChatId: -42_051, adminId: 4251, players: 10 });
             yield* seasonFixture.grantOrganizer(communityId, 4252);
-            const approver = conversation(recorder, adminNumbered(4251));
-            const helper = conversation(recorder, adminNumbered(4252));
+            const approver = conversation(recorder, 4251);
+            const helper = conversation(recorder, 4252);
             yield* openOverview(helper);
             const preview = helper.screen().text.split('\n').slice(0, 4).join('\n');
             yield* helper.press(buttonData(helper.screen(), '✅ Надіслати в «Games»'));
@@ -276,7 +276,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* approver.type('/newgame');
             const form = approver.screen().text;
             yield* approver.tap('✅ Надіслати');
-            yield* linkGroup(communityId, { chatId: -44_002, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -44_002, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* approver.type('/games');
             yield* approver.tap('Пт 27.11 19:00');
             const card = approver.screen();
@@ -320,7 +320,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* linkGroup(communityId, { chatId: -44_021, title: '<i>Games</i>' });
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
-            yield* linkGroup(communityId, { chatId: -44_022, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -44_022, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const card = (time: string) => approver.type('/games').pipe(Effect.andThen(approver.tap(`Пт 27.11 ${time}`)));
             yield* card('19:00');
             yield* approver.tap('📣 Надіслати ще в «Second»');
@@ -332,7 +332,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* approver.tap('✅ Змінити й написати');
             blocked.clear();
             const partial = approver.screen().text;
-            yield* linkGroup(communityId, { chatId: -44_022, title: 'Second', purpose: 'other', isPosting: false });
+            yield* linkGroup(communityId, { chatId: -44_022, title: 'Second', purpose: ChatPurposeEnum.OTHER, isPosting: false });
             yield* card('19:30');
             yield* approver.tap('✖️ Скасувати гру');
             yield* approver.tap('Погода');
@@ -453,7 +453,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
             yield* vote(43_012, [1]);
             const loud = sentTo(-43_001).filter(call => call.method === 'sendMessage');
 
-            expect(promoted.filter(row => row.status === 'in')).toHaveLength(1);
+            expect(promoted.map(row => row.status).toSorted()).toEqual(['in', 'out']);
             expect(silent).toBe(0);
             expect(screen.text).toContain('можу сам написати «🎉 Імʼя, звільнилося місце — ти в складі!»');
             expect(loud).toHaveLength(1);
@@ -500,7 +500,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
                 announce: true,
                 chatId: '-43021'
             };
-            const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: 4321n, action, summary });
             yield* approver.type('/menu');
             yield* approver.tap('👥 Групи');

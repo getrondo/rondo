@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { type SessionIdType, MembershipStatusEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, attendance, session, team, teamMember } from '@rondo/db';
+import { DbService, attendance, session, team, teamMember, AttendanceOutcomeEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
@@ -10,8 +11,6 @@ import { StatisticService } from '../../src/statistic/service/statistic.service.
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
-
-import type { SessionIdType } from '@rondo/contracts';
 
 layer(CoreTestLayer, { timeout: 60_000 })('participation coverage', it => {
     it.effect('reports how many played games have known players', () =>
@@ -24,7 +23,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('participation coverage', it => {
 
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('coverage-fc'));
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 503n, firstName: 'Solo' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 503n, firstName: 'Solo' },
+                MembershipStatusEnum.ACTIVE
+            );
             const ids: SessionIdType[] = [];
             for (const localDate of ['2026-10-01', '2026-10-02', '2026-11-02']) {
                 const id = yield* sessionService.create({
@@ -39,8 +42,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('participation coverage', it => {
                 });
                 ids.push(id);
             }
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.communityId, communityId));
-            yield* db.insert(attendance).values({ sessionId: requiredId(ids[2]), personId, outcome: 'attended' });
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.communityId, communityId));
+            yield* db.insert(attendance).values({ sessionId: requiredId(ids[2]), personId, outcome: AttendanceOutcomeEnum.ATTENDED });
             const [side] = yield* db
                 .insert(team)
                 .values({ sessionId: requiredId(ids[0]), ordinal: 1 })

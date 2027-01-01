@@ -10,22 +10,22 @@ import { placeOf } from '../../signup/util/place-of.util.ts';
 
 import type { MessageKeyType } from '../../@generic/type/message-key.type.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
+import type { LocaleEnum, CancelReasonEnum } from '@rondo/contracts';
 
-const dayOf = (locale: `${LocaleEnum}`, game: SessionViewInterface): string =>
+const dayOf = (locale: LocaleEnum, game: SessionViewInterface): string =>
     formatSessionLabel(locale, { localDate: game.localDate, localTime: '' }).trim();
 
 const changeLine = (
-    locale: `${LocaleEnum}`,
+    locale: LocaleEnum,
     { icon, word }: { readonly icon: string; readonly word: MessageKeyType },
     [before, after]: readonly [string, string]
 ): string[] => (before === after ? [] : [`${icon} ${text(locale, word)}: ${escapeHtml(before)} → ${escapeHtml(after)}`]);
 
 type SessionNotice = {
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
 } & (
     | { readonly before: SessionViewInterface; readonly after: SessionViewInterface }
-    | { readonly target: SessionViewInterface; readonly reason: string }
+    | { readonly target: SessionViewInterface; readonly reason: CancelReasonEnum }
 );
 
 export const sessionNoticeHtml = (input: SessionNotice, mentions: string): string => {

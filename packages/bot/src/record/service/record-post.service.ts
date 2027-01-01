@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type CommunityIdType, SessionStatusEnum } from '@rondo/contracts';
 import {
     PostDeliveryService,
     PollAudienceService,
@@ -11,7 +12,7 @@ import {
     PlayerListService,
     addMillis
 } from '@rondo/core';
-import { DbService, gamePost, telegramChat, session } from '@rondo/db';
+import { DbService, gamePost, telegramChat, session, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
 import { and, eq, isNotNull, or, isNull, lte, inArray, gt } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -24,8 +25,6 @@ import { BoardService } from '../../board/service/board.service.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
 import { postScreenIn } from '../screen/post-screen-in.screen.ts';
 import { recordPost } from '../screen/record-post.screen.ts';
-
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 const askForMs = 6 * 60 * 60_000;
 
@@ -48,7 +47,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
         ) {
             const linked = yield* communityService.linkedChatsOf(communityId);
             const row = yield* postDeliveryService.rowOf(sessionId);
-            const holder = row?.status === 'refused' ? null : linked.find(({ chatId }) => chatId === row?.chatId);
+            const holder = row?.status === LineupDeliveryStatusEnum.REFUSED ? null : linked.find(({ chatId }) => chatId === row?.chatId);
 
             if (isDefined(row) && isDefined(holder)) {
                 return { ...holder, topicId: row.topicId };
@@ -93,7 +92,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
         });
 
         const refreshPost = Effect.fn('RecordPostService.refreshPost')(function* (sessionId: SessionIdType, deadline?: Date) {
-            yield* postDeliveryService.posts('record', renderRecord).refreshPost(sessionId, deadline);
+            yield* postDeliveryService.posts(GamePostKindEnum.RECORD, renderRecord).refreshPost(sessionId, deadline);
         });
 
         // Repairs a post whose last edit did not reach Telegram
@@ -106,7 +105,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
                 // However old the game is, because an erased player may stand on any post
                 .where(
                     and(
-                        eq(gamePost.status, 'sent'),
+                        eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
                         isNotNull(gamePost.messageId),
                         or(isNull(gamePost.shown), lte(gamePost.refreshAt, now))
                     )
@@ -119,7 +118,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             yield* Effect.all(
                 Array.from(outdated, ({ sessionId, kind }) =>
                     Effect.gen(function* () {
-                        const refresh = kind === 'list' ? playerLists.refreshPost : refreshPost;
+                        const refresh = kind === GamePostKindEnum.LIST ? playerLists.refreshPost : refreshPost;
                         yield* refresh(sessionId, deadline).pipe(
                             Effect.catchTag('ActionFailedError', error =>
                                 Effect.logWarning('record_repair_failed', failureDetails(error), { sessionId, code: error.failure.code })
@@ -136,11 +135,16 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             const started = yield* db
                 .select({ id: session.id, communityId: session.communityId })
                 .from(session)
-                .leftJoin(gamePost, and(eq(gamePost.sessionId, session.id), eq(gamePost.kind, 'record')))
+                .leftJoin(gamePost, and(eq(gamePost.sessionId, session.id), eq(gamePost.kind, GamePostKindEnum.RECORD)))
                 .where(
                     and(
                         isNull(gamePost.sessionId),
-                        inArray(session.status, ['open', 'full', 'locked', 'played']),
+                        inArray(session.status, [
+                            SessionStatusEnum.OPEN,
+                            SessionStatusEnum.FULL,
+                            SessionStatusEnum.LOCKED,
+                            SessionStatusEnum.PLAYED
+                        ]),
                         gt(session.startsAt, addMillis(now, -askForMs)),
                         lte(session.startsAt, now)
                     )

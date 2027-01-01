@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, attendance, messageRef, personAlias, session, teamMember } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -187,7 +188,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('live group listener', it => {
             expect(logs.flat()).toEqual(['ingest_game_ambiguous', { communityId }]);
             expect(refs).toEqual([]);
             const games = yield* db.select().from(session).where(eq(session.communityId, communityId)).orderBy(session.startsAt);
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.communityId, communityId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.communityId, communityId));
             yield* ingestService.groupMessage(communityId, scoped, {
                 ...base,
                 messageId: 3,

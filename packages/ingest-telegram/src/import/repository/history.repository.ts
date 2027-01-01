@@ -1,6 +1,19 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type PollPostFactInterface, type DirectoryInterface, insertMany, chunks } from '@rondo/core';
-import { requireStored, DbService, pollVote, session, importedPoll, telegramPoll, ingestRun, sourceRef, extraction } from '@rondo/db';
+import {
+    requireStored,
+    DbService,
+    pollVote,
+    session,
+    importedPoll,
+    telegramPoll,
+    ingestRun,
+    sourceRef,
+    extraction,
+    ImportedPollKindEnum,
+    IngestSourceEnum,
+    SourceRefKindEnum
+} from '@rondo/db';
 import { eq, and, inArray, ne } from 'drizzle-orm';
 import * as Arr from 'effect/Array';
 import * as Context from 'effect/Context';
@@ -48,12 +61,12 @@ const lineupConfidence = 0.95;
 const cancellationConfidence = 0.75;
 
 const referencesOf = (planned: PlannedSessionInterface, sessionId: SessionIdType) => [
-    ...planned.pollMessageIds.map(messageId => ({ messageId, kind: 'poll' as const, sessionId, confidence: planned.confidence })),
+    ...planned.pollMessageIds.map(messageId => ({ messageId, kind: SourceRefKindEnum.POLL, sessionId, confidence: planned.confidence })),
     ...(isDefined(planned.lineup)
-        ? [{ messageId: planned.lineup.messageId, kind: 'lineup' as const, sessionId, confidence: lineupConfidence }]
+        ? [{ messageId: planned.lineup.messageId, kind: SourceRefKindEnum.LINEUP, sessionId, confidence: lineupConfidence }]
         : []),
     ...(isDefined(planned.cancellationMessageId)
-        ? [{ messageId: planned.cancellationMessageId, kind: 'cancel' as const, sessionId, confidence: cancellationConfidence }]
+        ? [{ messageId: planned.cancellationMessageId, kind: SourceRefKindEnum.CANCEL, sessionId, confidence: cancellationConfidence }]
         : [])
 ];
 
@@ -83,14 +96,14 @@ export class HistoryRepository extends Context.Service<HistoryRepository>()('@ro
             const participation = pollSessions(index => plan.sessions[index]?.pollMessageIds ?? []);
             const reserve = pollSessions(index => plan.sessions[index]?.reservePollMessageIds ?? []);
             const polls = [...firstPosts(plan.facts.pollPosts, snapshot.pollIdByMessage)].map(([pollId, post]) => {
-                const otherKind = post.isReserve ? ('reserve' as const) : ('other' as const);
+                const otherKind = post.isReserve ? ImportedPollKindEnum.RESERVE : ImportedPollKindEnum.OTHER;
 
                 return Object.assign(sourceOf(config.otherChats, post.messageId), {
                     pollId,
                     communityId,
                     sessionId: participation.get(pollId) ?? reserve.get(pollId) ?? null,
                     postedAt: post.postedAt,
-                    kind: participation.has(pollId) ? ('participation' as const) : otherKind,
+                    kind: participation.has(pollId) ? ImportedPollKindEnum.PARTICIPATION : otherKind,
                     answers: post.answers
                 });
             });
@@ -152,7 +165,7 @@ export class HistoryRepository extends Context.Service<HistoryRepository>()('@ro
                 .insert(ingestRun)
                 .values({
                     communityId,
-                    source: isNotEmptyArray(plan.facts.accounts) ? 'telegram_json' : 'telegram_html',
+                    source: isNotEmptyArray(plan.facts.accounts) ? IngestSourceEnum.TELEGRAM_JSON : IngestSourceEnum.TELEGRAM_HTML,
                     fileSha256,
                     parserVersion: '2',
                     finishedAt,

@@ -1,7 +1,6 @@
 import { uuid, text, index } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
@@ -20,7 +19,7 @@ export const ledgerTxn = finance.table(
         id: id().$type<LedgerTransactionIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         occurredAt: instant('occurred_at').notNull(),
-        kind: enumColumn(txnKindEnum, 'kind').notNull(),
+        kind: txnKindEnum('kind').notNull(),
         sessionId: ref('session_id', () => session.id),
         eventId: uuid('event_id'),
         memo: text('memo'),

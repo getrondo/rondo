@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { requiredId } from '@rondo/contracts/testing';
 import { SessionService } from '@rondo/core';
-import { DbService, lineupEntry } from '@rondo/db';
+import { DbService, lineupEntry, EntryResolutionEnum } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 
@@ -83,7 +83,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('deleting a
                 messageId: 5,
                 teamOrdinal: 1,
                 position: 1,
-                resolvedBy: 'manual',
+                resolvedBy: EntryResolutionEnum.MANUAL,
                 personId: null,
                 raw: 'Somebody'
             });

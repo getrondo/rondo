@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { type CommunityIdType, AliasLinkMethodEnum, AliasLinkStatusEnum, RecordSourceEnum } from '@rondo/contracts';
 import { HandSquadService, AliasService, RosterService, NicknameMaskService, erasedName } from '@rondo/core';
 import { requireStored, DbService, telegramAccount, person, personAlias, aliasLink, community, session, lineupEntry } from '@rondo/db';
 import { eq, sql, and, ne } from 'drizzle-orm';
@@ -11,7 +12,6 @@ import * as Option from 'effect/Option';
 import { PrivateFileError } from '../../@generic/error/private-file.error.ts';
 
 import type { ApprovalRowInterface } from '../interface/approval-row.interface.ts';
-import type { CommunityIdType } from '@rondo/contracts';
 
 const dayOf = ({ date, chatId }: { readonly date: string; readonly chatId?: number | null | undefined }): string =>
     `${date}|${chatId ?? 'main'}`;
@@ -53,7 +53,10 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                 return account.personId;
             }
 
-            const [created] = yield* db.insert(person).values({ displayName: nickname, source: 'import' }).returning({ id: person.id });
+            const [created] = yield* db
+                .insert(person)
+                .values({ displayName: nickname, source: RecordSourceEnum.IMPORT })
+                .returning({ id: person.id });
             const personId = yield* requireStored(created?.id);
             yield* db.update(telegramAccount).set({ personId }).where(eq(telegramAccount.tgUserId, tgUserId));
 
@@ -98,8 +101,8 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                         aliasId: link.aliasId,
                         personId: link.personId,
                         during: `[${date},${date}]`,
-                        method: 'owner_list' as const,
-                        status: 'approved' as const,
+                        method: AliasLinkMethodEnum.OWNER_LIST,
+                        status: AliasLinkStatusEnum.APPROVED,
                         decidedAt
                     }))
                 )
@@ -122,11 +125,17 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                     and(
                         eq(other.aliasId, aliasLink.aliasId),
                         ne(other.personId, aliasLink.personId),
-                        eq(other.status, 'approved'),
+                        eq(other.status, AliasLinkStatusEnum.APPROVED),
                         sql`${other.during} && ${aliasLink.during}`
                     )
                 )
-                .where(and(eq(aliasLink.communityId, communityId), eq(aliasLink.status, 'approved'), eq(aliasLink.method, 'owner_list')));
+                .where(
+                    and(
+                        eq(aliasLink.communityId, communityId),
+                        eq(aliasLink.status, AliasLinkStatusEnum.APPROVED),
+                        eq(aliasLink.method, AliasLinkMethodEnum.OWNER_LIST)
+                    )
+                );
             const listed = new Set(rows.map(({ date }) => date));
 
             return overlaps

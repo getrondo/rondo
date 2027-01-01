@@ -1,5 +1,24 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, messageRef, person, extraction, sourceRef, telegramAuthor } from '@rondo/db';
+import {
+    SessionStatusEnum,
+    SportEnum,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType,
+    type CommunitySettingsSchema,
+    type CancelReasonEnum
+} from '@rondo/contracts';
+import {
+    DbService,
+    messageRef,
+    person,
+    extraction,
+    sourceRef,
+    telegramAuthor,
+    MessagePurposeEnum,
+    SourceRefKindEnum,
+    VenueStatusEnum
+} from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -20,7 +39,6 @@ import { HandSquadService } from './hand-squad.service.ts';
 import type { LineupFactInterface } from '../../message/interface/lineup-fact.interface.ts';
 import type { PollFactInterface } from '../../message/interface/poll-fact.interface.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
-import type { SessionIdType, CommunityIdType, PersonIdType, CancelReasonEnum, CommunitySettingsSchema } from '@rondo/contracts';
 
 interface GroupMessage {
     readonly chatId: bigint;
@@ -39,7 +57,7 @@ interface LiveIngestResult {
     readonly poll: boolean;
     readonly lineup: boolean;
     readonly isSquadSkipped?: boolean;
-    readonly cancellation?: { readonly sessionId: SessionIdType; readonly reason: `${CancelReasonEnum}` };
+    readonly cancellation?: { readonly sessionId: SessionIdType; readonly reason: CancelReasonEnum };
     readonly unknownPlace?: { readonly sessionId: SessionIdType; readonly text: string };
 }
 
@@ -67,23 +85,27 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             { chatId, isMain }: GroupMessage
         ) {
             const ids = games.map(({ id }) => id);
+            const purposes = [MessagePurposeEnum.POLL, MessagePurposeEnum.LINEUP];
             const live = yield* db
                 .select({ sessionId: messageRef.entityId, chatId: messageRef.chatId, kind: messageRef.purpose })
                 .from(messageRef)
-                .where(and(inArray(messageRef.entityId, ids), inArray(messageRef.purpose, ['poll', 'lineup'])));
+                .where(and(inArray(messageRef.entityId, ids), inArray(messageRef.purpose, purposes)));
             const imported = yield* db
                 .select({ sessionId: extraction.entityId, chatId: sourceRef.chatId, kind: sourceRef.kind })
                 .from(extraction)
                 .innerJoin(sourceRef, eq(sourceRef.id, extraction.sourceRefId))
-                .where(and(inArray(extraction.entityId, ids), inArray(sourceRef.kind, ['poll', 'lineup'])));
+                .where(and(inArray(extraction.entityId, ids), inArray(sourceRef.kind, [SourceRefKindEnum.POLL, SourceRefKindEnum.LINEUP])));
             const isOwn = (post: { readonly chatId: bigint | number | null }): boolean =>
                 isDefined(post.chatId) ? BigInt(post.chatId) === chatId : isMain;
 
             return games.filter(({ id }) => {
                 const posts = [...live, ...imported].filter(({ sessionId }) => sessionId === id);
-                const isPolled = posts.some(({ kind }) => kind === 'poll');
+                const isPolled = posts.some(({ kind }) => kind === MessagePurposeEnum.POLL);
 
-                return posts.some(post => isOwn(post) && (post.kind === 'poll' || isMain || !isPolled)) || (isMain && isEmptyArray(posts));
+                return (
+                    posts.some(post => isOwn(post) && (post.kind === MessagePurposeEnum.POLL || isMain || !isPolled)) ||
+                    (isMain && isEmptyArray(posts))
+                );
             });
         });
 
@@ -137,19 +159,19 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
 
             const found = yield* venueService.findByName(communityId, name);
 
-            return found?.status === 'active' ? found.id : null;
+            return found?.status === VenueStatusEnum.ACTIVE ? found.id : null;
         });
 
         const footballOn = Effect.fn('IngestService.footballOn')(function* (communityId: CommunityIdType, localDate: string) {
             const sessions = yield* sessionService.list(communityId, { from: localDate, to: localDate });
 
-            return sessions.filter(({ sport }) => sport === 'football');
+            return sessions.filter(({ sport }) => sport === SportEnum.FOOTBALL);
         });
 
         const gamesOn = Effect.fn('IngestService.gamesOn')(function* (communityId: CommunityIdType, localDate: string) {
             const sessions = yield* footballOn(communityId, localDate);
 
-            return sessions.filter(({ status }) => status !== 'cancelled');
+            return sessions.filter(({ status }) => status !== SessionStatusEnum.CANCELLED);
         });
 
         const ensureSession = Effect.fn('IngestService.ensureSession')(function* (
@@ -202,7 +224,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
 
         const rememberMessage = Effect.fn('IngestService.rememberMessage')(function* (
             message: GroupMessage,
-            purpose: 'poll' | 'lineup',
+            purpose: MessagePurposeEnum.POLL | MessagePurposeEnum.LINEUP,
             sessionId: SessionIdType
         ) {
             yield* db
@@ -221,7 +243,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             const sameDay = yield* footballOn(communityId, fact.localDate);
             const own = yield* gamesOfChat(sameDay, message);
             const found = yield* ensureSession({ communityId, config }, fact, {
-                games: own.filter(({ status }) => status !== 'cancelled'),
+                games: own.filter(({ status }) => status !== SessionStatusEnum.CANCELLED),
                 canCreate: !isDefined(otherChatId) || isEmptyArray(sameDay)
             });
 
@@ -237,7 +259,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
                 ...(isDefined(otherChatId) ? { chatId: otherChatId } : {})
             });
             if (stored) {
-                yield* rememberMessage(message, 'lineup', sessionId);
+                yield* rememberMessage(message, MessagePurposeEnum.LINEUP, sessionId);
             }
             return stored;
         });
@@ -270,7 +292,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             );
             let unknownPlace: LiveIngestResult['unknownPlace'] | null = null;
             const poll = Option.fromNullishOr(extractPoll(telegramMessage, config, venueOf)).pipe(
-                Option.filter(fact => !fact.isReserve && !fact.isChoice && fact.sport === 'football'),
+                Option.filter(fact => !fact.isReserve && !fact.isChoice && fact.sport === SportEnum.FOOTBALL),
                 Option.filter(fact => Option.isNone(rules) || rules.value.kindOf(fact) === 'regular')
             );
             const lineup = Option.fromNullishOr(extractLineup(telegramMessage, config, venueOf)).pipe(
@@ -288,7 +310,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
                 const sessionId = yield* ensureSession({ communityId, config }, poll.value, { games, canCreate: true });
 
                 if (Option.isSome(sessionId)) {
-                    yield* rememberMessage(message, 'poll', sessionId.value);
+                    yield* rememberMessage(message, MessagePurposeEnum.POLL, sessionId.value);
                     const game = yield* sessionService.get(sessionId.value);
 
                     if (!isDefined(poll.value.venueKey) && Option.exists(game, ({ venueId }) => !isDefined(venueId))) {
@@ -303,7 +325,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
 
             const sameDay = Option.isSome(cancellation) ? yield* gamesOn(communityId, cancellation.value.localDate) : [];
             const [target, ...others] = yield* gamesOfChat(sameDay, message);
-            const toCancel = isDefined(target) && isEmptyArray(others) && target.status !== 'played' ? target : null;
+            const toCancel = isDefined(target) && isEmptyArray(others) && target.status !== SessionStatusEnum.PLAYED ? target : null;
 
             return {
                 poll: Option.isSome(poll),

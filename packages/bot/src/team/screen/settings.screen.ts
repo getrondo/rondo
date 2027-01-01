@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { LocaleEnum } from '@rondo/contracts';
 import { type TierType, playersOf, usualTeamCount } from '@rondo/core';
 
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
@@ -14,17 +15,16 @@ import type { MenuButtonInterface } from '../../@generic/interface/menu-button.i
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
 
 const chunk = (buttons: readonly MenuButtonInterface[], size: number): MenuButtonInterface[][] =>
     Array.from({ length: Math.ceil(buttons.length / size) }, (_row, index) => buttons.slice(index * size, index * size + size));
 
 const tierMark: Readonly<Record<TierType, string>> = { strong: '💪', normal: '🙂', new: '🌱' };
 
-const teamsCount = (locale: `${LocaleEnum}`, count: number): string => {
+const teamsCount = (locale: LocaleEnum, count: number): string => {
     const few = count >= 2 && count <= 4;
 
-    return locale === 'ru' ? `${count} ${few ? 'команды' : 'команд'}` : `${count} ${few ? 'команди' : 'команд'}`;
+    return locale === LocaleEnum.RU ? `${count} ${few ? 'команды' : 'команд'}` : `${count} ${few ? 'команди' : 'команд'}`;
 };
 
 export const settingsScreen = (user: MenuUserInterface, view: EditorViewInterface): ScreenInterface => {

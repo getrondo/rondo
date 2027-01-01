@@ -1,5 +1,17 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, attendance, lineupEntry, session, sessionChange, signup, team, teamMember } from '@rondo/db';
+import { RecordSourceEnum, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
+import {
+    DbService,
+    attendance,
+    lineupEntry,
+    session,
+    sessionChange,
+    signup,
+    team,
+    teamMember,
+    AttendanceOutcomeEnum,
+    GamePostKindEnum
+} from '@rondo/db';
 import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -13,18 +25,21 @@ import { PublishClaimService } from '../../lineup/service/publish-claim.service.
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { changedCapacity } from '../../session/util/changed-capacity.util.ts';
-import { gameEnd } from '../../session/util/game-end.util.ts';
-import { instantOf } from '../../session/util/instant-of.util.ts';
+import { gameTimes } from '../../session/util/game-times.util.ts';
 import { isClosed } from '../../session/util/is-closed.util.ts';
 import { SeatService } from '../../signup/service/seat.service.ts';
 
 import type { SessionPatchInterface } from '../../session/interface/session-patch.interface.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 
-const isOver = (startedBefore: Date) => and(inArray(session.status, ['open', 'full', 'locked']), lt(session.startsAt, startedBefore));
+const isOver = (startedBefore: Date) =>
+    and(
+        inArray(session.status, [SessionStatusEnum.OPEN, SessionStatusEnum.FULL, SessionStatusEnum.LOCKED]),
+        lt(session.startsAt, startedBefore)
+    );
 
 const requireChangeable = (game: SessionViewInterface, patch: SessionPatchInterface) => {
-    if (game.status === 'cancelled' || game.status === 'moved') {
+    if (game.status === SessionStatusEnum.CANCELLED || game.status === SessionStatusEnum.MOVED) {
         return ActionFailedError.make({ failure: { code: 'game_over' } });
     }
 
@@ -65,14 +80,11 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                     const capacity = changedCapacity({ ...before, ...current }, patch);
                     const localDate = patch.localDate ?? before.localDate;
                     const localTime = patch.localTime ?? before.localTime;
-                    const startsAt = instantOf(localDate, localTime, timezone);
 
                     yield* db
                         .update(session)
                         .set({
-                            ...(isDefined(patch.localDate) || isDefined(patch.localTime)
-                                ? { localDate, startsAt, endsAt: gameEnd(startsAt) }
-                                : {}),
+                            ...(isDefined(patch.localDate) || isDefined(patch.localTime) ? gameTimes(localDate, localTime, timezone) : {}),
                             ...(Predicate.isNotUndefined(patch.venueId) ? { venueId: patch.venueId } : {}),
                             ...(changed ? capacity : {}),
                             ...(Predicate.isNotUndefined(patch.fieldsPlanned) ? { fieldsPlanned: patch.fieldsPlanned } : {})
@@ -81,7 +93,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                     if (changed && !isClosed(current?.status ?? before.status)) {
                         yield* seatService.fill(before.id, capacity.capacityMax);
                     } else {
-                        yield* gamePostService.markStale(before.id, 'list');
+                        yield* gamePostService.markStale(before.id, GamePostKindEnum.LIST);
                     }
                     yield* db.insert(sessionChange).values({ sessionId: before.id, actorPersonId, diff: { before, patch } });
                     yield* auditService.record({
@@ -114,7 +126,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                 ...signups.filter(row => row.isGuest).map(row => row.personId),
                 ...(yield* squadService.outAfter(sessionId))
             ]);
-            const signed = signups.filter(row => row.status === 'in');
+            const signed = signups.filter(row => row.status === SignupStatusEnum.IN);
             const deciding = [teams, lineup].find(rows => isNotEmptyArray(rows)) ?? signed;
             const players = [
                 ...new Set(deciding.flatMap(({ personId }) => (isDefined(personId) && !excluded.has(personId) ? [personId] : [])))
@@ -137,7 +149,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                 return false;
             }
 
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             const { players, excluded } = yield* playersOf(sessionId);
 
             // Automatic attendance of guests and of who left after the squad goes, what an admin marked stays
@@ -145,14 +157,25 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                 yield* db
                     .delete(attendance)
                     .where(
-                        and(eq(attendance.sessionId, sessionId), ne(attendance.source, 'manual'), inArray(attendance.personId, excluded))
+                        and(
+                            eq(attendance.sessionId, sessionId),
+                            ne(attendance.source, RecordSourceEnum.MANUAL),
+                            inArray(attendance.personId, excluded)
+                        )
                     );
             }
 
             if (isNotEmptyArray(players)) {
                 yield* db
                     .insert(attendance)
-                    .values(players.map(personId => ({ sessionId, personId, outcome: 'attended' as const, source: 'bot' as const })))
+                    .values(
+                        players.map(personId => ({
+                            sessionId,
+                            personId,
+                            outcome: AttendanceOutcomeEnum.ATTENDED,
+                            source: RecordSourceEnum.BOT
+                        }))
+                    )
                     .onConflictDoNothing();
             }
 

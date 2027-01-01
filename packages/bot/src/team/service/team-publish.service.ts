@@ -1,12 +1,13 @@
 import { isDefined } from '@rnw-community/shared';
 import {
     TelegramAccountService,
-    type DeliveryOutcomeInterface,
     TeamService,
     GroupSettingsService,
     CommunityService,
-    LineupPublishService
+    LineupPublishService,
+    type DeliveryOutcomeInterface
 } from '@rondo/core';
+import { LineupDeliveryStatusEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -24,7 +25,6 @@ import { whereOf } from '../util/where-of.util.ts';
 
 import { TeamViewService } from './team-view.service.ts';
 
-import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
@@ -68,7 +68,7 @@ export class TeamPublishService extends Context.Service<TeamPublishService>()('@
 
             const base = { sessionId: row.sessionId, version: row.version, page: 0 };
             const uncertain = plan.deliveries.filter(entry => !entry.isDue && isUnsure(entry));
-            const retries: MenuButtonInterface[][] = yield* Effect.all(
+            const retries = yield* Effect.all(
                 Array.from(uncertain, delivery =>
                     planOf(user, view, ticketOf(delivery)).pipe(
                         Effect.map(retry => [
@@ -190,10 +190,10 @@ export class TeamPublishService extends Context.Service<TeamPublishService>()('@
 
             const notes = published.deliveries.flatMap(outcome => outcomeNote(user, outcome) ?? []);
             const receipts = published.deliveries.flatMap(outcome =>
-                outcome.status === 'sent' || outcome.status === 'edited' ? [outcome.chatId] : []
+                outcome.status === LineupDeliveryStatusEnum.SENT || outcome.status === 'edited' ? [outcome.chatId] : []
             );
             const refused = published.deliveries.flatMap(outcome =>
-                outcome.status === 'refused' && refusedKey(outcome) === 'refusedEdit' ? [outcome.chatId] : []
+                outcome.status === LineupDeliveryStatusEnum.REFUSED && refusedKey(outcome) === 'refusedEdit' ? [outcome.chatId] : []
             );
             const fresh = yield* loadView(user, tap.sessionId, { notes, after: { receipts, refused, isRefresh: false } });
 

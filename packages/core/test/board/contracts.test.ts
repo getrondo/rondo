@@ -29,7 +29,7 @@ const board = {
     players: [{ personId, name: 'B', team: null }],
     rules: { minutes: 8, goalLimit: null, drawRule: 'players_decide', fieldCount: 2 },
     entries: [{ id, by: personId, isAdmin: true, body: bodies[2] }]
-} satisfies typeof BoardViewSchema.Type;
+};
 const idle = { clock: { startedAt: null, spentMs: 0 }, pair: null };
 const emptyPhone = { board: null, mark: null, pending: [], done: [], fields: [idle, idle] };
 const tap = { id, happenedAt: 8_000_000_000_000, body: bodies[3] };

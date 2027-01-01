@@ -1,6 +1,5 @@
 import { boolean, index } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
@@ -17,8 +16,8 @@ export const signupEvent = scheduling.table(
         id: id(),
         signupId: requiredRef('signup_id', () => signup.id),
         at: instant('at').notNull().defaultNow(),
-        fromStatus: enumColumn(signupStatusEnum, 'from_status'),
-        toStatus: enumColumn(signupStatusEnum, 'to_status').notNull(),
+        fromStatus: signupStatusEnum('from_status'),
+        toStatus: signupStatusEnum('to_status').notNull(),
         actorPersonId: ref('actor_person_id', () => person.id),
         late: boolean('late').notNull().default(false)
     },

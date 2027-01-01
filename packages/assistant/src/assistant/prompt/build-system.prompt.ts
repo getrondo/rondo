@@ -7,12 +7,12 @@ interface PromptContext {
     readonly timezone: string;
     readonly today: string;
     readonly weekday: string;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly adminName: string;
     readonly adminPersonId: PersonIdType;
 }
 
-const languageName: Readonly<Record<`${LocaleEnum}`, string>> = { uk: 'Ukrainian', ru: 'Russian' };
+const languageName: Readonly<Record<LocaleEnum, string>> = { uk: 'Ukrainian', ru: 'Russian' };
 
 export const buildSystemPrompt = (context: PromptContext): string =>
     [

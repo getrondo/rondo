@@ -1,4 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, LocaleEnum, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
+import { GamePostKindEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -6,7 +8,6 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
-import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
 import { formatSessionLabel } from '../../@generic/util/format-session-label.util.ts';
 import { PostDeliveryService } from '../../chat/service/post-delivery.service.ts';
@@ -20,8 +21,6 @@ import { queueOf } from '../util/queue-of.util.ts';
 import { SeatService } from './seat.service.ts';
 import { SignupService } from './signup.service.ts';
 
-import type { SessionIdType } from '@rondo/contracts';
-
 const safeName = (name: string) => escapeHtml(name.replaceAll('@', '＠').replaceAll(/\s+/gu, ' ').trim());
 
 export class PlayerListService extends Context.Service<PlayerListService>()('@rondo/core/PlayerListService', {
@@ -33,7 +32,11 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
         const postDeliveryService = yield* PostDeliveryService;
         const signupService = yield* SignupService;
 
-        const render = Effect.fn('PlayerListService.render')(function* (sessionId: SessionIdType, now: Date, closing?: 'cancelled') {
+        const render = Effect.fn('PlayerListService.render')(function* (
+            sessionId: SessionIdType,
+            now: Date,
+            closing?: SessionStatusEnum.CANCELLED
+        ) {
             const session = yield* sessionService.get(sessionId);
             const found = yield* Effect.fromOption(session).pipe(
                 Effect.mapError(() => ActionFailedError.make({ failure: { code: 'session_not_found' } }))
@@ -44,9 +47,11 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             const signed = yield* seatService.roster(sessionId);
             const squad = yield* squadService.unsigned(sessionId);
             const absent = yield* signupService.markedNoShows(sessionId);
-            const seated = [...signed.filter(entry => entry.status === 'in'), ...squad].filter(entry => !absent.has(entry.personId));
+            const seated = [...signed.filter(entry => entry.status === SignupStatusEnum.IN), ...squad].filter(
+                entry => !absent.has(entry.personId)
+            );
             const waiting = queueOf(signed);
-            const taken = seated.filter(entry => entry.role === 'field').length;
+            const taken = seated.filter(entry => entry.role === SignupRoleEnum.FIELD).length;
             const headline = listHeadline({ locale, game, taken, now });
             const nameOf = (entry: (typeof seated)[number]) => {
                 const name = safeName(entry.displayName);
@@ -55,15 +60,15 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
 
                 return isDefined(host) ? `${host} ${suffix ?? `+ ${name}`}` : name;
             };
-            const closed = game.status === 'cancelled' || game.status === 'moved';
+            const closed = game.status === SessionStatusEnum.CANCELLED || game.status === SessionStatusEnum.MOVED;
             const title = isDefined(headline) ? [`<b>${headline}</b>`] : [];
             const isRecruiting = !closed && isDefined(headline);
-            const limit = isDefined(game.capacityMax) ? ` ${locale === 'uk' ? 'з' : 'из'} ${game.capacityMax}` : '';
+            const limit = isDefined(game.capacityMax) ? ` ${locale === LocaleEnum.UK ? 'з' : 'из'} ${game.capacityMax}` : '';
             const count = isRecruiting
-                ? `${locale === 'uk' ? 'Хто грає' : 'Кто играет'} · ${taken}${limit}`
-                : `<b>${locale === 'uk' ? 'Склад' : 'Состав'} · ${seated.length}</b>`;
-            const field = seated.filter(entry => entry.role === 'field');
-            const keepers = seated.filter(entry => entry.role === 'gk');
+                ? `${locale === LocaleEnum.UK ? 'Хто грає' : 'Кто играет'} · ${taken}${limit}`
+                : `<b>${locale === LocaleEnum.UK ? 'Склад' : 'Состав'} · ${seated.length}</b>`;
+            const field = seated.filter(entry => entry.role === SignupRoleEnum.FIELD);
+            const keepers = seated.filter(entry => entry.role === SignupRoleEnum.GK);
             const names = [
                 ...(isNotEmptyArray(field) ? [field.map(nameOf).join(', ')] : []),
                 ...(isNotEmptyArray(keepers) ? [`🧤 ${keepers.map(nameOf).join(', ')}`] : [])
@@ -72,7 +77,7 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
                 [...title, count],
                 ...(isNotEmptyArray(names) ? [names] : []),
                 ...(isRecruiting && isNotEmptyArray(waiting)
-                    ? [[`⏳ ${locale === 'uk' ? 'Черга' : 'Очередь'}: ${waiting.map(nameOf).join(', ')}`]]
+                    ? [[`⏳ ${locale === LocaleEnum.UK ? 'Черга' : 'Очередь'}: ${waiting.map(nameOf).join(', ')}`]]
                     : [])
             ];
             const parts = [
@@ -85,7 +90,7 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             return { communityId, content: { html, keyboard: [] }, refreshAt: isRecruiting ? game.startsAt : null };
         });
 
-        const { publishPost, refreshPost } = postDeliveryService.posts('list', render);
+        const { publishPost, refreshPost } = postDeliveryService.posts(GamePostKindEnum.LIST, render);
 
         const collect = Effect.fn('PlayerListService.collect')(function* <Value, Failure, Requirements>(
             effect: Effect.Effect<Value, Failure, Requirements>
@@ -98,9 +103,10 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
 
         const refreshLists = Effect.fn('PlayerListService.refreshLists')(function* (lists: ReadonlySet<SessionIdType>) {
             // Runs after the answer to Telegram and has to end before the request does
-            const now = yield* DateTime.nowAsDate;
+            const now = yield* DateTime.now;
+            const deadline = DateTime.toDate(DateTime.add(now, { seconds: 35 }));
             for (const sessionId of lists) {
-                yield* refreshPost(sessionId, addMillis(now, 35_000)).pipe(
+                yield* refreshPost(sessionId, deadline).pipe(
                     Effect.catchCause(cause => Effect.logWarning('[list] edit deferred', causeCodes(cause)))
                 );
             }

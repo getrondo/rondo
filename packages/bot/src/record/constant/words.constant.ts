@@ -131,4 +131,4 @@ export const words = {
         chooseGoals: 'До скольких голов играют?',
         chooseDraw: 'Что делать, если ничья?'
     }
-} as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
+} as const satisfies Record<LocaleEnum, Record<string, string>>;

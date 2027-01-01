@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { type CommunityIdType, AliasResolutionEnum, RecordSourceEnum, SessionStatusEnum, VenueKindEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
@@ -30,8 +31,6 @@ import { extractAll } from '../../src/plan/util/extract-all.util.ts';
 import { testConfig } from '../@generic/constant/test-config.constant.ts';
 import { ImportTestLayer } from '../@generic/layer/import-test.layer.ts';
 import { message } from '../@generic/util/message.util.ts';
-
-import type { CommunityIdType } from '@rondo/contracts';
 
 const messages = [
     message(1, '2025-05-04T18:00:00Z', {
@@ -105,7 +104,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
             const cancelled = yield* db
                 .select()
                 .from(session)
-                .where(and(eq(session.communityId, communityId), eq(session.status, 'cancelled')));
+                .where(and(eq(session.communityId, communityId), eq(session.status, SessionStatusEnum.CANCELLED)));
 
             expect(stats).toMatchObject({ sessions: 2, teams: 2, entries: 6, aliases: 6, priceRules: 1, fixtures: 1 });
             expect(cancelled.map(row => row.cancelReason)).toEqual(['weather']);
@@ -143,11 +142,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
 
             yield* importService.loadPlan(config, plan, { fileSha256: 'sha', allowRemoval: true });
             const communityId = yield* loadedCommunity(config.slug);
-            const [curated] = yield* db.insert(person).values({ displayName: 'Curated', source: 'manual' }).returning({ id: person.id });
+            const [curated] = yield* db
+                .insert(person)
+                .values({ displayName: 'Curated', source: RecordSourceEnum.MANUAL })
+                .returning({ id: person.id });
             const curatedId = requiredId(curated?.id);
             yield* db
                 .update(personAlias)
-                .set({ resolution: 'confirmed', personId: curatedId })
+                .set({ resolution: AliasResolutionEnum.CONFIRMED, personId: curatedId })
                 .where(and(eq(personAlias.communityId, communityId), eq(personAlias.aliasNorm, 'иван')));
             yield* db.insert(venue).values({ communityId, name: 'Manual Pitch' });
             yield* db
@@ -160,7 +162,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
                 activityId: requiredId(activityRow?.id),
                 localDate: '2025-07-01',
                 startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-07-01T17:00:00Z')),
-                source: 'bot'
+                source: RecordSourceEnum.BOT
             });
             const before = yield* countsOf(communityId);
 
@@ -173,7 +175,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
             const botSessions = yield* db
                 .select()
                 .from(session)
-                .where(and(eq(session.communityId, communityId), eq(session.source, 'bot')));
+                .where(and(eq(session.communityId, communityId), eq(session.source, RecordSourceEnum.BOT)));
 
             expect(alias).toMatchObject({ resolution: 'confirmed', personId: curatedId });
             expect(venues.map(row => row.name).toSorted()).toEqual(['Manual Pitch', 'North Arena', 'Park Field']);
@@ -294,8 +296,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
                 ...testConfig,
                 slug: 'duplicate-venue-fc',
                 venues: [
-                    { key: 'north', name: 'Same Name', kind: 'training' as const, patterns: [] },
-                    { key: 'park', name: 'Same Name', kind: 'training' as const, patterns: [] }
+                    { key: 'north', name: 'Same Name', kind: VenueKindEnum.TRAINING, patterns: [] },
+                    { key: 'park', name: 'Same Name', kind: VenueKindEnum.TRAINING, patterns: [] }
                 ]
             };
             const error = yield* Effect.flip(importService.loadPlan(config, plan, { fileSha256: 'sha', allowRemoval: true }));

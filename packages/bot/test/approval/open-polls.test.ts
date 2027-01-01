@@ -1,8 +1,19 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, ChatPurposeEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { ProposalService, PollClosureService, TelegramAccountService } from '@rondo/core';
 import { seedGame, linkGroup } from '@rondo/core/testing';
-import { DbService, telegramChat, session, telegramPoll, pendingAction, community, messageRef } from '@rondo/db';
+import {
+    DbService,
+    telegramChat,
+    session,
+    telegramPoll,
+    pendingAction,
+    community,
+    messageRef,
+    MessagePurposeEnum,
+    PendingActionStatusEnum
+} from '@rondo/db';
 import { recordingTest, makeRecorder, interruptSend, refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -17,8 +28,6 @@ import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 
-import type { SessionIdType } from '@rondo/contracts';
-
 const night = new Date('2026-11-28T03:00:00Z');
 
 const closeButton = '🔒 Закрити опитування';
@@ -31,7 +40,7 @@ const switchOff = Effect.fn('test.switchOff')(function* (chatId: number) {
         .where(eq(telegramChat.chatId, BigInt(chatId)));
 });
 
-const setStatus = Effect.fn('test.setStatus')(function* (sessionId: SessionIdType, status: 'played' | 'cancelled') {
+const setStatus = Effect.fn('test.setStatus')(function* (sessionId: SessionIdType, status: SessionStatusEnum) {
     const db = yield* DbService;
     yield* db.update(session).set({ status }).where(eq(session.id, sessionId));
 });
@@ -84,7 +93,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('approval-deadline');
             yield* linkGroup(communityId, { chatId: -2301 });
-            yield* linkGroup(communityId, { chatId: -2302, purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -2302, purpose: ChatPurposeEnum.OTHER });
             yield* db.insert(telegramPoll).values({ pollId: 'original', chatId: -2301n, messageId: 2, sessionId, options: ['in', 'out'] });
             const helper = conversation(recorder, player);
             const action = { _tag: 'forward_poll', sessionId, chatId: '-2302' } as const;
@@ -177,7 +186,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const db = yield* DbService;
             const { approver, helper, sessionId, communityId } = yield* posted('open-night', 4501, -45_001);
             yield* switchOff(-45_001);
-            yield* setStatus(sessionId, 'played');
+            yield* setStatus(sessionId, SessionStatusEnum.PLAYED);
             const before = approver.seen().length;
             const heard = helper.seen().length;
             const written = methodsTo(-45_001).length;
@@ -210,7 +219,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
         record(function* ({ posted, recorder }) {
             const { approver, sessionId } = yield* posted('open-failed', 4511, -45_011);
             yield* switchOff(-45_011);
-            yield* setStatus(sessionId, 'played');
+            yield* setStatus(sessionId, SessionStatusEnum.PLAYED);
             yield* runMaintenance(night);
             const told = approver.screen();
             yield* approver.press('g:p:1:-45011');
@@ -233,10 +242,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const db = yield* DbService;
             const { approver, sessionId } = yield* posted('open-ran-out', 4691, -46_911);
             yield* switchOff(-46_911);
-            yield* setStatus(sessionId, 'played');
+            yield* setStatus(sessionId, SessionStatusEnum.PLAYED);
             yield* runMaintenance(night);
             const told = approver.screen();
-            yield* db.update(pendingAction).set({ status: 'expired' }).where(eq(pendingAction.kind, 'close_poll'));
+            yield* db.update(pendingAction).set({ status: PendingActionStatusEnum.EXPIRED }).where(eq(pendingAction.kind, 'close_poll'));
             yield* runMaintenance(night);
             const again = approver.screen();
 
@@ -250,10 +259,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const db = yield* DbService;
             const gone = yield* posted('open-unlinked', 4521, -45_021);
             yield* db.delete(telegramChat).where(eq(telegramChat.chatId, -45_021n));
-            yield* setStatus(gone.sessionId, 'played');
+            yield* setStatus(gone.sessionId, SessionStatusEnum.PLAYED);
             const orphan = yield* posted('open-orphan', 4531, -45_031);
             yield* db.update(community).set({ approverTgUserId: null }).where(eq(community.id, orphan.communityId));
-            yield* setStatus(orphan.sessionId, 'cancelled');
+            yield* setStatus(orphan.sessionId, SessionStatusEnum.CANCELLED);
             const owner = conversation(recorder, adminNumbered(42));
             const before = owner.seen().length;
             const heard = orphan.approver.seen().length;
@@ -359,7 +368,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
                 const { approver, sessionId, communityId } = yield* posted('open-later', 4611, -46_011);
                 const owner = conversation(recorder, adminNumbered(42));
                 yield* switchOff(-46_011);
-                yield* setStatus(sessionId, 'played');
+                yield* setStatus(sessionId, SessionStatusEnum.PLAYED);
                 yield* db.update(community).set({ approverTgUserId: null }).where(eq(community.id, communityId));
                 const before = owner.seen().length;
                 yield* runMaintenance(night);
@@ -396,9 +405,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const db = yield* DbService;
             const { sessionId } = yield* posted('open-timeout', 4621, -46_021);
             yield* switchOff(-46_021);
-            yield* setStatus(sessionId, 'played');
+            yield* setStatus(sessionId, SessionStatusEnum.PLAYED);
             const { sessionId: slow } = yield* posted('open-slow', 4631, -46_031);
-            yield* setStatus(slow, 'cancelled');
+            yield* setStatus(slow, SessionStatusEnum.CANCELLED);
             yield* db.update(telegramPoll).set({ chatId: 4631n }).where(eq(telegramPoll.sessionId, slow));
             yield* db.delete(messageRef).where(eq(messageRef.entityId, slow));
             recorder.failures.set(
@@ -417,13 +426,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const db = yield* DbService;
             const { approver, communityId, sessionId } = yield* posted('open-copy', 4561, -45_061);
             yield* switchOff(-45_061);
-            yield* setStatus(sessionId, 'cancelled');
+            yield* setStatus(sessionId, SessionStatusEnum.CANCELLED);
             yield* runMaintenance(night);
             const told = approver.screen();
-            yield* linkGroup(communityId, { chatId: -45_062, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -45_062, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* db
                 .insert(messageRef)
-                .values({ chatId: -45_062n, messageId: 900, purpose: 'poll', entityType: 'session', entityId: sessionId });
+                .values({ chatId: -45_062n, messageId: 900, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId });
             yield* approver.tapOn(told, closeButton);
             const early = methodsTo(-45_061).includes('stopPoll');
             const fresh = approver.seen().at(-1) ?? told;

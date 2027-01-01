@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { CancelReasonEnum, LocaleEnum, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, rating, signup } from '@rondo/db';
+import { DbService, rating, signup, RatingModelEnum } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -31,13 +32,17 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gaps-admin'));
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 6001n, firstName: 'Helper' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 6001n, firstName: 'Helper' },
+                MembershipStatusEnum.ACTIVE
+            );
             const granted = yield* confirmAsOwner(communityId, { _tag: 'grant_admin', personId }, -555n);
             const levelled = yield* confirmAsOwner(communityId, { _tag: 'set_rating', personId, level: 8 }, -555n);
             const [level] = yield* db
                 .select()
                 .from(rating)
-                .where(and(eq(rating.personId, personId), eq(rating.model, 'organizer_seed')));
+                .where(and(eq(rating.personId, personId), eq(rating.model, RatingModelEnum.ORGANIZER_SEED)));
 
             expect([granted._tag, levelled._tag]).toEqual(['done', 'done']);
             expect(yield* accessService.isAdminOf(6001n, communityId)).toBe(true);
@@ -74,9 +79,17 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             const quiet = postsSince(start).length;
             yield* confirmAsOwner(communityId, { _tag: 'update_session', sessionId: first, localTime: '20:30', notify: true }, -555n);
             const changed = postsSince(start).at(-1);
-            yield* confirmAsOwner(communityId, { _tag: 'cancel_session', sessionId: second, reason: 'venue', notify: false }, -555n);
+            yield* confirmAsOwner(
+                communityId,
+                { _tag: 'cancel_session', sessionId: second, reason: CancelReasonEnum.VENUE, notify: false },
+                -555n
+            );
             const quietCancel = postsSince(start).length;
-            yield* confirmAsOwner(communityId, { _tag: 'cancel_session', sessionId: first, reason: 'weather', notify: true }, -555n);
+            yield* confirmAsOwner(
+                communityId,
+                { _tag: 'cancel_session', sessionId: first, reason: CancelReasonEnum.WEATHER, notify: true },
+                -555n
+            );
             const cancelled = postsSince(start).at(-1);
 
             expect(quiet).toBe(0);
@@ -109,13 +122,17 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             });
             const players = yield* Effect.all(
                 Array.from([1, 2, 3, 4], index =>
-                    telegramAccountService.syncMember(communityId, { id: BigInt(7000 + index), firstName: `Name${index}` }, 'active')
+                    telegramAccountService.syncMember(
+                        communityId,
+                        { id: BigInt(7000 + index), firstName: `Name${index}` },
+                        MembershipStatusEnum.ACTIVE
+                    )
                 ),
                 { concurrency: 1 }
             );
             yield* db
                 .insert(signup)
-                .values(players.map(personId => ({ sessionId, personId, role: 'field' as const, status: 'in' as const })));
+                .values(players.map(personId => ({ sessionId, personId, role: SignupRoleEnum.FIELD, status: SignupStatusEnum.IN })));
             const start = recorder.calls.length;
             const teams = [1, 2].map(ordinal => ({
                 ordinal,
@@ -134,7 +151,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
                 target,
                 promoted: [{ personId: requiredId(players[0]), displayName: 'Name1', tgUserId: 7001n }],
                 group,
-                locale: 'uk'
+                locale: LocaleEnum.UK
             });
             const promoted = String(postsSince(start).at(-1)?.payload.text);
 

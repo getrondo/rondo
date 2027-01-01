@@ -1,7 +1,8 @@
 import { layer, expect } from '@effect/vitest';
+import { ChatPurposeEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { linkGroup } from '@rondo/core/testing';
-import { DbService, session, messageRef, telegramChat, pollForward, telegramPoll } from '@rondo/db';
+import { DbService, session, messageRef, telegramChat, pollForward, telegramPoll, MessagePurposeEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq, and, inArray } from 'drizzle-orm';
 
@@ -44,7 +45,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of 
             yield* admin.tap('✅ Надіслати опитування мені');
             const pollId = recorded.lastPollId(recorder, 2601);
             const question = String(recorder.calls.findLast(call => call.method === 'sendPoll')?.payload.question);
-            yield* linkGroup(communityId, { chatId: -26_001, title: 'Copies', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -26_001, title: 'Copies', purpose: ChatPurposeEnum.OTHER });
             const foreign = yield* seasonFixture.seedSeason('r3-copy-foreign', { groupChatId: -26_002, adminId: 2602 });
             const gamesBefore = yield* db.select().from(session);
             yield* forwardedPoll({ chatId: -26_001, fromId: 2601, pollId, question });
@@ -132,7 +133,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of 
             yield* db.insert(messageRef).values({
                 chatId: moved,
                 messageId: ref?.messageId ?? 0,
-                purpose: 'lineup',
+                purpose: MessagePurposeEnum.LINEUP,
                 entityType: 'session',
                 entityId: requiredId(ref?.entityId)
             });

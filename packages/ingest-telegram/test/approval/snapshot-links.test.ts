@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { AliasLinkMethodEnum, AliasLinkStatusEnum, RecordSourceEnum, SessionStatusEnum, SportEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { AliasService } from '@rondo/core';
 import {
@@ -13,7 +14,9 @@ import {
     sessionChange,
     lineupEntry,
     importedPoll,
-    telegramPoll
+    telegramPoll,
+    AttendanceOutcomeEnum,
+    EntryResolutionEnum
 } from '@rondo/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -57,8 +60,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const row = {
                 communityId: first.communityId,
                 aliasId: requiredId(first.alias('семен')?.id),
-                method: 'owner_list' as const,
-                status: 'approved' as const
+                method: AliasLinkMethodEnum.OWNER_LIST,
+                status: AliasLinkStatusEnum.APPROVED
             };
             const left = yield* accountPerson(ids.left);
             yield* db.insert(aliasLink).values([
@@ -87,8 +90,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const row = {
                 communityId: first.communityId,
                 aliasId: requiredId(first.alias('зорро')?.id),
-                method: 'owner_list' as const,
-                status: 'approved' as const
+                method: AliasLinkMethodEnum.OWNER_LIST,
+                status: AliasLinkStatusEnum.APPROVED
             };
             yield* db.insert(aliasLink).values([
                 { ...row, personId: striker, during: '[2025-05-02,2025-05-03)' },
@@ -116,10 +119,10 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const striker = yield* accountPerson(ids.striker);
             const other = yield* accountPerson(ids.other);
             const aliasId = requiredId(first.alias('гонзо')?.id);
-            const row = { communityId: first.communityId, aliasId, method: 'admin' as const };
+            const row = { communityId: first.communityId, aliasId, method: AliasLinkMethodEnum.ADMIN };
             yield* db.insert(aliasLink).values([
-                { ...row, personId: striker, during: '(,)', status: 'rejected' },
-                { ...row, personId: other, during: '[2025-05-01,2025-05-03)', status: 'approved' }
+                { ...row, personId: striker, during: '(,)', status: AliasLinkStatusEnum.REJECTED },
+                { ...row, personId: other, during: '[2025-05-01,2025-05-03)', status: AliasLinkStatusEnum.APPROVED }
             ]);
             const rows = yield* parseApprovals(
                 [`Гонзо|${ids.striker}|22|2025-05-03`, `Гонзо|${ids.striker}|12|2025-05-02`].join('\n'),
@@ -202,29 +205,29 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             yield* db.insert(community).values({ slug, name: slug });
             const [home] = yield* db.select().from(community).where(eq(community.slug, slug));
             const communityId = requiredId(home?.id);
-            const [football] = yield* db.insert(activity).values({ communityId, sport: 'football', name: 'football' }).returning();
+            const [football] = yield* db.insert(activity).values({ communityId, sport: SportEnum.FOOTBALL, name: 'football' }).returning();
             const gameOn = {
                 communityId,
                 activityId: requiredId(football?.id),
                 startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-02T17:00:00Z')),
-                source: 'bot' as const
+                source: RecordSourceEnum.BOT
             };
             const [botGame, , single, ...twins] = yield* db
                 .insert(session)
                 .values([
-                    { ...gameOn, localDate: '2025-05-02', status: 'cancelled' },
-                    { ...gameOn, localDate: '2025-05-02', status: 'cancelled', source: 'import' },
-                    { ...gameOn, localDate: '2025-05-03', status: 'played' },
-                    { ...gameOn, localDate: '2025-05-04', status: 'played' },
-                    { ...gameOn, localDate: '2025-05-04', status: 'played' }
+                    { ...gameOn, localDate: '2025-05-02', status: SessionStatusEnum.CANCELLED },
+                    { ...gameOn, localDate: '2025-05-02', status: SessionStatusEnum.CANCELLED, source: RecordSourceEnum.IMPORT },
+                    { ...gameOn, localDate: '2025-05-03', status: SessionStatusEnum.PLAYED },
+                    { ...gameOn, localDate: '2025-05-04', status: SessionStatusEnum.PLAYED },
+                    { ...gameOn, localDate: '2025-05-04', status: SessionStatusEnum.PLAYED }
                 ])
                 .returning();
             const person1 = yield* db.insert(person).values({ displayName: 'Came' }).returning();
             const came = {
                 sessionId: requiredId(single?.id),
                 personId: requiredId(person1[0]?.id),
-                outcome: 'attended' as const,
-                source: 'bot' as const
+                outcome: AttendanceOutcomeEnum.ATTENDED,
+                source: RecordSourceEnum.BOT
             };
             yield* db.insert(attendance).values(came);
             const decidedAt = DateTime.toDate(DateTime.makeUnsafe('2026-11-24T00:00:00Z'));
@@ -269,11 +272,13 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 messageId: 5,
                 teamOrdinal: 0,
                 position: 1,
-                resolvedBy: 'guest',
+                resolvedBy: EntryResolutionEnum.GUEST,
                 isGuest: true,
                 guestOfPersonId: striker
             });
-            yield* db.insert(attendance).values({ sessionId, personId: striker, outcome: 'attended', source: 'bot' });
+            yield* db
+                .insert(attendance)
+                .values({ sessionId, personId: striker, outcome: AttendanceOutcomeEnum.ATTENDED, source: RecordSourceEnum.BOT });
             yield* load(slug, squadless);
             const kept = yield* db.select().from(attendance).where(eq(attendance.sessionId, sessionId));
 

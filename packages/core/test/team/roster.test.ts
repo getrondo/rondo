@@ -1,5 +1,17 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, lineupEntry, session, signup, team, teamDraft, telegramAccount, telegramAuthor, telegramPoll } from '@rondo/db';
+import { type SessionIdType, type PersonIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
+import {
+    DbService,
+    lineupEntry,
+    session,
+    signup,
+    team,
+    teamDraft,
+    telegramAccount,
+    telegramAuthor,
+    telegramPoll,
+    EntryResolutionEnum
+} from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -11,8 +23,6 @@ import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
 import { TeamInputService } from '../../src/team/service/team-input.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
-
-import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 
 const recentAccount = new Date('2026-12-01T00:00:00Z');
 const lastSeen = new Date('2026-11-01T00:00:00Z');
@@ -29,7 +39,7 @@ const importSquad = Effect.fn('test.importSquad')(function* (sessionId: SessionI
             teamOrdinal: (index % 2) + 1,
             position: index + 1,
             personId,
-            resolvedBy: 'manual' as const
+            resolvedBy: EntryResolutionEnum.MANUAL
         }))
     );
 });
@@ -100,7 +110,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
                     teamOrdinal: index < 4 ? 1 : 2,
                     position: index + 1,
                     personId,
-                    resolvedBy: 'manual' as const
+                    resolvedBy: EntryResolutionEnum.MANUAL
                 }))
             );
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
@@ -115,9 +125,17 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned', 8, 89_800);
-            const loose = yield* telegramAccountService.syncMember(communityId, { id: 89_810n, firstName: 'Loose' }, 'active');
-            const gone = yield* telegramAccountService.syncMember(communityId, { id: 89_811n, firstName: 'Gone' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId: gone, status: 'out', role: 'field' });
+            const loose = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 89_810n, firstName: 'Loose' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const gone = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 89_811n, firstName: 'Gone' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId: gone, status: SignupStatusEnum.OUT, role: SignupRoleEnum.FIELD });
             yield* importSquad(sessionId, [...people, loose, gone]);
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
             const placed = row.state.teams.flat();
@@ -134,7 +152,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-poll', 8, 89_950);
-            const loose = yield* telegramAccountService.syncMember(communityId, { id: 89_960n, firstName: 'Loose' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 89_960n, firstName: 'Loose' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* db
                 .insert(telegramPoll)
                 .values({ pollId: 'poll-unsigned', chatId: -1n, messageId: 1, sessionId, options: ['in', 'out'] });
@@ -152,7 +174,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
             const telegramAccountService = yield* TelegramAccountService;
 
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-host', 8, 89_970);
-            const loose = yield* telegramAccountService.syncMember(communityId, { id: 89_980n, firstName: 'Loose' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 89_980n, firstName: 'Loose' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* importSquad(sessionId, [...people, loose]);
             const added = yield* signupService.addGuests(
                 { communityId, sessionId, actorPersonId: null },
@@ -169,7 +195,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-unsigned-seats', 8, 90_100);
-            const loose = yield* telegramAccountService.syncMember(communityId, { id: 90_190n, firstName: 'Loose' }, 'active');
+            const loose = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 90_190n, firstName: 'Loose' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* db.update(session).set({ capacityMin: 7, capacityMax: 7 }).where(eq(session.id, sessionId));
             yield* importSquad(sessionId, [...people, loose]);
             const [guest] = yield* signupService.addGuests(

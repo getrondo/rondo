@@ -27,7 +27,7 @@ export class ConversationService extends Context.Service<ConversationService>()(
 
         const append = Effect.fn('ConversationService.append')(function* (
             tgUserId: bigint,
-            turns: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[]
+            turns: readonly Pick<typeof assistantMessage.$inferInsert, 'role' | 'content'>[]
         ) {
             const base = yield* Clock.currentTimeMillis;
 

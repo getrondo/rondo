@@ -1,8 +1,21 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { type CommunityIdType, ChatPurposeEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { linkGroup } from '@rondo/core/testing';
-import { DbService, community, session, ingestRun, sourceRef, importedPoll, lineupEntry } from '@rondo/db';
+import {
+    DbService,
+    community,
+    session,
+    ingestRun,
+    sourceRef,
+    importedPoll,
+    lineupEntry,
+    EntryResolutionEnum,
+    ImportedPollKindEnum,
+    IngestSourceEnum,
+    SourceRefKindEnum
+} from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { sql, eq, and, gte } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -11,8 +24,6 @@ import { groupFixture } from '../@generic/constant/group-fixture.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
-
-import type { CommunityIdType } from '@rondo/contracts';
 
 const moved = -1_000_029_002;
 
@@ -41,7 +52,7 @@ const post = ({
 const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, chatId: number) {
     const db = yield* DbService;
     const { communityId } = yield* seasonFixture.seedSeason(slug, { groupChatId: null, adminId: 2901 });
-    yield* linkGroup(communityId, { chatId, title: 'Second', purpose: 'other' });
+    yield* linkGroup(communityId, { chatId, title: 'Second', purpose: ChatPurposeEnum.OTHER });
     const otherChats = [{ chatId, exportDir: 'second', matchPatterns: ['friendly'] }];
     yield* db
         .update(community)
@@ -95,14 +106,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a second g
             const sessionId = requiredId(game?.id);
             const [run] = yield* db
                 .insert(ingestRun)
-                .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
+                .values({ communityId, source: IngestSourceEnum.TELEGRAM_JSON, fileSha256: 'sha', parserVersion: '2' })
                 .returning();
             const at = new Date('2026-11-01T08:00:00Z');
             const ofRun = { runId: requiredId(run?.id), communityId, chatId: -29_002, sentAt: at };
             yield* db.insert(sourceRef).values([
-                { ...ofRun, messageId: 1, kind: 'poll' },
-                { ...ofRun, messageId: 2, kind: 'poll' },
-                { ...ofRun, chatId: moved, messageId: 2, kind: 'poll' }
+                { ...ofRun, messageId: 1, kind: SourceRefKindEnum.POLL },
+                { ...ofRun, messageId: 2, kind: SourceRefKindEnum.POLL },
+                { ...ofRun, chatId: moved, messageId: 2, kind: SourceRefKindEnum.POLL }
             ]);
             yield* db.insert(importedPoll).values({
                 pollId: 'second-move',
@@ -111,12 +122,18 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a second g
                 chatId: -29_002,
                 messageId: 1,
                 postedAt: at,
-                kind: 'participation',
+                kind: ImportedPollKindEnum.PARTICIPATION,
                 answers: 2
             });
-            yield* db
-                .insert(lineupEntry)
-                .values({ sessionId, chatId: -29_002, messageId: 3, teamOrdinal: 9, position: 1, raw: 'Иван', resolvedBy: 'guest' });
+            yield* db.insert(lineupEntry).values({
+                sessionId,
+                chatId: -29_002,
+                messageId: 3,
+                teamOrdinal: 9,
+                position: 1,
+                raw: 'Иван',
+                resolvedBy: EntryResolutionEnum.GUEST
+            });
             yield* deliver({
                 message: {
                     message_id: 5,

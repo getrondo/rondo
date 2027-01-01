@@ -1,11 +1,10 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type CommunityIdType, RecordSourceEnum } from '@rondo/contracts';
 import { DbService, attendance, lineupEntry, session, team, teamMember } from '@rondo/db';
 import { sql, and, inArray, ne, not } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 const isPublished = (sessionId: typeof teamMember.sessionId | typeof lineupEntry.sessionId) =>
     sql`exists (select 1 from play.team_member published where published.session_id = ${sessionId} and published.assigned_by = 'balancer')`;
@@ -49,7 +48,9 @@ export class RosterService extends Context.Service<RosterService>()('@rondo/core
         where ${players} and not ${lineupEntry.isTeamUndecided} and not ${isPublished(lineupEntry.sessionId)}
         order by ${lineupEntry.sessionId}, ${lineupEntry.personId}, ${lineupEntry.teamOrdinal}, ${lineupEntry.position}
     `);
-            yield* db.delete(attendance).where(and(inArray(attendance.sessionId, [...sessionIds]), ne(attendance.source, 'manual')));
+            yield* db
+                .delete(attendance)
+                .where(and(inArray(attendance.sessionId, [...sessionIds]), ne(attendance.source, RecordSourceEnum.MANUAL)));
             yield* db.execute(sql`
         insert into ${attendance} (session_id, person_id, outcome, source)
         select distinct ${lineupEntry.sessionId}, ${lineupEntry.personId}, 'attended'::scheduling.attendance_outcome,

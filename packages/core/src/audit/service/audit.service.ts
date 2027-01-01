@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { auditLog, DbService } from '@rondo/db';
+import { auditLog, DbService, ActorKindEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -29,7 +29,7 @@ export class AuditService extends Context.Service<AuditService>()('@rondo/core/A
             yield* db.insert(auditLog).values({
                 communityId: entry.communityId,
                 actorPersonId: entry.actorPersonId,
-                actorKind: isDefined(entry.actorPersonId) ? 'user' : 'bot',
+                actorKind: isDefined(entry.actorPersonId) ? ActorKindEnum.USER : ActorKindEnum.BOT,
                 action: entry.action,
                 entityType: entry.entityType,
                 entityId: entry.entityId,

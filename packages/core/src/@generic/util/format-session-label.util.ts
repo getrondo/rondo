@@ -2,13 +2,13 @@ import { isDefined } from '@rnw-community/shared';
 
 import type { LocaleEnum } from '@rondo/contracts';
 
-const weekdays: Readonly<Record<`${LocaleEnum}`, readonly string[]>> = {
+const weekdays: Readonly<Record<LocaleEnum, readonly string[]>> = {
     uk: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
     ru: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 };
 
 export const formatSessionLabel = (
-    locale: `${LocaleEnum}`,
+    locale: LocaleEnum,
     input: { readonly localDate: string; readonly localTime: string; readonly venueName?: string | null }
 ): string => {
     const [, month = '', day = ''] = input.localDate.split('-');

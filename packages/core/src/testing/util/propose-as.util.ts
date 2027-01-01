@@ -1,3 +1,4 @@
+import { type CommunityIdType, type ActionSchema, LocaleEnum } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 
 import { ActionSummaryService } from '../../action/service/action-summary.service.ts';
@@ -6,8 +7,6 @@ import { ProposalService } from '../../action/service/proposal.service.ts';
 import { CommunityService } from '../../community/service/community.service.ts';
 
 import { groupFor } from './group-for.util.ts';
-
-import type { CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 export const proposeAs = Effect.fn('Testing.proposeAs')(function* (
     communityId: CommunityIdType,
@@ -23,7 +22,7 @@ export const proposeAs = Effect.fn('Testing.proposeAs')(function* (
     const group = yield* groupFor(communityId);
     const context = { communityId, group, groupLocale: yield* communityService.groupLocaleOf(communityId) };
     const shown = yield* noticePreviewService.withNotice(action, context);
-    const summary = yield* actionSummaryService.describe(shown, 'uk', communityId);
+    const summary = yield* actionSummaryService.describe(shown, LocaleEnum.UK, communityId);
 
     return yield* proposalService.propose({ communityId, tgUserId, action: shown, summary });
 });

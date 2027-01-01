@@ -1,3 +1,4 @@
+import { PriceAppliesToEnum } from '@rondo/db';
 import * as Option from 'effect/Option';
 
 import { instantToLocalDate } from '../../@generic/util/instant-to-local-date.util.ts';
@@ -21,7 +22,7 @@ export const extractPrice = (
     organizerPost(message, organizers).pipe(
         Option.flatMap(({ text, sentAt }) =>
             Option.fromNullishOr(pricePattern.exec(text)).pipe(
-                Option.map(match => {
+                Option.map((match): PriceFactInterface => {
                     const line = lineAt(text, match.index);
 
                     return {
@@ -31,8 +32,8 @@ export const extractPrice = (
                         venueKey: venueOf(text),
                         appliesTo:
                             /вратар|воротар/iu.test(line) && !config.teamColors.some(color => line.includes(color.emoji))
-                                ? ('gk' as const)
-                                : ('field' as const)
+                                ? PriceAppliesToEnum.GK
+                                : PriceAppliesToEnum.FIELD
                     };
                 })
             )

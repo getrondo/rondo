@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { type CommunityIdType, type PersonIdType, SessionStatusEnum } from '@rondo/contracts';
 import { attendance, person, session, type DatabaseType, DbService, venue, lineupEntry, personAlias } from '@rondo/db';
 import { eq, max, count, between, and, sql, desc, inArray, isNull, countDistinct } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -10,7 +11,6 @@ import { playedOutcomes } from '../constant/played-outcomes.constant.ts';
 import { ParticipationService } from './participation.service.ts';
 
 import type { DateRangeInterface } from '../interface/date-range.interface.ts';
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const playedGames = (db: DatabaseType) =>
     db
@@ -35,7 +35,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
                 .where(
                     and(
                         eq(session.communityId, communityId),
-                        eq(session.status, 'played'),
+                        eq(session.status, SessionStatusEnum.PLAYED),
                         ...(isDefined(range) ? [between(session.localDate, range.from, range.to)] : [])
                     )
                 );
@@ -50,7 +50,13 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
             const lastPlayed = max(session.localDate);
 
             return yield* playedGames(db)
-                .where(and(eq(session.communityId, communityId), inArray(attendance.outcome, playedOutcomes), eq(session.status, 'played')))
+                .where(
+                    and(
+                        eq(session.communityId, communityId),
+                        inArray(attendance.outcome, playedOutcomes),
+                        eq(session.status, SessionStatusEnum.PLAYED)
+                    )
+                )
                 .groupBy(person.id, person.displayName)
                 .having(and(sql`${count()} >= ${input.minGames}`, sql`${lastPlayed} < ${input.notSince}`))
                 .orderBy(desc(count()))
@@ -90,7 +96,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
                         eq(session.communityId, communityId),
                         between(session.localDate, range.from, range.to),
                         inArray(attendance.outcome, playedOutcomes),
-                        eq(session.status, 'played')
+                        eq(session.status, SessionStatusEnum.PLAYED)
                     )
                 );
 
@@ -102,7 +108,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
                     and(
                         eq(session.communityId, communityId),
                         between(session.localDate, range.from, range.to),
-                        eq(session.status, 'played'),
+                        eq(session.status, SessionStatusEnum.PLAYED),
                         eq(lineupEntry.isGuest, false),
                         isNull(lineupEntry.personId)
                     )

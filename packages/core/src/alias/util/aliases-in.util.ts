@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { AliasKindEnum } from '@rondo/contracts';
 import * as Option from 'effect/Option';
 
 import { resolveAccount } from './resolve-account.util.ts';
@@ -49,7 +50,7 @@ export const aliasesIn = (
         return {
             alias: mostFrequent(group.map(({ member }) => member.alias)),
             aliasNorm,
-            kind: isSelf ? ('self' as const) : ('nickname' as const),
+            kind: isSelf ? AliasKindEnum.SELF : AliasKindEnum.NICKNAME,
             personName: isSelf ? selfName : null,
             occurrences: group.length,
             firstSeenAt: new Date(Math.min(...times)),

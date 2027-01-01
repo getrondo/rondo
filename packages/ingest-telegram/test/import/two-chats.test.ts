@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { type SessionIdType, AliasLinkMethodEnum, AliasLinkStatusEnum, RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
@@ -13,7 +14,10 @@ import {
     aliasLink,
     lineupEntry,
     telegramChat,
-    messageRef
+    messageRef,
+    ChatKindEnum,
+    EntryResolutionEnum,
+    MessagePurposeEnum
 } from '@rondo/db';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -30,7 +34,6 @@ import { accountPerson } from '../@generic/util/account-person.util.ts';
 import { message } from '../@generic/util/message.util.ts';
 
 import type { SecondInterface } from '../@generic/interface/second.interface.ts';
-import type { SessionIdType } from '@rondo/contracts';
 import type { TelegramMessageType } from '@rondo/core';
 
 const {
@@ -174,8 +177,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                     activityId: requiredId(first.games[0]?.activityId),
                     localDate: '2025-05-14',
                     startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-14T18:00:00Z')),
-                    status: 'played',
-                    source: 'bot'
+                    status: SessionStatusEnum.PLAYED,
+                    source: RecordSourceEnum.BOT
                 })
                 .returning();
             yield* db
@@ -259,8 +262,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 aliasId: requiredId(alias?.id),
                 personId: striker,
                 during: '[2025-05-14,2025-05-15)',
-                method: 'admin',
-                status: 'rejected'
+                method: AliasLinkMethodEnum.ADMIN,
+                status: AliasLinkStatusEnum.REJECTED
             });
             const second = wednesdayPosts(slug);
             const { entries } = yield* load(slug, withMention(second));
@@ -331,9 +334,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             expect(entries.filter(({ chatId }) => !isDefined(chatId))).toEqual(alone.entries);
             expect(repeated?.kind).toBe('nickname');
             expect(stats.otherChatLinks).toBeGreaterThan(0);
-            expect(
-                entries.some(({ chatId, personId, resolvedBy }) => chatId === secondChat && personId === late && resolvedBy === 'vote')
-            ).toBe(true);
+            expect(entries).toContainEqual(expect.objectContaining({ chatId: secondChat, personId: late, resolvedBy: 'vote' }));
         })
     );
 
@@ -346,11 +347,11 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const target = first.entries.find(({ date, raw }) => date === '2025-05-14' && raw === 'Марк');
             yield* db
                 .update(lineupEntry)
-                .set({ personId: striker, resolvedBy: 'manual', raw: 'Нет в посте' })
+                .set({ personId: striker, resolvedBy: EntryResolutionEnum.MANUAL, raw: 'Нет в посте' })
                 .where(and(eq(lineupEntry.sessionId, requiredId(target?.sessionId)), eq(lineupEntry.raw, 'Марк')));
             const { entries } = yield* load(slug, wednesdayPosts(slug));
 
-            expect(entries.filter(({ resolvedBy }) => resolvedBy === 'manual')).toMatchObject([
+            expect(entries.filter(({ resolvedBy }) => Object.is(resolvedBy, 'manual'))).toMatchObject([
                 { date: '2025-05-14', chatId: secondChat, messageId: 12, personId: striker }
             ]);
         })
@@ -364,11 +365,11 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const live = first.games.find(({ localDate }) => localDate === '2025-05-07');
             yield* db
                 .insert(telegramChat)
-                .values({ chatId: BigInt(secondChat), communityId: first.communityId, kind: 'supergroup', title: 'Second' });
+                .values({ chatId: BigInt(secondChat), communityId: first.communityId, kind: ChatKindEnum.SUPERGROUP, title: 'Second' });
             yield* db.insert(messageRef).values({
                 chatId: BigInt(secondChat),
                 messageId: 2,
-                purpose: 'lineup',
+                purpose: MessagePurposeEnum.LINEUP,
                 entityType: 'session',
                 entityId: requiredId(live?.id)
             });

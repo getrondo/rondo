@@ -1,3 +1,5 @@
+import type { LineupDeliveryStatusEnum } from '@rondo/db';
+
 export interface PlannedDeliveryInterface {
     readonly chatId: bigint;
     readonly topicId: number | null;
@@ -5,7 +7,7 @@ export interface PlannedDeliveryInterface {
     readonly html: string;
     readonly text: string;
     readonly messageId: number | null;
-    readonly stored: 'claimed' | 'busy' | 'sent' | 'uncertain' | 'refused' | null;
+    readonly stored: LineupDeliveryStatusEnum | 'busy' | null;
     readonly token: string | null;
     readonly isDue: boolean;
 }

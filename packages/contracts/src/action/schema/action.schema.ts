@@ -66,7 +66,7 @@ export const ActionSchema = Schema.TaggedUnion({
 
     cancel_session: {
         sessionId: SessionIdSchema,
-        reason: Schema.Enum<Record<string, `${CancelReasonEnum}`>>(CancelReasonEnum),
+        reason: Schema.Enum(CancelReasonEnum),
         notify: Schema.Boolean,
         preview: Schema.optional(noticePreview),
         closes: Schema.optional(ClosesSchema)

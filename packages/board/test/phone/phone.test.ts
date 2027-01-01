@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { type BoardViewSchema, type PhoneSchema, DrawRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 
@@ -18,7 +19,6 @@ import {
 } from '../../src/index.ts';
 
 import type { TapInterface } from '../../src/phone/interface/tap.interface.ts';
-import type { BoardViewSchema, DrawRuleEnum, PhoneSchema } from '@rondo/contracts';
 
 const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['rules']> = {}): typeof BoardViewSchema.Type => ({
     title: 'Fri 19:00',
@@ -30,7 +30,7 @@ const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['
         name: `P${index}`,
         team: Math.floor(index / 2) + 1
     })),
-    rules: { minutes: 7, goalLimit: 2, drawRule: 'players_decide', fieldCount: 1, ...rules },
+    rules: { minutes: 7, goalLimit: 2, drawRule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1, ...rules },
     entries: []
 });
 
@@ -67,7 +67,7 @@ describe('the live board on one phone', () => {
         })
     );
 
-    it.effect.each(['players_decide', 'penalties'] satisfies `${DrawRuleEnum}`[])(
+    it.effect.each([DrawRuleEnum.PLAYERS_DECIDE, DrawRuleEnum.PENALTIES] satisfies DrawRuleEnum[])(
         'asks who leaves after a draw when the rule is %s',
         drawRule =>
             Effect.sync(() => {

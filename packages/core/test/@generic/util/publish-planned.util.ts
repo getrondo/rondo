@@ -1,11 +1,10 @@
+import { type SessionIdType, type CommunityIdType, LocaleEnum } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { LineupPlanService } from '../../../src/team/service/lineup-plan.service.ts';
 import { LineupPublishService } from '../../../src/team/service/lineup-publish.service.ts';
 import { ownerApproval } from '../constant/owner-approval.constant.ts';
-
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 export const publishPlanned = Effect.fn('test.publishPlanned')(function* (
     game: { readonly communityId: CommunityIdType; readonly sessionId: SessionIdType },
@@ -16,7 +15,7 @@ export const publishPlanned = Effect.fn('test.publishPlanned')(function* (
 
     const input = {
         ...game,
-        locale: 'uk' as const,
+        locale: LocaleEnum.UK,
         actorPersonId: null,
         approval: ownerApproval,
         privateChatId: null,

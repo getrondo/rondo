@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, ClosesSchema } from '@rondo/contracts';
-import { DbService, pendingAction, session, telegramPoll, auditLog } from '@rondo/db';
+import { type SessionIdType, type CommunityIdType, ClosesSchema, SessionStatusEnum } from '@rondo/contracts';
+import { DbService, pendingAction, session, telegramPoll, auditLog, PendingActionStatusEnum } from '@rondo/db';
 import { and, asc, eq, inArray, isNull, notExists, notInArray, sql, desc } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -54,7 +54,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
                 .from(pendingAction)
                 .where(
                     and(
-                        eq(pendingAction.status, 'confirmed'),
+                        eq(pendingAction.status, PendingActionStatusEnum.CONFIRMED),
                         sql`coalesce(${pendingAction.approverTgUserId}, ${pendingAction.requestedByTgUserId}) = ${tgUserId}`,
                         sql`coalesce(${pendingAction.payload} ->> 'sessionId', ${pendingAction.result} ->> 'sessionId') = ${sessionId}`
                     )
@@ -70,7 +70,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
                 pollIds: [pollId],
                 chatIds: decided.flatMap(entry => (entry.pollId === pollId && isDefined(entry.chatId) ? [entry.chatId] : []))
             };
-            const closes = game.status === 'cancelled' ? cancelled?.closes : posted;
+            const closes = game.status === SessionStatusEnum.CANCELLED ? cancelled?.closes : posted;
 
             return { _tag: 'approver', tgUserId, closes } as const;
         });
@@ -133,7 +133,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
                 .where(
                     and(
                         eq(pendingAction.kind, 'close_poll'),
-                        notInArray(pendingAction.status, ['failed', 'expired']),
+                        notInArray(pendingAction.status, [PendingActionStatusEnum.FAILED, PendingActionStatusEnum.EXPIRED]),
                         sql`${pendingAction.payload} ->> 'sessionId' = ${session.id}::text`
                     )
                 );

@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, rating, team, ratingEvent } from '@rondo/db';
+import { type ActivityIdType, type SessionIdType, type CommunityIdType, type PersonIdType, SessionStatusEnum } from '@rondo/contracts';
+import { DbService, rating, team, ratingEvent, RatingModelEnum } from '@rondo/db';
 import { and, asc, eq, inArray, ne, gt, isNotNull, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -15,8 +16,6 @@ import { SignupService } from '../../signup/service/signup.service.ts';
 import { tierLevels } from '../constant/tier-levels.constant.ts';
 import { unknownRating } from '../constant/unknown-rating.constant.ts';
 import { rateResult } from '../util/rate-result.util.ts';
-
-import type { ActivityIdType, SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const seededSigma = 5;
 
@@ -39,8 +38,8 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
                       .from(rating)
                       .where(and(eq(rating.activityId, activityId), inArray(rating.personId, [...personIds])))
                 : [];
-            const seedOf = new Map(ratings.filter(row => row.model === 'organizer_seed').map(row => [row.personId, row.mu]));
-            const learned = new Map(ratings.filter(row => row.model === 'openskill_pl').map(row => [row.personId, row]));
+            const seedOf = new Map(ratings.filter(row => row.model === RatingModelEnum.ORGANIZER_SEED).map(row => [row.personId, row.mu]));
+            const learned = new Map(ratings.filter(row => row.model === RatingModelEnum.OPENSKILL_PL).map(row => [row.personId, row]));
             const strengthOf = (personId: PersonIdType) => {
                 const known = learned.get(personId);
                 const seed = seedOf.get(personId);
@@ -162,7 +161,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
                         .where(eq(team.sessionId, input.sessionId))
                         .orderBy(asc(team.ordinal))).filter(entry => members.some(member => member.ordinal === entry.ordinal));
 
-                    if (target.status === 'cancelled' || target.status === 'moved') {
+                    if (target.status === SessionStatusEnum.CANCELLED || target.status === SessionStatusEnum.MOVED) {
                         return yield* ActionFailedError.make({ failure: { code: 'game_over' } });
                     }
 
@@ -234,7 +233,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
                                     .values({
                                         personId: member.personId,
                                         activityId,
-                                        model: 'openskill_pl',
+                                        model: RatingModelEnum.OPENSKILL_PL,
                                         mu: after.mu,
                                         sigma: after.sigma,
                                         games: 1
@@ -246,7 +245,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
                                 yield* db.insert(ratingEvent).values({
                                     personId: member.personId,
                                     activityId,
-                                    model: 'openskill_pl',
+                                    model: RatingModelEnum.OPENSKILL_PL,
                                     sessionId: input.sessionId,
                                     muBefore: before.mu,
                                     muAfter: after.mu,

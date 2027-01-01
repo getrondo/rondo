@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { BadgeColourEnum } from '@rondo/contracts';
 
 import { badgeOfEmoji } from '../../src/@generic/util/badge-of-emoji.util.ts';
 import { badgeOfRow } from '../../src/@generic/util/badge-of-row.util.ts';
@@ -26,7 +27,7 @@ describe('team results and badges', () => {
         expect(badgeOfEmoji('💸')?.colour).toBe('white');
         expect(badgeOfRow({ emoji: '💷', name: 'orange' })?.colour).toBe('red');
         expect(badgeOfRow({ emoji: null, name: 'b-blue' })?.colour).toBe('blue');
-        expect(defaultColours(3, ['green', 'white'])).toEqual(['green', 'white', 'red']);
+        expect(defaultColours(3, [BadgeColourEnum.GREEN, BadgeColourEnum.WHITE])).toEqual(['green', 'white', 'red']);
     });
 
     it('matches the numbers of openSkill BradleyTerryFull with its default gamma, sqrt(sigma²) / c', () => {

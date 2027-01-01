@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { ChatPurposeEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { DbService, community, telegramAccount } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -16,7 +17,7 @@ import { answerAs } from '../@generic/util/answer-as.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
-const chat = (chatId: number) => ({ chatId, title: 'G', purpose: 'main' as const, weekdays: [] });
+const chat = (chatId: number) => ({ chatId, title: 'G', purpose: ChatPurposeEnum.MAIN as const, weekdays: [] });
 
 layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
     it.effect('does not describe a failed chat query as an unlinked chat', () =>
@@ -41,8 +42,16 @@ layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
             const personMergeService = yield* PersonMergeService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('guard-merge'));
-            const approver = yield* telegramAccountService.syncMember(communityId, { id: 9001n, firstName: 'Approver' }, 'active');
-            const twin = yield* telegramAccountService.syncMember(communityId, { id: 9002n, firstName: 'Twin' }, 'active');
+            const approver = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9001n, firstName: 'Approver' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const twin = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9002n, firstName: 'Twin' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* accessService.grant({ communityId, personId: approver, grantedBy: null });
             yield* groupSettingsService.load({ slug: 'guard-merge', approverTgUserId: 9001, chats: [] });
             const merge = { communityId, fromPersonId: twin, intoPersonId: approver, actorPersonId: null };
@@ -67,7 +76,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
             const telegramAccountService = yield* TelegramAccountService;
 
             const { communityId, sessionId, ask } = yield* helped('guard-replaced', -9011, 9011);
-            yield* telegramAccountService.syncMember(communityId, { id: 42n, firstName: 'Owner' }, 'active');
+            yield* telegramAccountService.syncMember(communityId, { id: 42n, firstName: 'Owner' }, MembershipStatusEnum.ACTIVE);
             const first = yield* ask({ _tag: 'announce_session', sessionId });
             const second = yield* ask({ _tag: 'announce_session', sessionId });
             yield* answerAs(first, 9011n, { now: decidedAt });
@@ -97,8 +106,16 @@ layer(CoreTestLayer, { timeout: 60_000 })('the approver', it => {
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('guard-load'));
             const { communityId: foreignId } = yield* seedCommunity(seedConfig('guard-load-other'));
-            const own = yield* telegramAccountService.syncMember(communityId, { id: 9021n, firstName: 'Approver' }, 'active');
-            const other = yield* telegramAccountService.syncMember(foreignId, { id: 9022n, firstName: 'Other' }, 'active');
+            const own = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9021n, firstName: 'Approver' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const other = yield* telegramAccountService.syncMember(
+                foreignId,
+                { id: 9022n, firstName: 'Other' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* accessService.grant({ communityId, personId: own, grantedBy: null });
             yield* accessService.grant({ communityId: foreignId, personId: other, grantedBy: null });
 

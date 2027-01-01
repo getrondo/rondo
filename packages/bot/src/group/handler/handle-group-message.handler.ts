@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type CommunityIdType, resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, resolveLocale, ChatPurposeEnum, MembershipStatusEnum } from '@rondo/contracts';
 import {
     LineupDeliveryService,
     PollAudienceService,
@@ -87,10 +87,10 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
 
     const { communityId, topicId, purpose, title: groupTitle } = chat.value;
     const user = toTelegramUser(sender);
-    const personId = yield* telegramAccountService.syncMember(communityId, user, 'active');
+    const personId = yield* telegramAccountService.syncMember(communityId, user, MembershipStatusEnum.ACTIVE);
     const isTrusted = topicOf(message) === topicId && (yield* accessService.isAdminOf(user.id, communityId));
-    yield* syncGroupUsers(communityId, message.new_chat_members ?? [], 'active');
-    yield* syncGroupUsers(communityId, isDefined(message.left_chat_member) ? [message.left_chat_member] : [], 'left');
+    yield* syncGroupUsers(communityId, message.new_chat_members ?? [], MembershipStatusEnum.ACTIVE);
+    yield* syncGroupUsers(communityId, isDefined(message.left_chat_member) ? [message.left_chat_member] : [], MembershipStatusEnum.LEFT);
 
     if (isDefined(message.venue) && isTrusted) {
         const { title, address, location } = message.venue;
@@ -117,7 +117,7 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
 
     const result = yield* ingestService.groupMessage(communityId, config.value, {
         chatId: BigInt(message.chat.id),
-        isMain: purpose === 'main',
+        isMain: purpose === ChatPurposeEnum.MAIN,
         messageId: message.message_id,
         sentAt: DateTime.toDate(DateTime.makeUnsafe(message.date * 1000)),
         senderPersonId: personId,

@@ -1,5 +1,5 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, type ActionSchema, type LocaleEnum, resolveLocale } from '@rondo/contracts';
+import { type SessionIdType, type CommunityIdType, type ActionSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import {
     NoticePreviewService,
     type TelegramUserInterface,
@@ -20,7 +20,7 @@ import {
     addDays,
     formatSessionLabel
 } from '@rondo/core';
-import { DbService, pendingAction } from '@rondo/db';
+import { DbService, pendingAction, PendingActionStatusEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -125,7 +125,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                 .where(
                     and(
                         eq(pendingAction.kind, action._tag),
-                        eq(pendingAction.status, 'proposed'),
+                        eq(pendingAction.status, PendingActionStatusEnum.PROPOSED),
                         eq(pendingAction.requestedByTgUserId, tgUserId),
                         gte(pendingAction.expiresAt, now),
                         sql`${pendingAction.payload} @> ${JSON.stringify({ sessionId, ...('isClosure' in action ? { isClosure: true } : {}) })}::jsonb`
@@ -153,7 +153,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
             const linked = yield* communityService.linkedChatsOf(communityId);
             const isClosable = closes.chatIds.every(chatId => linked.some(chat => String(chat.chatId) === chatId));
             const approver = yield* groupSettingsService.approverOf(communityId).pipe(Effect.map(found => Option.getOrNull(found)));
-            const textIn = (locale: `${LocaleEnum}`) =>
+            const textIn = (locale: LocaleEnum) =>
                 menuText(locale, 'openPollLeft', { label: escapeHtml(formatSessionLabel(locale, game.value)), where });
 
             if (isDefined(approver) && isClosable) {
@@ -197,7 +197,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                 return;
             }
 
-            const screenIn = (locale: `${LocaleEnum}`) => ({ text: textIn(locale), keyboard: [] });
+            const screenIn = (locale: LocaleEnum) => ({ text: textIn(locale), keyboard: [] });
             const isHeard = isDefined(approver) && !isClosable && (yield* sendTo(approver.tgUserId, approver.locale, screenIn));
 
             if (!isHeard) {

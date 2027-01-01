@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, type PersonIdType, resolveLocale } from '@rondo/contracts';
-import { DbService, auditLog, roleGrant, session, team, teamDraft, telegramAccount } from '@rondo/db';
+import { type SessionIdType, type CommunityIdType, type PersonIdType, resolveLocale, SessionStatusEnum } from '@rondo/contracts';
+import { DbService, auditLog, roleGrant, session, team, teamDraft, telegramAccount, ActorKindEnum, RoleEnum } from '@rondo/db';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -46,7 +46,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 .from(session)
                 .where(
                     and(
-                        inArray(session.status, ['open', 'full', 'locked']),
+                        inArray(session.status, [SessionStatusEnum.OPEN, SessionStatusEnum.FULL, SessionStatusEnum.LOCKED]),
                         gt(session.startsAt, addMillis(now, -afterStartMs)),
                         lte(session.startsAt, addMillis(now, longestLeadMs))
                     )
@@ -72,9 +72,14 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
             sessionId: SessionIdType,
             at: Date
         ) {
-            yield* db
-                .insert(auditLog)
-                .values({ actorKind: 'bot', communityId, action: 'teams.proposed', entityType: 'session', entityId: sessionId, at });
+            yield* db.insert(auditLog).values({
+                actorKind: ActorKindEnum.BOT,
+                communityId,
+                action: 'teams.proposed',
+                entityType: 'session',
+                entityId: sessionId,
+                at
+            });
         });
 
         const claimProposal = Effect.fn('TeamScheduleService.claimProposal')(function* (sessionId: SessionIdType, now: Date) {
@@ -166,7 +171,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 .where(
                     and(
                         eq(roleGrant.communityId, communityId),
-                        inArray(roleGrant.role, ['owner', 'organizer']),
+                        inArray(roleGrant.role, [RoleEnum.OWNER, RoleEnum.ORGANIZER]),
                         sql`${roleGrant.valid} @> now()`
                     )
                 )

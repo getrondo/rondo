@@ -1,3 +1,4 @@
+import { MembershipStatusEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, personAlias, session } from '@rondo/db';
 import { eq } from 'drizzle-orm';
@@ -27,13 +28,13 @@ export const seedAliases = Effect.fn('test.seedAliases')(function* (slug: string
         isTrusted: true,
         text: `Составы на сегодня, North:\n${lineup}`
     });
-    yield* db.update(session).set({ status: 'played' }).where(eq(session.communityId, communityId));
+    yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.communityId, communityId));
     const [game] = yield* db.select().from(session).where(eq(session.communityId, communityId));
     const aliases = yield* db.select().from(personAlias).where(eq(personAlias.communityId, communityId));
     const account = yield* telegramAccountService.syncMember(
         communityId,
         { id: orgId + 1n, firstName: 'Tele', lastName: 'Gram' },
-        'active'
+        MembershipStatusEnum.ACTIVE
     );
 
     return {

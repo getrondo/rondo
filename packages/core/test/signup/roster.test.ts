@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { type SessionIdType, type PersonIdType, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
 import { DbService, auditLog, signup, signupEvent, telegramAccount } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -13,8 +14,6 @@ import { SessionService } from '../../src/session/service/session.service.ts';
 import { SignupService } from '../../src/signup/service/signup.service.ts';
 import { CoreTestLayer, seedGame } from '../../src/testing.ts';
 
-import type { SessionIdType, PersonIdType } from '@rondo/contracts';
-
 const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax: number, players: number) {
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
@@ -25,9 +24,9 @@ const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax
         const personId = yield* telegramAccountService.syncMember(
             communityId,
             { id: BigInt(70_000 + index + capacityMax * 100), firstName: `Roster ${index}` },
-            'active'
+            MembershipStatusEnum.ACTIVE
         );
-        yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+        yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
         people.push(personId);
     }
 
@@ -90,7 +89,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
             const sessionService = yield* SessionService;
 
             const { communityId, sessionId, people, change } = yield* gameWith('roster-unlimited', 1, 1);
-            const player = yield* telegramAccountService.syncMember(communityId, { id: 88_001n, firstName: 'North' }, 'active');
+            const player = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 88_001n, firstName: 'North' },
+                MembershipStatusEnum.ACTIVE
+            );
             const joined = yield* signupService.join(change, [player]);
             expect(joined).toEqual({ joined: [], waiting: [player] });
             yield* signupService.addGuests(change, { hostPersonId: requiredId(people[0]), count: 1, name: null });

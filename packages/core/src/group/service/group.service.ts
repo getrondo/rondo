@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type CommunityIdType, type PersonIdType, ChatPurposeEnum } from '@rondo/contracts';
 import {
-    ChatKindEnum,
     community,
     DbService,
     telegramChat,
@@ -12,7 +12,8 @@ import {
     importedPoll,
     lineupEntry,
     pendingAction,
-    sourceRef
+    sourceRef,
+    ChatKindEnum
 } from '@rondo/db';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -20,13 +21,12 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
+import * as Schema from 'effect/Schema';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { ProposalService } from '../../action/service/proposal.service.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
 import { GroupSettingsService } from '../../community/service/group-settings.service.ts';
-
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 interface ChatOf {
     readonly communityId: CommunityIdType;
@@ -39,6 +39,8 @@ interface Link extends ChatOf {
     readonly type: string;
     readonly topicId?: number | null;
 }
+
+const isChatKind = Schema.is(Schema.Enum(ChatKindEnum));
 
 export class GroupService extends Context.Service<GroupService>()('@rondo/core/GroupService', {
     make: Effect.gen(function* () {
@@ -74,18 +76,18 @@ export class GroupService extends Context.Service<GroupService>()('@rondo/core/G
 
                     const { purpose } = known.chat;
                     const { title } = input;
-                    const kinds: readonly `${ChatKindEnum}`[] = Object.values(ChatKindEnum);
-                    const kind = kinds.find(value => value === input.type) ?? 'supergroup';
+
+                    const kind = isChatKind(input.type) ? input.type : ChatKindEnum.SUPERGROUP;
                     const topicId = Predicate.isUndefined(input.topicId) ? (known.chat.topicId ?? null) : input.topicId;
 
-                    if (purpose === 'main') {
+                    if (purpose === ChatPurposeEnum.MAIN) {
                         yield* db
                             .update(telegramChat)
-                            .set({ purpose: 'other' })
+                            .set({ purpose: ChatPurposeEnum.OTHER })
                             .where(
                                 and(
                                     eq(telegramChat.communityId, communityId),
-                                    eq(telegramChat.purpose, 'main'),
+                                    eq(telegramChat.purpose, ChatPurposeEnum.MAIN),
                                     ne(telegramChat.chatId, chatId)
                                 )
                             );
@@ -193,7 +195,7 @@ export class GroupService extends Context.Service<GroupService>()('@rondo/core/G
 
                     yield* isDefined(taken)
                         ? db.delete(telegramChat).where(eq(telegramChat.chatId, from))
-                        : db.update(telegramChat).set({ chatId: to, kind: 'supergroup' }).where(eq(telegramChat.chatId, from));
+                        : db.update(telegramChat).set({ chatId: to, kind: ChatKindEnum.SUPERGROUP }).where(eq(telegramChat.chatId, from));
                     yield* db.execute(sql`
                 delete from comms.message_ref old
                 where old.chat_id = ${from}

@@ -1,10 +1,9 @@
+import { type PersonIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { DbService, signup } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { TelegramAccountService } from '../../../src/person/service/telegram-account.service.ts';
 import { seedGame } from '../../../src/testing.ts';
-
-import type { PersonIdType } from '@rondo/contracts';
 
 export const playedGame = Effect.fn('test.playedGame')(function* (slug: string, count: number, base: number) {
     const telegramAccountService = yield* TelegramAccountService;
@@ -16,9 +15,11 @@ export const playedGame = Effect.fn('test.playedGame')(function* (slug: string, 
         const personId = yield* telegramAccountService.syncMember(
             communityId,
             { id: BigInt(base + index), firstName: `Draft${index}` },
-            'active'
+            MembershipStatusEnum.ACTIVE
         );
-        yield* db.insert(signup).values({ sessionId, personId, status: 'in', role: index < 2 ? 'gk' : 'field' });
+        yield* db
+            .insert(signup)
+            .values({ sessionId, personId, status: SignupStatusEnum.IN, role: index < 2 ? SignupRoleEnum.GK : SignupRoleEnum.FIELD });
         people.push(personId);
     }
 

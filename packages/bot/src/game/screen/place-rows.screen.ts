@@ -11,7 +11,7 @@ import type { KeyboardInputInterface } from '../interface/keyboard-input.interfa
 import type { RowsType } from '../type/rows.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
-const addressLabel = (locale: `${LocaleEnum}`, name: string): string =>
+const addressLabel = (locale: LocaleEnum, name: string): string =>
     menuText(locale, 'addAddress', { name: fitLabel(name, buttonWidth - labelWidth(menuText(locale, 'addAddress', { name: '' }))) });
 
 export const placeRows = ({ draft, data, locale, button }: KeyboardInputInterface): RowsType => {

@@ -1,5 +1,14 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, aliasLink, lineupEntry, personAlias, session, person, telegramAccount } from '@rondo/db';
+import {
+    AliasKindEnum,
+    AliasLinkStatusEnum,
+    AliasResolutionEnum,
+    RecordSourceEnum,
+    type LineupEntryIdType,
+    type CommunityIdType,
+    type PersonIdType
+} from '@rondo/contracts';
+import { DbService, aliasLink, lineupEntry, personAlias, session, person, telegramAccount, EntryResolutionEnum } from '@rondo/db';
 import { and, asc, eq, isNotNull, notInArray, sql, isNull, ne, inArray, count, gte } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -12,11 +21,10 @@ import { PersonService } from '../../person/service/person.service.ts';
 import type { AliasType } from '../../person/type/alias.type.ts';
 import type { DirectoryInterface } from '../interface/directory.interface.ts';
 import type { SeenAliasInterface } from '../interface/seen-alias.interface.ts';
-import type { LineupEntryIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 interface EnsureAliasesInput {
     readonly communityId: CommunityIdType;
-    readonly source: 'bot' | 'import';
+    readonly source: RecordSourceEnum.BOT | RecordSourceEnum.IMPORT;
     readonly aliases: readonly SeenAliasInterface[];
 }
 
@@ -24,10 +32,10 @@ interface AliasAssignment {
     readonly alias: AliasType;
     readonly personId: PersonIdType | null;
     readonly resolution: AliasType['resolution'];
-    readonly resolvedBy: 'alias' | 'vote' | 'guest';
+    readonly resolvedBy: EntryResolutionEnum.ALIAS | EntryResolutionEnum.VOTE | EntryResolutionEnum.GUEST;
 }
 
-const fixed = ['manual', 'account', 'handle'] as const;
+const fixed = [EntryResolutionEnum.MANUAL, EntryResolutionEnum.ACCOUNT, EntryResolutionEnum.HANDLE] as const;
 
 const minRepeats = 2;
 
@@ -60,13 +68,13 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                         batch.map(({ personName, ...seen }) => ({
                             ...seen,
                             communityId,
-                            resolution: seen.kind === 'self' ? ('confirmed' as const) : ('unresolved' as const)
+                            resolution: seen.kind === AliasKindEnum.SELF ? AliasResolutionEnum.CONFIRMED : AliasResolutionEnum.UNRESOLVED
                         }))
                     )
                     .onConflictDoUpdate({
                         target: [personAlias.communityId, personAlias.aliasNorm],
                         set: {
-                            ...(source === 'import' ? { alias: sql`excluded.alias` } : {}),
+                            ...(source === RecordSourceEnum.IMPORT ? { alias: sql`excluded.alias` } : {}),
                             firstSeenAt: sql`least(${personAlias.firstSeenAt}, excluded.first_seen_at)`,
                             lastSeenAt: sql`greatest(${personAlias.lastSeenAt}, excluded.last_seen_at)`
                         }
@@ -76,7 +84,13 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
             const withoutPerson = yield* db
                 .select({ id: personAlias.id, alias: personAlias.alias, aliasNorm: personAlias.aliasNorm })
                 .from(personAlias)
-                .where(and(eq(personAlias.communityId, communityId), isNull(personAlias.personId), ne(personAlias.kind, 'placeholder')));
+                .where(
+                    and(
+                        eq(personAlias.communityId, communityId),
+                        isNull(personAlias.personId),
+                        ne(personAlias.kind, AliasKindEnum.PLACEHOLDER)
+                    )
+                );
             const personNames = new Map(aliases.map(({ aliasNorm, personName }) => [aliasNorm, personName]));
 
             if (isNotEmptyArray(withoutPerson)) {
@@ -109,7 +123,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                 .where(
                     and(
                         eq(personAlias.communityId, communityId),
-                        eq(personAlias.kind, 'nickname'),
+                        eq(personAlias.kind, AliasKindEnum.NICKNAME),
                         eq(lineupEntry.isGuest, false),
                         isNull(lineupEntry.chatId)
                     )
@@ -131,23 +145,25 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
             yield* db
                 .update(personAlias)
                 .set({
-                    kind: 'placeholder',
+                    kind: AliasKindEnum.PLACEHOLDER,
                     personId: null,
                     resolution: sql`case when ${personAlias.resolution} = 'guest' then ${personAlias.resolution} else 'unresolved' end`
                 })
                 .where(inArray(personAlias.id, aliasIds));
             const entries = yield* db
                 .update(lineupEntry)
-                .set({ personId: null, resolvedBy: 'guest' })
-                .where(and(inArray(lineupEntry.aliasId, aliasIds), ne(lineupEntry.resolvedBy, 'manual')))
+                .set({ personId: null, resolvedBy: EntryResolutionEnum.GUEST })
+                .where(and(inArray(lineupEntry.aliasId, aliasIds), ne(lineupEntry.resolvedBy, EntryResolutionEnum.MANUAL)))
                 .returning({ sessionId: lineupEntry.sessionId });
             yield* rosterService.sync([...new Set(entries.map(({ sessionId }) => sessionId))]);
         });
 
         const assign = Effect.fn('AliasService.assign')(function* ({ alias, personId, resolution, resolvedBy }: AliasAssignment) {
             const placed = [
-                ...(alias.kind === 'placeholder' ? [] : [isNotNull(lineupEntry.personId)]),
-                ...(resolvedBy === 'vote' ? [ne(lineupEntry.resolvedBy, 'alias'), isNull(lineupEntry.chatId)] : [])
+                ...(alias.kind === AliasKindEnum.PLACEHOLDER ? [] : [isNotNull(lineupEntry.personId)]),
+                ...(resolvedBy === EntryResolutionEnum.VOTE
+                    ? [ne(lineupEntry.resolvedBy, EntryResolutionEnum.ALIAS), isNull(lineupEntry.chatId)]
+                    : [])
             ];
 
             const former = yield* db
@@ -161,7 +177,12 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                 .update(lineupEntry)
                 .set({ personId, resolvedBy })
                 .where(
-                    and(eq(lineupEntry.aliasId, alias.id), eq(lineupEntry.isGuest, false), ne(lineupEntry.resolvedBy, 'manual'), ...placed)
+                    and(
+                        eq(lineupEntry.aliasId, alias.id),
+                        eq(lineupEntry.isGuest, false),
+                        ne(lineupEntry.resolvedBy, EntryResolutionEnum.MANUAL),
+                        ...placed
+                    )
                 )
                 .returning({ sessionId: lineupEntry.sessionId });
             yield* rosterService.alignGuests(alias.communityId);
@@ -186,7 +207,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                     aliasLink,
                     and(
                         eq(aliasLink.aliasId, lineupEntry.aliasId),
-                        eq(aliasLink.status, 'approved'),
+                        eq(aliasLink.status, AliasLinkStatusEnum.APPROVED),
                         sql`${aliasLink.during} @> ${session.localDate}`
                     )
                 )
@@ -235,12 +256,15 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                 }
             }
 
-            const changed = [...pinned.values()].filter(row => row.personId !== row.approved || row.resolvedBy !== 'alias');
+            const changed = [...pinned.values()].filter(
+                row => row.personId !== row.approved || row.resolvedBy !== EntryResolutionEnum.ALIAS
+            );
             const displaced = named.filter(
                 row =>
                     !isFixed.has(row.resolvedBy) &&
                     !pinned.has(row.id) &&
-                    (playing.has(`${row.sessionId}|${row.personId}`) || (blocked.has(row.id) && row.resolvedBy === 'alias'))
+                    (playing.has(`${row.sessionId}|${row.personId}`) ||
+                        (blocked.has(row.id) && row.resolvedBy === EntryResolutionEnum.ALIAS))
             );
             const updates = [
                 ...changed.map(row => sql`(${row.id}::uuid, ${row.approved}::uuid, 'alias'::play.entry_resolution)`),

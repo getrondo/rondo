@@ -1,6 +1,6 @@
+import { MembershipStatusEnum } from '@rondo/contracts';
 import { primaryKey } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
@@ -15,7 +15,7 @@ export const membership = org.table(
     {
         communityId: requiredRef('community_id', () => community.id),
         personId: requiredRef('person_id', () => person.id),
-        status: enumColumn(membershipStatusEnum, 'status').notNull().default('active'),
+        status: membershipStatusEnum('status').notNull().default(MembershipStatusEnum.ACTIVE),
         joinedAt: instant('joined_at'),
         leftAt: instant('left_at'),
         invitedByPersonId: ref('invited_by_person_id', () => person.id),

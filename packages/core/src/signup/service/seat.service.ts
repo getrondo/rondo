@@ -1,6 +1,14 @@
 import { isDefined } from '@rnw-community/shared';
-import { PersonIdSchema, type SessionIdType, type CommunityIdType, type PersonIdType } from '@rondo/contracts';
-import { DbService, person, session, signup, signupEvent } from '@rondo/db';
+import {
+    PersonIdSchema,
+    SessionStatusEnum,
+    SignupRoleEnum,
+    SignupStatusEnum,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType
+} from '@rondo/contracts';
+import { DbService, person, session, signup, signupEvent, GamePostKindEnum } from '@rondo/db';
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as Context from 'effect/Context';
@@ -30,8 +38,8 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
         ) {
             const conditions = [
                 eq(signup.sessionId, sessionId),
-                eq(signup.status, 'in'),
-                eq(signup.role, 'field'),
+                eq(signup.status, SignupStatusEnum.IN),
+                eq(signup.role, SignupRoleEnum.FIELD),
                 ...(isDefined(exceptPersonId) ? [ne(signup.personId, exceptPersonId)] : [])
             ];
             const [row] = yield* db
@@ -45,7 +53,7 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
         // Seats: field players who said yes, and squad members who play without a «yes»
         const taken = Effect.fn('SeatService.taken')(function* (sessionId: SessionIdType, exceptPersonId: PersonIdType | null = null) {
             const unsigned = yield* squadService.unsigned(sessionId);
-            const seated = unsigned.filter(member => member.role === 'field' && member.personId !== exceptPersonId);
+            const seated = unsigned.filter(member => member.role === SignupRoleEnum.FIELD && member.personId !== exceptPersonId);
 
             return (yield* fieldPlayersIn(sessionId, exceptPersonId)) + seated.length;
         });
@@ -64,13 +72,15 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
                 .from(signup)
                 .innerJoin(person, eq(person.id, signup.personId))
                 .leftJoin(account, eq(account.personId, signup.personId))
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'waitlisted')))
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.WAITLISTED)))
                 .orderBy(asc(signup.updatedAt), asc(signup.id));
             const waiting = yield* isDefined(freeSeats) ? queue.limit(freeSeats) : queue;
 
             for (const entry of waiting) {
-                yield* db.update(signup).set({ status: 'in' }).where(eq(signup.id, entry.id));
-                yield* db.insert(signupEvent).values({ signupId: entry.id, fromStatus: 'waitlisted', toStatus: 'in' });
+                yield* db.update(signup).set({ status: SignupStatusEnum.IN }).where(eq(signup.id, entry.id));
+                yield* db
+                    .insert(signupEvent)
+                    .values({ signupId: entry.id, fromStatus: SignupStatusEnum.WAITLISTED, toStatus: SignupStatusEnum.IN });
             }
 
             return waiting.map(({ personId, displayName, tgUserId }): PromotedPlayerInterface => ({ personId, displayName, tgUserId }));
@@ -80,19 +90,19 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             const occupied = isDefined(capacityMax) ? yield* taken(sessionId) : 0;
             const [current] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
 
-            if (current?.status === 'open' && isDefined(capacityMax) && occupied >= capacityMax) {
-                yield* db.update(session).set({ status: 'full' }).where(eq(session.id, sessionId));
+            if (current?.status === SessionStatusEnum.OPEN && isDefined(capacityMax) && occupied >= capacityMax) {
+                yield* db.update(session).set({ status: SessionStatusEnum.FULL }).where(eq(session.id, sessionId));
             }
 
-            if (current?.status === 'full' && (!isDefined(capacityMax) || occupied < capacityMax)) {
-                yield* db.update(session).set({ status: 'open' }).where(eq(session.id, sessionId));
+            if (current?.status === SessionStatusEnum.FULL && (!isDefined(capacityMax) || occupied < capacityMax)) {
+                yield* db.update(session).set({ status: SessionStatusEnum.OPEN }).where(eq(session.id, sessionId));
             }
         });
 
         const fill = Effect.fn('SeatService.fill')(function* (sessionId: SessionIdType, capacityMax: number | null) {
             const free = isDefined(capacityMax) ? capacityMax - (yield* taken(sessionId)) : null;
             const promoted = yield* promoteWaitlisted(sessionId, free);
-            yield* gamePostService.markStale(sessionId, 'list');
+            yield* gamePostService.markStale(sessionId, GamePostKindEnum.LIST);
             yield* refreshFullness(sessionId, capacityMax);
 
             return promoted;

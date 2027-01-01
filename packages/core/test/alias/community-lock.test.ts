@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { LocaleEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, lineupEntry } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -80,7 +81,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
                 .from(lineupEntry)
                 .where(and(eq(lineupEntry.aliasId, aliasId('олег')), eq(lineupEntry.sessionId, sessionId)));
             const entryTarget = { communityId, entryId: requiredId(entry?.id), actorPersonId: null };
-            const other = yield* telegramAccountService.syncMember(communityId, { id: 249n, firstName: 'Second' }, 'active');
+            const other = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 249n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
             const target = yield* sessionService.require(communityId, sessionId);
             const firstStatements = [
                 yield* firstStatementOf(aliasLinkService.linkAlias({ ...alias, personId: account })),
@@ -97,7 +102,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
                             sessionId: target.id,
                             version: 0,
                             fingerprint: '',
-                            locale: 'uk',
+                            locale: LocaleEnum.UK,
                             actorPersonId: null,
                             approval: null,
                             privateChatId: null,

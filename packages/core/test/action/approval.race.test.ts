@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { DbService, community, pendingAction, telegramChat, telegramPoll } from '@rondo/db';
+import { type CommunityIdType, ChatPurposeEnum, MembershipStatusEnum } from '@rondo/contracts';
+import { DbService, community, pendingAction, telegramChat, telegramPoll, PendingActionStatusEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -14,8 +15,6 @@ import { TelegramAccountService } from '../../src/person/service/telegram-accoun
 import { SessionService } from '../../src/session/service/session.service.ts';
 import { proposeAs, linkGroup, LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { answerAs } from '../@generic/util/answer-as.util.ts';
-
-import type { CommunityIdType } from '@rondo/contracts';
 
 const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
@@ -45,7 +44,11 @@ const requested = Effect.fn('test.helperAndGroup')(function* (slug: string, base
     const chatId = -94_000_000 - base;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* linkGroup(communityId, { chatId });
-    const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(base), firstName: 'Helper' }, 'active');
+    const personId = yield* telegramAccountService.syncMember(
+        communityId,
+        { id: BigInt(base), firstName: 'Helper' },
+        MembershipStatusEnum.ACTIVE
+    );
     yield* accessService.grant({ communityId, personId, grantedBy: null });
 
     return { communityId, chatId, sessionId: yield* gameOf(communityId) };
@@ -107,7 +110,11 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
             const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
             const slug = `race-link-${base}`;
             const { communityId } = yield* seedCommunity(seedConfig(slug));
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(base), firstName: 'Approver' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: BigInt(base), firstName: 'Approver' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* accessService.grant({ communityId, personId, grantedBy: null });
             const ids = Array.from({ length: racers }, (_, index) => -95_000_000 - base * 10 - index);
             yield* atOnce(index =>
@@ -115,7 +122,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
                     .load({
                         slug,
                         approverTgUserId: base,
-                        chats: [{ chatId: ids[index] ?? 0, title: `Group ${index}`, purpose: 'main', weekdays: [] }]
+                        chats: [{ chatId: ids[index] ?? 0, title: `Group ${index}`, purpose: ChatPurposeEnum.MAIN, weekdays: [] }]
                     })
                     .pipe(
                         Effect.andThen(
@@ -131,7 +138,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
                     )
             );
             const linked = yield* db.select().from(telegramChat).where(eq(telegramChat.communityId, communityId));
-            const mains = linked.filter(chat => chat.purpose === 'main');
+            const mains = linked.filter(chat => Object.is(chat.purpose, 'main'));
             const [row] = yield* db.select({ since: community.liveSince }).from(community).where(eq(community.id, communityId));
             const sessionId = yield* gameOf(communityId);
             const proposals = yield* atOnce(() =>
@@ -143,7 +150,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('approvals
             const open = yield* db
                 .select()
                 .from(pendingAction)
-                .where(and(eq(pendingAction.communityId, communityId), eq(pendingAction.status, 'proposed')));
+                .where(and(eq(pendingAction.communityId, communityId), eq(pendingAction.status, PendingActionStatusEnum.PROPOSED)));
 
             expect(mains).toHaveLength(1);
             expect(row?.since).toBeInstanceOf(Date);

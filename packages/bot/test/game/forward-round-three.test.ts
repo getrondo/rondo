@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { ChatPurposeEnum } from '@rondo/contracts';
 import { linkGroup } from '@rondo/core/testing';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
@@ -18,7 +19,7 @@ const record = recordingTest(() => {
             const admin = conversation(recorder, adminNumbered(chats.admin));
             yield* admin.type('/newgame');
             yield* admin.tap('✅ Надіслати');
-            yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('📣 Надіслати ще в «Second»');
@@ -110,7 +111,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('forwards a
         record(function* ({ unknownForward, recorder }) {
             const admin = yield* unknownForward('r5-forward-topic', { main: -24_031, second: -24_032, admin: 2431 });
             recorder.failures.delete('forwardMessage');
-            yield* linkGroup(admin.communityId, { chatId: -24_032, title: 'Second', topicId: 5, purpose: 'other' });
+            yield* linkGroup(admin.communityId, { chatId: -24_032, title: 'Second', topicId: 5, purpose: ChatPurposeEnum.OTHER });
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('✅ Немає, надіслати в «Second»');

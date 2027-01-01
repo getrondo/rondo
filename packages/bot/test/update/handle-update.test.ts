@@ -1,5 +1,5 @@
 import { layer, expect } from '@effect/vitest';
-import { isNotEmptyString, isDefined } from '@rnw-community/shared';
+import { CancelReasonEnum } from '@rondo/contracts';
 import { SessionService } from '@rondo/core';
 import { proposeAs, seedCommunity, seedConfig, linkGroup, teamsActionAsOwner } from '@rondo/core/testing';
 import {
@@ -12,7 +12,8 @@ import {
     venue,
     telegramAccount,
     membership,
-    community
+    community,
+    StoredLocaleEnum
 } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
@@ -42,7 +43,7 @@ const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite:
 
 let modelCalls = 0;
 
-let place = '';
+let modelReply = 'Гра готова до підтвердження.';
 
 const model = new MockLanguageModelV4({
     doGenerate: async () => {
@@ -64,7 +65,7 @@ const model = new MockLanguageModelV4({
                       warnings: []
                   }
                 : {
-                      content: [{ type: 'text' as const, text: isNotEmptyString(place) ? place : 'Гра готова до підтвердження.' }],
+                      content: [{ type: 'text' as const, text: modelReply }],
                       finishReason: { unified: 'stop' as const, raw: 'end_turn' },
                       usage,
                       warnings: []
@@ -181,7 +182,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
                     'створи гру в пʼятницю 4 грудня о 19:30 на 14 людей і оголоси'
                 )
             );
-            const proposal = recorder.calls.find(call => call.method === 'sendMessage' && isDefined(call.payload.reply_markup));
+            const proposal = recorder.calls.find(call => call.method === 'sendMessage' && 'reply_markup' in call.payload);
             const keyboard = recorded.keyboardOf(proposal?.payload.reply_markup);
             const confirmData = keyboard[0]?.[0]?.callback_data ?? '';
 
@@ -327,7 +328,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
                     message: { ...service, venue: { title: 'Fake', address: 'x', location: { latitude: 1, longitude: 1 } } }
                 })
             );
-            place = 'Stadlau';
+            modelReply = 'Stadlau';
             yield* handleUpdate(pollOf(player, 'Понедельник, 4 мая, 19.00 Stadlau. 18 чел'));
             const beforeAdmin = recorder.calls.length;
             const callsBefore = modelCalls;
@@ -337,7 +338,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const proposal = recorder.calls.slice(beforeAdmin).find(call => call.method === 'sendMessage');
             const keyboard = recorded.keyboardOf(proposal?.payload.reply_markup);
             yield* confirm(keyboard[0]?.[0]?.callback_data ?? '');
-            place = 'Invented Arena';
+            modelReply = 'Invented Arena';
             yield* deliver(pollOf(owner, 'Вторник, 5 мая, 19.00 Aspern. 18 чел'));
             const venues = yield* db.select().from(venue).where(eq(venue.communityId, communityId));
             const games = yield* db.select().from(session).where(eq(session.communityId, communityId)).orderBy(session.localDate);
@@ -410,7 +411,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const sessionId = yield* promoteIn(chatId, communityId, venueIdByName.get('Park Field') ?? null);
             yield* confirmAction(communityId, { _tag: 'update_session', sessionId, localTime: '20:00', notify: true });
             yield* confirmAction(communityId, yield* teamsActionAsOwner({ communityId, sessionId }, null));
-            yield* confirmAction(communityId, { _tag: 'cancel_session', sessionId, reason: 'weather', notify: true });
+            yield* confirmAction(communityId, { _tag: 'cancel_session', sessionId, reason: CancelReasonEnum.WEATHER, notify: true });
             const posts = callsTo(chatId).filter(call => call.method.startsWith('send'));
 
             expect(chat?.topicId).toBe(7);
@@ -453,11 +454,11 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const db = yield* DbService;
             const chatId = -100_903;
             const { communityId } = yield* seedCommunity(seedConfig('language-fc'));
-            yield* db.update(community).set({ defaultLocale: 'ru' }).where(eq(community.id, communityId));
+            yield* db.update(community).set({ defaultLocale: StoredLocaleEnum.RU }).where(eq(community.id, communityId));
             yield* linkGroup(communityId, { chatId }, owner.id);
             yield* handleUpdate(groupUpdate(owner, chatId, { text: '/link language-fc' }));
             const sessionId = yield* promoteIn(chatId, communityId, null);
-            yield* confirmAction(communityId, { _tag: 'cancel_session', sessionId, reason: 'weather', notify: true });
+            yield* confirmAction(communityId, { _tag: 'cancel_session', sessionId, reason: CancelReasonEnum.WEATHER, notify: true });
             const texts = callsTo(chatId)
                 .filter(call => call.method === 'sendMessage')
                 .map(call => String(call.payload.text ?? call.payload.question));

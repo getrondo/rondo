@@ -9,7 +9,7 @@ import type { LocaleEnum } from '@rondo/contracts';
 export const lineupDiff = (
     before: readonly TeamPlacementInterface[],
     after: readonly TeamPlacementInterface[],
-    locale: `${LocaleEnum}`
+    locale: LocaleEnum
 ): string[] => {
     const placed = new Map(before.map(entry => [entry.personId, entry]));
     const kept = new Set(after.map(entry => entry.personId));

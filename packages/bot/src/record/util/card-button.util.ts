@@ -9,7 +9,7 @@ import type { GameViewInterface } from '@rondo/core';
 
 export const cardButton = (
     view: GameViewInterface,
-    locale: `${LocaleEnum}`,
+    locale: LocaleEnum,
     [key, ...data]: readonly [RecordKeyType, string, ...(string | number)[]]
 ): MenuButtonInterface => ({
     text: recordText(locale, key),

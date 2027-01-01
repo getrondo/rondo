@@ -79,7 +79,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('community settings compatibility', su
             const groupSettingsService = yield* GroupSettingsService;
             const communityService = yield* CommunityService;
             const db = yield* DbService;
-            const { communityId } = yield* seedCommunity(ingest);
+            const config = yield* Schema.decodeUnknownEffect(CommunitySettingsSchema.fields.ingest.schema)(ingest);
+            const { communityId } = yield* seedCommunity(config);
             const game = {
                 localDate: '2026-02-01',
                 localTime: '15:30',

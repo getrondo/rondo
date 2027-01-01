@@ -5,7 +5,7 @@ import type { LocaleEnum } from '@rondo/contracts';
 
 type Destination = Pick<PlannedDeliveryType, 'chatId' | 'title'>;
 
-export const whereOf = (locale: `${LocaleEnum}`, deliveries: readonly Destination[], form: 'to' | 'at'): string =>
+export const whereOf = (locale: LocaleEnum, deliveries: readonly Destination[], form: 'to' | 'at'): string =>
     deliveries
         .map(delivery =>
             delivery.chatId > 0n

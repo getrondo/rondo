@@ -25,7 +25,7 @@ The id test in `packages/contracts/test/@generic/ids.test.ts` uses conditional t
 | `eslint/block-scoped-var` | 0 | All var declarations are banned. |
 | `typescript/ban-types` | 0 | Covered by the narrower empty-object, wrapper-object and unsafe-function rules. |
 | `unicorn/no-array-callback-reference` | 33 | Library combinators also use methods named map and filter. |
-| `unicorn/no-useless-switch-case` | 0 | Explicit cases preserve exhaustiveness when defaults share a branch. |
+| `unicorn/no-useless-switch-case` | 0 | Closed sets name each case and end in `satisfies never`, or use a complete `Record`. Open text keeps a fallback for unknown values. |
 | `oxc/no-map-spread` | 2 | Object spread preserves immutability when mapping rows. |
 | `react/react-in-jsx-scope` | 130 | Next uses the automatic JSX runtime. |
 | `import/no-default-export` | 8 | Framework entries, configs and the plugin loader require defaults. |
@@ -47,6 +47,6 @@ All 103 rules in the installed `@effect/tsgo` 0.79.0 strict preset and 28 additi
 
 Browser storage failures become `None` through `Option.liftThrowable`. A failed request body read raises `RequestReadError`. Malformed JSON still follows the endpoint’s normal input validation.
 
-The base uses bundler resolution. The plugin uses NodeNext now. ESNext.Iterator covers the existing iterator methods on the pinned runtime. String enums require erasableSyntaxOnly to stay off. Static environment access in framework configuration requires noPropertyAccessFromIndexSignature to stay off. Keep the existing Node 26.13.0 pin and TypeScript 6 alias during the migration.
+The base uses bundler resolution. The plugin uses NodeNext now. ESNext.Iterator covers the existing iterator methods on the pinned runtime. Drizzle and Effect Schema use string enum members directly, so `erasableSyntaxOnly` stays off. Static environment access in framework configuration requires noPropertyAccessFromIndexSignature to stay off. Keep the existing Node 26.13.0 pin and TypeScript 6 alias during the migration.
 
 The shared plugin’s source and fixtures retain upstream formatting. Rondo’s registry and local rules use the repository formatter. Local checks for service IDs, span names, imperative code, runners, shared guards and Telegram writes remain because the standard and Effect rules do not cover those scopes fully. In particular, running an effect from an ordinary service function or throwing outside a generator would escape the narrower Effect diagnostics.

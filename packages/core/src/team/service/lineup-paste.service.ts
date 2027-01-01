@@ -1,4 +1,12 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    AliasResolutionEnum,
+    SignupStatusEnum,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType,
+    type PasteSchema
+} from '@rondo/contracts';
 import { DbService, membership, person, personAlias, signup, telegramAccount } from '@rondo/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -14,7 +22,6 @@ import { SignupService } from '../../signup/service/signup.service.ts';
 import { isSameName } from '../util/is-same-name.util.ts';
 
 import type { RosterChangeInterface } from '../../signup/interface/roster-change.interface.ts';
-import type { SessionIdType, CommunityIdType, PersonIdType, PasteSchema } from '@rondo/contracts';
 
 const keyword = /склад|состав/iu;
 
@@ -62,12 +69,21 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             const aliases = yield* db
                 .select({ personId: personAlias.personId, aliasNorm: personAlias.aliasNorm })
                 .from(personAlias)
-                .where(and(eq(personAlias.communityId, communityId), inArray(personAlias.resolution, ['confirmed', 'vote', 'suggested'])));
+                .where(
+                    and(
+                        eq(personAlias.communityId, communityId),
+                        inArray(personAlias.resolution, [
+                            AliasResolutionEnum.CONFIRMED,
+                            AliasResolutionEnum.VOTE,
+                            AliasResolutionEnum.SUGGESTED
+                        ])
+                    )
+                );
             const playing = yield* db
                 .select({ personId: signup.personId, name: person.displayName })
                 .from(signup)
                 .innerJoin(person, eq(person.id, signup.personId))
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'in')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.IN)));
 
             return { people, aliases, playing };
         });
@@ -151,10 +167,10 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             const missing = Math.max(0, wanted - existing.length);
             const created = missing > 0 ? yield* signupService.addGuests(change, { hostPersonId: host, count: missing, name: null }) : [];
 
-            return [...existing.map(row => row.personId), ...created.filter(row => row.status === 'in').map(row => row.personId)].slice(
-                0,
-                wanted
-            );
+            return [
+                ...existing.map(row => row.personId),
+                ...created.filter(row => row.status === SignupStatusEnum.IN).map(row => row.personId)
+            ].slice(0, wanted);
         });
 
         const apply = Effect.fn('LineupPasteService.apply')(function* (
@@ -200,7 +216,7 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
                         placed.push(...fresh(guests, index));
                     } else if (addUnknown) {
                         const [guest] = yield* signupService.addGuests(change, { hostPersonId: null, count: 1, name: member.name });
-                        placed.push(...fresh(guest?.status === 'in' ? [guest.personId] : [], index));
+                        placed.push(...fresh(guest?.status === SignupStatusEnum.IN ? [guest.personId] : [], index));
                     }
 
                     if (member.isGk && isDefined(member.personId) && !isDefined(earlier)) {

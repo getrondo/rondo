@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { DbService, gamePost, messageRef } from '@rondo/db';
+import { DbService, gamePost, messageRef, GamePostKindEnum, LineupDeliveryStatusEnum, MessagePurposeEnum } from '@rondo/db';
 import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -22,15 +22,13 @@ import type { ApprovalType } from '../type/approval.type.ts';
 import type { PostStateType } from '../type/post-state.type.ts';
 import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
-type Kind = (typeof gamePost.$inferSelect)['kind'];
-
 interface Rendered {
     readonly communityId: CommunityIdType;
     readonly content: { readonly html: string; readonly keyboard: readonly (readonly ChatButtonType[])[] };
     readonly refreshAt: Date | null;
 }
 
-const postKey = (sessionId: SessionIdType, kind: Kind) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
+const postKey = (sessionId: SessionIdType, kind: GamePostKindEnum) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
 
 const mostEdits = 10;
 
@@ -54,7 +52,10 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
         const db = yield* DbService;
         const chatService = yield* ChatService;
 
-        const rowOf = Effect.fn('PostDeliveryService.rowOf')(function* (sessionId: SessionIdType, kind: Kind = 'record') {
+        const rowOf = Effect.fn('PostDeliveryService.rowOf')(function* (
+            sessionId: SessionIdType,
+            kind: GamePostKindEnum = GamePostKindEnum.RECORD
+        ) {
             const [row] = yield* db.select().from(gamePost).where(postKey(sessionId, kind));
 
             return row;
@@ -64,23 +65,23 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
         const adopt = Effect.fn('PostDeliveryService.adopt')(function* (sessionId: SessionIdType, chatId: bigint, messageId: number) {
             yield* db
                 .update(gamePost)
-                .set({ status: 'sent', messageId, shown: null })
+                .set({ status: LineupDeliveryStatusEnum.SENT, messageId, shown: null })
                 .where(
                     and(
-                        postKey(sessionId, 'record'),
+                        postKey(sessionId, GamePostKindEnum.RECORD),
                         eq(gamePost.chatId, chatId),
                         isNull(gamePost.messageId),
-                        inArray(gamePost.status, ['uncertain', 'claimed'])
+                        inArray(gamePost.status, [LineupDeliveryStatusEnum.UNCERTAIN, LineupDeliveryStatusEnum.CLAIMED])
                     )
                 );
         });
 
         const posts = <Failure, Requirements>(
-            kind: Kind,
+            kind: GamePostKindEnum,
             render: (sessionId: SessionIdType, now: Date) => Effect.Effect<Rendered, Failure, Requirements>
         ) => {
             // Votes come in bursts, and Telegram limits how often a bot writes to a group
-            const spacingMs = kind === 'list' ? 3000 : 0;
+            const spacingMs = kind === GamePostKindEnum.LIST ? 3000 : 0;
 
             const confirmPost = Effect.fn('PostDeliveryService.confirmPost')(function* (
                 sessionId: SessionIdType,
@@ -120,7 +121,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                     .where(
                         and(
                             key,
-                            eq(gamePost.status, 'sent'),
+                            eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
                             or(isNull(gamePost.shown), lte(gamePost.refreshAt, now)),
                             or(isNull(gamePost.editingAt), lte(gamePost.editingAt, addMillis(now, -requestLeaseMs)))
                         )
@@ -160,7 +161,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                     return !(yield* confirmPost(sessionId, sent, { now: editedAt, nextEditAt: addMillis(editedAt, spacingMs) }));
                 }
 
-                const gone = notFound.test(refused.description) ? { messageId: null, status: 'refused' as const } : {};
+                const gone = notFound.test(refused.description) ? { messageId: null, status: LineupDeliveryStatusEnum.REFUSED } : {};
                 const nextEditAt = addMillis(editedAt, Math.max(spacingMs, (refused.retryAfterSeconds ?? 0) * 1000));
                 yield* db
                     .update(gamePost)
@@ -182,11 +183,16 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
             const claimPost = Effect.fn('PostDeliveryService.claimPost')(function* ({ sessionId, target, isAgain, now }: Publication) {
                 const row = yield* rowOf(sessionId, kind);
                 const state = postStateOf(row, now);
-                if (state === 'sent' || state === 'busy' || (state === 'uncertain' && !isAgain) || (kind === 'list' && isDefined(row))) {
+                if (
+                    state === LineupDeliveryStatusEnum.SENT ||
+                    state === 'busy' ||
+                    (state === LineupDeliveryStatusEnum.UNCERTAIN && !isAgain) ||
+                    (kind === GamePostKindEnum.LIST && isDefined(row))
+                ) {
                     return { state, isClaimed: false };
                 }
                 const claim = {
-                    status: 'claimed' as const,
+                    status: LineupDeliveryStatusEnum.CLAIMED,
                     chatId: target.chatId,
                     topicId: target.topicId,
                     messageId: null,
@@ -210,7 +216,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                 }
 
                 const key = postKey(sessionId, kind);
-                const saveFailure = (status: 'uncertain' | 'refused') =>
+                const saveFailure = (status: LineupDeliveryStatusEnum.UNCERTAIN | LineupDeliveryStatusEnum.REFUSED) =>
                     db
                         .update(gamePost)
                         .set({ status })
@@ -225,14 +231,17 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                         Effect.tap(({ messageId }) =>
                             db.transaction(() =>
                                 Effect.gen(function* () {
-                                    yield* db.update(gamePost).set({ status: 'sent', messageId, editingAt: now }).where(key);
-                                    if (kind === 'list') {
+                                    yield* db
+                                        .update(gamePost)
+                                        .set({ status: LineupDeliveryStatusEnum.SENT, messageId, editingAt: now })
+                                        .where(key);
+                                    if (kind === GamePostKindEnum.LIST) {
                                         yield* db
                                             .insert(messageRef)
                                             .values({
                                                 chatId: target.chatId,
                                                 messageId,
-                                                purpose: 'game_card',
+                                                purpose: MessagePurposeEnum.GAME_CARD,
                                                 entityType: 'session',
                                                 entityId: sessionId
                                             })
@@ -241,18 +250,18 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                                 })
                             )
                         ),
-                        Effect.as<PostStateType>('sent'),
+                        Effect.as<PostStateType>(LineupDeliveryStatusEnum.SENT),
                         Effect.catchTag('TelegramApiError', error =>
                             error.isUncertain
                                 ? Effect.logWarning('[post] delivery uncertain', causeCodes(error)).pipe(
-                                      Effect.andThen(saveFailure('uncertain')),
+                                      Effect.andThen(saveFailure(LineupDeliveryStatusEnum.UNCERTAIN)),
                                       Effect.andThen(rowOf(sessionId, kind)),
                                       Effect.map(row => postStateOf(row, now))
                                   )
-                                : saveFailure('refused').pipe(Effect.andThen(Effect.fail(error)))
+                                : saveFailure(LineupDeliveryStatusEnum.REFUSED).pipe(Effect.andThen(Effect.fail(error)))
                         ),
-                        Effect.tapErrorTag('ActionFailedError', () => saveFailure('refused')),
-                        Effect.onInterrupt(() => saveFailure('uncertain').pipe(Effect.orDie))
+                        Effect.tapErrorTag('ActionFailedError', () => saveFailure(LineupDeliveryStatusEnum.REFUSED)),
+                        Effect.onInterrupt(() => saveFailure(LineupDeliveryStatusEnum.UNCERTAIN).pipe(Effect.orDie))
                     );
 
                 const confirmedAt = yield* DateTime.nowAsDate;
@@ -265,10 +274,12 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                             .pipe(Effect.orDie)
                     )
                 );
-                if (outcome === 'sent' && !(yield* confirm)) {
+                if (outcome === LineupDeliveryStatusEnum.SENT && !(yield* confirm)) {
                     const lists = yield* ChangedLists;
                     // The approver's tap does not wait for a burst of votes
-                    yield* kind === 'list' && isDefined(lists) ? Effect.sync(() => lists.add(sessionId)) : refreshPost(sessionId);
+                    yield* kind === GamePostKindEnum.LIST && isDefined(lists)
+                        ? Effect.sync(() => lists.add(sessionId))
+                        : refreshPost(sessionId);
                 }
 
                 return outcome;

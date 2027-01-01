@@ -1,10 +1,10 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type CommunityIdType, DraftSchema, type MembershipStatusEnum, type LocaleEnum, AwaitingEnum } from '@rondo/contracts';
+import { type CommunityIdType, DraftSchema, AwaitingEnum, type LocaleEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { GroupSettingsService, CommunityService, GroupService, TelegramAccountService } from '@rondo/core';
 import {
+    escapeHtml,
     type TelegramUpdateType,
     type ChatMemberType,
-    escapeHtml,
     type MessageType,
     type ChatMemberUpdatedType,
     type UserType
@@ -34,24 +34,26 @@ const chatOf = (update: TelegramUpdateType) => {
 
 const decodeDraft = Schema.decodeUnknownOption(DraftSchema.cases.topic);
 
-const presenceOf = (member: ChatMemberType): `${MembershipStatusEnum}` => {
+const presenceOf = (member: ChatMemberType): MembershipStatusEnum => {
     if (member.status === 'kicked') {
-        return 'removed';
+        return MembershipStatusEnum.REMOVED;
     }
 
-    return member.status === 'left' || (member.status === 'restricted' && member.is_member !== true) ? 'left' : 'active';
+    return member.status === 'left' || (member.status === 'restricted' && member.is_member !== true)
+        ? MembershipStatusEnum.LEFT
+        : MembershipStatusEnum.ACTIVE;
 };
 
-const isPresent = (member: ChatMemberType | undefined): boolean => isDefined(member) && presenceOf(member) === 'active';
+const isPresent = (member: ChatMemberType | undefined): boolean => isDefined(member) && presenceOf(member) === MembershipStatusEnum.ACTIVE;
 
-const rightsMissing = (locale: `${LocaleEnum}`, member: ChatMemberType): string[] => [
+const rightsMissing = (locale: LocaleEnum, member: ChatMemberType): string[] => [
     ...(member.status === 'restricted' && (member.can_send_messages !== true || member.can_send_polls !== true)
         ? [menuText(locale, 'rightSend')]
         : []),
     ...(member.status !== 'administrator' || member.can_pin_messages !== true ? [menuText(locale, 'rightPin')] : [])
 ];
 
-const withRights = (locale: `${LocaleEnum}`, member: ChatMemberType, title: string): string[] => {
+const withRights = (locale: LocaleEnum, member: ChatMemberType, title: string): string[] => {
     const rights = rightsMissing(locale, member);
 
     return isNotEmptyArray(rights) ? [menuText(locale, 'groupRights', { title: escapeHtml(title), rights: rights.join(', ') })] : [];
@@ -185,7 +187,7 @@ export class MembershipService extends Context.Service<MembershipService>()('@ro
         const syncGroupUsers = Effect.fn('MembershipService.syncGroupUsers')(function* (
             communityId: CommunityIdType,
             users: readonly UserType[],
-            presence: 'active' | 'left'
+            presence: MembershipStatusEnum.ACTIVE | MembershipStatusEnum.LEFT
         ) {
             yield* Effect.all(
                 Array.from(

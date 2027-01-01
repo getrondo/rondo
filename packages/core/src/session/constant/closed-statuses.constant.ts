@@ -1,3 +1,3 @@
-import type { SessionStatusEnum } from '@rondo/contracts';
+import { SessionStatusEnum } from '@rondo/contracts';
 
-export const closedStatuses = ['played', 'cancelled', 'moved'] as const satisfies readonly `${SessionStatusEnum}`[];
+export const closedStatuses = [SessionStatusEnum.PLAYED, SessionStatusEnum.CANCELLED, SessionStatusEnum.MOVED] as const;

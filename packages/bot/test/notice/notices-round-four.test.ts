@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { ChatPurposeEnum } from '@rondo/contracts';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, telegramChat } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
@@ -64,7 +65,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('notice aud
             const admin = conversation(recorder, adminNumbered(2912));
             yield* admin.type('/newgame');
             yield* admin.tap('✅ Надіслати опитування мені');
-            yield* linkGroup(communityId, { chatId: -29_102, title: 'Copies', topicId: 4, purpose: 'other' }, 2912);
+            yield* linkGroup(communityId, { chatId: -29_102, title: 'Copies', topicId: 4, purpose: ChatPurposeEnum.OTHER }, 2912);
             yield* deliver({
                 message: {
                     message_id: 77,

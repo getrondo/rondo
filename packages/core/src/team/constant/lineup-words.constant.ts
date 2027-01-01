@@ -2,7 +2,7 @@ import type { LocaleEnum } from '@rondo/contracts';
 
 export const lineupWords: Readonly<
     Record<
-        `${LocaleEnum}`,
+        LocaleEnum,
         {
             readonly title: string;
             readonly updated: string;

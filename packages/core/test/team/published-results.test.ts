@@ -1,17 +1,25 @@
 import { expect, layer } from '@effect/vitest';
-import { requireStored, DbService, attendance, lineupDelivery, ratingEvent, signup, team, teamDraft, teamMember } from '@rondo/db';
+import { LocaleEnum, RecordSourceEnum, SignupStatusEnum } from '@rondo/contracts';
+import {
+    requireStored,
+    DbService,
+    attendance,
+    lineupDelivery,
+    ratingEvent,
+    signup,
+    team,
+    teamDraft,
+    teamMember,
+    AttendanceOutcomeEnum,
+    RatingModelEnum
+} from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { and, desc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { addMillis } from '../../src/@generic/util/add-millis.util.ts';
-import { ResultService } from '../../src/record/service/result.service.ts';
-import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts';
-import { LineupPublishService } from '../../src/team/service/lineup-publish.service.ts';
-import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
-import { setColour } from '../../src/team/util/set-colour.util.ts';
+import { addMillis, ResultService, LineupPlanService, LineupPublishService, TeamDraftService, setColour } from '../../src/index.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { planForGroups } from '../@generic/util/plan-for-groups.util.ts';
@@ -87,7 +95,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team published results', it => {
             yield* db.insert(ratingEvent).values({
                 personId: latest.personId,
                 activityId: latest.activityId,
-                model: 'openskill_pl',
+                model: RatingModelEnum.OPENSKILL_PL,
                 sessionId: later.sessionId,
                 muBefore: 25,
                 muAfter: 26,
@@ -117,8 +125,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team published results', it => {
             yield* db.insert(attendance).values({
                 sessionId: game.sessionId,
                 personId: yield* requireStored(missing?.personId),
-                outcome: 'no_show',
-                source: 'manual'
+                outcome: AttendanceOutcomeEnum.NO_SHOW,
+                source: RecordSourceEnum.MANUAL
             });
             yield* resultService.record({ ...game, winner: 1, actorPersonId: null, now: evening });
             const rated = yield* db.select().from(ratingEvent).where(eq(ratingEvent.sessionId, game.sessionId));
@@ -139,7 +147,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team published results', it => {
             blocked.set(-8011, refusal('sendMessage', 'Bad Request: not enough rights'));
             const input = {
                 ...game,
-                locale: 'uk' as const,
+                locale: LocaleEnum.UK,
                 actorPersonId: null,
                 approval: ownerApproval,
                 privateChatId: null,
@@ -221,9 +229,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('team published results', it => {
             const missing = yield* requireStored(row.state.teams[1]?.[1]);
             yield* db
                 .update(signup)
-                .set({ status: 'out' })
+                .set({ status: SignupStatusEnum.OUT })
                 .where(and(eq(signup.sessionId, game.sessionId), eq(signup.personId, out)));
-            yield* db.insert(attendance).values({ sessionId: game.sessionId, personId: missing, outcome: 'no_show', source: 'manual' });
+            yield* db.insert(attendance).values({
+                sessionId: game.sessionId,
+                personId: missing,
+                outcome: AttendanceOutcomeEnum.NO_SHOW,
+                source: RecordSourceEnum.MANUAL
+            });
             yield* resultService.record({ ...game, winner: 1, actorPersonId: null, now: afterKickoff });
             const rated = yield* db
                 .select({ personId: ratingEvent.personId })

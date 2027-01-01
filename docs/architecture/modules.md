@@ -13,7 +13,7 @@ The target of the move in epic #125. Layout rules, kinds and names are in the ro
 7. **Kinds added to the list:** `table` (one Drizzle table; Postgres schemas and enums are `constant`), `screen` (one bot screen or page body), `store` (browser state), `endpoint`, `group` and `api` (contracts), `script` stays an entry folder. The PR that first needs a kind adds it to `AGENTS.md` and the lint setting.
 8. **Every file with one export, except** contracts of one tagged union: `ActionSchema` and `EntryBodySchema` keep their unexported members beside them.
 9. **The order of enum values is stored in Postgres.** Each enum stays on its `pgSchema` object, `scheduling.enum('session_status', SessionStatusEnum)`, which accepts a TypeScript enum. The standalone `pgEnum` would lose the schema. The proof after each move is that `bun run db:generate` writes nothing, which CI already checks.
-10. **An app enum may be smaller than the stored one.** `LocaleEnum` is `uk` and `ru`, the languages with texts. `packages/db` keeps its own stored set (`uk, ru, en, de`). The same holds for chat purpose and the other subsets.
+10. **An app enum may be smaller than the stored one.** `LocaleEnum` is `uk` and `ru`, the languages with texts. `packages/db` keeps its own stored set (`uk, ru, en, de`). A schema that accepts only some members uses `Schema.Literals` with that subset, for example `ChatPurposeEnum.MAIN` and `ChatPurposeEnum.OTHER` in group files.
 
 ## Order of the work
 
@@ -30,10 +30,10 @@ One pull request each. Each one also updates the callers and the runtime that co
 | 10 | `packages/assistant` | Checked tool inputs, typed errors, cancelled tool calls |
 | 11 | `packages/bot` | One load per tap in the teams editor |
 | 12 | `apps/web-app` | Typed client, first tests for routes and the offline store |
-| 13 | Branded ids, then enum members | Swapped ids no longer compile. Enum members follow separately |
+| 13 | Branded ids and enum members (done) | Swapped ids and raw strings passed as enum members no longer compile |
 
 - **First move, then change.** The first commits only move files and change imports. Behaviour changes follow in their own commits, each with a test. SQL, stored values, callback data and links stay byte-identical.
-- **Enum members follow branded ids.** Until then an enum column carries `` .$type<`${NameEnum}`>() ``, which accepts the old literals and the new members, and lists of values come from the contract enum.
+- **Enum members follow branded ids.** Drizzle columns use the schema enum directly. Decode external codes at the boundary with `Schema.Enum` and keep members in comparisons, writes, parameters and records. Keep literal tags on discriminated unions. Tests assert stored and sent values as text.
 - **Step 12 changes the Vercel root folder**, which previews and production share. No other pull request is open during the step. The setting changes just before its preview runs, and the release follows right after the merge, before step 13. Rolling back means the old folder setting and the previous deployment. The runbook gets both.
 
 ## packages/contracts
@@ -45,9 +45,9 @@ Use the type derived from the schema, such as `PersonIdType` from `typeof Person
 | Module | Shapes | Boundary |
 | --- | --- | --- |
 | `@generic` | `LocaleEnum` with `resolveLocale`, `CalendarDateSchema`, `ClockTimeSchema` | all |
-| `person` | `PersonIdSchema`, `AliasIdSchema`, `MiniAppUserSchema`, membership and alias enums | database, tools, launch data |
-| `community` | `CommunityIdSchema`, `ActivityIdSchema`, `CommunitySettingsSchema` with the parts `ingest`, `groups`, `teams`, `poll`, `GroupsFileSchema` | `org.community.settings`, operator files |
-| `session` | `SessionIdSchema`, `SignupIdSchema`, `SessionStatusEnum`, `CancelReasonEnum`, `SportEnum`, `SignupStatusEnum`, `SignupRoleEnum`, `DrawRuleEnum`, `PollChoiceEnum`, `PollOptionsSchema` | database, tools, `comms.telegram_poll.options` |
+| `person` | `PersonIdSchema`, `AliasIdSchema`, `MiniAppUserSchema`, `RecordSourceEnum`, `RankingEnum`, membership and alias enums | database, tools, launch data |
+| `community` | `CommunityIdSchema`, `ActivityIdSchema`, `ChatPurposeEnum`, `CommunitySettingsSchema` with the parts `ingest`, `groups`, `teams`, `poll`, `GroupsFileSchema` | `org.community.settings`, operator files |
+| `session` | `SessionIdSchema`, `SignupIdSchema`, `SessionStatusEnum`, `CancelReasonEnum`, `SportEnum`, `SignupStatusEnum`, `SignupRoleEnum`, `DrawRuleEnum`, `PollChoiceEnum`, `VoteChoiceEnum`, `PollOptionsSchema` | database, tools, `comms.telegram_poll.options` |
 | `venue` | `VenueIdSchema`, `VenueKindEnum`, `VenueDetailsSchema` | database, tools |
 | `action` | `ActionSchema`, `ClosesSchema`, `ActionResultSchema`, `ActionFailureSchema` | `comms.pending_action`, HTTP refusals |
 | `team` | `DraftStateSchema`, `PasteSchema`, `BadgeColourEnum` | `play.team_draft.state` |

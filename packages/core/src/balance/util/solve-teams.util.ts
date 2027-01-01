@@ -2,6 +2,7 @@ import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
 
 import { baseWeights } from '../constant/base-weights.constant.ts';
 import { tierStep } from '../constant/tier-step.constant.ts';
+import { ProposalReasonEnum } from '../enum/proposal-reason.enum.ts';
 
 import { buildModel } from './build-model.util.ts';
 import { emptyState } from './empty-state.util.ts';
@@ -17,11 +18,10 @@ import type { SolverInputInterface } from '../interface/solver-input.interface.t
 import type { SolverModelInterface } from '../interface/solver-model.interface.ts';
 import type { SolverStateInterface } from '../interface/solver-state.interface.ts';
 import type { WeightsInterface } from '../interface/weights.interface.ts';
-import type { ProposalReasonType } from '../type/proposal-reason.type.ts';
 import type { PersonIdType } from '@rondo/contracts';
 
 interface Plan {
-    readonly reason: ProposalReasonType;
+    readonly reason: ProposalReasonEnum;
     readonly weights: WeightsInterface;
     readonly isDiverse: boolean;
 }
@@ -183,23 +183,27 @@ const solveOnce = (model: SolverModelInterface, seed: number): SolverStateInterf
 
 const plansFor = (input: SolverInputInterface): Plan[] => {
     const hasLevels = new Set(input.players.map(player => player.strength)).size > 1;
-    const usual = { reason: 'usual', weights: { ...baseWeights, habit: 30, diversity: 40 }, isDiverse: true } as const;
-    const fresh = { reason: 'fresh', weights: { ...baseWeights, habit: 0, variety: 30, diversity: 40 }, isDiverse: true } as const;
+    const usual = { reason: ProposalReasonEnum.USUAL, weights: { ...baseWeights, habit: 30, diversity: 40 }, isDiverse: true } as const;
+    const fresh = {
+        reason: ProposalReasonEnum.FRESH,
+        weights: { ...baseWeights, habit: 0, variety: 30, diversity: 40 },
+        isDiverse: true
+    } as const;
 
     if (isDefined(input.anchor)) {
-        return [{ reason: 'fewest', weights: baseWeights, isDiverse: false }];
+        return [{ reason: ProposalReasonEnum.FEWEST, weights: baseWeights, isDiverse: false }];
     }
 
     return hasLevels
-        ? [{ reason: 'balanced', weights: baseWeights, isDiverse: false }, usual, fresh]
+        ? [{ reason: ProposalReasonEnum.BALANCED, weights: baseWeights, isDiverse: false }, usual, fresh]
         : [
-              { reason: 'usual', weights: { ...baseWeights, variety: 0 }, isDiverse: false },
+              { reason: ProposalReasonEnum.USUAL, weights: { ...baseWeights, variety: 0 }, isDiverse: false },
               fresh,
               { ...fresh, weights: { ...fresh.weights, diversity: 80 } }
           ];
 };
 
-const proposalOf = (solved: SolverStateInterface, input: SolverInputInterface, reason: ProposalReasonType): ProposalInterface => {
+const proposalOf = (solved: SolverStateInterface, input: SolverInputInterface, reason: ProposalReasonEnum): ProposalInterface => {
     const { model } = solved;
     const { state, unresolved } = repairState(solved);
     const order = new Map(input.players.map((player, index) => [player.id, index]));

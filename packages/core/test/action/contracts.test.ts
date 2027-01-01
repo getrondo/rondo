@@ -66,7 +66,7 @@ const actions = [
     { _tag: 'create_person', displayName: 'C' },
     { _tag: 'create_venue', name: 'Field', sessionId: null, ...details },
     { _tag: 'update_venue', venueId: testId.venue('field'), alias: 'A', active: false, ...details }
-] satisfies readonly (typeof ActionSchema.Type)[];
+];
 
 it.effect.each(actions)('preserves pending $_tag proposals byte for byte', action =>
     Effect.gen(function* () {

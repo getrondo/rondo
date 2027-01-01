@@ -1,4 +1,12 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    AliasKindEnum,
+    AliasLinkStatusEnum,
+    AliasResolutionEnum,
+    type AliasIdType,
+    type CommunityIdType,
+    type PersonIdType
+} from '@rondo/contracts';
 import { DbService, personAlias, aliasLink, community, gameEntry, person, telegramAccount } from '@rondo/db';
 import { and, eq, inArray, ne, isNotNull, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
@@ -13,8 +21,6 @@ import { GamePostService } from '../../post/service/game-post.service.ts';
 
 import { AliasDecisionService } from './alias-decision.service.ts';
 import { PersonService } from './person.service.ts';
-
-import type { AliasIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 interface MergeInput {
     readonly communityId: CommunityIdType;
@@ -45,12 +51,12 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
         ) {
             const confirmed = yield* db
                 .update(personAlias)
-                .set({ resolution: 'confirmed' })
-                .where(and(inArray(personAlias.id, [...aliasIds]), ne(personAlias.kind, 'placeholder')))
+                .set({ resolution: AliasResolutionEnum.CONFIRMED })
+                .where(and(inArray(personAlias.id, [...aliasIds]), ne(personAlias.kind, AliasKindEnum.PLACEHOLDER)))
                 .returning();
 
             for (const alias of confirmed) {
-                yield* aliasDecisionService.record({ alias, personId: intoPersonId, status: 'approved', actorPersonId });
+                yield* aliasDecisionService.record({ alias, personId: intoPersonId, status: AliasLinkStatusEnum.APPROVED, actorPersonId });
             }
 
             yield* db
@@ -61,7 +67,7 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
                         eq(personAlias.communityId, communityId),
                         eq(personAlias.personId, intoPersonId),
                         eq(personAlias.guestPersonId, intoPersonId),
-                        inArray(personAlias.resolution, ['confirmed', 'vote'])
+                        inArray(personAlias.resolution, [AliasResolutionEnum.CONFIRMED, AliasResolutionEnum.VOTE])
                     )
                 );
         });
@@ -91,7 +97,7 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
                                     confirmed.map(({ id }) => id)
                                 ),
                                 inArray(aliasLink.personId, people),
-                                eq(aliasLink.status, 'rejected')
+                                eq(aliasLink.status, AliasLinkStatusEnum.REJECTED)
                             )
                         );
 

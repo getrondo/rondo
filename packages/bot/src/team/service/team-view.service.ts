@@ -1,5 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, AwaitingEnum, type DraftSchema } from '@rondo/contracts';
+import { type SessionIdType, type DraftSchema, AwaitingEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
     TelegramAccountService,
     LineupPlanService,
@@ -62,7 +62,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             const { sessionId } = loaded.row;
             const roster = yield* seatService.roster(sessionId);
             // Poll votes can change seats without changing the draft version. Posted squads also include unsigned players.
-            const seated = roster.filter(entry => entry.status === 'in');
+            const seated = roster.filter(entry => entry.status === SignupStatusEnum.IN);
             const { seats } = loaded.inputs;
             const changed = seated.length !== seats.size || seated.some(entry => seats.get(entry.personId) !== entry.role);
             let opened = loaded;

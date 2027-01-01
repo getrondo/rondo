@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, messageRef, session, telegramChat, pollForward, telegramPoll } from '@rondo/db';
+import { DbService, messageRef, session, telegramChat, pollForward, telegramPoll, MessagePurposeEnum } from '@rondo/db';
 import { and, eq, isNull, asc, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -30,7 +30,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
                 .from(messageRef)
                 .innerJoin(session, eq(session.id, messageRef.entityId))
                 .leftJoin(telegramChat, and(eq(telegramChat.chatId, messageRef.chatId), eq(telegramChat.communityId, session.communityId)))
-                .where(and(eq(messageRef.entityId, sessionId), eq(messageRef.purpose, 'poll')))
+                .where(and(eq(messageRef.entityId, sessionId), eq(messageRef.purpose, MessagePurposeEnum.POLL)))
                 .orderBy(asc(messageRef.createdAt), asc(messageRef.messageId));
         });
 
@@ -82,7 +82,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
                     .values({
                         chatId: input.chatId,
                         messageId: input.messageId,
-                        purpose: 'poll',
+                        purpose: MessagePurposeEnum.POLL,
                         entityType: 'session',
                         entityId: poll.sessionId
                     })
@@ -208,7 +208,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
             yield* db.update(pollForward).set({ messageId }).where(claim);
             yield* db
                 .insert(messageRef)
-                .values({ chatId: target.chatId, messageId, purpose: 'poll', entityType: 'session', entityId: sessionId })
+                .values({ chatId: target.chatId, messageId, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId })
                 .onConflictDoNothing();
             yield* chatService
                 .write({ target, approval, content: { _tag: 'pin', messageId } })

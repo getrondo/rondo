@@ -1,7 +1,7 @@
 import type { LocaleEnum } from '@rondo/contracts';
 import type { BotCommand } from 'grammy/types';
 
-export const adminCommands: Readonly<Record<`${LocaleEnum}`, readonly BotCommand[]>> = {
+export const adminCommands: Readonly<Record<LocaleEnum, readonly BotCommand[]>> = {
     uk: [
         { command: 'newgame', description: 'Нова гра' },
         { command: 'games', description: 'Ігри' },

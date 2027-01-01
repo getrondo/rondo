@@ -5,6 +5,6 @@ import type { DraftSchema, LocaleEnum } from '@rondo/contracts';
 export interface KeyboardInputInterface {
     readonly draft: typeof DraftSchema.cases.new.Type;
     readonly data: NewGameDataInterface;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly button: NewGameButtonType;
 }

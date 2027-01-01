@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { BadgeColourEnum, MembershipStatusEnum, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, auditLog, session, signup, team, teamColor, teamDraft, teamMember } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -7,15 +8,17 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
-import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
-import { TeamInputService } from '../../src/team/service/team-input.service.ts';
-import { TeamPreferenceService } from '../../src/team/service/team-preference.service.ts';
-import { nextVariant } from '../../src/team/util/next-variant.util.ts';
-import { rebalanced } from '../../src/team/util/rebalanced.util.ts';
-import { setColour } from '../../src/team/util/set-colour.util.ts';
-import { toggleLock } from '../../src/team/util/toggle-lock.util.ts';
-import { undo } from '../../src/team/util/undo.util.ts';
+import {
+    TelegramAccountService,
+    TeamDraftService,
+    TeamInputService,
+    TeamPreferenceService,
+    nextVariant,
+    rebalanced,
+    setColour,
+    toggleLock,
+    undo
+} from '../../src/index.ts';
 import { CoreTestLayer, teamsActionAsOwner } from '../../src/testing.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
@@ -30,7 +33,7 @@ const pastGame = Effect.fn('test.pastGame')(function* (sessionId: typeof session
             activityId: requiredId(game?.activityId),
             localDate,
             startsAt: DateTime.toDate(DateTime.makeUnsafe(`${localDate}T18:00:00Z`)),
-            status: 'played'
+            status: SessionStatusEnum.PLAYED
         })
         .returning({ id: session.id });
 
@@ -111,17 +114,41 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
                 }
 
                 const fixed = requiredId(people[2]);
-                yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'blue', actorPersonId: null });
-                yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'green', actorPersonId: null });
+                yield* teamPreferenceService.setHomeColour({
+                    communityId,
+                    personId: fixed,
+                    colour: BadgeColourEnum.BLUE,
+                    actorPersonId: null
+                });
+                yield* teamPreferenceService.setHomeColour({
+                    communityId,
+                    personId: fixed,
+                    colour: BadgeColourEnum.GREEN,
+                    actorPersonId: null
+                });
                 const { row, inputs } = yield* teamDraftService.open(communityId, sessionId, null);
                 const teamOf = (personId: typeof teamMember.$inferSelect.personId | undefined) =>
                     row.state.teams.findIndex(members => members.includes(requiredId(personId)));
-                const late = yield* telegramAccountService.syncMember(communityId, { id: 90_599n, firstName: 'Late' }, 'active');
-                yield* db.insert(signup).values({ sessionId, personId: late, status: 'in' });
-                yield* teamPreferenceService.setHomeColour({ communityId, personId: late, colour: 'green', actorPersonId: null });
+                const late = yield* telegramAccountService.syncMember(
+                    communityId,
+                    { id: 90_599n, firstName: 'Late' },
+                    MembershipStatusEnum.ACTIVE
+                );
+                yield* db.insert(signup).values({ sessionId, personId: late, status: SignupStatusEnum.IN });
+                yield* teamPreferenceService.setHomeColour({
+                    communityId,
+                    personId: late,
+                    colour: BadgeColourEnum.GREEN,
+                    actorPersonId: null
+                });
                 const reopened = yield* teamDraftService.open(communityId, sessionId, null);
                 const placed = rebalanced(reopened.inputs, reopened.row.state);
-                yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'red', actorPersonId: null });
+                yield* teamPreferenceService.setHomeColour({
+                    communityId,
+                    personId: fixed,
+                    colour: BadgeColourEnum.RED,
+                    actorPersonId: null
+                });
                 const refixed = yield* teamInputService.load(communityId, sessionId);
                 const colourIn = (state: typeof row.state, personId: typeof teamMember.$inferSelect.personId) =>
                     state.colours[state.teams.findIndex(members => members.includes(personId))];
@@ -185,7 +212,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
             }
 
             const fixed = requiredId(people[9]);
-            yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'yellow', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({
+                communityId,
+                personId: fixed,
+                colour: BadgeColourEnum.YELLOW,
+                actorPersonId: null
+            });
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
             const action = yield* teamsActionAsOwner({ communityId, sessionId }, null, -907n);
             const done = yield* confirmAsOwner(communityId, action, -907n);

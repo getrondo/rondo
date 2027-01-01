@@ -1,6 +1,15 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
 import { foldRecord, standingsOf, type EntryType, type GameRulesType } from '@rondo/board';
-import { type EntryIdType, type SessionIdType, type PersonIdType, EntryBodySchema, type BoardViewSchema } from '@rondo/contracts';
+import {
+    EntryBodySchema,
+    DrawRuleEnum,
+    SessionStatusEnum,
+    SignupStatusEnum,
+    type EntryIdType,
+    type SessionIdType,
+    type PersonIdType,
+    type BoardViewSchema
+} from '@rondo/contracts';
 import { DbService, gameRules, gameEntry, person } from '@rondo/db';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -27,7 +36,7 @@ interface NewEntry {
     readonly body: typeof EntryBodySchema.Type;
 }
 
-const defaults = { minutes: 7, goalLimit: 2, drawRule: 'players_decide' } as const satisfies Omit<GameRulesType, 'fieldCount'>;
+const defaults = { minutes: 7, goalLimit: 2, drawRule: DrawRuleEnum.PLAYERS_DECIDE } as const satisfies Omit<GameRulesType, 'fieldCount'>;
 
 const rulesIn = ({ minutes, goalLimit, drawRule, fieldCount }: typeof gameRules.$inferSelect): GameRulesType => ({
     minutes,
@@ -144,7 +153,9 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
         const playersOf = Effect.fn('GameRecordService.playersOf')(function* (sessionId: SessionIdType) {
             const gone = yield* resultService.absentFrom(sessionId);
             const squad = (yield* squadService.forSession(sessionId)).filter(({ personId }) => !gone.has(personId));
-            const roster = (yield* seatService.roster(sessionId)).filter(({ status, personId }) => status === 'in' && !gone.has(personId));
+            const roster = (yield* seatService.roster(sessionId)).filter(
+                ({ status, personId }) => status === SignupStatusEnum.IN && !gone.has(personId)
+            );
             const missing = squad
                 .filter(({ personId }) => !roster.some(entry => entry.personId === personId))
                 .map(({ personId }) => personId);
@@ -220,7 +231,11 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
         });
 
         const requireOpen = Effect.fn('GameRecordService.requireOpen')(function* ({ game }: GameViewInterface, now: Date) {
-            if (game.status === 'cancelled' || game.status === 'moved' || now > addMillis(game.startsAt, openMs)) {
+            if (
+                game.status === SessionStatusEnum.CANCELLED ||
+                game.status === SessionStatusEnum.MOVED ||
+                now > addMillis(game.startsAt, openMs)
+            ) {
                 return yield* ActionFailedError.make({ failure: { code: 'record_closed' } });
             }
 

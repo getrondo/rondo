@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type SessionIdType, type LocaleEnum, DrawRuleEnum } from '@rondo/contracts';
+import { type SessionIdType, DrawRuleEnum, type LocaleEnum } from '@rondo/contracts';
 import { GameRecordService, TelegramAccountService, SessionService, chunks, countOf } from '@rondo/core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -36,7 +36,7 @@ const settingsRow = (user: MenuUserInterface, sessionId: SessionIdType, hasStart
     { text: recordText(user.locale, 'rules'), callback_data: menuCallback.build('rr', toShortId(sessionId)) }
 ];
 
-const goalsText = (locale: `${LocaleEnum}`, goals: number | null): string =>
+const goalsText = (locale: LocaleEnum, goals: number | null): string =>
     isDefined(goals) ? recordText(locale, 'goalLimit', { count: goals }) : recordText(locale, 'noLimit');
 
 interface RuleChoice {
@@ -45,7 +45,7 @@ interface RuleChoice {
     readonly options: readonly { readonly text: string; readonly isChosen: boolean; readonly rules: GameRulesType }[];
 }
 
-const drawRuleNames: Readonly<Record<`${LocaleEnum}`, Readonly<Record<`${DrawRuleEnum}`, string>>>> = {
+const drawRuleNames: Readonly<Record<LocaleEnum, Readonly<Record<DrawRuleEnum, string>>>> = {
     uk: {
         players_decide: '✊ Камінь, ножиці, папір',
         until_loss: '♾ Грають, доки хтось не програє',
@@ -64,7 +64,7 @@ const drawRuleNames: Readonly<Record<`${LocaleEnum}`, Readonly<Record<`${DrawRul
     }
 };
 
-const drawRuleName = (locale: `${LocaleEnum}`, rule: `${DrawRuleEnum}`): string => drawRuleNames[locale][rule];
+const drawRuleName = (locale: LocaleEnum, rule: DrawRuleEnum): string => drawRuleNames[locale][rule];
 
 const choiceOf = ({
     locale,
@@ -72,7 +72,7 @@ const choiceOf = ({
     rules,
     teamCount
 }: {
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly kind: string;
     readonly rules: GameRulesType;
     readonly teamCount: number;
@@ -97,9 +97,8 @@ const choiceOf = ({
             return { title: 'chooseGoals', perRow: 2, options };
         }
         case 'd': {
-            const drawRules: readonly `${DrawRuleEnum}`[] = Object.values(DrawRuleEnum);
-            const options = drawRules
-                .filter(rule => rule !== 'both_leave' || teamCount > 3)
+            const options = Object.values(DrawRuleEnum)
+                .filter(rule => rule !== DrawRuleEnum.BOTH_LEAVE || teamCount > 3)
                 .map(drawRule => ({
                     text: drawRuleName(locale, drawRule),
                     isChosen: drawRule === rules.drawRule,

@@ -103,12 +103,12 @@ const words = {
         points: 'О',
         matches: 'Матчи'
     }
-} as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
+} as const satisfies Record<LocaleEnum, Record<string, string>>;
 
 type BoardKey = keyof (typeof words)['uk'];
 
 export const boardWords =
-    (locale: `${LocaleEnum}`) =>
+    (locale: LocaleEnum) =>
     (key: BoardKey, values: Readonly<Record<string, string | number>> = {}) =>
         Object.entries(values).reduce<string>(
             (text, [name, value]) => text.replaceAll(`{${name}}`, () => String(value)),

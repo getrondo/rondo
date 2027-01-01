@@ -1,14 +1,22 @@
 import { isNotEmptyString, isDefined } from '@rnw-community/shared';
 import {
+    AliasKindEnum,
+    AliasResolutionEnum,
+    MembershipStatusEnum,
+    RecordSourceEnum,
+    type PersonIdType,
+    type CommunityIdType
+} from '@rondo/contracts';
+import {
     NicknameMaskService,
     AliasService,
     insertMany,
     chunks,
-    type TelegramSnapshotInterface,
     isErasedKey,
     erasedKey,
-    type DirectoryInterface,
-    aliasesIn
+    aliasesIn,
+    type TelegramSnapshotInterface,
+    type DirectoryInterface
 } from '@rondo/core';
 import {
     requireStored,
@@ -31,7 +39,6 @@ import * as Layer from 'effect/Layer';
 
 import type { ImportPlanInterface } from '../../plan/interface/import-plan.interface.ts';
 import type { LoadContextInterface } from '../interface/load-context.interface.ts';
-import type { PersonIdType, CommunityIdType } from '@rondo/contracts';
 
 const unnamed = 'Deleted account';
 
@@ -121,7 +128,7 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
                     .values(
                         batch.map(({ firstName, lastName }) => ({
                             displayName: [firstName, lastName].filter(part => isNotEmptyString(part)).join(' '),
-                            source: 'import' as const
+                            source: RecordSourceEnum.IMPORT
                         }))
                     )
                     .returning({ id: person.id });
@@ -151,7 +158,7 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
                             batch.map(([personId, active]) => ({
                                 communityId,
                                 personId,
-                                status: active ? ('active' as const) : ('left' as const)
+                                status: active ? MembershipStatusEnum.ACTIVE : MembershipStatusEnum.LEFT
                             }))
                         )
                         .onConflictDoNothing()
@@ -223,9 +230,9 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
             const lineups = plan.sessions.map(({ lineup }) => lineup).filter(lineup => isDefined(lineup));
             const aliases = aliasesIn(lineups, directory, config.organizers[0] ?? 'Organizer');
 
-            yield* aliasService.ensure({ communityId, source: 'import', aliases });
+            yield* aliasService.ensure({ communityId, source: RecordSourceEnum.IMPORT, aliases });
 
-            const selfNorm = aliases.find(({ kind }) => kind === 'self')?.aliasNorm ?? '';
+            const selfNorm = aliases.find(({ kind }) => kind === AliasKindEnum.SELF)?.aliasNorm ?? '';
             const [self] = yield* db
                 .select({ personId: personAlias.personId })
                 .from(personAlias)
@@ -264,7 +271,7 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
                 .where(
                     and(
                         eq(personAlias.communityId, communityId),
-                        inArray(personAlias.resolution, ['suggested', 'unresolved']),
+                        inArray(personAlias.resolution, [AliasResolutionEnum.SUGGESTED, AliasResolutionEnum.UNRESOLVED]),
                         not(isErasedKey(personAlias.aliasNorm)),
                         notExists(db.select().from(lineupEntry).where(eq(lineupEntry.aliasId, personAlias.id))),
                         notExists(db.select().from(aliasLink).where(eq(aliasLink.aliasId, personAlias.id))),

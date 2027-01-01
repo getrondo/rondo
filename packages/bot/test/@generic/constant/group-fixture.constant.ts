@@ -1,3 +1,4 @@
+import { type CommunityIdType, ChatPurposeEnum } from '@rondo/contracts';
 import { AccessService, GroupSettingsService, TelegramAccountService } from '@rondo/core';
 import { DbService, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
@@ -6,14 +7,13 @@ import * as Effect from 'effect/Effect';
 import { handleUpdate } from '../../../src/update/handler/handle-update.handler.ts';
 
 import type { KnownChatType } from '../type/known-chat.type.ts';
-import type { CommunityIdType } from '@rondo/contracts';
 
 const groupOf = (id: number, title = 'Games') => ({ id, type: 'supergroup' as const, title });
 
 const knownChat = (chatId: number, change: Partial<KnownChatType> = {}): KnownChatType => ({
     chatId,
     title: 'Games',
-    purpose: 'main',
+    purpose: ChatPurposeEnum.MAIN,
     weekdays: ['fri'],
     ...change
 });

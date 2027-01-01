@@ -1,10 +1,9 @@
-import { type VoteChoiceType, answerChoice } from '@rondo/core';
-
-import type { SnapshotMessageSchema } from '@rondo/contracts';
+import { type SnapshotMessageSchema, VoteChoiceEnum } from '@rondo/contracts';
+import { answerChoice } from '@rondo/core';
 
 type Answers = NonNullable<(typeof SnapshotMessageSchema.Type)['poll']>['answers'];
 
-export const voteChoice = (answers: Answers, options: readonly string[]): VoteChoiceType => {
+export const voteChoice = (answers: Answers, options: readonly string[]): VoteChoiceEnum => {
     const choices = new Set(
         options.map(option =>
             answerChoice(
@@ -14,9 +13,9 @@ export const voteChoice = (answers: Answers, options: readonly string[]): VoteCh
         )
     );
 
-    if (choices.has('yes')) {
-        return 'yes';
+    if (choices.has(VoteChoiceEnum.YES)) {
+        return VoteChoiceEnum.YES;
     }
 
-    return choices.has('other') ? 'other' : 'no';
+    return choices.has(VoteChoiceEnum.OTHER) ? VoteChoiceEnum.OTHER : VoteChoiceEnum.NO;
 };

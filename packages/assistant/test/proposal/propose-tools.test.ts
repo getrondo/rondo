@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { type CommunityIdType, LocaleEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DecisionService, SessionService, TelegramAccountService } from '@rondo/core';
 import { linkGroup, CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
@@ -10,8 +11,6 @@ import * as Option from 'effect/Option';
 
 import { askAssistant } from '../@generic/util/ask-assistant.util.ts';
 import { toolModel } from '../@generic/util/tool-model.util.ts';
-
-import type { CommunityIdType } from '@rondo/contracts';
 
 const ask = Effect.fn('Testing.ask')(function* (communityId: CommunityIdType, toolName: string, input: Readonly<Record<string, unknown>>) {
     const db = yield* DbService;
@@ -45,8 +44,16 @@ layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
                 title: null,
                 actorPersonId: null
             });
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 5001n, firstName: 'Player' }, 'active');
-            const otherId = yield* telegramAccountService.syncMember(communityId, { id: 5002n, firstName: 'Other' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 5001n, firstName: 'Player' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const otherId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 5002n, firstName: 'Other' },
+                MembershipStatusEnum.ACTIVE
+            );
             const [alias] = yield* db.insert(personAlias).values({ communityId, alias: 'Nick', aliasNorm: 'nick' }).returning();
             const aliasId = requiredId(alias?.id);
             const cases: readonly [string, Readonly<Record<string, unknown>>, Readonly<Record<string, unknown>>][] = [
@@ -128,7 +135,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
                         communityId: id,
                         timezone: 'Europe/Vienna',
                         group: Option.none(),
-                        groupLocale: 'uk',
+                        groupLocale: LocaleEnum.UK,
                         actorPersonId: null,
                         requester: 42n
                     })

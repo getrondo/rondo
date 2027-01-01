@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { TelegramAccountService, SignupService, SeatService, playersOf, TeamPreferenceService, badges, type TierType } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
@@ -109,7 +110,10 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
                 guests: (yield* signupService.guestsOf(view.row.sessionId, selected)).length,
                 waiting: isFreed ? (view.waiting[0] ?? null) : null,
                 hasStarted: user.now.getTime() >= view.inputs.game.startsAt.getTime(),
-                noShow: view.inputs.game.status === 'played' ? (yield* signupService.markedNoShows(view.row.sessionId)).has(selected) : null
+                noShow:
+                    view.inputs.game.status === SessionStatusEnum.PLAYED
+                        ? (yield* signupService.markedNoShows(view.row.sessionId)).has(selected)
+                        : null
             });
         }
         case 'O': {

@@ -1,4 +1,5 @@
 import { isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { type CommunityIdType, type PersonIdType, AliasResolutionEnum, RecordSourceEnum } from '@rondo/contracts';
 import { person, requireStored, DbService, membership, attendance, personAlias, session, telegramAccount } from '@rondo/db';
 import { sql, and, inArray, isNull, ne, type SQL, eq, ilike, or, desc } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -11,8 +12,6 @@ import { AuditService } from '../../audit/service/audit.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 
 import { TelegramAccountService } from './telegram-account.service.ts';
-
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const nickname = sql`(
     select linked.alias from play.lineup_entry entry join identity.person_alias linked on linked.id = entry.alias_id
@@ -59,7 +58,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
                     .where(
                         and(
                             inArray(person.id, [...new Set(personIds)]),
-                            ne(person.source, 'manual'),
+                            ne(person.source, RecordSourceEnum.MANUAL),
                             ne(person.displayName, currentName),
                             isNull(person.anonymizedAt),
                             sql`not ${renamedByAdmin}`
@@ -130,7 +129,16 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
                     shared: sql<boolean>`${personAlias.kind} = 'placeholder'`
                 })
                 .from(personAlias)
-                .where(and(eq(personAlias.communityId, communityId), inArray(personAlias.resolution, ['unresolved', 'suggested', 'guest'])))
+                .where(
+                    and(
+                        eq(personAlias.communityId, communityId),
+                        inArray(personAlias.resolution, [
+                            AliasResolutionEnum.UNRESOLVED,
+                            AliasResolutionEnum.SUGGESTED,
+                            AliasResolutionEnum.GUEST
+                        ])
+                    )
+                )
                 .orderBy(desc(personAlias.occurrences))
                 .limit(limit);
         });
@@ -148,7 +156,10 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
 
             return yield* db.transaction(() =>
                 Effect.gen(function* () {
-                    const [created] = yield* db.insert(person).values({ displayName, source: 'manual' }).returning({ id: person.id });
+                    const [created] = yield* db
+                        .insert(person)
+                        .values({ displayName, source: RecordSourceEnum.MANUAL })
+                        .returning({ id: person.id });
                     const personId = yield* requireStored(created?.id);
                     yield* telegramAccountService.ensureMembership(input.communityId, personId);
                     yield* auditService.record({

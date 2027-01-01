@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type PersonIdType, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { DbService, person, team, teamColor, teamMember, lineupEntry, signup, telegramAccount, telegramPoll } from '@rondo/db';
 import { asc, eq, and, gt, sql, max, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -11,7 +12,6 @@ import { badgeOfRow } from '../../@generic/util/badge-of-row.util.ts';
 import { primaryAccount } from '../../person/util/primary-account.util.ts';
 
 import type { TeamPlacementInterface } from '../interface/team-placement.interface.ts';
-import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 
 export class SquadService extends Context.Service<SquadService>()('@rondo/core/SquadService', {
     make: Effect.gen(function* () {
@@ -76,7 +76,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
             const outs = yield* db
                 .select({ personId: signup.personId, at: signup.updatedAt })
                 .from(signup)
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'out')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.OUT)));
 
             return new Set(outs.flatMap(row => (!isDefined(posted?.at) || row.at > posted.at ? [row.personId] : [])));
         });
@@ -130,7 +130,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
             const isUnsigned = (personId: PersonIdType): boolean => {
                 const found = signed.find(row => row.personId === personId);
 
-                return isDefined(found) ? found.status === 'out' && !later.has(personId) : !isNotEmptyArray(polls);
+                return isDefined(found) ? found.status === SignupStatusEnum.OUT && !later.has(personId) : !isNotEmptyArray(polls);
             };
             const squad = (yield* forSession(sessionId)).filter(
                 (member, index, list) =>
@@ -163,7 +163,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
                 username: row.username,
                 isGuest: false,
                 hostId: null,
-                role: squad.some(member => member.personId === row.personId && member.isGk) ? ('gk' as const) : ('field' as const)
+                role: squad.some(member => member.personId === row.personId && member.isGk) ? SignupRoleEnum.GK : SignupRoleEnum.FIELD
             }));
         });
 

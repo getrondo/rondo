@@ -1,6 +1,6 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, type GroupsFileSchema } from '@rondo/contracts';
-import { community, DbService, telegramChat, person, telegramAccount, pendingAction } from '@rondo/db';
+import { community, DbService, telegramChat, person, telegramAccount, pendingAction, PendingActionStatusEnum } from '@rondo/db';
 import { eq, sql, isNull, and, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -143,11 +143,11 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
             if (home.approverTgUserId !== approver) {
                 yield* db
                     .update(pendingAction)
-                    .set({ status: 'expired' })
+                    .set({ status: PendingActionStatusEnum.EXPIRED })
                     .where(
                         and(
                             eq(pendingAction.communityId, home.id),
-                            eq(pendingAction.status, 'proposed'),
+                            eq(pendingAction.status, PendingActionStatusEnum.PROPOSED),
                             ne(pendingAction.approverTgUserId, approver)
                         )
                     );

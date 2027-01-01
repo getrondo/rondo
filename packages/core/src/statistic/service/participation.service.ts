@@ -1,3 +1,4 @@
+import { type CommunityIdType, type PersonIdType, RankingEnum, SessionStatusEnum, VoteChoiceEnum } from '@rondo/contracts';
 import { pollVote, session, telegramAccount, DbService, attendance, lineupEntry, person } from '@rondo/db';
 import { desc, eq, and, asc, inArray, gt, between, countDistinct } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -9,8 +10,6 @@ import { ParticipationRepository } from '../repository/participation.repository.
 import { summarize } from '../util/summarize.util.ts';
 
 import type { DateRangeInterface } from '../interface/date-range.interface.ts';
-import type { RankingType } from '../type/ranking.type.ts';
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const yearOf = (date: string): string => date.slice(0, 4);
 
@@ -44,14 +43,14 @@ export class ParticipationService extends Context.Service<ParticipationService>(
         const topPlayers = Effect.fn('ParticipationService.topPlayers')(function* (
             communityId: CommunityIdType,
             range: DateRangeInterface,
-            { by = 'participation', limit }: { readonly by?: RankingType; readonly limit: number }
+            { by = RankingEnum.PARTICIPATION, limit }: { readonly by?: RankingEnum; readonly limit: number }
         ) {
             const games = countDistinct(session.id);
             const inRange = and(eq(session.communityId, communityId), between(session.localDate, range.from, range.to));
             const columns = { personId: person.id, name: person.displayName, games };
             const order = [desc(games), asc(person.displayName)] as const;
 
-            if (by === 'squads') {
+            if (by === RankingEnum.SQUADS) {
                 return yield* db
                     .select(columns)
                     .from(lineupEntry)
@@ -63,13 +62,13 @@ export class ParticipationService extends Context.Service<ParticipationService>(
                     .limit(limit);
             }
 
-            if (by === 'attendance') {
+            if (by === RankingEnum.ATTENDANCE) {
                 return yield* db
                     .select(columns)
                     .from(attendance)
                     .innerJoin(session, eq(session.id, attendance.sessionId))
                     .innerJoin(person, eq(person.id, attendance.personId))
-                    .where(and(inRange, inArray(attendance.outcome, playedOutcomes), eq(session.status, 'played')))
+                    .where(and(inRange, inArray(attendance.outcome, playedOutcomes), eq(session.status, SessionStatusEnum.PLAYED)))
                     .groupBy(person.id)
                     .orderBy(...order)
                     .limit(limit);
@@ -81,7 +80,7 @@ export class ParticipationService extends Context.Service<ParticipationService>(
                 .innerJoin(telegramAccount, eq(telegramAccount.tgUserId, pollVote.tgUserId))
                 .innerJoin(session, eq(session.id, pollVote.sessionId))
                 .innerJoin(person, eq(person.id, telegramAccount.personId))
-                .where(and(inRange, eq(pollVote.choice, 'yes')))
+                .where(and(inRange, eq(pollVote.choice, VoteChoiceEnum.YES)))
                 .groupBy(person.id)
                 .orderBy(...order)
                 .limit(limit);

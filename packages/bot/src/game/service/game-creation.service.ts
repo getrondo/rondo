@@ -1,5 +1,7 @@
 import { isNotEmptyArray, isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { type PersonIdType, type ActionSchema, type DraftSchema, VenueKindEnum } from '@rondo/contracts';
 import { CommunityService, GroupSettingsService, GameHistoryService, addDays, VenueService, TelegramAccountService } from '@rondo/core';
+import { VenueStatusEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -12,9 +14,8 @@ import { withVenue } from '../util/with-venue.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { TypedInputInterface } from '../interface/typed-input.interface.ts';
-import type { PersonIdType, ActionSchema, DraftSchema } from '@rondo/contracts';
 
-const weeklyKinds = ['training'] as const;
+const weeklyKinds = [VenueKindEnum.TRAINING] as const;
 
 const historyDays = 400;
 
@@ -101,7 +102,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
             const known = yield* venueService.findByName(user.communityId, name);
 
             if (isDefined(known)) {
-                if (known.status !== 'active') {
+                if (known.status !== VenueStatusEnum.ACTIVE) {
                     yield* venueService.update({
                         communityId: user.communityId,
                         venueId: known.id,

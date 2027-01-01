@@ -1,4 +1,5 @@
-import { DbService, messageRef, signup } from '@rondo/db';
+import { ChatPurposeEnum, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
+import { DbService, messageRef, signup, MessagePurposeEnum } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { TelegramAccountService } from '../../../src/person/service/telegram-account.service.ts';
@@ -12,19 +13,27 @@ export const twoGroupGame = Effect.fn('test.twoGroupGame')(function* (slug: stri
     const { communityId, sessionId } = yield* seedGame(slug);
 
     for (const [index, chatId] of chats.entries()) {
-        yield* linkGroup(communityId, { chatId, title: `Group ${index + 1}`, purpose: index === 0 ? 'main' : 'other' });
-        yield* db
-            .insert(messageRef)
-            .values({ chatId: BigInt(chatId), messageId: index + 1, purpose: 'poll', entityType: 'session', entityId: sessionId });
+        yield* linkGroup(communityId, {
+            chatId,
+            title: `Group ${index + 1}`,
+            purpose: index === 0 ? ChatPurposeEnum.MAIN : ChatPurposeEnum.OTHER
+        });
+        yield* db.insert(messageRef).values({
+            chatId: BigInt(chatId),
+            messageId: index + 1,
+            purpose: MessagePurposeEnum.POLL,
+            entityType: 'session',
+            entityId: sessionId
+        });
     }
 
     for (let index = 0; index < 8; index += 1) {
         const personId = yield* telegramAccountService.syncMember(
             communityId,
             { id: BigInt(base + index), firstName: `Player${index}` },
-            'active'
+            MembershipStatusEnum.ACTIVE
         );
-        yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+        yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
     }
 
     yield* teamDraftService.open(communityId, sessionId, null);

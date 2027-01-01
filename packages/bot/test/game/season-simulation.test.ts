@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { type DraftSchema, LocaleEnum } from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
 import { addDays } from '@rondo/core';
 
@@ -14,7 +15,6 @@ import { syntheticSeason } from '../@generic/util/synthetic-season.util.ts';
 import type { NewGameDataInterface } from '../../src/game/interface/new-game-data.interface.ts';
 import type { VenueChoiceInterface } from '../../src/game/interface/venue-choice.interface.ts';
 import type { SeasonGameInterface } from '../@generic/interface/season-game.interface.ts';
-import type { DraftSchema } from '@rondo/contracts';
 
 interface Effort {
     readonly taps: number;
@@ -36,7 +36,7 @@ const named = (id: VenueChoiceInterface['id']): VenueChoiceInterface => ({
 });
 
 const buttonsOf = (draft: typeof DraftSchema.cases.new.Type, data: NewGameDataInterface) =>
-    newGameKeyboard({ draft, data, locale: 'uk', revision: 0 })
+    newGameKeyboard({ draft, data, locale: LocaleEnum.UK, revision: 0 })
         .flat()
         .map(button => {
             const [, , op = '', arg = ''] = button.callback_data.split(':');

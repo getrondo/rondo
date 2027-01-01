@@ -1,7 +1,19 @@
 import { layer, expect } from '@effect/vitest';
+import { AliasLinkMethodEnum, AliasLinkStatusEnum, VoteChoiceEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { LinkEvidenceService, AliasService } from '@rondo/core';
-import { DbService, session, attendance, sessionChange, lineupEntry, aliasLink, personAlias, importedPoll, pollVote } from '@rondo/db';
+import {
+    DbService,
+    session,
+    attendance,
+    sessionChange,
+    lineupEntry,
+    aliasLink,
+    personAlias,
+    importedPoll,
+    pollVote,
+    EntryResolutionEnum
+} from '@rondo/db';
 import { and, eq, inArray, asc } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -102,9 +114,9 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 found.entries.find(({ entry, localDate }) => localDate === date && entry.raw === raw)?.entry;
             yield* db
                 .update(lineupEntry)
-                .set({ personId: other, resolvedBy: 'manual' })
+                .set({ personId: other, resolvedBy: EntryResolutionEnum.MANUAL })
                 .where(eq(lineupEntry.id, requiredId(entryOn(first, '2025-05-01', 'Олег')?.id)));
-            const row = { communityId: first.communityId, method: 'owner_list' as const, status: 'approved' as const };
+            const row = { communityId: first.communityId, method: AliasLinkMethodEnum.OWNER_LIST, status: AliasLinkStatusEnum.APPROVED };
             yield* db.insert(aliasLink).values([
                 { ...row, aliasId: requiredId(first.alias('олег')?.id), personId: striker, during: '[2025-05-01,2025-05-02)' },
                 { ...row, aliasId: requiredId(first.alias('семен')?.id), personId: organizer, during: '[2025-05-02,2025-05-03)' }
@@ -127,16 +139,16 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .insert(personAlias)
                 .values({ communityId: first.communityId, alias: 'Забытый', aliasNorm: 'забытый' })
                 .returning();
-            const row = { communityId: first.communityId, method: 'admin' as const };
+            const row = { communityId: first.communityId, method: AliasLinkMethodEnum.ADMIN };
             yield* db.insert(aliasLink).values([
                 {
                     ...row,
                     aliasId: requiredId(first.alias('олег')?.id),
                     personId: striker,
                     during: '[2030-01-01,2030-02-01)',
-                    status: 'approved'
+                    status: AliasLinkStatusEnum.APPROVED
                 },
-                { ...row, aliasId: requiredId(unused?.id), personId: striker, during: '(,)', status: 'rejected' }
+                { ...row, aliasId: requiredId(unused?.id), personId: striker, during: '(,)', status: AliasLinkStatusEnum.REJECTED }
             ]);
             const again = yield* load(slug);
 
@@ -165,7 +177,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 voters(index).map(userId => ({
                     pollId: pollIdIn(slug, index),
                     userId,
-                    choice: 'yes' as const,
+                    choice: VoteChoiceEnum.YES,
                     votedAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-01T09:00:00Z'))
                 }))
             ).flat();
@@ -183,14 +195,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 aliasId: requiredId(alias?.id),
                 personId: yield* accountPerson(ids.other),
                 during: '[2025-05-30,2025-06-01)',
-                method: 'admin',
-                status: 'rejected'
+                method: AliasLinkMethodEnum.ADMIN,
+                status: AliasLinkStatusEnum.REJECTED
             });
             const outside = yield* run;
             yield* db
                 .update(aliasLink)
                 .set({ during: '[2025-05-04,2025-05-05)' })
-                .where(and(eq(aliasLink.aliasId, requiredId(alias?.id)), eq(aliasLink.status, 'rejected')));
+                .where(and(eq(aliasLink.aliasId, requiredId(alias?.id)), eq(aliasLink.status, AliasLinkStatusEnum.REJECTED)));
             const rejected = yield* run;
 
             expect(linked.sharedEntries).toBe(15);
@@ -218,7 +230,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const extra = [970, 971].map(id => ({
                 pollId: `kind-${id}`,
                 userId: ids.other,
-                choice: 'yes' as const,
+                choice: VoteChoiceEnum.YES,
                 votedAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-02T10:00:00Z'))
             }));
             yield* importService.importMessages({
@@ -263,7 +275,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 pollId: 'readable-later',
                 tgUserId: BigInt(ids.striker),
                 sessionId,
-                choice: 'other',
+                choice: VoteChoiceEnum.OTHER,
                 votedAt: DateTime.toDate(DateTime.makeUnsafe('2025-06-01T09:00:00Z'))
             });
             const { squads } = yield* linkEvidenceService.load(communityId);
@@ -280,7 +292,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const first = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
             const other = yield* accountPerson(ids.other);
-            const row = { communityId: first.communityId, method: 'owner_list' as const, status: 'approved' as const };
+            const row = { communityId: first.communityId, method: AliasLinkMethodEnum.OWNER_LIST, status: AliasLinkStatusEnum.APPROVED };
             const aliasId = (norm: string) => requiredId(first.alias(norm)?.id);
             yield* db.insert(aliasLink).values([
                 { ...row, aliasId: aliasId('гонзо'), personId: other, during: '[2025-05-02,2025-05-03)' },

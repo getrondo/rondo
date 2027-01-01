@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import {
     PostDeliveryService,
@@ -10,7 +11,7 @@ import {
     TeamPreferenceService,
     SessionDeletionService
 } from '@rondo/core';
-import { DbService, gamePost, telegramPoll, session } from '@rondo/db';
+import { DbService, gamePost, telegramPoll, session, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
 import { recordTelegram, refusal, interruptSend } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -65,7 +66,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             expect(group.posts()).toBe(1);
             const edits = recorder.calls.filter(call => call.method === 'editMessageText' && call.payload.chat_id === chatId);
             expect(edits).toHaveLength(6);
-            expect(edits.every(call => call.payload.message_id === refs.find(ref => ref.purpose === 'game_card')?.messageId)).toBe(true);
+            const card = refs.find(ref => Object.is(ref.purpose, 'game_card'));
+            expect(card?.messageId).toEqual(expect.any(Number));
+            expect(edits.every(call => call.payload.message_id === card?.messageId)).toBe(true);
         })
     );
 
@@ -118,7 +121,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* vote(1, 'First');
             recorder.failures.delete('editMessageText');
             expect((yield* seatService.roster(sessionId))[0]?.status).toBe('in');
-            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.shown).toBeNull();
+            expect((yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST))?.shown).toBeNull();
             yield* testClock.advanceNow(3000);
             yield* repairPosts(new Date(testClock.thursdayMorning + 60_000));
             expect(group.post().text).toContain('Ще 9, і граємо');
@@ -138,7 +141,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
             const { vote, sessionId, group } = yield* listGame(recorder, 7188, 10);
             yield* interruptSend(vote(1, 'First'), 'editMessageText');
-            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.editingAt).toBeNull();
+            expect((yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST))?.editingAt).toBeNull();
             yield* repairPosts(new Date(testClock.thursdayMorning + 6000));
             expect(group.post().text).toContain('First');
             expect(group.posts()).toBe(1);
@@ -148,7 +151,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* admin.type('/newgame');
             yield* interruptSend(admin.tap('✅ Надіслати'), 'sendRichMessage');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
-            expect((yield* postDeliveryService.rowOf(requiredId(game?.id), 'list'))?.status).toBe('uncertain');
+            expect((yield* postDeliveryService.rowOf(requiredId(game?.id), GamePostKindEnum.LIST))?.status).toBe('uncertain');
         })
     );
 
@@ -173,7 +176,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             recorder.failures.delete('editMessageText');
             yield* vote(3, 'Third');
             yield* repairPosts(new Date(testClock.thursdayMorning + 120_000));
-            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.status).toBe('refused');
+            expect((yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST))?.status).toBe('refused');
             expect(group.posts()).toBe(1);
         })
     );
@@ -191,7 +194,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* vote(1, 'Still here');
             yield* repairPosts(new Date(testClock.thursdayMorning + 60_000));
             expect(refs.map(ref => ref.purpose)).toEqual(['poll']);
-            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.status).toBe('uncertain');
+            expect((yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST))?.status).toBe('uncertain');
             expect((yield* seatService.roster(sessionId))[0]?.displayName).toBe('Still here');
             expect(recorder.calls.filter(call => call.method === 'sendRichMessage' && call.payload.chat_id === chatId)).toHaveLength(1);
         })
@@ -277,7 +280,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             recorder.failures.delete('editMessageText');
             yield* vote(2, 'Second');
             expect(group.post().text).not.toContain('First');
-            expect((yield* postDeliveryService.rowOf(sessionId, 'list'))?.editingAt).toBeNull();
+            expect((yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST))?.editingAt).toBeNull();
             yield* vote(3, 'Third', { optionIds: [0], elapsed: 120_000 });
             expect(group.post().text).toContain('First, Second, Third');
         })
@@ -367,17 +370,17 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
 
             const { admin, communityId, sessionId } = yield* listGame(recorder, 7116, 10);
             const db = yield* DbService;
-            const row = yield* postDeliveryService.rowOf(sessionId, 'list');
+            const row = yield* postDeliveryService.rowOf(sessionId, GamePostKindEnum.LIST);
             const own = eq(gamePost.sessionId, sessionId);
             yield* db
                 .update(gamePost)
-                .set({ status: 'claimed', messageId: null, updatedAt: new Date(testClock.thursdayMorning) })
+                .set({ status: LineupDeliveryStatusEnum.CLAIMED, messageId: null, updatedAt: new Date(testClock.thursdayMorning) })
                 .where(own);
             yield* removeGame(admin);
             expect(yield* seasonFixture.gamesOn(communityId, '2026-11-27')).toMatchObject([{ status: 'open' }]);
             yield* db
                 .update(gamePost)
-                .set({ status: 'sent', messageId: row?.messageId ?? null })
+                .set({ status: LineupDeliveryStatusEnum.SENT, messageId: row?.messageId ?? null })
                 .where(own);
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Too Many Requests', { error_code: 429 }));
             yield* db.update(gamePost).set({ shown: null }).where(own);
@@ -406,7 +409,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* testClock.advanceNow(3000);
             yield* admin.tap('👥 Ліміт');
             yield* admin.tap('+1');
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* admin.tap('✅ Змінити й написати');
             const notices = recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === chatId);
             expect(notices).toEqual([]);

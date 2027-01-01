@@ -7,7 +7,7 @@ import type * as Option from 'effect/Option';
 export interface PlanInputInterface {
     readonly communityId: CommunityIdType;
     readonly sessionId: SessionIdType;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly privateChatId: number | null;
     readonly fallback: Option.Option<GroupTargetInterface>;
     readonly state?: typeof DraftStateSchema.Type;

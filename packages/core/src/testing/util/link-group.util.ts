@@ -1,17 +1,17 @@
 import { isDefined } from '@rnw-community/shared';
-import { community, DbService, telegramChat } from '@rondo/db';
+import { community, DbService, telegramChat, ChatKindEnum } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { TelegramAccountService } from '../../person/service/telegram-account.service.ts';
 
-import type { CommunityIdType } from '@rondo/contracts';
+import type { CommunityIdType, ChatPurposeEnum } from '@rondo/contracts';
 
 interface LinkedGroup {
     readonly chatId: number;
     readonly title?: string;
     readonly topicId?: number | null;
-    readonly purpose?: 'main' | 'other';
+    readonly purpose?: ChatPurposeEnum.MAIN | ChatPurposeEnum.OTHER;
     readonly isPosting?: boolean;
     readonly isMentioning?: boolean;
 }
@@ -45,6 +45,6 @@ export const linkGroup = Effect.fn('Testing.linkGroup')(function* (
 
     yield* db
         .insert(telegramChat)
-        .values({ chatId: BigInt(chatId), kind: 'supergroup', ...state })
+        .values({ chatId: BigInt(chatId), kind: ChatKindEnum.SUPERGROUP, ...state })
         .onConflictDoUpdate({ target: telegramChat.chatId, set: state });
 });

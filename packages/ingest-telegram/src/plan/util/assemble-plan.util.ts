@@ -1,4 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
+import { SessionStatusEnum, SportEnum } from '@rondo/contracts';
+import { PriceAppliesToEnum, SessionReviewEnum } from '@rondo/db';
 import * as Option from 'effect/Option';
 
 import type { ImportPlanInterface } from '../interface/import-plan.interface.ts';
@@ -43,14 +45,14 @@ interface SessionInputs {
 
 const statusOf = ({ lineup, cancellation }: SessionInputs, localDate: string, asOf: string): PlannedSessionInterface['status'] => {
     if (isDefined(lineup)) {
-        return 'played';
+        return SessionStatusEnum.PLAYED;
     }
 
     if (isDefined(cancellation)) {
-        return 'cancelled';
+        return SessionStatusEnum.CANCELLED;
     }
 
-    return localDate > asOf ? 'open' : 'played';
+    return localDate > asOf ? SessionStatusEnum.OPEN : SessionStatusEnum.PLAYED;
 };
 
 const confidenceOf = ({ lineup, cancellation }: SessionInputs, poll: PollFactInterface | undefined): number => {
@@ -76,13 +78,13 @@ const buildSession = (inputs: SessionInputs): PlannedSessionInterface => {
         statedTimes: [lineup, ...polls.filter(({ isDateChoice }) => !isDateChoice)]
             .map(fact => fact?.localTime)
             .filter(time => isDefined(time)),
-        sport: poll?.sport ?? 'football',
+        sport: poll?.sport ?? SportEnum.FOOTBALL,
         venueKey: lineup?.venueKey ?? poll?.venueKey,
         capacityMax: poll?.capacityMax,
         fieldsPlanned: poll?.fieldsPlanned,
         format: poll?.format,
         status: statusOf(inputs, localDate, asOf),
-        ...(isUnclear ? { reviewReason: 'unclear_cancellation' as const } : { cancelReason: appliedCancellation?.reason }),
+        ...(isUnclear ? { reviewReason: SessionReviewEnum.UNCLEAR_CANCELLATION } : { cancelReason: appliedCancellation?.reason }),
         confidence: confidenceOf(inputs, poll),
         title: poll?.title,
         pollMessageIds: polls.map(candidate => candidate.messageId).toSorted((left, right) => left - right),
@@ -108,7 +110,7 @@ const planPrices = (prices: readonly PriceFactInterface[]): ImportPlanInterface[
         const changes = months.filter((month, index) => index === 0 || month.amountCents !== months[index - 1]?.amountCents);
 
         return changes.map((change, index) => ({
-            appliesTo: first?.appliesTo ?? 'field',
+            appliesTo: first?.appliesTo ?? PriceAppliesToEnum.FIELD,
             venueKey: first?.venueKey,
             amountCents: change.amountCents,
             from: `${change.month}-01`,
@@ -122,7 +124,7 @@ const planPrices = (prices: readonly PriceFactInterface[]): ImportPlanInterface[
 const lineupSport = (date: string, pollsByKey: ReadonlyMap<string, readonly PollFactInterface[]>): PollFactInterface['sport'] => {
     const sameDay = [...pollsByKey].filter(([key]) => key.startsWith(`${date}|`)).flatMap(([, polls]) => polls);
 
-    return sameDay.some(poll => poll.sport === 'football') ? 'football' : (latest(sameDay)?.sport ?? 'football');
+    return sameDay.some(poll => poll.sport === SportEnum.FOOTBALL) ? SportEnum.FOOTBALL : (latest(sameDay)?.sport ?? SportEnum.FOOTBALL);
 };
 
 const isCalledOff = (lineup: LineupFactInterface, cancellation: CancellationFactInterface | undefined): boolean =>

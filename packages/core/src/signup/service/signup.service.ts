@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { requireStored, DbService, attendance, person, signup, signupEvent } from '@rondo/db';
+import { type SessionIdType, type PersonIdType, RecordSourceEnum, SignupStatusEnum } from '@rondo/contracts';
+import { requireStored, DbService, attendance, person, signup, signupEvent, AttendanceOutcomeEnum } from '@rondo/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -16,7 +17,7 @@ import { SessionService } from '../../session/service/session.service.ts';
 import { SeatService } from './seat.service.ts';
 
 import type { RosterChangeInterface } from '../interface/roster-change.interface.ts';
-import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
 export class SignupService extends Context.Service<SignupService>()('@rondo/core/SignupService', {
     make: Effect.gen(function* () {
         const seatService = yield* SeatService;
@@ -37,7 +38,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         const setStatus = Effect.fn('SignupService.setStatus')(function* (
             change: RosterChangeInterface,
             personId: PersonIdType,
-            status: 'in' | 'out' | 'waitlisted'
+            status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED
         ) {
             const [previous] = yield* db
                 .select({ id: signup.id, status: signup.status })
@@ -45,7 +46,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                 .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, personId)));
 
             // Repeating a roster addition must not move the waiting time
-            if (previous?.status === 'waitlisted' && status === 'waitlisted') {
+            if (previous?.status === SignupStatusEnum.WAITLISTED && status === SignupStatusEnum.WAITLISTED) {
                 return;
             }
 
@@ -92,7 +93,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                                   and(
                                       eq(signup.sessionId, change.sessionId),
                                       eq(signup.personId, guest.hostPersonId),
-                                      eq(signup.status, 'in')
+                                      eq(signup.status, SignupStatusEnum.IN)
                                   )
                               )
                         : [];
@@ -116,18 +117,24 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                                     : isNull(signup.guestOfPersonId)
                             )
                         );
-                    const added: { readonly personId: PersonIdType; readonly status: 'in' | 'waitlisted' }[] = [];
+                    const added: { readonly personId: PersonIdType; readonly status: SignupStatusEnum.IN | SignupStatusEnum.WAITLISTED }[] =
+                        [];
 
                     for (let index = 0; index < Math.max(1, Math.min(guest.count, 9)); index += 1) {
                         const hostName = host?.displayName ?? squadHost?.displayName;
                         const numbered = `${isDefined(hostName) ? `${hostName} ` : ''}+${existing.length + index + 1}`;
                         const typed = guest.name?.trim() ?? '';
                         const displayName = isNotEmptyString(typed) && guest.count === 1 ? typed : numbered;
-                        const [created] = yield* db.insert(person).values({ displayName, source: 'manual' }).returning({ id: person.id });
+                        const [created] = yield* db
+                            .insert(person)
+                            .values({ displayName, source: RecordSourceEnum.MANUAL })
+                            .returning({ id: person.id });
                         const personId = yield* requireStored(created?.id);
                         const taken = yield* seatService.taken(change.sessionId);
                         const status =
-                            guest.isOverLimit === true || !isDefined(game.capacityMax) || taken < game.capacityMax ? 'in' : 'waitlisted';
+                            guest.isOverLimit === true || !isDefined(game.capacityMax) || taken < game.capacityMax
+                                ? SignupStatusEnum.IN
+                                : SignupStatusEnum.WAITLISTED;
                         const [stored] = yield* db
                             .insert(signup)
                             .values({ sessionId: change.sessionId, personId, status, isGuest: true, guestOfPersonId: guest.hostPersonId })
@@ -155,15 +162,30 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         const markNoShow = Effect.fn('SignupService.markNoShow')(function* (change: RosterChangeInterface, personId: PersonIdType) {
             return yield* db
                 .insert(attendance)
-                .values({ sessionId: change.sessionId, personId, outcome: 'no_show', source: 'manual', recordedBy: change.actorPersonId })
-                .onConflictDoUpdate({ target: [attendance.sessionId, attendance.personId], set: { outcome: 'no_show', source: 'manual' } });
+                .values({
+                    sessionId: change.sessionId,
+                    personId,
+                    outcome: AttendanceOutcomeEnum.NO_SHOW,
+                    source: RecordSourceEnum.MANUAL,
+                    recordedBy: change.actorPersonId
+                })
+                .onConflictDoUpdate({
+                    target: [attendance.sessionId, attendance.personId],
+                    set: { outcome: AttendanceOutcomeEnum.NO_SHOW, source: RecordSourceEnum.MANUAL }
+                });
         });
 
         const markedNoShows = Effect.fn('SignupService.markedNoShows')(function* (sessionId: SessionIdType) {
             const rows = yield* db
                 .select({ personId: attendance.personId })
                 .from(attendance)
-                .where(and(eq(attendance.sessionId, sessionId), eq(attendance.outcome, 'no_show'), eq(attendance.source, 'manual')));
+                .where(
+                    and(
+                        eq(attendance.sessionId, sessionId),
+                        eq(attendance.outcome, AttendanceOutcomeEnum.NO_SHOW),
+                        eq(attendance.source, RecordSourceEnum.MANUAL)
+                    )
+                );
 
             return new Set(rows.map(row => row.personId));
         });
@@ -180,7 +202,10 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                 // A guest never has attendance
                 yield* isNotEmptyArray(guests)
                     ? db.delete(attendance).where(row)
-                    : db.update(attendance).set({ outcome: 'attended', source: 'bot', recordedBy: null }).where(row);
+                    : db
+                          .update(attendance)
+                          .set({ outcome: AttendanceOutcomeEnum.ATTENDED, source: RecordSourceEnum.BOT, recordedBy: null })
+                          .where(row);
             } else {
                 yield* markNoShow(change, personId);
             }
@@ -197,7 +222,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                         eq(signup.sessionId, sessionId),
                         eq(signup.guestOfPersonId, hostPersonId),
                         eq(signup.isGuest, true),
-                        inArray(signup.status, ['in', 'waitlisted'])
+                        inArray(signup.status, [SignupStatusEnum.IN, SignupStatusEnum.WAITLISTED])
                     )
                 );
         });
@@ -213,7 +238,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                     const removed = [removal.personId, ...guests.map(({ personId }) => personId)];
 
                     for (const personId of removed) {
-                        yield* setStatus(change, personId, 'out');
+                        yield* setStatus(change, personId, SignupStatusEnum.OUT);
                     }
 
                     if (removal.isNoShow) {
@@ -251,7 +276,9 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                         .select({ personId: signup.personId, status: signup.status })
                         .from(signup)
                         .where(and(eq(signup.sessionId, change.sessionId), inArray(signup.personId, [...personIds])));
-                    const coming = personIds.filter(personId => known.find(row => row.personId === personId)?.status !== 'in');
+                    const coming = personIds.filter(
+                        personId => known.find(row => row.personId === personId)?.status !== SignupStatusEnum.IN
+                    );
 
                     if (!(yield* personService.belongTo(change.communityId, coming))) {
                         return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
@@ -263,11 +290,11 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                     const waiting = coming.filter(personId => !joined.includes(personId));
 
                     for (const personId of joined) {
-                        yield* setStatus(change, personId, 'in');
+                        yield* setStatus(change, personId, SignupStatusEnum.IN);
                     }
 
                     for (const personId of waiting) {
-                        yield* setStatus(change, personId, 'waitlisted');
+                        yield* setStatus(change, personId, SignupStatusEnum.WAITLISTED);
                     }
 
                     if (isNotEmptyArray(joined)) {
@@ -277,8 +304,8 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                                 and(
                                     eq(attendance.sessionId, change.sessionId),
                                     inArray(attendance.personId, joined),
-                                    eq(attendance.outcome, 'no_show'),
-                                    eq(attendance.source, 'manual')
+                                    eq(attendance.outcome, AttendanceOutcomeEnum.NO_SHOW),
+                                    eq(attendance.source, RecordSourceEnum.MANUAL)
                                 )
                             );
                     }

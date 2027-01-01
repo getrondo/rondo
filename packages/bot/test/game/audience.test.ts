@@ -1,7 +1,8 @@
 import { layer, expect } from '@effect/vitest';
+import { type CommunityIdType, VenueKindEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { GameHistoryService } from '@rondo/core';
-import { messageRef, DbService, ingestRun, sourceRef, extraction, signup } from '@rondo/db';
+import { messageRef, DbService, ingestRun, sourceRef, extraction, signup, IngestSourceEnum, SourceRefKindEnum } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -15,8 +16,6 @@ import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
 
-import type { CommunityIdType } from '@rondo/contracts';
-
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
 
 const importPosts = Effect.fn('test.importPosts')(function* (
@@ -26,7 +25,7 @@ const importPosts = Effect.fn('test.importPosts')(function* (
     const db = yield* DbService;
     const [run] = yield* db
         .insert(ingestRun)
-        .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
+        .values({ communityId, source: IngestSourceEnum.TELEGRAM_JSON, fileSha256: 'sha', parserVersion: '2' })
         .returning();
 
     for (const { chatId, messageId, entityId } of posted) {
@@ -38,7 +37,7 @@ const importPosts = Effect.fn('test.importPosts')(function* (
                 chatId: Number(chatId),
                 messageId,
                 sentAt: DateTime.toDate(DateTime.makeUnsafe(0)),
-                kind: 'poll'
+                kind: SourceRefKindEnum.POLL
             })
             .returning();
         yield* db.insert(extraction).values({ sourceRefId: requiredId(ref?.id), entityType: 'scheduling.session', entityId });
@@ -174,7 +173,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
             const { communityId, park } = yield* seasonFixture.seedSeason('aud-known-twice', { groupChatId: -4101, adminId: 710 });
             yield* seasonFixture.seedSecondGroup(communityId, { main: -4101, second: -4102, venueId: park });
             yield* importPosts(communityId, yield* db.select().from(messageRef).where(eq(messageRef.chatId, -4102n)));
-            const history = yield* gameHistoryService.football(communityId, '2026-01-01', ['training']);
+            const history = yield* gameHistoryService.football(communityId, '2026-01-01', [VenueKindEnum.TRAINING]);
 
             const inSecond = history.map(({ chatIds }) => chatIds ?? []).filter(ids => ids.includes('-4102'));
 

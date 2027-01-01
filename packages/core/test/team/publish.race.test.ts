@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { requireStored, DbService, lineupDelivery, person, session, team, teamDraft, teamMember } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -9,10 +10,7 @@ import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Random from 'effect/Random';
 
-import { ErasureService } from '../../src/person/service/erasure.service.ts';
-import { ResultService } from '../../src/record/service/result.service.ts';
-import { ScheduleService } from '../../src/schedule/service/schedule.service.ts';
-import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
+import { ErasureService, ResultService, ScheduleService, TeamDraftService } from '../../src/index.ts';
 import { LocalPostgresLayer, raceDatabaseUrl } from '../../src/testing.ts';
 import { planForGroups } from '../@generic/util/plan-for-groups.util.ts';
 import { publishPlanned } from '../@generic/util/publish-planned.util.ts';
@@ -117,7 +115,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
             const db = yield* DbService;
             const target = yield* game('publish-cancel');
             const { row } = yield* teamDraftService.open(target.communityId, target.sessionId, null);
-            const cancel = db.update(session).set({ status: 'cancelled' }).where(eq(session.id, target.sessionId));
+            const cancel = db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, target.sessionId));
             const raced = yield* publishWhile(target, cancel);
 
             expect(raced.published).toMatchObject({

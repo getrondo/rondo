@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { LineupDeliveryStatusEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -110,13 +111,13 @@ export class TeamService extends Context.Service<TeamService>()('@rondo/core/Tea
             });
             const missed = published.deliveries.find(({ status }) => {
                 switch (status) {
-                    case 'sent':
+                    case LineupDeliveryStatusEnum.SENT:
                     case 'edited':
                     case 'unchanged': {
                         return false;
                     }
-                    case 'refused':
-                    case 'uncertain':
+                    case LineupDeliveryStatusEnum.REFUSED:
+                    case LineupDeliveryStatusEnum.UNCERTAIN:
                     case 'busy': {
                         return true;
                     }

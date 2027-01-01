@@ -38,7 +38,7 @@ const dateOf = (text: string, data: NewGameDataInterface): { readonly value: str
             return null;
         }
         default: {
-            return null;
+            return parsed satisfies never;
         }
     }
 };

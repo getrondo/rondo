@@ -1,6 +1,14 @@
 import { expect, layer } from '@effect/vitest';
+import {
+    type AliasIdType,
+    type PersonIdType,
+    AliasLinkMethodEnum,
+    AliasLinkStatusEnum,
+    AliasResolutionEnum,
+    MembershipStatusEnum
+} from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, aliasLink, lineupEntry, personAlias } from '@rondo/db';
+import { DbService, aliasLink, lineupEntry, personAlias, EntryResolutionEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -11,8 +19,6 @@ import { PersonMergeService } from '../../src/person/service/person-merge.servic
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { CoreTestLayer, seedConfig } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
-
-import type { AliasIdType, PersonIdType } from '@rondo/contracts';
 
 const nextLineupAt = new Date('2026-05-11T15:00:00Z');
 const linkColumns = {
@@ -31,7 +37,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, account, aliasId, sessionId } = yield* seedAliases('decide-fc', 270n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* telegramAccountService.syncMember(communityId, { id: 279n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 279n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
             const gonzo = { communityId, aliasId: aliasId('гонзо'), actorPersonId: account };
             const linksOf = (id: AliasIdType) => db.select(linkColumns).from(aliasLink).where(eq(aliasLink.aliasId, id));
             yield* aliasLinkService.linkAlias({ ...gonzo, personId: account });
@@ -42,7 +52,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
             const oleg = { communityId, aliasId: aliasId('олег'), actorPersonId: null };
             yield* db
                 .update(lineupEntry)
-                .set({ personId: second, resolvedBy: 'vote' })
+                .set({ personId: second, resolvedBy: EntryResolutionEnum.VOTE })
                 .where(and(eq(lineupEntry.aliasId, oleg.aliasId), eq(lineupEntry.sessionId, sessionId)));
             const overwritten = yield* Effect.flip(aliasLinkService.linkAlias({ ...oleg, personId: account }));
 
@@ -60,7 +70,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
             const aliasLinkService = yield* AliasLinkService;
             const db = yield* DbService;
             const { communityId, account, aliasId, organizer } = yield* seedAliases('periods-fc', 280n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const row = { communityId, aliasId: aliasId('гонзо'), method: 'owner_list' as const, status: 'approved' as const };
+            const row = {
+                communityId,
+                aliasId: aliasId('гонзо'),
+                method: AliasLinkMethodEnum.OWNER_LIST,
+                status: AliasLinkStatusEnum.APPROVED
+            };
             yield* db.insert(aliasLink).values([
                 { ...row, personId: account, during: '[2025-01-01,2025-06-01)' },
                 { ...row, personId: organizer, during: '[2025-06-01,2025-12-01)' }
@@ -77,13 +92,26 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
             const personMergeService = yield* PersonMergeService;
             const db = yield* DbService;
             const { communityId, account, aliasId } = yield* seedAliases('merge-decide-fc', 290n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* telegramAccountService.syncMember(communityId, { id: 299n, firstName: 'Second' }, 'active');
-            const third = yield* telegramAccountService.syncMember(communityId, { id: 298n, firstName: 'Third' }, 'active');
-            const row = { communityId, aliasId: aliasId('гонзо'), method: 'owner_list' as const, status: 'approved' as const };
+            const second = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 299n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const third = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 298n, firstName: 'Third' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const row = {
+                communityId,
+                aliasId: aliasId('гонзо'),
+                method: AliasLinkMethodEnum.OWNER_LIST,
+                status: AliasLinkStatusEnum.APPROVED
+            };
             yield* db.insert(aliasLink).values([
                 { ...row, personId: account, during: '[2025-01-01,2025-06-01)' },
                 { ...row, personId: second, during: '[2025-03-01,2025-12-01)' },
-                { ...row, personId: third, during: '[2025-03-01,2025-04-01)', status: 'rejected' }
+                { ...row, personId: third, during: '[2025-03-01,2025-04-01)', status: AliasLinkStatusEnum.REJECTED }
             ]);
             const merge = (fromPersonId: PersonIdType) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
@@ -108,8 +136,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                 aliasId: aliasId('зорро'),
                 personId: account,
                 during: '[2026-05-01,2026-06-01)',
-                method: 'owner_list',
-                status: 'approved'
+                method: AliasLinkMethodEnum.OWNER_LIST,
+                status: AliasLinkStatusEnum.APPROVED
             });
             yield* ingestService.groupMessage(communityId, seedConfig(slug), {
                 chatId: -300n,
@@ -152,20 +180,24 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                 310n,
                 '🟢Я, Гонзо\n🔵Олег, Семён'
             );
-            const second = yield* telegramAccountService.syncMember(communityId, { id: 319n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 319n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
             const id = aliasId('гонзо');
-            yield* db.update(personAlias).set({ personId: account, resolution: 'vote' }).where(eq(personAlias.id, id));
+            yield* db.update(personAlias).set({ personId: account, resolution: AliasResolutionEnum.VOTE }).where(eq(personAlias.id, id));
             yield* db
                 .update(lineupEntry)
-                .set({ personId: account, resolvedBy: 'alias' })
+                .set({ personId: account, resolvedBy: EntryResolutionEnum.ALIAS })
                 .where(and(eq(lineupEntry.aliasId, id), eq(lineupEntry.sessionId, sessionId)));
             yield* db.insert(aliasLink).values({
                 communityId,
                 aliasId: id,
                 personId: account,
                 during: '[2026-05-01,2026-06-01)',
-                method: 'owner_list',
-                status: 'approved',
+                method: AliasLinkMethodEnum.OWNER_LIST,
+                status: AliasLinkStatusEnum.APPROVED,
                 decidedBy: organizer
             });
             const refused = yield* Effect.flip(
@@ -194,8 +226,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                 aliasId: aliasId('олег'),
                 personId: account,
                 during: '(,)',
-                method: 'admin',
-                status: 'rejected'
+                method: AliasLinkMethodEnum.ADMIN,
+                status: AliasLinkStatusEnum.REJECTED
             });
             const merge = (fromPersonId: PersonIdType) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });

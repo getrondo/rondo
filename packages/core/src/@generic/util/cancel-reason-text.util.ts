@@ -1,6 +1,6 @@
-import type { LocaleEnum } from '@rondo/contracts';
+import type { LocaleEnum, CancelReasonEnum } from '@rondo/contracts';
 
-const cancelReasons: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, string>>>> = {
+const cancelReasons: Readonly<Record<LocaleEnum, Readonly<Record<CancelReasonEnum, string>>>> = {
     uk: {
         weather: 'погода',
         low_turnout: 'мало гравців',
@@ -19,4 +19,4 @@ const cancelReasons: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, st
     }
 };
 
-export const cancelReasonText = (locale: `${LocaleEnum}`, reason: string): string => cancelReasons[locale][reason] ?? reason;
+export const cancelReasonText = (locale: LocaleEnum, reason: CancelReasonEnum): string => cancelReasons[locale][reason];

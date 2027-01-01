@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type SessionIdType, type CommunityIdType, type ActionResultSchema, PollChoiceEnum } from '@rondo/contracts';
-import { DbService, messageRef, telegramPoll } from '@rondo/db';
+import { DbService, messageRef, telegramPoll, MessagePurposeEnum } from '@rondo/db';
 import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -93,7 +93,7 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                     .values({ pollId, chatId, messageId, sessionId, options: [PollChoiceEnum.IN, PollChoiceEnum.OUT] });
                 yield* db
                     .insert(messageRef)
-                    .values({ chatId, messageId, purpose: 'poll', entityType: 'session', entityId: sessionId })
+                    .values({ chatId, messageId, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId })
                     .onConflictDoNothing();
                 yield* input.settle({ sessionId, messageId, pollId });
                 yield* Ref.set(isWritten, true);

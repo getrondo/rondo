@@ -1,3 +1,4 @@
+import { type ActionSchema, MembershipStatusEnum } from '@rondo/contracts';
 import { DbService, pendingAction } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -7,7 +8,6 @@ import { TelegramAccountService } from '../../../src/person/service/telegram-acc
 import { SessionService } from '../../../src/session/service/session.service.ts';
 import { linkGroup, seedCommunity, seedConfig, proposeAs } from '../../../src/testing.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
 const createdAt = new Date('2026-12-01T09:59:00Z');
 const expiresAt = new Date('2026-12-01T10:30:00Z');
 
@@ -18,7 +18,11 @@ export const helped = Effect.fn('test.helped')(function* (slug: string, chatId: 
     const sessionService = yield* SessionService;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* linkGroup(communityId, { chatId });
-    const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(helper), firstName: 'Helper' }, 'active');
+    const personId = yield* telegramAccountService.syncMember(
+        communityId,
+        { id: BigInt(helper), firstName: 'Helper' },
+        MembershipStatusEnum.ACTIVE
+    );
     yield* accessService.grant({ communityId, personId, grantedBy: null });
     const sessionId = yield* sessionService.create({
         communityId,

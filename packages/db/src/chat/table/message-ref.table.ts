@@ -1,7 +1,6 @@
 import { uuid, bigint, text, primaryKey, index } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { comms } from '../constant/comms.constant.ts';
 import { messagePurposeEnum } from '../constant/message-purpose-enum.constant.ts';
 
@@ -12,7 +11,7 @@ export const messageRef = comms.table(
     {
         chatId: bigint('chat_id', { mode: 'bigint' }).notNull(),
         messageId: bigint('message_id', { mode: 'number' }).notNull(),
-        purpose: enumColumn(messagePurposeEnum, 'purpose').notNull(),
+        purpose: messagePurposeEnum('purpose').notNull(),
         entityType: text('entity_type').notNull(),
         entityId: uuid('entity_id').$type<SessionIdType>().notNull(),
         createdAt: createdAt()

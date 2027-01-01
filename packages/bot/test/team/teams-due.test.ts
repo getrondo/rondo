@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, type CommunityIdType, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService, TeamDraftService, swapPlayers, TeamScheduleService } from '@rondo/core';
 import { seedGame } from '@rondo/core/testing';
@@ -13,15 +14,17 @@ import { TeamNoticeService } from '../../src/team/service/team-notice.service.ts
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
-
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
 const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: CommunityIdType, sessionId: SessionIdType, id: number) {
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
-    const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(id), firstName: `Late${id}` }, 'active');
-    yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+    const personId = yield* telegramAccountService.syncMember(
+        communityId,
+        { id: BigInt(id), firstName: `Late${id}` },
+        MembershipStatusEnum.ACTIVE
+    );
+    yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
 
     return personId;
 });

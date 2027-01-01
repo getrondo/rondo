@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TeamPreferenceService } from '@rondo/core';
 import { DbService, session, team } from '@rondo/db';
@@ -9,7 +10,6 @@ import * as Predicate from 'effect/Predicate';
 
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
-import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { draftTeams } from '../@generic/util/draft-teams.util.ts';
@@ -24,7 +24,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
     it.effect('swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-taps', { groupChatId: -3001, adminId: 301, players: 14, keepers: 2 });
-            const admin = conversation(recorder, adminNumbered(301));
+            const admin = conversation(recorder, 301);
             yield* openEditor(admin);
             const start = yield* draftTeams(sessionId);
             const first = requiredId(start.teams[0]?.[2]);
@@ -84,7 +84,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
         () =>
             recordTelegram(function* ({ recorder }) {
                 const { sessionId } = yield* teamsGame('teams-colours', { groupChatId: -3002, adminId: 302, players: 26, keepers: 4 });
-                const admin = conversation(recorder, adminNumbered(302, 'ru'));
+                const admin = conversation(recorder, 302, 'ru');
                 yield* openEditor(admin);
                 const four = admin.screen();
                 yield* admin.press(buttonData(four, '⚙️ Уровни и цвета'));
@@ -133,7 +133,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
     it.effect('fixes the home colour of a player or returns it to automatic, shows it only here and follows it when shuffling', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId, people } = yield* teamsGame('teams-home-colour', { groupChatId: -3008, adminId: 309, players: 14 });
-            const admin = conversation(recorder, adminNumbered(309));
+            const admin = conversation(recorder, 309);
             yield* openEditor(admin);
             const { row, teams } = yield* draftTeams(sessionId);
             const name = teams[0]?.[0] ?? '';
@@ -187,8 +187,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
         recordTelegram(function* ({ recorder }) {
             const { sessionId, communityId } = yield* teamsGame('teams-two-admins', { groupChatId: -3003, adminId: 303, players: 12 });
             yield* seasonFixture.grantOrganizer(communityId, 304);
-            const admin = conversation(recorder, adminNumbered(303));
-            const other = conversation(recorder, adminNumbered(304, 'ru'));
+            const admin = conversation(recorder, 303);
+            const other = conversation(recorder, 304, 'ru');
             yield* openEditor(admin);
             yield* openEditor(other);
             const start = yield* draftTeams(sessionId);
@@ -231,7 +231,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                     const played = yield* db
                         .select({ id: session.id })
                         .from(session)
-                        .where(and(eq(session.communityId, communityId), eq(session.status, 'played')))
+                        .where(and(eq(session.communityId, communityId), eq(session.status, SessionStatusEnum.PLAYED)))
                         .limit(games);
 
                     for (const game of played) {
@@ -250,16 +250,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                     tier: 'strong',
                     actorPersonId: null
                 });
-                const admin = conversation(recorder, adminNumbered(305));
+                const admin = conversation(recorder, 305);
                 yield* openOverview(admin);
                 const offered = admin.screen();
                 yield* admin.tap('Не зараз');
                 const dismissed = admin.screen();
                 yield* openOverview(admin);
                 const again = admin.screen();
-                const second = conversation(recorder, adminNumbered(306, 'ru'));
+                const second = conversation(recorder, 306, 'ru');
                 yield* openOverview(second);
-                const third = conversation(recorder, adminNumbered(307));
+                const third = conversation(recorder, 307);
                 yield* openOverview(third);
 
                 expect(offered.text).toContain('💡 Хочеш рівніші команди? Познач сильних, це один дотик.');
@@ -275,7 +275,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
     it.effect('says plainly when the keepers are no longer spread over the teams', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-keepers', { groupChatId: -3007, adminId: 308, players: 12, keepers: 2 });
-            const admin = conversation(recorder, adminNumbered(308));
+            const admin = conversation(recorder, 308);
             yield* openEditor(admin);
             const { row, teams } = yield* draftTeams(sessionId);
             const keeperTeams = row.state.keepers.map(personId => row.state.teams.findIndex(members => members.includes(personId)));

@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { MembershipStatusEnum } from '@rondo/contracts';
 import { DbService, auditLog, membership, person, telegramAccount } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -18,12 +19,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('players learned from activity', it =>
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('members-fc'));
             const user = { id: 501n, firstName: 'Ivan' };
-            const personId = yield* telegramAccountService.syncMember(communityId, user, 'active');
+            const personId = yield* telegramAccountService.syncMember(communityId, user, MembershipStatusEnum.ACTIVE);
             const statusOf = () => db.select({ status: membership.status }).from(membership).where(eq(membership.personId, personId));
             const nameOf = () => db.select({ name: person.displayName }).from(person).where(eq(person.id, personId));
-            yield* telegramAccountService.syncMember(communityId, user, 'left');
+            yield* telegramAccountService.syncMember(communityId, user, MembershipStatusEnum.LEFT);
             const left = yield* statusOf();
-            yield* telegramAccountService.syncMember(communityId, { ...user, firstName: 'Ivan P' }, 'active');
+            yield* telegramAccountService.syncMember(communityId, { ...user, firstName: 'Ivan P' }, MembershipStatusEnum.ACTIVE);
             const back = yield* statusOf();
             const followed = yield* nameOf();
             yield* personService.rename({ communityId, personId, displayName: 'Captain', actorPersonId: null });

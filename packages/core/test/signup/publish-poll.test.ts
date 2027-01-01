@@ -1,6 +1,16 @@
 import { expect, layer } from '@effect/vitest';
+import {
+    type PersonIdType,
+    type ActionIdType,
+    type CommunityIdType,
+    type ActionSchema,
+    LocaleEnum,
+    MembershipStatusEnum,
+    SessionStatusEnum,
+    SignupStatusEnum
+} from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, messageRef, pendingAction, session, signup, team, teamMember, telegramPoll } from '@rondo/db';
+import { DbService, messageRef, pendingAction, session, signup, team, teamMember, telegramPoll, PendingActionStatusEnum } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -11,15 +21,18 @@ import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 
-import { NoticePreviewService, ProposalService, DecisionService, ActionSummaryService } from '../../src/index.ts';
-import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
-import { SessionService } from '../../src/session/service/session.service.ts';
+import {
+    NoticePreviewService,
+    ProposalService,
+    DecisionService,
+    ActionSummaryService,
+    TelegramAccountService,
+    SessionService,
+    TeamService
+} from '../../src/index.ts';
 import { PollService } from '../../src/signup/service/poll.service.ts';
-import { TeamService } from '../../src/team/service/team.service.ts';
 import { CoreTestLayer, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
-
-import type { PersonIdType, ActionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 const epoch = new Date(0);
 const expiredAt = new Date(-66_000);
@@ -62,14 +75,16 @@ const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId:
                     communityId: id,
                     timezone: 'Europe/Vienna',
                     group: Option.some(group),
-                    groupLocale: 'uk',
+                    groupLocale: LocaleEnum.UK,
                     actorPersonId: null
                 })
         });
 
     const confirm = Effect.fn('test.confirm')(function* (action: typeof ActionSchema.Type) {
         const db = yield* DbService;
-        const summary = yield* actionSummaryService.describe(action, 'uk', communityId).pipe(Effect.orElseSucceed(() => action._tag));
+        const summary = yield* actionSummaryService
+            .describe(action, LocaleEnum.UK, communityId)
+            .pipe(Effect.orElseSucceed(() => action._tag));
         const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action, summary });
         const outcome = yield* decide(actionId);
         const [stored] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
@@ -210,7 +225,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             const db = yield* DbService;
             const { communityId, confirm } = yield* publishing('publish-early-fc', -105);
             const sessionId = yield* sessionService.create(gameOf(communityId));
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             const before = countOfCalls('sendPoll');
             const over = yield* confirm({ _tag: 'announce_session', sessionId });
             const long = yield* confirm({ ...createAction, note: 'x'.repeat(300) });
@@ -236,7 +251,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
                 communityId,
                 timezone: 'Europe/Vienna',
                 group: Option.some(group),
-                groupLocale: 'uk' as const,
+                groupLocale: LocaleEnum.UK,
                 actorPersonId: null
             };
             const change: typeof ActionSchema.Type = { _tag: 'update_session', sessionId, localTime: '11:30', notify: true };
@@ -297,7 +312,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             const { communityId, decide, confirm } = yield* publishing('publish-once-fc', -108);
             const sessionId = yield* sessionService.create(gameOf(communityId));
             const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId };
-            const summary = yield* actionSummaryService.describe(announce, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(announce, LocaleEnum.UK, communityId);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action: announce, summary });
             const before = countOfCalls('sendPoll');
             const shorter = yield* proposalService.propose({
@@ -366,11 +381,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             const sessionId = yield* sessionService.create(gameOf(communityId));
             const players = yield* Effect.all(
                 Array.from([1, 2, 3, 4], index =>
-                    telegramAccountService.syncMember(communityId, { id: BigInt(7100 + index), firstName: `Team${index}` }, 'active')
+                    telegramAccountService.syncMember(
+                        communityId,
+                        { id: BigInt(7100 + index), firstName: `Team${index}` },
+                        MembershipStatusEnum.ACTIVE
+                    )
                 ),
                 { concurrency: 1 }
             );
-            yield* db.insert(signup).values(players.map(personId => ({ sessionId, personId, status: 'in' as const })));
+            yield* db.insert(signup).values(players.map(personId => ({ sessionId, personId, status: SignupStatusEnum.IN })));
             const teamsOf = (order: readonly PersonIdType[]) =>
                 teamService.propose({
                     communityId,
@@ -380,7 +399,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
                         players: members.map(personId => ({ personId, displayName: '', isGk: false }))
                     })),
                     teamCount: 2,
-                    locale: 'uk',
+                    locale: LocaleEnum.UK,
                     privateChatId: null,
                     fallback: Option.some(group),
                     actorPersonId: null
@@ -439,7 +458,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             const db = yield* DbService;
             const { communityId, decide } = yield* publishing('publish-cut-fc', -112);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action: createAction, summary: 'create' });
-            yield* db.update(pendingAction).set({ status: 'confirmed', decidedAt: epoch }).where(eq(pendingAction.id, actionId));
+            yield* db
+                .update(pendingAction)
+                .set({ status: PendingActionStatusEnum.CONFIRMED, decidedAt: epoch })
+                .where(eq(pendingAction.id, actionId));
             const running = yield* decide(actionId);
             yield* db.update(pendingAction).set({ decidedAt: expiredAt }).where(eq(pendingAction.id, actionId));
             const outcome = yield* decide(actionId);

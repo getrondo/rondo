@@ -6,6 +6,8 @@ import { telegramAccount } from '../../person/table/telegram-account.table.ts';
 import { session } from '../../session/table/session.table.ts';
 import { comms } from '../constant/comms.constant.ts';
 
+import type { VoteChoiceEnum } from '@rondo/contracts';
+
 export const pollVote = comms.table(
     'poll_vote',
     {
@@ -14,7 +16,7 @@ export const pollVote = comms.table(
             .notNull()
             .references(() => telegramAccount.tgUserId, { onDelete: 'cascade' }),
         sessionId: ref('session_id', () => session.id),
-        choice: text('choice').notNull(),
+        choice: text('choice').$type<VoteChoiceEnum>().notNull(),
         votedAt: instant('voted_at')
     },
     t => [primaryKey({ columns: [t.pollId, t.tgUserId] }), index('poll_vote_session_idx').on(t.sessionId)]
