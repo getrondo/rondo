@@ -1,4 +1,5 @@
 import { isNotEmptyString, isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type PersonIdType, LocaleEnum } from '@rondo/contracts';
 import { playersOf, badgeOfColour, teamName, solverInputFor, formatSessionLabel, balanceOf, bestReturn } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
@@ -18,7 +19,6 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { TeamsBaseInterface } from '../../@generic/interface/teams-base.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
-import type { PersonIdType, LocaleEnum } from '@rondo/contracts';
 
 const pageSize = 2;
 
@@ -129,16 +129,19 @@ const pageRow = (user: MenuUserInterface, view: EditorViewInterface): MenuButton
     ];
 };
 
-const ofTeam: Readonly<Record<LocaleEnum, Readonly<Record<string, string>>>> = {
-    uk: { '🔴': 'Червоних', '🔵': 'Синіх', '🟢': 'Зелених', '🟡': 'Жовтих', '⚪': 'Білих', '🟠': 'Помаранчевих' },
-    ru: { '🔴': 'Красных', '🔵': 'Синих', '🟢': 'Зелёных', '🟡': 'Жёлтых', '⚪': 'Белых', '🟠': 'Оранжевых' }
+const ofTeam: Readonly<Record<string, string>> = {
+    '🔴': 'Червоних',
+    '🔵': 'Синіх',
+    '🟢': 'Зелених',
+    '🟡': 'Жовтих',
+    '⚪': 'Білих',
+    '🟠': 'Помаранчевих'
 };
 
-// «Червоних 6», «в Червоних»: the plural form a count or a place takes, else the team's own name
-const teamOf = (locale: LocaleEnum, badge: string, fallback: string): string => ofTeam[locale][badge] ?? fallback;
-
-const teamOfAt = (locale: LocaleEnum, view: EditorViewInterface, team: number): string =>
-    teamOf(locale, badgeAt(view, team), teamAt(locale, view, team));
+const teamOfAt = (locale: LocaleEnum, view: EditorViewInterface, team: number): string => {
+    const name = teamAt(locale, view, team);
+    return locale === LocaleEnum.UK ? (ofTeam[badgeAt(view, team)] ?? name) : name;
+};
 
 const countsOf = (locale: LocaleEnum, view: EditorViewInterface, counts: readonly number[]): string =>
     counts.map((count, team) => `${teamOfAt(locale, view, team)} ${count}`).join(', ');
@@ -201,13 +204,6 @@ const textOf = (user: MenuUserInterface, view: EditorViewInterface, isUneven: bo
     ].join('\n');
 };
 
-const towards: Readonly<Record<LocaleEnum, Readonly<Record<string, string>>>> = {
-    uk: { '🔴': 'до Червоних', '🔵': 'до Синіх', '🟢': 'до Зелених', '🟡': 'до Жовтих', '⚪': 'до Білих', '🟠': 'до Помаранчевих' },
-    ru: { '🔴': 'к Красным', '🔵': 'к Синим', '🟢': 'к Зелёным', '🟡': 'к Жёлтым', '⚪': 'к Белым', '🟠': 'к Оранжевым' }
-};
-
-const towardsTeam = (locale: LocaleEnum, badge: string): string => `➡️ ${towards[locale][badge] ?? badge}`;
-
 const titleRow = (user: MenuUserInterface, view: EditorViewInterface, base: TeamsBaseInterface): MenuButtonInterface[] => {
     const { teams } = view.row.state;
     const { selected } = view;
@@ -226,7 +222,7 @@ const titleRow = (user: MenuUserInterface, view: EditorViewInterface, base: Team
         }
 
         return {
-            text: towardsTeam(user.locale, badgeAt(view, team)),
+            text: `➡️ ${{ uk: 'до', en: 'to', de: 'zu' }[user.locale]} ${teamOfAt(user.locale, view, team)}`,
             callback_data: teamsCallback.build(base, 'm', [selectedIndex, team])
         };
     });

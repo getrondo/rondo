@@ -2,6 +2,7 @@ import { layer, expect } from '@effect/vitest';
 import { SessionIdSchema } from '@rondo/contracts';
 import { toShortId } from '@rondo/core';
 import { DbService, adminState, roleGrant } from '@rondo/db';
+import { adminCommands, memberCommands } from '@rondo/telegram';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -19,6 +20,118 @@ import { teamsGame } from '../@generic/util/teams-game.util.ts';
 const member = { id: 777, is_bot: false as const, first_name: 'Member', language_code: 'ru' };
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu', it => {
+    it.effect('keeps a member’s language choice across Telegram updates', () =>
+        recordTelegram(function* ({ recorder }) {
+            const player = conversation(recorder, 790, 'en-GB');
+            yield* player.type('/language');
+            expect(
+                player
+                    .screen()
+                    .buttons.flat()
+                    .map(button => button.text)
+            ).toEqual(['Українська', '✓ English', 'Deutsch']);
+            yield* player.tap('Deutsch');
+            expect(
+                recorder.calls.findLast(call => call.method === 'setMyCommands' && call.payload.language_code === 'en')?.payload.commands
+            ).toContainEqual({ command: 'language', description: 'Sprache' });
+            expect(
+                player
+                    .screen()
+                    .buttons.flat()
+                    .map(button => button.text)
+            ).toContain('🌐 Sprache');
+            yield* conversation(recorder, 790, 'uk-UA').type('/start');
+            const registrations = recorder.calls.filter(call => call.method === 'setMyCommands');
+            expect(registrations).toHaveLength(8);
+            for (const call of registrations) {
+                expect(call.payload.commands).toEqual(memberCommands.de);
+            }
+            yield* player.tap('🌐 Sprache');
+            expect(
+                player
+                    .screen()
+                    .buttons.flat()
+                    .map(button => button.text)
+            ).toContain('✓ Deutsch');
+        })
+    );
+
+    it.effect('keeps the last Telegram language and registers the chosen admin commands for each chat language', () =>
+        recordTelegram(function* ({ recorder }) {
+            yield* seasonFixture.seedSeason('menu-commands', { groupChatId: -3792, adminId: 792 });
+            yield* conversation(recorder, 792, 'en-GB').type('/language');
+            const admin = conversation(recorder, { id: 792, first_name: 'Admin', is_bot: false });
+            yield* admin.type('/language');
+            expect(admin.labels().flat()).toContain('✓ English');
+            yield* admin.tap('Deutsch');
+            for (const command of ['/start', '/menu', '/games']) {
+                yield* admin.type(command);
+            }
+            const registrations = recorder.calls.filter(call => call.method === 'setMyCommands');
+            expect(registrations).toHaveLength(16);
+            for (const call of registrations) {
+                expect(call.payload.commands).toEqual(adminCommands.de);
+            }
+        })
+    );
+
+    it.effect('answers the language tap even if Telegram language bookkeeping fails', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const player = conversation(recorder, 793, 'en');
+            yield* player.type('/start');
+            const logs: unknown[] = [];
+            const logger = Logger.make(({ message }) => logs.push(message));
+            yield* db.execute(
+                sql`alter table identity.telegram_account add constraint test_language check (language_code <> 'de') not valid`
+            );
+            yield* conversation(recorder, 793, 'de')
+                .tap('🌐 Language')
+                .pipe(
+                    Effect.provideService(Logger.CurrentLoggers, new Set([logger])),
+                    Effect.ensuring(db.execute(sql`alter table identity.telegram_account drop constraint test_language`).pipe(Effect.orDie))
+                );
+            expect(logs.flat()).toContain('remember_language_failed');
+            expect(player.labels().flat()).toContain('✓ Deutsch');
+            expect(player.tidy().unanswered).toEqual([]);
+        })
+    );
+
+    it.effect('keeps admin screens in English while changing the language of future posts', () =>
+        recordTelegram(function* ({ recorder }) {
+            yield* seasonFixture.seedSeason('menu-language', { groupChatId: -3791, adminId: 791 });
+            const admin = conversation(recorder, 791, 'en-GB');
+            yield* admin.type('/newgame');
+            expect(admin.labels().flat()).toContain('📤 Choose chat');
+            expect(admin.labels().flat()).toContain('⚙️ 90′ · match 7′ · first to 2');
+            const preview = admin.screen().text;
+            expect(preview).toContain('Here’s the poll preview:');
+            expect(preview).toContain('▫️ ✅ Граю');
+            yield* admin.tap('✅ Send to');
+            const poll = recorder.calls.find(call => call.method === 'sendPoll' && call.payload.chat_id === -3791);
+            expect(poll?.payload.options).toEqual([{ text: '✅ Граю' }, { text: '❌ Не граю' }]);
+            expect(preview).toContain(String(poll?.payload.question));
+            yield* admin.type('/menu');
+            yield* admin.tap('👥 Groups');
+            yield* admin.tap('Games');
+            yield* admin.tap('🌐 All groups: Ukrainian');
+            expect(admin.labels().flat()).toContain('✓ Українська');
+            expect(admin.screen().text).toBe('🌐 Language for all linked groups\nApplies to new posts.');
+            yield* admin.tap('⬅️ Back');
+            yield* admin.tap('🌐 All groups: Ukrainian');
+            yield* admin.tap('Deutsch');
+            expect(admin.labels().flat()).toContain('🌐 Language for all groups: German');
+            expect(admin.screen().text).toBe(
+                '👥 <b>Games</b>\nI post in the group only after your ✅. I message waitlisted players automatically when a spot opens up.'
+            );
+            yield* admin.tap('🔕 Don’t notify the waitlist');
+            expect(admin.screen().text).toBe('👥 <b>Games</b>\nI post in the group only after your ✅.');
+            yield* admin.type('/newgame');
+            expect(admin.screen().text).toContain('▫️ ✅ Dabei');
+            expect(admin.screen().text).toContain('Here’s the poll preview:');
+        })
+    );
+
     it.effect('round-trips ids in 22 characters', () =>
         Effect.sync(() => {
             const id = '019ab2c3-4d5e-7f60-8a9b-0c1d2e3f4a5b';
@@ -40,16 +153,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
             const start = admin.screen();
             yield* admin.type('/menu');
             const home = admin.screen();
-            yield* stranger.type('/start');
             const commands = recorder.calls.findLast(call => call.method === 'setMyCommands')?.payload;
+            yield* stranger.type('/start');
 
             expect(home.text).toContain('Наступна гра: <b>Пт 27.11 19:00 · North Arena</b>, записались 0 з 22');
-            expect(home.buttons.flat()).toHaveLength(4);
+            expect(home.buttons.flat()).toHaveLength(5);
             expect(start.text).toBe(
                 'Привіт, Admin 301. Зберемо гру за пару дотиків. Спершу покажу опитування, без твого ✅ нічого не надішлю.'
             );
-            expect(start.buttons.map(row => row.map(button => button.text))).toEqual([['➕ Нова гра', '📅 Ігри']]);
-            expect(stranger.screen().text).toContain('Пока я работаю с администраторами');
+            expect(start.buttons.map(row => row.map(button => button.text))).toEqual([['➕ Нова гра', '📅 Ігри'], ['🌐 Мова']]);
+            expect(stranger.screen().text).toContain('Поки що я працюю з адміністраторами');
             expect(commands).toMatchObject({ scope: { type: 'chat', chat_id: 301 } });
         })
     );
@@ -90,6 +203,31 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
         })
     );
 
+    it.effect('answers a language tap even when reading or saving the preference fails', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const player = conversation(recorder, 794, 'en');
+            yield* player.type('/language');
+            yield* db.execute(sql`alter table identity.telegram_account rename to unavailable`);
+            const lookup = yield* player
+                .tap('Deutsch')
+                .pipe(
+                    Effect.ensuring(db.execute(sql`alter table identity.unavailable rename to telegram_account`).pipe(Effect.orDie)),
+                    Effect.flip
+                );
+            expect(lookup._tag).toBe('EffectDrizzleQueryError');
+            yield* db.execute(sql`alter table identity.person add constraint unavailable check (preferred_locale is null) not valid`);
+            const save = yield* player
+                .tap('Deutsch')
+                .pipe(
+                    Effect.ensuring(db.execute(sql`alter table identity.person drop constraint unavailable`).pipe(Effect.orDie)),
+                    Effect.flip
+                );
+            expect(save._tag).toBe('EffectDrizzleQueryError');
+            const responses = recorder.calls.filter(call => call.method === 'answerCallbackQuery').map(call => call.payload.text);
+            expect(responses).toEqual(['Couldn’t finish that. Try again.', 'Couldn’t finish that. Try again.']);
+        })
+    );
     it.effect('answers a failed games lookup with a retry message and keeps the query error', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
@@ -150,6 +288,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
             expect(String(stale?.text)).toContain('застарів');
             expect(String(revoked?.text)).toContain('більше не адміністратор');
             expect(admin.screen().buttons).toEqual([]);
+            yield* admin.type('/menu');
+            const commands = recorder.calls.filter(call => call.method === 'setMyCommands');
+            expect(commands.slice(-4).map(call => call.payload.commands)).toEqual(Array.from({ length: 4 }, () => memberCommands.uk));
         })
     );
 

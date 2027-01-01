@@ -70,7 +70,7 @@ const dayRows = ({ user, game, data, button }: ListContext) => {
         .toSorted()
         .filter(day => day !== game.localDate);
     const withToday = game.localDate !== data.today && data.nowTime < game.localTime;
-    const today = menuText(user.locale, 'todayLabel', { date: dayLabel(user.locale, data.today).slice(3) });
+    const today = menuText(user.locale, 'todayLabel', { date: dayLabel(user.locale, data.today).replace(/^\S+ /u, '') });
 
     return [
         ...chunk(

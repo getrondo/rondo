@@ -116,7 +116,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 
             for (const [locale, reason] of [
                 ['uk', 'Не вдалося передати запит організатору. У групу нічого не надіслано.'],
-                ['ru', 'Не удалось передать запрос организатору. В группу ничего не отправлено.']
+                ['en', 'I couldn’t reach the organiser. Nothing sent to the group.']
             ] as const) {
                 const requester = conversation(recorder, adminNumbered(77, locale));
                 const start = recorder.calls.length;
@@ -301,6 +301,21 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             expect(recorded.labelsOf(offered)).toEqual([closeButton]);
             expect(after).toBe(count);
             expect(yield* isPollClosed(sessionId)).toBe(true);
+        })
+    );
+
+    it.effect('keeps the game label on a requester’s receipt after deletion', () =>
+        record(function* ({ posted, recorder, methodsTo }) {
+            const { approver, sessionId } = yield* posted('delete-receipt', 4553, -45_053);
+            const helper = conversation(recorder, 4554, 'en');
+            yield* helper.type('/games');
+            yield* helper.tap('Fri 27 Nov 19:00');
+            yield* helper.tap('🗑 Delete game');
+            yield* helper.tap('🗑 Delete permanently');
+            yield* approver.tap('✅');
+            expect(methodsTo(-45_053)).toContain('stopPoll');
+            expect(helper.screen().text).toContain('🗑 Delete game: Fri 27 Nov 19:00');
+            expect(helper.screen().text).not.toContain(sessionId);
         })
     );
 

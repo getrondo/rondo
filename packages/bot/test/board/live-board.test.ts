@@ -3,9 +3,17 @@ import { createHmac } from 'node:crypto';
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { emptyPhone, choosePair, type PairType, fieldView, recordOf, addGoal, creditGoal, endMatch, undoLast, receive } from '@rondo/board';
-import { DrawRuleEnum, WinRuleEnum, type EntryIdType, type SessionIdType, type PersonIdType, type PhoneSchema } from '@rondo/contracts';
+import {
+    DrawRuleEnum,
+    LocaleEnum,
+    WinRuleEnum,
+    type EntryIdType,
+    type SessionIdType,
+    type PersonIdType,
+    type PhoneSchema
+} from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
-import { toShortId, GameRecordService, winnerOf } from '@rondo/core';
+import { toShortId, TelegramAccountService, GameRecordService, winnerOf } from '@rondo/core';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
@@ -110,6 +118,29 @@ const phoneOf = (tgUserId: number, sessionId: SessionIdType, supportsOutcomes = 
 };
 
 layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board', it => {
+    it.effect('returns the player’s chosen language even when the launch says Ukrainian', () =>
+        recordTelegram(function* ({ recorder }) {
+            const accounts = yield* TelegramAccountService;
+            const { sessionId, playerNumbered, group } = yield* postedNight(recorder, 'board-language', { adminId: 739, teams: 3 });
+            const player = playerNumbered(0);
+            const phone = phoneOf(player, sessionId);
+            yield* phone.sync();
+            expect(phone.now().board?.locale).toBe(LocaleEnum.UK);
+            yield* accounts.chooseLanguage(BigInt(player), LocaleEnum.DE);
+            yield* phone.sync();
+            const { board } = phone.now();
+            expect(board?.locale).toBe(LocaleEnum.DE);
+            expect(board?.title).toContain('Fr ');
+            expect(board?.teams.map(team => team.name)).toContain('Rot');
+            yield* group.tap(player, '➕ Матч');
+            expect(group.card().buttons.map(button => button.text)).toContain('📱 Anzeigetafel');
+            expect(group.card().text).toContain('Wer hat gewonnen?');
+            yield* group.tapCard(player, '🔴');
+            expect(group.toast()).toBe('Gespeichert');
+            expect(group.post().text).toContain('🔴 перемогли 🔵');
+        })
+    );
+
     it.effect('plays an evening without a network and delivers it once, even when answers get lost', () =>
         recordTelegram(function* ({ recorder }) {
             const gameRecordService = yield* GameRecordService;
@@ -127,7 +158,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             const card = recorder.calls.findLast(call => call.method === 'sendMessage');
             expect(recorded.keyboardOf(card?.payload.reply_markup).map(row => row.map(button => button.text))).toStrictEqual([
                 ['🔴', '🤝', '🔵'],
-                ['Рахунок матчу 1', 'Інша пара'],
+                ['Рахунок №1', 'Інша пара'],
                 ['📱 Табло наживо'],
                 ['Закрити']
             ]);
@@ -204,7 +235,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
                 '🟢',
                 '🤝',
                 '🔵',
-                'Рахунок матчу 3',
+                'Рахунок №3',
                 'Інша пара / 🗑',
                 '↶ Скасувати 🔴 – 🟢',
                 '📱 Табло наживо',

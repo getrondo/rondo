@@ -1,11 +1,14 @@
 import { isEmptyArray, isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type CommunityIdType, type PersonIdType, resolveLocale } from '@rondo/contracts';
-import { DbService, community, roleGrant, telegramAccount, RoleEnum } from '@rondo/db';
+import { DbService, community, person, roleGrant, telegramAccount, RoleEnum } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Config from 'effect/Config';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+
+import { personLocale } from '../../person/util/person-locale.util.ts';
+
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const adminRoles = [RoleEnum.OWNER, RoleEnum.ORGANIZER] as const;
 
@@ -91,15 +94,20 @@ export class AccessService extends Context.Service<AccessService>()('@rondo/core
         const recipientsOf = Effect.fn('AccessService.recipientsOf')(function* (tgUserIds: readonly bigint[]) {
             const known = isNotEmptyArray(tgUserIds)
                 ? yield* db
-                      .select({ tgUserId: telegramAccount.tgUserId, languageCode: telegramAccount.languageCode })
+                      .select({
+                          tgUserId: telegramAccount.tgUserId,
+                          preferredLocale: person.preferredLocale,
+                          languageCode: telegramAccount.languageCode
+                      })
                       .from(telegramAccount)
+                      .leftJoin(person, eq(person.id, telegramAccount.personId))
                       .where(inArray(telegramAccount.tgUserId, [...tgUserIds]))
                 : [];
 
-            return tgUserIds.map(tgUserId => ({
-                tgUserId,
-                locale: resolveLocale(known.find(row => row.tgUserId === tgUserId)?.languageCode)
-            }));
+            return tgUserIds.map(tgUserId => {
+                const row = known.find(entry => entry.tgUserId === tgUserId);
+                return { tgUserId, locale: personLocale(row?.preferredLocale, row?.languageCode) };
+            });
         });
 
         return { ownerTgUserIds, communityIdsOf, isAdminOf, grant, adminPersonIds, recipientsOf };

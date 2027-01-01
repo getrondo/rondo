@@ -75,7 +75,8 @@ export class GroupMenuService extends Context.Service<GroupMenuService>()('@rond
         ) {
             const chats = yield* communityService.linkedChatsOf(user.communityId);
             const chat = chats.find(entry => entry.chatId === BigInt(chatId));
-            const screen = isDefined(chat) ? groupScreen(user.locale, chat, header) : yield* groupsScreen(user);
+            const groupLocale = yield* communityService.groupLocaleOf(user.communityId);
+            const screen = isDefined(chat) ? groupScreen(user.locale, { ...chat, groupLocale }, header) : yield* groupsScreen(user);
             yield* showScreen(user.chatId, messageId, screen);
         });
 

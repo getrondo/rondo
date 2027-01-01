@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import { layer, expect, it } from '@effect/vitest';
-import { SessionIdSchema, GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
+import { LocaleEnum, SessionIdSchema, GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import { boardLinkOf } from '@rondo/core';
 import { CoreTestLayer } from '@rondo/core/testing';
@@ -30,7 +30,7 @@ layer(BoardService.layer.pipe(Layer.provide(CoreTestLayer), Layer.merge(launch))
             const { boardPageOf } = yield* BoardService;
 
             const id = testId.session('00000000-0000-4000-8000-000000000001');
-            const page = yield* boardPageOf(id);
+            const page = yield* boardPageOf(id, LocaleEnum.DE);
             const link = yield* boardLinkOf(id);
             for (const [url, base] of [
                 [page, 'https://board.test/game?g='],
@@ -40,7 +40,7 @@ layer(BoardService.layer.pipe(Layer.provide(CoreTestLayer), Layer.merge(launch))
                 const value = yield* Schema.decodeUnknownEffect(GameLinkSchema)(query);
                 const wire = yield* Schema.encodeEffect(GameLinkSchema)(value);
                 const short = 'g' in wire ? wire.g : wire.startapp;
-                expect(url).toBe(`${base}AAAAAAAAQACAAAAAAAAAAQ`);
+                expect(url).toBe(`${base}AAAAAAAAQACAAAAAAAAAAQ${'g' in wire ? '&locale=de' : ''}`);
                 expect(wire).toStrictEqual(query);
                 expect(fromShortId(short, SessionIdSchema)).toBe(id);
             }

@@ -59,6 +59,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
                 communityId: user.communityId,
                 sessionId: loaded.row.sessionId,
                 locale: yield* communityService.groupLocaleOf(user.communityId),
+                diffLocale: user.locale,
                 privateChatId: user.chatId,
                 fallback: yield* communityService.mainGroupOf(user.communityId),
                 loaded,

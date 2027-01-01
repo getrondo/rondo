@@ -1,5 +1,4 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, type ActionSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import {
     NoticePreviewService,
     type TelegramUserInterface,
@@ -39,6 +38,7 @@ import { quotedTitles } from '../../@generic/util/quoted-titles.util.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
 
 import type { ApprovalRequestType } from '../type/approval-request.type.ts';
+import type { SessionIdType, CommunityIdType, ActionSchema, LocaleEnum } from '@rondo/contracts';
 
 const offerMs = 30 * 24 * 60 * 60_000;
 
@@ -94,7 +94,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
             const action = yield* actionContextFor(communityId, admin.id).pipe(
                 Effect.flatMap(context => noticePreviewService.withNotice(requested, context))
             );
-            const locale = resolveLocale(admin.languageCode);
+            const locale = yield* telegramAccountService.localeOf(admin.id, admin.languageCode);
             const summary = yield* actionSummaryService.describe(action, locale, communityId);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: admin.id, action, summary });
             yield* sendProposal(Number(admin.id), locale, { actionId, summary });
@@ -149,12 +149,15 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
             const now = yield* DateTime.nowAsDate;
             const deletableMs = instantOf(addDays(localDate, 1), '00:00', timezone).getTime() - now.getTime();
             const isDeletion = deletes && deletableMs > 0;
-            const where = yield* pollPostService.titlesOfChats(closes.chatIds).pipe(Effect.map(titles => escapeHtml(titles)));
+            const titles = yield* pollPostService.chatTitles(closes.chatIds);
             const linked = yield* communityService.linkedChatsOf(communityId);
             const isClosable = closes.chatIds.every(chatId => linked.some(chat => String(chat.chatId) === chatId));
             const approver = yield* groupSettingsService.approverOf(communityId).pipe(Effect.map(found => Option.getOrNull(found)));
             const textIn = (locale: LocaleEnum) =>
-                menuText(locale, 'openPollLeft', { label: escapeHtml(formatSessionLabel(locale, game.value)), where });
+                menuText(locale, 'openPollLeft', {
+                    label: escapeHtml(formatSessionLabel(locale, game.value)),
+                    where: escapeHtml(quotedTitles(titles, locale))
+                });
 
             if (isDefined(approver) && isClosable) {
                 const { tgUserId, locale } = approver;

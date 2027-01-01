@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { SessionIdSchema, type ActionIdType, ActionSchema, type ActionFailureSchema, type LocaleEnum } from '@rondo/contracts';
+import { SessionIdSchema, type ActionIdType, type ActionSchema, type ActionFailureSchema, type LocaleEnum } from '@rondo/contracts';
 import { addMillis, ActionSummaryService, causeCodes, DecisionService, ProposalService } from '@rondo/core';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
@@ -24,7 +24,6 @@ import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
 
 const proposalTextLifetimeMs = 30 * 24 * 60 * 60_000;
 const hasSession = Schema.is(Schema.Struct({ sessionId: SessionIdSchema }));
-const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 export class DecisionOutcomeService extends Context.Service<DecisionOutcomeService>()('@rondo/bot/DecisionOutcomeService', {
     make: Effect.gen(function* () {
@@ -52,7 +51,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
 
         // What the gate kept open is offered to the approver, and again after a ✅ that did not close it
         const offerAfter = Effect.fn('DecisionOutcomeService.offerAfter')(function* (outcome: DecisionOutcomeType, payload: unknown) {
-            const decoded = decodeAction(payload);
+            const decoded = proposalService.decodeAction(payload);
             if (decoded._tag === 'None') {
                 return;
             }
@@ -77,7 +76,12 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
             { actionId, decidedBy, isEdited }: { readonly actionId: ActionIdType; readonly decidedBy: bigint; readonly isEdited: boolean }
         ) {
             const [row] = yield* db
-                .select({ payload: pendingAction.payload, approver: pendingAction.approverTgUserId, result: pendingAction.result })
+                .select({
+                    communityId: pendingAction.communityId,
+                    payload: pendingAction.payload,
+                    approver: pendingAction.approverTgUserId,
+                    result: pendingAction.result
+                })
                 .from(pendingAction)
                 .where(eq(pendingAction.id, actionId));
 
@@ -93,8 +97,11 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                 yield* tellNoApprover;
             }
 
+            if (!isDefined(row)) {
+                return sessionId;
+            }
             if (outcome._tag === 'rejected' && outcome.requestedBy === decidedBy && isDefined(approver)) {
-                yield* tellRequester({ ...outcome, requestedBy: approver }, locale => menuText(locale, 'withdrawn'));
+                yield* tellRequester({ ...row, requestedBy: approver }, locale => menuText(locale, 'withdrawn'));
             }
 
             if (
@@ -104,15 +111,19 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                 return sessionId;
             }
 
-            yield* tellRequester(outcome, locale => {
-                if (outcome._tag === 'done') {
-                    return `${menuText(locale, 'requestDone')}${staysOpen(locale, outcome.openIn)}`;
-                }
+            yield* tellRequester(
+                { ...row, requestedBy: outcome.requestedBy },
+                locale => {
+                    if (outcome._tag === 'done') {
+                        return `${menuText(locale, 'requestDone')}${staysOpen(locale, outcome.openIn)}`;
+                    }
 
-                return outcome._tag === 'failed'
-                    ? failureText(locale, outcome.failure).text
-                    : menuText(locale, isEdited ? 'requestEdited' : 'requestRejected');
-            });
+                    return outcome._tag === 'failed'
+                        ? failureText(locale, outcome.failure).text
+                        : menuText(locale, isEdited ? 'requestEdited' : 'requestRejected');
+                },
+                'receipt' in outcome ? outcome.receipt : null
+            );
 
             return sessionId;
         });

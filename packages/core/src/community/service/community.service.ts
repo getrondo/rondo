@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, ChatPurposeEnum } from '@rondo/contracts';
+import { type CommunityIdType, type LocaleEnum, CommunitySettingsSchema, resolveLocale, ChatPurposeEnum } from '@rondo/contracts';
 import { community, DbService, telegramChat } from '@rondo/db';
 import { eq, asc, inArray, and } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -8,6 +8,8 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+
+import { storedLocale } from '../../@generic/constant/stored-locale.constant.ts';
 
 import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
 import type { CommunityProfileInterface } from '../interface/community-profile.interface.ts';
@@ -44,6 +46,10 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
             return yield* profile(communityId).pipe(
                 Effect.map(Option.match({ onNone: () => resolveLocale(null), onSome: ({ locale }) => locale }))
             );
+        });
+
+        const setGroupLocale = Effect.fn('CommunityService.setGroupLocale')(function* (communityId: CommunityIdType, locale: LocaleEnum) {
+            yield* db.update(community).set({ defaultLocale: storedLocale[locale] }).where(eq(community.id, communityId));
         });
 
         const findLinkedChat = Effect.fn('CommunityService.findLinkedChat')(function* (chatId: bigint) {
@@ -93,7 +99,7 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
             );
         });
 
-        return { profile, groupLocaleOf, findLinkedChat, linkedChatsOf, postingChatsOf, mainGroupOf };
+        return { profile, setGroupLocale, groupLocaleOf, findLinkedChat, linkedChatsOf, postingChatsOf, mainGroupOf };
     })
 }) {
     static readonly layer = Layer.effect(CommunityService, CommunityService.make);

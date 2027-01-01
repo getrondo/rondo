@@ -1,3 +1,4 @@
+import { isNotEmptyString } from '@rnw-community/shared';
 import { text } from '@rondo/core';
 
 import { failureText } from '../../@generic/util/failure-text.util.ts';
@@ -8,12 +9,13 @@ import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
 export const outcomeText = (locale: LocaleEnum, outcome: DecisionOutcomeType): string => {
+    const prefix = 'summary' in outcome && isNotEmptyString(outcome.summary) ? `${outcome.summary}\n\n` : '';
     switch (outcome._tag) {
         case 'done': {
-            return `${outcome.summary}\n\n${text(locale, 'done')}${staysOpen(locale, outcome.openIn)}`;
+            return `${prefix}${text(locale, 'done')}${staysOpen(locale, outcome.openIn)}`;
         }
         case 'failed': {
-            return `${outcome.summary}\n\n${failureText(locale, outcome.failure).text}`;
+            return `${prefix}${failureText(locale, outcome.failure).text}`;
         }
         case 'unheard': {
             return menuText(locale, 'requestUndelivered');

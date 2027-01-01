@@ -192,11 +192,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
         record(function* ({ recorder, privateTo }) {
             const { communityId } = yield* teamsGame('teams-language', { groupChatId: -3331, adminId: 361, players: 10 });
             yield* seasonFixture.grantOrganizer(communityId, 362);
-            const russian = conversation(recorder, 361, 'ru');
-            yield* russian.press('m:h');
+            const german = conversation(recorder, 361, 'de-AT');
+            yield* german.press('m:h');
             yield* runTeamsTick(at('17:05'));
 
-            expect(String(privateTo(361).at(-1)?.payload.text)).toContain('Пока ничего не отправлено.');
+            expect(String(privateTo(361).at(-1)?.payload.text)).toContain('Noch nichts gesendet.');
             expect(String(privateTo(362).at(-1)?.payload.text)).toContain('Поки нічого не надіслано.');
         })
     );

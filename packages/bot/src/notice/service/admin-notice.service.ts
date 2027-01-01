@@ -1,5 +1,5 @@
-import { isNotEmptyArray } from '@rnw-community/shared';
-import { addMillis, AccessService, GroupSettingsService } from '@rondo/core';
+import { isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
+import { addMillis, AccessService, ProposalService, GroupSettingsService } from '@rondo/core';
 import { DbService } from '@rondo/db';
 import { sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -25,6 +25,7 @@ export class AdminNoticeService extends Context.Service<AdminNoticeService>()('@
     make: Effect.gen(function* () {
         const db = yield* DbService;
         const accessService = yield* AccessService;
+        const proposals = yield* ProposalService;
         const groupSettingsService = yield* GroupSettingsService;
         const { sendPrivate, showScreen } = yield* PrivateChatService;
 
@@ -100,19 +101,14 @@ export class AdminNoticeService extends Context.Service<AdminNoticeService>()('@
         });
 
         const tellRequester = Effect.fn('AdminNoticeService.tellRequester')(function* (
-            { requestedBy, summary }: { readonly requestedBy: bigint; readonly summary: string },
-            words: (locale: LocaleEnum) => string
+            request: { readonly requestedBy: bigint; readonly communityId: CommunityIdType; readonly payload: unknown },
+            words: (locale: LocaleEnum) => string,
+            receipt?: { readonly locale: LocaleEnum; readonly title: string } | null
         ) {
-            const recipients = yield* accessService.recipientsOf([requestedBy]);
-            yield* Effect.all(
-                Array.from(recipients, ({ tgUserId, locale }) =>
-                    sendPrivate(Number(tgUserId), `${summary.split('\n')[0] ?? ''}\n\n${words(locale)}`).pipe(
-                        Effect.catchTag('TelegramApiError', error =>
-                            Effect.logWarning('approval_requester_unreachable', failureDetails(error))
-                        )
-                    )
-                ),
-                { concurrency: 1, discard: true }
+            const { title, locale } = receipt ?? (yield* proposals.receiptFor(request, request.requestedBy));
+            const message = isNotEmptyString(title) ? `${title}\n\n${words(locale)}` : words(locale);
+            yield* sendPrivate(Number(request.requestedBy), message).pipe(
+                Effect.catchTag('TelegramApiError', error => Effect.logWarning('approval_requester_unreachable', failureDetails(error)))
             );
         });
 

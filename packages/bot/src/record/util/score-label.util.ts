@@ -10,7 +10,13 @@ import type { GameViewInterface } from '@rondo/core';
 export const scoreLabel = (
     locale: LocaleEnum,
     view: GameViewInterface,
-    { teams, score, winner, bold }: Pick<RecordedMatchType, 'teams' | 'score' | 'winner'> & { readonly bold?: boolean }
+    {
+        teams,
+        score,
+        winner,
+        bold,
+        compact
+    }: Pick<RecordedMatchType, 'teams' | 'score' | 'winner'> & { readonly bold?: boolean; readonly compact?: boolean }
 ): string => {
     const [left, right] = teams.map(team => badgeOf(view, team));
     if (isDefined(score)) {
@@ -20,6 +26,6 @@ export const scoreLabel = (
     if (winner === 0) {
         return `${left} 🤝 ${right}`;
     }
-    const won = recordText(locale, 'won');
+    const won = compact === true ? '>' : recordText(locale, 'won');
     return winner === teams[0] ? `${left} ${won} ${right}` : `${right} ${won} ${left}`;
 };

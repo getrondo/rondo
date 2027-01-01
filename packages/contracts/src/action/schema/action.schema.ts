@@ -59,7 +59,8 @@ export const ActionSchema = Schema.TaggedUnion({
             Schema.Struct({
                 players: Schema.Array(Schema.Struct({ personId: PersonIdSchema, displayName: Schema.String })),
                 targets: Schema.Array(noticeTarget),
-                where: Schema.String
+                where: Schema.optional(Schema.String),
+                titles: Schema.optional(Schema.Array(Schema.NullOr(Schema.String)))
             })
         ),
         customCapacity: Schema.optional(Schema.Boolean),

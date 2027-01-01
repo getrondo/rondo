@@ -1,6 +1,6 @@
-import { LocaleEnum } from '@rondo/contracts';
+import { countOf } from '../../@generic/util/count-of.util.ts';
 
-import { countLabel } from '../../@generic/util/count-label.util.ts';
+import type { LocaleEnum } from '@rondo/contracts';
 
 interface Coverage {
     readonly playedGames: number;
@@ -9,9 +9,10 @@ interface Coverage {
 }
 
 export const coverageText = (locale: LocaleEnum, { playedGames, gamesWithSquad, gamesWithPoll }: Coverage): string => {
-    const label = (count: number): string => countLabel(locale, 'games', count);
-
-    return locale === LocaleEnum.UK
-        ? `Усього ${label(playedGames)}: з опитуванням — ${gamesWithPoll}, з опублікованим складом — ${gamesWithSquad}.`
-        : `Всего ${label(playedGames)}: с опросом — ${gamesWithPoll}, с опубликованным составом — ${gamesWithSquad}.`;
+    const games = countOf(locale, 'games', playedGames);
+    return {
+        uk: `Усього ${games}: з опитуванням — ${gamesWithPoll}, з опублікованим складом — ${gamesWithSquad}.`,
+        en: `${games} in total. With polls: ${gamesWithPoll}. With published teams: ${gamesWithSquad}.`,
+        de: `Insgesamt ${games}. Mit Umfrage: ${gamesWithPoll}. Mit veröffentlichten Teams: ${gamesWithSquad}.`
+    }[locale];
 };

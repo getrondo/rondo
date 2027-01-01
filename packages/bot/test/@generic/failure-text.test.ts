@@ -22,8 +22,8 @@ const record = recordingTest(() => {
         const actionSummaryService = yield* ActionSummaryService;
         const proposalService = yield* ProposalService;
 
-        const summary = shown ?? (yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId));
-        const actionId = yield* proposalService.propose({ communityId, tgUserId: BigInt(adminId), action, summary });
+        const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId);
+        const actionId = yield* proposalService.propose({ communityId, tgUserId: BigInt(adminId), action, summary: shown ?? summary });
         updateId += 1;
         yield* handleUpdate({
             update_id: updateId,
@@ -36,9 +36,9 @@ const record = recordingTest(() => {
             }
         });
 
-        return String(recorder.calls.findLast(call => call.method === 'editMessageText')?.payload.text)
-            .replace(summary, '')
-            .trim();
+        const reply = String(recorder.calls.findLast(call => call.method === 'editMessageText')?.payload.text);
+        const prefix = `${summary}\n\n`;
+        return reply.startsWith(prefix) ? reply.slice(prefix.length) : reply;
     });
 
     return { recorder, answerTo };
@@ -92,13 +92,15 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('failures o
 });
 
 it('fills the numbers of a failure and picks the words for where it happened', () => {
-    const group = { where: '«Games»', isPrivate: false };
+    const group = { where: '“Games”', isPrivate: false };
 
-    expect(failureText(LocaleEnum.RU, { code: 'poll_too_long', count: 310, limit: 300 }).text).toBe(
-        '⚠️ Опрос слишком длинный: 310 символов из 300. Сократи строку.'
+    expect(failureText(LocaleEnum.EN, { code: 'poll_too_long', count: 310, limit: 300 }).text).toBe(
+        '⚠️ Poll too long (310/300 characters). Shorten the note.'
     );
-    expect(failureText(LocaleEnum.RU, { code: 'forward_uncertain' }, group).uncertain).toBe(true);
-    expect(failureText(LocaleEnum.RU, { code: 'result_uncertain' }, group).text).toContain('дошёл ли опрос в «Games»');
-    expect(failureText(LocaleEnum.RU, { code: 'result_uncertain' }, { ...group, isPrivate: true }).text).toContain('дошёл ли опрос тебе');
-    expect(failureText(LocaleEnum.RU, { code: 'records_conflict' }).uncertain).toBe(false);
+    expect(failureText(LocaleEnum.EN, { code: 'forward_uncertain' }, group).uncertain).toBe(true);
+    expect(failureText(LocaleEnum.EN, { code: 'result_uncertain' }, group).text).toContain('Check “Games” for the poll');
+    expect(failureText(LocaleEnum.EN, { code: 'result_uncertain' }, { ...group, isPrivate: true }).text).toContain(
+        'Check above for the poll'
+    );
+    expect(failureText(LocaleEnum.EN, { code: 'records_conflict' }).uncertain).toBe(false);
 });

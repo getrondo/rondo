@@ -183,7 +183,10 @@ export const extractLineup = (
     venueOf: (text: string) => string | undefined
 ): LineupFactInterface | undefined =>
     Option.all({ text: Option.fromNullishOr(message.text), sentAt: Option.fromNullishOr(message.sentAt) }).pipe(
-        Option.filter(({ text }) => /состав|склад/iu.test(text) || isSquadByStructure(teamLinesOf(text, config), config)),
+        Option.filter(
+            ({ text }) =>
+                /состав|склад|^(?:(?:updated|neue) )?teams:/imu.test(text) || isSquadByStructure(teamLinesOf(text, config), config)
+        ),
         Option.flatMap(({ text, sentAt }) => {
             const { header, teams } = buildTeams(text, config, message.mentions ?? []);
             const postedDate = instantToLocalDate(sentAt, config.timeZone);

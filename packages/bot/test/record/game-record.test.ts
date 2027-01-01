@@ -38,6 +38,21 @@ const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: 
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record of a game', it => {
+    it.effect('opens a German card from a Ukrainian group post', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { group, playerNumbered } = yield* postedNight(recorder, 'record-language', { adminId: 583, teams: 3 });
+            const player = playerNumbered(0);
+            const chat = conversation(recorder, player, 'en');
+            yield* chat.type('/language');
+            yield* chat.tap('Deutsch');
+            yield* group.tap(player, 'Мої голи');
+            expect(group.card().text).toContain('Wie viele Tore hast du in diesem Spiel geschossen?');
+            yield* group.tapCard(player, '3');
+            expect(group.toast()).toBe('Gespeichert');
+            expect(group.post().text).toContain('Голи');
+        })
+    );
+
     it.effect('asks the approver once, posts once and never again', () =>
         recordTelegram(function* ({ recorder }) {
             const { admin, group } = yield* postedNight(recorder, 'record-post', { adminId: 501, teams: 3 });
@@ -47,7 +62,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
             expect(group.posts()).toBe(1);
             expect(admin.seen()).toHaveLength(asked);
-            expect(group.post().text).toContain('Яка команда сьогодні найкраща?');
+            expect(group.post().text).toContain('Яка команда найкраща в цій грі?');
             expect(group.post().buttons.map(({ text }) => text)).toStrictEqual([
                 '➕ Матч',
                 '⚽ Мої голи',
@@ -173,6 +188,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             });
             yield* group.tap(playerNumbered(0), 'Мої голи');
             yield* group.tapCard(playerNumbered(0), '3');
+            const accounts = yield* TelegramAccountService;
+            const source = BigInt(playerNumbered(0));
+            yield* accounts.chooseLanguage(source, LocaleEnum.DE);
             const intoPersonId = yield* personService.create({ communityId, displayName: 'Bruno', actorPersonId: null });
             yield* personMergeService.merge({
                 communityId,
@@ -183,6 +201,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             });
             const { record, players } = yield* gameRecordService.load(sessionId);
 
+            expect(yield* accounts.localeOf(source, 'uk')).toBe(LocaleEnum.DE);
             expect(record.totals).toStrictEqual(new Map([[intoPersonId, 3]]));
             expect(players.some(({ personId }) => personId === intoPersonId)).toBe(true);
         })
@@ -218,7 +237,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             });
             yield* group.tap(playerNumbered(0), 'Червоні');
 
-            expect(group.post().text).toContain('Яка команда сьогодні найкраща?');
+            expect(group.post().text).toContain('Яка команда найкраща в цій грі?');
         })
     );
 
@@ -330,7 +349,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             expect(group.card().text).toContain('Матч 2 · 🔴 Червоні – 🟢 Зелені');
             expect(group.post().text).not.toContain('🏆');
             yield* group.tapCard(playerNumbered(4), 'Інша пара');
-            yield* group.tapCard(playerNumbered(4), 'Прибрати матч');
+            yield* group.tapCard(playerNumbered(4), '🗑 Прибрати');
             yield* group.tapCard(playerNumbered(4), '1. 🔴 2:1 🔵');
             expect(group.post().text).not.toContain('Матчі');
         })
@@ -359,7 +378,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Gateway', { error_code: 502 }));
             yield* group.tap(playerNumbered(0), 'Зелені');
             recorder.failures.delete('editMessageText');
-            expect(group.post().text).toContain('Яка команда сьогодні найкраща?');
+            expect(group.post().text).toContain('Яка команда найкраща в цій грі?');
             expect((yield* gameRecordService.load(sessionId)).record.winner).toBe(3);
             expect(yield* repairStalePost(sessionId)).toBeNull();
             expect(group.post().text).toContain('🏆 <b>🟢 Зелені</b>');

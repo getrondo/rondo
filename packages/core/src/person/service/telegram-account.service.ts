@@ -1,21 +1,23 @@
 import { isNotEmptyArray, isNotEmptyString, isDefined, isEmptyArray } from '@rnw-community/shared';
 import {
     resolveLocale,
-    LocaleEnum,
+    type LocaleEnum,
     MembershipStatusEnum,
     RecordSourceEnum,
     type CommunityIdType,
     type PersonIdType
 } from '@rondo/contracts';
-import { requireStored, DbService, telegramAccount, person, membership, StoredLocaleEnum } from '@rondo/db';
-import { inArray, sql, eq, ne, and, isNotNull } from 'drizzle-orm';
+import { requireStored, DbService, telegramAccount, person, membership } from '@rondo/db';
+import { inArray, sql, eq, ne, and, isNull, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
+import { storedLocale } from '../../@generic/constant/stored-locale.constant.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { displayNameOf } from '../util/display-name-of.util.ts';
+import { personLocale } from '../util/person-locale.util.ts';
 
 import type { TelegramUserInterface } from '../interface/telegram-user.interface.ts';
 
@@ -101,7 +103,7 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
                         return account.personId;
                     }
 
-                    const locale = resolveLocale(user.languageCode) === LocaleEnum.RU ? StoredLocaleEnum.RU : StoredLocaleEnum.UK;
+                    const locale = storedLocale[resolveLocale(user.languageCode)];
                     const [created] = yield* transaction
                         .insert(person)
                         .values({ displayName: displayNameOf(user), locale, source: RecordSourceEnum.BOT })
@@ -167,6 +169,27 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
             return new Map(rows.map(row => [String(row.tgUserId), row.name]));
         });
 
+        const localeOf = Effect.fn('TelegramAccountService.localeOf')(function* (
+            tgUserId: bigint,
+            languageCode: string | null | undefined
+        ) {
+            const [row] = yield* db
+                .select({ preferredLocale: person.preferredLocale, languageCode: telegramAccount.languageCode })
+                .from(telegramAccount)
+                .leftJoin(person, eq(person.id, telegramAccount.personId))
+                .where(eq(telegramAccount.tgUserId, tgUserId));
+
+            return personLocale(row?.preferredLocale, languageCode ?? row?.languageCode);
+        });
+
+        const chooseLanguage = Effect.fn('TelegramAccountService.chooseLanguage')(function* (tgUserId: bigint, locale: LocaleEnum) {
+            yield* db
+                .update(person)
+                .set({ preferredLocale: storedLocale[locale] })
+                .from(telegramAccount)
+                .where(and(eq(telegramAccount.tgUserId, tgUserId), eq(person.id, telegramAccount.personId), isNull(person.anonymizedAt)));
+        });
+
         const rememberLanguage = Effect.fn('TelegramAccountService.rememberLanguage')(function* (
             tgUserId: bigint,
             languageCode: string | undefined
@@ -178,10 +201,18 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
             yield* db
                 .update(telegramAccount)
                 .set({ languageCode })
-                .where(and(eq(telegramAccount.tgUserId, tgUserId), sql`${telegramAccount.languageCode} is distinct from ${languageCode}`));
+                .from(person)
+                .where(
+                    and(
+                        eq(telegramAccount.tgUserId, tgUserId),
+                        eq(telegramAccount.personId, person.id),
+                        isNull(person.anonymizedAt),
+                        sql`${telegramAccount.languageCode} is distinct from ${languageCode}`
+                    )
+                );
         });
 
-        return { upsert, ensureMembership, syncMember, personIdOf, namesOf, rememberLanguage };
+        return { upsert, ensureMembership, syncMember, personIdOf, namesOf, localeOf, chooseLanguage, rememberLanguage };
     })
 }) {
     static readonly layer = Layer.effect(TelegramAccountService, TelegramAccountService.make);

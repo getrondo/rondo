@@ -39,9 +39,9 @@ const record = recordingTest(() => {
                 row.filter(button => labelWidth(button.text) > buttonBudget(row.length)).map(button => `${button.text} (${row.length})`)
             )
         );
-    const walkTeams = Effect.fn('test.walkTeams')(function* (locale: 'uk' | 'ru', id: number) {
+    const walkTeams = Effect.fn('test.walkTeams')(function* (locale: 'uk' | 'en' | 'de', id: number) {
         const db = yield* DbService;
-        const toEditor = locale === 'uk' ? '⬅️ До складів' : '⬅️ К составам';
+        const toEditor = { uk: '⬅️ До складів', en: '⬅️ Teams', de: '⬅️ Zu den Teams' }[locale];
         const { people } = yield* teamsGame(`teams-width-${locale}`, { groupChatId: -3900 - id, adminId: id, players: 26, keepers: 4 });
         yield* db.update(person).set({ displayName: 'Volodymyr-Oleksandr Long' }).where(inArray(person.id, people));
         yield* db
@@ -51,28 +51,28 @@ const record = recordingTest(() => {
         yield* testClock.setNow(Date.parse('2026-11-27T17:00:00Z'));
         yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe('2026-11-27T17:00:00Z')));
         const admin = conversation(recorder, adminNumbered(id, locale));
-        const word = (uk: string, ru: string) => (locale === 'uk' ? uk : ru);
+        const word = (uk: string, en: string, de: string) => ({ uk, en, de })[locale];
         yield* openEditor(admin);
         yield* admin.press(gridButton(admin.screen(), 2, 0));
         yield* admin.press(titleData(admin.screen(), 1));
-        yield* admin.press(buttonData(admin.screen(), word('Інші дві команди', 'Другие две команды')));
+        yield* admin.press(buttonData(admin.screen(), word('Інші дві команди', 'Other two teams', 'Andere zwei Teams')));
         yield* admin.press(gridButton(admin.screen(), 1, 0));
-        yield* admin.press(buttonData(admin.screen(), word('➕ Гість від', '➕ Гость от')));
+        yield* admin.press(buttonData(admin.screen(), word('➕ Гість від', '➕', '➕')));
         yield* admin.press(buttonData(admin.screen(), '+2'));
         yield* admin.press(firstButton(admin.screen()));
-        yield* admin.press(buttonData(admin.screen(), word('⚙️ Рівні та кольори', '⚙️ Уровни и цвета')));
+        yield* admin.press(buttonData(admin.screen(), word('⚙️ Рівні та кольори', '⚙️ Skills & colours', '⚙️ Stärke und Farben')));
         yield* admin.press(buttonData(admin.screen(), '🎨'));
         yield* admin.tap(toEditor);
         yield* admin.press(gridButton(admin.screen(), 1, 0));
         yield* admin.press(buttonData(admin.screen(), '🎽'));
-        yield* admin.tap(word('🟠 Помаранчеві', '🟠 Оранжевые'));
-        yield* admin.press(buttonData(admin.screen(), word('✖️ Скасувати вибір', '✖️ Отменить выбор')));
-        yield* admin.press(buttonData(admin.screen(), word('➕ Хтось прийшов', '➕ Кто-то пришёл')));
+        yield* admin.tap(word('🟠 Помаранчеві', '🟠 Orange', '🟠 Orange'));
+        yield* admin.press(buttonData(admin.screen(), word('✖️ Скасувати вибір', '✖️ Deselect', '✖️ Abwählen')));
+        yield* admin.press(buttonData(admin.screen(), word('➕ Хтось прийшов', '➕ Add player', '➕ Spieler dazu')));
         yield* admin.tap(toEditor);
         yield* admin.press(gridButton(admin.screen(), 1, 1));
-        yield* admin.press(buttonData(admin.screen(), word('🚫 Не грає', '🚫 Не играет')));
+        yield* admin.press(buttonData(admin.screen(), word('🚫 Не грає', '🚫 Out', '🚫 Raus')));
         yield* admin.tap(toEditor);
-        yield* admin.press(buttonData(admin.screen(), word('👌 Готово', '👌 Готово')));
+        yield* admin.press(buttonData(admin.screen(), word('👌 Готово', '👌 Done', '👌 Fertig')));
         yield* admin.press(buttonData(admin.screen(), '✅'));
     });
     const labels = () => recorder.calls.flatMap(call => rowsOf(call.payload.reply_markup).flatMap(row => row.map(button => button.text)));
@@ -81,11 +81,12 @@ const record = recordingTest(() => {
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team buttons on a 390 px phone', it => {
-    it.effect('keeps every team button within its row width in Ukrainian and Russian, with long names', () =>
+    it.effect('keeps every team button within its row width in Ukrainian, English and German, with long names', () =>
         record(function* ({ walkTeams, overflowing, labels }) {
             for (const [locale, id] of [
                 ['uk', 391],
-                ['ru', 392]
+                ['en', 392],
+                ['de', 393]
             ] as const) {
                 yield* walkTeams(locale, id);
             }
@@ -94,11 +95,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team butto
             expect(labels()).toEqual(
                 expect.arrayContaining([
                     '🚫 Не грає',
-                    '🚫 Не играет',
+                    '🚫 Out',
+                    '🚫 Raus',
                     '⏳ Додати в чергу',
-                    '⏳ Добавить в очередь',
+                    '⏳ Add to waitlist',
+                    '⏳ Auf die Warteliste',
                     '✅ Надіслати в «A very long group…',
-                    '✅ Отправить в «A very long group…'
+                    expect.stringContaining('✅ Send to “A very'),
+                    expect.stringContaining('✅ Teams an „A very')
                 ])
             );
         })

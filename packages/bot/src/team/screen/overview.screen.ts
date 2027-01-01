@@ -1,4 +1,5 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
+import { LocaleEnum } from '@rondo/contracts';
 import { toShortId, type PlannedDeliveryInterface } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
@@ -14,7 +15,6 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 import type { PlannedDeliveryType } from '../type/planned-delivery.type.ts';
-import type { LocaleEnum } from '@rondo/contracts';
 
 const sendLabel = (locale: LocaleEnum, deliveries: readonly PlannedDeliveryType[], isUpdate: boolean): string => {
     if (isUpdate && deliveries.every(delivery => delivery.chatId > 0n)) {
@@ -25,7 +25,10 @@ const sendLabel = (locale: LocaleEnum, deliveries: readonly PlannedDeliveryType[
         return teamsText(locale, isUpdate ? 'updateAll' : 'sendAll');
     }
 
-    return teamsText(locale, isUpdate ? 'updateTo' : 'sendTo', { where: whereOf(locale, deliveries, 'to') });
+    const where = whereOf(locale, deliveries, isUpdate ? 'at' : 'to');
+    return teamsText(locale, isUpdate ? 'updateTo' : 'sendTo', {
+        where: isUpdate && locale === LocaleEnum.DE ? where.charAt(0).toUpperCase() + where.slice(1) : where
+    });
 };
 
 const sendRows = (
@@ -63,7 +66,7 @@ export const overviewScreen = (user: MenuUserInterface, view: EditorViewInterfac
             ...view.notes,
             ...(isNotEmptyArray(plan.diff) && plan.isUpdate ? [teamsText(user.locale, 'changes'), escapeHtml(plan.diff.join('\n'))] : []),
             ...(plan.clearsResult ? [teamsText(user.locale, 'clearsResult')] : []),
-            ...(due.length > 1 ? [teamsText(user.locale, 'sendsTo', { where: escapeHtml(whereOf(user.locale, due, 'to')) })] : []),
+            ...(due.length > 1 ? [teamsText(user.locale, 'sendsTo', { where: escapeHtml(whereOf(user.locale, due, 'at')) })] : []),
             ...(view.offerLevels ? [teamsText(user.locale, 'nudge')] : []),
             ...statusLines(user, view)
         ].join('\n'),

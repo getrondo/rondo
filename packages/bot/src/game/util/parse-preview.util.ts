@@ -1,71 +1,86 @@
-import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { isNotEmptyArray, isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { parseCalendarDate, weekdayOf } from '@rondo/core';
+
+import { parseDate } from './parse-date.util.ts';
+import { parseTime } from './parse-time.util.ts';
 
 import type { PreviewInputInterface } from '../interface/preview-input.interface.ts';
 
-const weekdays: Readonly<Record<string, number>> = {
-    пн: 1,
-    по: 1,
-    вт: 2,
-    ср: 3,
-    чт: 4,
-    че: 4,
-    пт: 5,
-    пя: 5,
-    пʼ: 5,
-    "п'": 5,
-    сб: 6,
-    су: 6,
-    вс: 0,
-    во: 0,
-    нд: 0,
-    не: 0
+const placeWord = /^(?:місць|місця|місце|мест|места|место|spots?|places?|platz|plätze)$/u;
+interface Invalid {
+    readonly notice: 'badDate' | 'badTime' | 'badPlaces' | 'pastDate';
+}
+
+const readWord = (word: string, today: string, hasCalendarDate: boolean) => {
+    const date = parseDate(word, today);
+    // Keep an ambiguous dotted pair as a date until an explicit date is already present
+    const dottedTime = /^(?:[01]?\d|2[0-3])\.\d{2}$/u.test(word) && (hasCalendarDate || date._tag === 'bad');
+    if (!dottedTime && !/:|\d(?:uhr|am|pm)$|^\d{3,4}$/u.test(word)) {
+        return date;
+    }
+    const time = parseTime(word);
+    return time._tag === 'time' ? time : ({ _tag: 'badTime' } as const);
 };
 
-const placeWord = /^(?:місць|місця|місце|мест|места|место)$/u;
-
-const tokenOf = (token: string): PreviewInputInterface | null => {
-    if (/^\d{1,2}:\d{2}$/u.test(token)) {
-        return { time: token.padStart(5, '0') };
-    }
-
-    if (/^\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?$/u.test(token)) {
-        return { date: token };
-    }
-
-    if (/^\d{1,2}$/u.test(token)) {
-        return { places: Number(token) };
-    }
-
-    const weekday = /^[\p{Script=Cyrillic}ʼ']{2,12}$/u.test(token)
-        ? Object.entries(weekdays).find(([prefix]) => token.startsWith(prefix))
-        : null;
-
-    return isDefined(weekday) ? { weekday: weekday[1] } : null;
-};
-
-export const parsePreview = (text: string): PreviewInputInterface | null => {
+export const parsePreview = (text: string, today: string): PreviewInputInterface | Invalid | null => {
     const words = text
         .trim()
         .toLowerCase()
+        .replaceAll(/(^|[\s,])(\d{1,2})\s+(\d{2})(?=$|[\s,])/gu, '$1$2:$3')
+        .replaceAll(/(\d)\s+(uhr|pm|am)(?=$|[\s,])/gu, '$1$2')
+        .replaceAll(/\b\d{1,2}\s+[a-z]{3,4}\b/gu, phrase =>
+            parseCalendarDate(phrase, today, 'upcoming')._tag === 'other' ? phrase : phrase.replace(/\s+/u, '')
+        )
         .split(/[\s,]+/u)
         .filter(word => isNotEmptyString(word));
-    const tokens = words.filter((word, index) => !(placeWord.test(word) && /^\d{1,2}$/u.test(words[index - 1] ?? '')));
-    const parsed = tokens.map(token => tokenOf(token));
-
-    if (tokens.length > 3 || parsed.some(entry => !isDefined(entry))) {
-        return null;
+    let namedDate: string | undefined;
+    let places: number | undefined;
+    let localDate: string | undefined;
+    let localTime: string | undefined;
+    for (const [index, word] of words.entries()) {
+        if (placeWord.test(word) && /^\d{1,2}$/u.test(words[index - 1] ?? '')) {
+            continue;
+        }
+        if (/^\d{1,2}$/u.test(word)) {
+            if (isDefined(places)) {
+                return { notice: 'badPlaces' };
+            }
+            places = Number(word);
+            continue;
+        }
+        const token = readWord(word, today, isDefined(localDate));
+        if (token._tag === 'other') {
+            return null;
+        }
+        if (token._tag === 'past') {
+            return { notice: 'pastDate' };
+        }
+        if (token._tag === 'badTime' || (token._tag === 'time' && isDefined(localTime))) {
+            return { notice: 'badTime' };
+        }
+        if (token._tag === 'time') {
+            localTime = token.value;
+            continue;
+        }
+        const named = /^\p{L}/u.test(word);
+        if (token._tag === 'bad' || isDefined(named ? namedDate : localDate)) {
+            return { notice: 'badDate' };
+        }
+        if (named) {
+            namedDate = token.value;
+        } else {
+            localDate = token.value;
+        }
     }
-
-    const found = parsed.filter(entry => isDefined(entry));
-    const weekday = found.find(entry => isDefined(entry.weekday))?.weekday;
-    const date = found.find(entry => isDefined(entry.date))?.date;
-    const time = found.find(entry => isDefined(entry.time))?.time;
-    const places = found.find(entry => isDefined(entry.places))?.places;
-
-    return {
-        ...(isDefined(weekday) ? { weekday } : {}),
-        ...(isDefined(date) ? { date } : {}),
-        ...(isDefined(time) ? { time } : {}),
-        ...(isDefined(places) ? { places } : {})
-    };
+    if (isDefined(namedDate) && isDefined(localDate) && weekdayOf(namedDate) !== weekdayOf(localDate)) {
+        return { notice: 'badDate' };
+    }
+    localDate ??= namedDate;
+    return isNotEmptyArray(words)
+        ? {
+              ...(isDefined(places) ? { places } : {}),
+              ...(isDefined(localDate) ? { date: localDate } : {}),
+              ...(isDefined(localTime) ? { time: localTime } : {})
+          }
+        : null;
 };

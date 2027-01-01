@@ -1,5 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, type GroupsFileSchema } from '@rondo/contracts';
+import { type CommunityIdType, CommunitySettingsSchema, type GroupsFileSchema } from '@rondo/contracts';
 import { community, DbService, telegramChat, person, telegramAccount, pendingAction, PendingActionStatusEnum } from '@rondo/db';
 import { eq, sql, isNull, and, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -12,6 +12,7 @@ import * as Struct from 'effect/Struct';
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { PersonService } from '../../person/service/person.service.ts';
 import { TelegramAccountService } from '../../person/service/telegram-account.service.ts';
+import { personLocale } from '../../person/util/person-locale.util.ts';
 
 import { AccessService } from './access.service.ts';
 
@@ -90,14 +91,19 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
         // One designated account, and only while it is an admin: another account of the same person is not the approver
         const approverOf = Effect.fn('GroupSettingsService.approverOf')(function* (communityId: CommunityIdType) {
             const [row] = yield* db
-                .select({ tgUserId: telegramAccount.tgUserId, languageCode: telegramAccount.languageCode, name: person.displayName })
+                .select({
+                    tgUserId: telegramAccount.tgUserId,
+                    preferredLocale: person.preferredLocale,
+                    languageCode: telegramAccount.languageCode,
+                    name: person.displayName
+                })
                 .from(community)
                 .innerJoin(telegramAccount, eq(telegramAccount.tgUserId, community.approverTgUserId))
                 .innerJoin(person, eq(person.id, telegramAccount.personId))
                 .where(and(eq(community.id, communityId), isNull(person.anonymizedAt)));
 
             return isDefined(row) && (yield* accessService.communityIdsOf(row.tgUserId)).includes(communityId)
-                ? Option.some({ tgUserId: row.tgUserId, name: row.name, locale: resolveLocale(row.languageCode) })
+                ? Option.some({ tgUserId: row.tgUserId, name: row.name, locale: personLocale(row.preferredLocale, row.languageCode) })
                 : Option.none();
         });
 

@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { ChatPurposeEnum, LocaleEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { ProposalService, ActionSummaryService } from '@rondo/core';
+import { ProposalService, ActionSummaryService, plainText } from '@rondo/core';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, pendingAction, community, session, signup, telegramChat } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
@@ -22,7 +22,7 @@ import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
 const proposed = Effect.fn('test.proposed')(function* (helper: ReturnType<typeof conversation>) {
     yield* helper.type('/newgame');
-    yield* helper.tap('✅ Отправить в «Games»');
+    yield* helper.tap('✅ Send to “Games”');
 });
 
 const record = recordingTest(() => {
@@ -44,7 +44,7 @@ const record = recordingTest(() => {
         return {
             ...seeded,
             approver: conversation(recorder, approverId),
-            helper: conversation(recorder, approverId + 1, 'ru')
+            helper: conversation(recorder, approverId + 1, 'en')
         };
     });
 
@@ -83,7 +83,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             expect(logs.flat()).toContain('EffectDrizzleQueryError SqlSyntaxError 42P01');
             expect(sentTo(42)).toHaveLength(owners);
             expect(sentTo(4297)).toHaveLength(before);
-            expect(helper.screen().text).toContain('Не получилось, ничего не отправлено. Попробуй ещё раз.');
+            expect(helper.screen().text).toContain('Something went wrong. Nothing sent. Try again.');
             yield* helper.press(`act:${yield* propose}:y`);
             expect(recorded.labelsOf(approver.screen())).toContain('✅ Надіслати в «Second»');
             expect(sentTo(-42_098)).toEqual([]);
@@ -102,20 +102,33 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             yield* approver.tapOn(request, '✅ Надіслати в «Games»');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-            expect(waiting.text).toBe('⏳ Ждём Admin 4201. В группу ещё ничего не отправлено.');
+            expect(waiting.text).toBe('⏳ Waiting for Admin 4201. Nothing sent to the group yet.');
             expect(before).toBe(0);
             expect(request.text).toContain('🙋 <b>Admin 4202</b> хоче написати в «Games»:');
             expect(request.text).toContain('Без твого ✅ у групу нічого не піде.');
-            expect(request.text).toContain('список игроков под опросом');
+            expect(request.text).toContain('список гравців під опитуванням');
+            const shown = plainText(request.text.split('<blockquote>')[1]?.split('</blockquote>')[0] ?? '');
+            expect(approver.screen().text).toBe(`${shown}\n\nВиконано ✅`);
             expect(recorded.labelsOf(request)).toEqual(['✅ Надіслати в «Games»', '✏️ Змінити', '✖️ Не надсилати']);
             expect(request.text).toContain(String(poll?.payload.question).split('\n')[0]);
             expect(recorded.pollsTo(recorder, -42_001)).toHaveLength(1);
             expect(writesTo(-42_001)).toEqual(['sendPoll', 'sendRichMessage', 'pinChatMessage']);
             expect(game?.status).toBe('open');
-            expect(helper.screen().text).toContain('✅ Подтверждено и отправлено.');
+            expect(helper.screen().text).toContain('✅ Approved and sent.');
         })
     );
 
+    it.effect('tells the approver about withdrawal in their language', () =>
+        record(function* ({ twoAdmins }) {
+            const { approver, helper } = yield* twoAdmins('approval-withdraw-language', 4255, -42_055);
+            yield* proposed(helper);
+            const title = approver.screen().text.split('<blockquote>')[1]?.split('\n')[0];
+            expect(title).toContain('Нова гра');
+            yield* helper.tap('Withdraw request');
+            expect(approver.screen().text).toBe(`${title}\n\n↩️ Запит відкликано. У групу нічого не надіслано.`);
+            expect(helper.screen().text).toBe('Cancelled. Nothing changed.');
+        })
+    );
     it.effect('stays out of the group after ✖️, and the other admin cannot approve it', () =>
         record(function* ({ twoAdmins, sentTo }) {
             const { approver, helper, communityId } = yield* twoAdmins('approve-no', 4211, -42_011);
@@ -130,7 +143,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             expect(own).toBe(0);
             expect(sentTo(-42_011)).toEqual([]);
             expect(yield* seasonFixture.gamesOn(communityId, '2026-11-27')).toEqual([]);
-            expect(helper.screen().text).toContain('✖️ Не подтверждено. В группу ничего не отправлено.');
+            expect(helper.screen().text).toContain('✖️ Declined. Nothing sent to the group.');
         })
     );
 
@@ -145,7 +158,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             const [poll] = recorded.pollsTo(recorder, -42_021);
 
             expect(draft.text).toContain('Опитування буде таким:');
-            expect(helper.screen().text).toContain('✏️ Организатор изменит это. В группу ничего не отправлено.');
+            expect(helper.screen().text).toContain('✏️ The organiser will edit this. Nothing sent to the group.');
             expect(String(poll?.payload.question)).toContain('14 місць');
             expect(recorded.pollsTo(recorder, -42_021)).toHaveLength(1);
         })
@@ -181,25 +194,25 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             yield* approver.tap('✅ Надіслати');
             yield* linkGroup(communityId, { chatId: -42_042, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const start = sentTo(-42_041).length;
-            const openCard = (time: string) => helper.type('/games').pipe(Effect.andThen(helper.tap(`Пт 27.11 ${time}`)));
+            const openCard = (time: string) => helper.type('/games').pipe(Effect.andThen(helper.tap(`Fri 27 Nov ${time}`)));
             yield* openCard('19:00');
-            yield* helper.tap('🕖 Время');
+            yield* helper.tap('🕖 Time');
             yield* helper.tap('19:30');
-            yield* helper.tap('✅ Изменить и написать в «Games»');
+            yield* helper.tap('✅ Change and send to “Games”');
             const change = approver.screen();
             const untouched = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
             yield* approver.tap('✅ Надіслати в «Games»');
             const notice = sentTo(-42_041).findLast(call => call.method === 'sendMessage');
             yield* openCard('19:30');
-            yield* helper.tap('📣 Отправить ещё в «Second»');
-            yield* helper.tap('✅ Отправить в «Second»');
+            yield* helper.tap('📣 Also send to “Second”');
+            yield* helper.tap('✅ Send to “Second”');
             const previewed = recorded.forwardsTo(recorder, 4241).length;
             const early = writesTo(-42_042);
             yield* approver.tap('✅ Надіслати в «Second»');
             yield* openCard('19:30');
-            yield* helper.tap('✖️ Отменить игру');
-            yield* helper.tap('Погода');
-            yield* helper.tap('Отменить игру без сообщения');
+            yield* helper.tap('✖️ Cancel game');
+            yield* helper.tap('Weather');
+            yield* helper.tap('Cancel without notifying');
             const quiet = approver.screen();
             const beforeClose = writesTo(-42_041).filter(method => method === 'stopPoll');
             yield* approver.tap('✅ Так');
@@ -253,15 +266,15 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
                 'sendMessage',
                 refusal('sendMessage', 'Forbidden: bot can not initiate conversation', { error_code: 403 })
             );
-            yield* helper.tapOn(form, '✅ Отправить в «Games»');
+            yield* helper.tapOn(form, '✅ Send to “Games”');
             recorder.failures.delete('sendMessage');
             const unheard = helper.screen().text;
             yield* db.update(community).set({ approverTgUserId: null }).where(eq(community.id, communityId));
             yield* proposed(helper);
             const rows = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));
 
-            expect(unheard).toContain('Организатор ещё не открывал бота, в группу ничего не отправлено.');
-            expect(helper.screen().text).toContain('Некому подтвердить, в группу ничего не отправлено.');
+            expect(unheard).toContain('The organiser hasn’t opened the bot yet. Nothing sent to the group.');
+            expect(helper.screen().text).toContain('Nobody is available to approve this. Nothing sent to the group.');
             expect(sentTo(42).some(call => String(call.payload.text).includes('Організатор недоступний'))).toBe(true);
             expect(rows.map(row => row.status)).toEqual(['failed', 'failed']);
             expect(sentTo(-42_061)).toEqual([]);
@@ -309,7 +322,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             const count = helper.seen().length;
             yield* runTeamsTick(new Date(testClock.thursdayMorning + 41 * 60 * 60_000));
 
-            expect(told).toContain('⌛ Время на подтверждение истекло. В группу ничего не отправлено.');
+            expect(told).toContain('⌛ Approval expired. Nothing sent to the group.');
             expect(helper.seen()).toHaveLength(count);
             expect(sentTo(-44_011)).toEqual([]);
         })
@@ -351,10 +364,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             yield* approver.type('/newgame');
             yield* approver.tap('✅ Надіслати');
             yield* helper.type('/games');
-            yield* helper.tap('Пт 27.11 19:00');
-            yield* helper.tap('🕖 Время');
+            yield* helper.tap('Fri 27 Nov 19:00');
+            yield* helper.tap('🕖 Time');
             yield* helper.tap('19:30');
-            yield* helper.tap('✅ Изменить и написать в «Games»');
+            yield* helper.tap('✅ Change and send to “Games”');
             const old = approver.screen();
             yield* deliver({
                 poll_answer: {
@@ -373,12 +386,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             expect(early).toEqual([]);
             expect(approver.seen().find(message => message.id === old.id)?.text).toContain('🔄 Дані змінилися, нічого не надіслано.');
             expect(fresh.text).toContain('Newcomer');
+            const approved = approver.seen().find(message => message.id === fresh.id)?.text ?? '';
+            const shown = plainText(fresh.text.split('<blockquote>')[1]?.split('</blockquote>')[0] ?? '');
+            expect(approved).toBe(`${shown}\n\nВиконано ✅`);
+            expect(helper.screen().text).toContain('✏️ Edit game: Fri 27 Nov 19:00 · North Arena → Fri 27 Nov 19:30');
             expect(posted.map(call => String(call.payload.text).includes('Newcomer'))).toEqual([true]);
-            expect(helper.screen().text).toContain('✅ Подтверждено и отправлено.');
+            expect(helper.screen().text).toContain('✅ Approved and sent.');
         })
     );
 
-    it.effect('fits the request into one message', () =>
+    it.effect('rebuilds the request without splicing in a stored summary', () =>
         record(function* ({ twoAdmins, sentTo }) {
             const proposalService = yield* ProposalService;
 
@@ -404,7 +421,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
             const sent = String(sentTo(4431).at(-1)?.payload.text);
 
             expect(approver.screen().buttons.length).toBeGreaterThan(0);
-            expect(sent.split('&lt;').length).toBeGreaterThan(3000);
+            expect(sent).not.toContain('&lt;'.repeat(10));
             expect(sent.replaceAll('&lt;', '<').length).toBeLessThan(4096);
         })
     );
@@ -448,6 +465,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
             yield* approver.tap('Games');
             const screen = approver.screen();
             yield* approver.tap('🔔 Кликати з резерву без мене');
+            expect(approver.screen().text).toBe(
+                '👥 <b>Games</b>\nПишу в групу тільки після твого ✅. Коли звільняється місце, автоматично пишу гравцям з резерву.'
+            );
             yield* testClock.advanceNow(3000);
             yield* vote(43_011, [0]);
             yield* testClock.advanceNow(3000);
@@ -456,7 +476,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
 
             expect(promoted.map(row => row.status).toSorted()).toEqual(['in', 'out']);
             expect(silent).toBe(0);
-            expect(screen.text).toContain('можу сам написати «🎉 Імʼя, звільнилося місце — ти в складі!»');
+            expect(screen.text).toBe('👥 <b>Games</b>\nПишу в групу тільки після твого ✅.');
             expect(loud).toHaveLength(1);
             expect(String(loud[0]?.payload.text)).toContain('звільнилося місце');
         })

@@ -1,19 +1,40 @@
 import type { LocaleEnum } from '@rondo/contracts';
 
-const countedNouns: Readonly<Record<LocaleEnum, Record<'field' | 'place' | 'player' | 'team', Readonly<Record<string, string>>>>> = {
+type Unit = 'field' | 'team' | 'place' | 'games' | 'player';
+
+interface Forms {
+    readonly one: string;
+    readonly few?: string;
+    readonly other: string;
+}
+
+const nouns: Readonly<Record<LocaleEnum, Record<Unit, Forms>>> = {
     uk: {
-        player: { one: 'гравець', few: 'гравці', many: 'гравців' },
-        team: { one: 'команда', few: 'команди', many: 'команд' },
-        field: { one: 'поле', few: 'поля', many: 'полів' },
-        place: { one: 'місце', few: 'місця', many: 'місць' }
+        player: { one: 'гравець', few: 'гравці', other: 'гравців' },
+        team: { one: 'команда', few: 'команди', other: 'команд' },
+        field: { one: 'поле', few: 'поля', other: 'полів' },
+        place: { one: 'місце', few: 'місця', other: 'місць' },
+        games: { one: 'гра', few: 'гри', other: 'ігор' }
     },
-    ru: {
-        player: { one: 'игрок', few: 'игрока', many: 'игроков' },
-        team: { one: 'команда', few: 'команды', many: 'команд' },
-        field: { one: 'поле', few: 'поля', many: 'полей' },
-        place: { one: 'место', few: 'места', many: 'мест' }
+    en: {
+        player: { one: 'player', other: 'players' },
+        team: { one: 'team', other: 'teams' },
+        field: { one: 'pitch', other: 'pitches' },
+        place: { one: 'spot', other: 'spots' },
+        games: { one: 'game', other: 'games' }
+    },
+    de: {
+        player: { one: 'Spieler', other: 'Spieler' },
+        team: { one: 'Team', other: 'Teams' },
+        field: { one: 'Spielfeld', other: 'Spielfelder' },
+        place: { one: 'Platz', other: 'Plätze' },
+        games: { one: 'Spiel', other: 'Spiele' }
     }
 };
 
-export const countOf = (locale: LocaleEnum, noun: 'field' | 'place' | 'player' | 'team', count: number): string =>
-    `${count} ${countedNouns[locale][noun][new Intl.PluralRules(locale).select(count)] ?? ''}`;
+export const countOf = (locale: LocaleEnum, unit: Unit, count: number): string => {
+    const form = new Intl.PluralRules(locale).select(count);
+    const word = nouns[locale][unit];
+    const label = form === 'one' || form === 'few' ? word[form] : word.other;
+    return `${count} ${label ?? word.other}`;
+};

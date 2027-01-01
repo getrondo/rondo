@@ -132,6 +132,20 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
         })
     );
 
+    it.effect('keeps the previous draft after a conflicting time and saves a dotted German kick-off', () =>
+        record(function* ({ recorder }) {
+            const { communityId } = yield* seasonFixture.seedSeason('typed-de-uk', { groupChatId: -1083, adminId: 183 });
+            const admin = conversation(recorder, 183);
+            yield* admin.type('/newgame');
+            yield* admin.type('Fr 19.30, 18 Plätze');
+            expect(admin.labels().flat()).toContain('🕖 19:30');
+            yield* admin.type('Mon 18:00 20:00');
+            expect(admin.screen().text).toContain('час');
+            yield* admin.tap('✅ Надіслати');
+            const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
+            expect(game).toMatchObject({ startsAt: new Date('2026-11-27T18:30:00Z'), capacityMax: 18 });
+        })
+    );
     it.effect('walks the manual steps and creates a game without a poll', () =>
         record(function* ({ recorder, pollsTo }) {
             const { communityId } = yield* seasonFixture.seedSeason('ng-manual', { groupChatId: -1004, adminId: 104 });
@@ -201,7 +215,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             const db = yield* DbService;
             const { communityId } = yield* seasonFixture.seedSeason('ng-two', { groupChatId: -1007, adminId: 107 });
             const owner = adminNumbered(107);
-            const second = adminNumbered(143, 'ru');
+            const second = adminNumbered(143, 'en');
             yield* seasonFixture.grantOrganizer(communityId, second.id);
             const first = conversation(recorder, owner);
             const other = conversation(recorder, second);
@@ -213,22 +227,22 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             yield* first.tapOn(ready, '✅ Надіслати');
             yield* first.tapOn(ready, '✅ Надіслати');
             yield* testClock.advanceNow(31 * 60_000);
-            yield* other.tap('✅ Отправить');
+            yield* other.tap('✅ Send');
             const expired = recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload;
             yield* other.type('/newgame');
             yield* db
                 .update(roleGrant)
                 .set({ valid: sql`tstzrange('2020-01-01', '2020-01-02')` })
                 .where(eq(roleGrant.communityId, communityId));
-            yield* other.tap('✅ Отправить');
+            yield* other.tap('✅ Send');
             const friday = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
             const monday = yield* seasonFixture.gamesOn(communityId, '2026-11-30');
 
             expect(friday.map(game => game.capacityMax)).toEqual([23]);
             expect(pollsTo(-1007)).toHaveLength(1);
-            expect(String(expired?.text)).toContain('устарел');
+            expect(String(expired?.text)).toContain('out of date');
             expect(monday).toHaveLength(0);
-            expect(other.screen().text).toContain('администратор');
+            expect(other.screen().text).toContain('admin');
         })
     );
 

@@ -15,18 +15,18 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('two admins
             const { communityId } = yield* seasonFixture.seedSeason('r3-two-admins', { groupChatId: -23_001, adminId: 2301 });
             yield* seasonFixture.grantOrganizer(communityId, 2302);
             const first = conversation(recorder, adminNumbered(2301));
-            const second = conversation(recorder, adminNumbered(2302, 'ru'));
+            const second = conversation(recorder, adminNumbered(2302, 'en'));
             yield* first.type('/newgame');
             yield* second.type('/newgame');
             yield* first.tap('✅ Надіслати');
-            yield* second.tap('✅ Отправить');
+            yield* second.tap('✅ Send');
             const shown = second.screen();
             const games = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
             expect(games).toHaveLength(1);
             expect(recorded.pollsTo(recorder, -23_001)).toHaveLength(1);
-            expect(shown.text.split('\n')[0]).toBe('Игра уже есть, второй опрос не отправлен.');
-            expect(shown.text).toContain('📣 Опрос: «Games»');
+            expect(shown.text.split('\n')[0]).toBe('Game already exists. No second poll sent.');
+            expect(shown.text).toContain('📣 Poll: “Games”');
         })
     );
 

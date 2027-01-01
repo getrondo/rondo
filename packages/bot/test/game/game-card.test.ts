@@ -1,5 +1,12 @@
 import { layer, expect } from '@effect/vitest';
-import { type SessionIdType, type CommunityIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
+import {
+    LocaleEnum,
+    type SessionIdType,
+    type CommunityIdType,
+    MembershipStatusEnum,
+    SignupRoleEnum,
+    SignupStatusEnum
+} from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
 import { toShortId, VenueService, TeamPreferenceService, TelegramAccountService } from '@rondo/core';
 import { DbService, signup } from '@rondo/db';
@@ -46,7 +53,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             const venueService = yield* VenueService;
 
             yield* seasonFixture.seedSeason('venue-offline', { groupChatId: null, adminId: 4197 });
-            const user = yield* menuUserOf(adminNumbered(4197)).pipe(Effect.flatMap(found => Effect.fromOption(found)));
+            const user = yield* menuUserOf(adminNumbered(4197), LocaleEnum.UK).pipe(Effect.flatMap(found => Effect.fromOption(found)));
             const [game] = yield* seasonFixture.gamesOn(user.communityId, '2026-11-24');
             const tap = handleGameTap(
                 user,
@@ -122,33 +129,33 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
     it.effect('posts the poll of a game without one, cancels with a notice and publishes teams without levels', () =>
         record(function* ({ recorder, groupPosts }) {
             const { communityId } = yield* seasonFixture.seedSeason('card-actions', { groupChatId: -2002, adminId: 202 });
-            const admin = conversation(recorder, adminNumbered(202, 'ru'));
+            const admin = conversation(recorder, adminNumbered(202, 'en-GB'));
             yield* admin.type('/newgame');
-            yield* admin.tap('🛠 С нуля');
-            yield* admin.tap('Пт 27.11');
+            yield* admin.tap('🛠 Start fresh');
+            yield* admin.tap('Fri 27 Nov');
             yield* admin.tap('North Arena');
             yield* admin.tap('19:00');
-            yield* admin.tap('Макс. 22');
-            yield* admin.tap('💾 Сохранить без опроса');
+            yield* admin.tap('Max. 22');
+            yield* admin.tap('💾 Save without poll');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
             yield* signUp(communityId, requiredId(game?.id), 4);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
-            yield* admin.tap('📣 Отправить в «Games»');
+            yield* admin.tap('Fri 27 Nov 19:00');
+            yield* admin.tap('📣 Send to “Games”');
             const pollConfirm = admin.screen().text;
-            yield* admin.tap('✅ Отправить в «Games»');
-            yield* admin.tap('👕 Составы');
+            yield* admin.tap('✅ Send to “Games”');
+            yield* admin.tap('👕 Teams');
             const teams = admin.screen().text;
-            yield* admin.tap('✅ Отправить в «Games»');
+            yield* admin.tap('✅ Send to “Games”');
             const lineup = groupPosts(-2002).at(-1);
-            yield* admin.tap('⬅️ К игре');
-            yield* admin.tap('✖️ Отменить игру');
-            yield* admin.tap('Погода');
-            yield* admin.tap('✅ Отменить и написать в «Games»');
+            yield* admin.tap('⬅️ Game');
+            yield* admin.tap('✖️ Cancel game');
+            yield* admin.tap('Weather');
+            yield* admin.tap('✅ Cancel and send to “Games”');
             const cancelled = groupPosts(-2002).at(-1);
             const [after] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-            expect(pollConfirm).toContain('Так будет в «Games»:');
+            expect(pollConfirm).toContain('Here’s what “Games” will see:');
             expect(pollConfirm).toContain('▫️ ✅ Граю');
             expect(groupPosts(-2002).some(call => call.method === 'sendPoll')).toBe(true);
             expect(teams).toContain(String(lineup?.payload.text).split('\n')[2]);

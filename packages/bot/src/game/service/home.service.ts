@@ -17,6 +17,7 @@ import * as Option from 'effect/Option';
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { groupCallback } from '../../@generic/util/group-callback.util.ts';
+import { languageButton } from '../../@generic/util/language-button.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 
@@ -52,7 +53,10 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
 
             return {
                 text: menuText(user.locale, 'startHello', { name: escapeHtml(firstName) }),
-                keyboard: [[{ text: menuText(user.locale, 'newGame'), callback_data: menuCallback.build('ng') }, ...games]]
+                keyboard: [
+                    [{ text: menuText(user.locale, 'newGame'), callback_data: menuCallback.build('ng') }, ...games],
+                    [languageButton(user.locale)]
+                ]
             } satisfies ScreenInterface;
         });
 
@@ -85,7 +89,8 @@ export class HomeService extends Context.Service<HomeService>()('@rondo/bot/Home
                         : []),
                     ...(isNotEmptyArray(groups)
                         ? [[{ text: menuText(user.locale, 'groupsButton'), callback_data: groupCallback.build('a') }]]
-                        : [])
+                        : []),
+                    [languageButton(user.locale)]
                 ]
             } satisfies ScreenInterface;
         });

@@ -144,8 +144,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
             yield* admin.press(`c:p:${toShortId(foreignGame)}`);
             const foreignAction = lastAnswer();
 
-            expect(refusedCommand).toContain('Пока я работаю с администраторами');
-            expect(String(refusedTap)).toContain('больше не администратор');
+            expect(refusedCommand).toContain('Поки що я працюю з адміністраторами');
+            expect(String(refusedTap)).toContain('більше не адміністратор');
             expect(String(foreignCard)).toContain('Цієї гри вже немає');
             expect(String(foreignAction)).toContain('Цієї гри вже немає');
             expect(admin.screen().text).toContain('Rondo');

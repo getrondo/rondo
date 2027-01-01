@@ -20,7 +20,14 @@ import { ActionService } from './action.service.ts';
 import { ProposalService } from './proposal.service.ts';
 
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
-import type { ActionIdType, CommunityIdType, ActionFailureSchema } from '@rondo/contracts';
+import type { ActionIdType, CommunityIdType, ActionFailureSchema, LocaleEnum } from '@rondo/contracts';
+
+const deliveryOf = (result: Effect.Success<ReturnType<ActionService['Service']['run']>>) => {
+    const openIn = 'openIn' in result && isString(result.openIn) ? result.openIn : null;
+    const promotionSent = 'promotionSent' in result ? result.promotionSent : null;
+
+    return { openIn, ...(isDefined(promotionSent) ? { promotionSent } : {}) };
+};
 
 // The approver decides a request that was passed on to them, and the requester no longer
 const decidedBy = (tgUserId: bigint) =>
@@ -65,10 +72,10 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
                         isNull(pendingAction.result)
                     )
                 )
-                .returning({ summary: pendingAction.summary, requestedBy: pendingAction.requestedByTgUserId });
+                .returning({ requestedBy: pendingAction.requestedByTgUserId });
 
             if (isDefined(cutOff)) {
-                return { _tag: 'failed', ...cutOff, failure: uncertain } as const;
+                return { _tag: 'failed', ...cutOff, summary: '', failure: uncertain } as const;
             }
 
             // The requester can read a failed handoff, but cannot decide a request passed to the approver
@@ -95,6 +102,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             readonly actionId: ActionIdType;
             readonly tgUserId: bigint;
             readonly confirm: boolean;
+            readonly locale?: LocaleEnum;
             readonly context: (
                 communityId: CommunityIdType,
                 requester: bigint
@@ -116,13 +124,15 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
                     ? yield* input.context(proposed.communityId, proposed.requestedByTgUserId)
                     : null;
 
+            // Keep the publication check tied to the original proposal, even if the viewer changes language
+            const summary = isDefined(input.locale) ? yield* proposals.displaySummary(proposed, input.locale, action) : proposed.summary;
             if (isDefined(context) && Option.isSome(action)) {
                 const passed = yield* proposals.review(proposed, action.value, { context, now }).pipe(
                     Effect.catchTag('ActionFailedError', ({ failure }) =>
                         failProposal(proposed.id, failure).pipe(
                             Effect.as({
                                 _tag: 'failed',
-                                summary: proposed.summary,
+                                summary,
                                 requestedBy: proposed.requestedByTgUserId,
                                 failure
                             } as const)
@@ -131,10 +141,15 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
                 );
 
                 if (isDefined(passed)) {
-                    return passed;
+                    return passed._tag === 'awaiting' ? { ...passed, viewerSummary: summary } : passed;
                 }
             }
 
+            // Capture the session label before an edit or deletion changes it
+            const receipt =
+                proposed.requestedByTgUserId === input.tgUserId
+                    ? null
+                    : yield* proposals.receiptFor(proposed, proposed.requestedByTgUserId);
             const decision = Option.isSome(action) ? PendingActionStatusEnum.CONFIRMED : PendingActionStatusEnum.FAILED;
             const [claimed] = yield* db
                 .update(pendingAction)
@@ -155,14 +170,14 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             }
 
             if (!input.confirm) {
-                return { _tag: 'rejected', summary: claimed.summary, requestedBy, action: Option.getOrNull(action) } as const;
+                return { _tag: 'rejected', summary, requestedBy, receipt, action: Option.getOrNull(action) } as const;
             }
 
             if (Option.isNone(action) || !isDefined(context)) {
                 const failure: typeof ActionFailureSchema.Type = { code: 'unexpected' };
                 yield* db.update(pendingAction).set({ result: { failure } }).where(eq(pendingAction.id, claimed.id));
 
-                return { _tag: 'failed', summary: claimed.summary, requestedBy, failure } as const;
+                return { _tag: 'failed', summary, requestedBy, receipt, failure } as const;
             }
 
             const exit = yield* Effect.exit(
@@ -175,16 +190,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             );
 
             if (Exit.isSuccess(exit)) {
-                const openIn = 'openIn' in exit.value && isString(exit.value.openIn) ? exit.value.openIn : null;
-
-                const promotionSent = 'promotionSent' in exit.value ? exit.value.promotionSent : null;
-                return {
-                    _tag: 'done',
-                    summary: claimed.summary,
-                    requestedBy,
-                    openIn,
-                    ...(isDefined(promotionSent) ? { promotionSent } : {})
-                } as const;
+                return { _tag: 'done', summary, requestedBy, receipt, ...deliveryOf(exit.value) } as const;
             }
 
             const error = Cause.squash(exit.cause);
@@ -202,10 +208,10 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
 
             // The result is written by a commit whose answer was lost
             if (!isNotEmptyArray(failed)) {
-                return { _tag: 'done', summary: claimed.summary, requestedBy, openIn: null } as const;
+                return { _tag: 'done', summary, requestedBy, receipt, openIn: null } as const;
             }
 
-            return { _tag: 'failed', summary: claimed.summary, requestedBy, failure } as const;
+            return { _tag: 'failed', summary, requestedBy, receipt, failure } as const;
         });
 
         // A request that never reached the approver is closed, so nothing waits for an answer that cannot come

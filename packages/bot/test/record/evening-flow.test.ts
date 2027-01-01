@@ -145,8 +145,8 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
                 }
             };
             yield* deliver(update);
-            expect(group.card().text).toContain('🔴 победили 🔵');
-            expect(group.card().buttons.map(button => button.text)).toContain('Другая пара / 🗑');
+            expect(group.card().text).toContain('🔴 перемогли 🔵');
+            expect(group.card().buttons.map(button => button.text)).toContain('Інша пара / 🗑');
             yield* deliver(update);
             expect(yield* db.select().from(gameEntry).where(eq(gameEntry.sessionId, sessionId))).toHaveLength(1);
         })

@@ -7,7 +7,8 @@ import type { BadgeColourEnum, LocaleEnum } from '@rondo/contracts';
 
 const teamNames: Readonly<Record<LocaleEnum, Readonly<Record<BadgeColourEnum, string>>>> = {
     uk: { red: 'Червоні', blue: 'Сині', green: 'Зелені', yellow: 'Жовті', white: 'Білі', orange: 'Помаранчеві' },
-    ru: { red: 'Красные', blue: 'Синие', green: 'Зелёные', yellow: 'Жёлтые', white: 'Белые', orange: 'Оранжевые' }
+    en: { red: 'Red', blue: 'Blue', green: 'Green', yellow: 'Yellow', white: 'White', orange: 'Orange' },
+    de: { red: 'Rot', blue: 'Blau', green: 'Grün', yellow: 'Gelb', white: 'Weiß', orange: 'Orange' }
 };
 
 export const teamName = (locale: LocaleEnum, badge: string, index: number): string => {

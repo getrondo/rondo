@@ -19,7 +19,7 @@ export const removeCard = (view: GameViewInterface, { locale }: CardUserInterfac
             newestFirst(view.record.matches.map((match, index) => ({ match, number: index + 1 })))
                 .slice(0, matchesRemovable)
                 .map(({ match, number }) => ({
-                    text: `${number}. ${scoreLabel(locale, view, match)}`,
+                    text: `${number}. ${scoreLabel(locale, view, { ...match, compact: true })}`,
                     callback_data: recordCallback.build(view.game.id, 'e', toShortId(match.id))
                 })),
             2

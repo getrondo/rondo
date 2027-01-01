@@ -27,7 +27,7 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
-import { countLabel } from '../../src/@generic/util/count-label.util.ts';
+import { countOf } from '../../src/@generic/util/count-of.util.ts';
 import {
     IngestService,
     TelegramAccountService,
@@ -42,7 +42,7 @@ import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
 
-const gameLabels = (locale: LocaleEnum) => [1, 2, 5, 11, 21, 22, 112].map(count => countLabel(locale, 'games', count));
+const gameLabels = (locale: LocaleEnum) => [1, 2, 5, 11, 21, 22, 112].map(count => countOf(locale, 'games', count));
 
 const pollOf = (pollId: string, sessionId: SessionIdType, options: readonly string[]) => ({
     pollId,
@@ -254,8 +254,24 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
         it.effect('uses the right plural forms', () =>
             Effect.sync(() => {
                 expect(gameLabels(LocaleEnum.UK)).toEqual(['1 гра', '2 гри', '5 ігор', '11 ігор', '21 гра', '22 гри', '112 ігор']);
-                expect(gameLabels(LocaleEnum.RU)).toEqual(['1 игра', '2 игры', '5 игр', '11 игр', '21 игра', '22 игры', '112 игр']);
-                expect(countLabel(LocaleEnum.RU, 'polls', 3)).toBe('3 опроса');
+                expect(gameLabels(LocaleEnum.EN)).toEqual([
+                    '1 game',
+                    '2 games',
+                    '5 games',
+                    '11 games',
+                    '21 games',
+                    '22 games',
+                    '112 games'
+                ]);
+                expect(gameLabels(LocaleEnum.DE)).toEqual([
+                    '1 Spiel',
+                    '2 Spiele',
+                    '5 Spiele',
+                    '11 Spiele',
+                    '21 Spiele',
+                    '22 Spiele',
+                    '112 Spiele'
+                ]);
             })
         );
 

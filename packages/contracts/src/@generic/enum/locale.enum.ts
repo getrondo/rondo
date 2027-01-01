@@ -1,4 +1,5 @@
 export enum LocaleEnum {
     UK = 'uk',
-    RU = 'ru'
+    EN = 'en',
+    DE = 'de'
 }

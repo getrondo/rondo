@@ -1,12 +1,13 @@
 import { isDefined } from '@rnw-community/shared';
 import { resolveLocale } from '@rondo/contracts';
-import { DecisionService, plainText } from '@rondo/core';
+import { DecisionService, TelegramAccountService, plainText } from '@rondo/core';
 import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { actionCallback } from '../../@generic/util/action-callback.util.ts';
+import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { parseMenuTap } from '../../@generic/util/parse-menu-tap.util.ts';
 import { outcomeText } from '../../approval/screen/outcome-text.screen.ts';
@@ -27,22 +28,31 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
     const { gameCardPage } = yield* GameListService;
     const decisionService = yield* DecisionService;
     const telegram = yield* TelegramService;
+    const accounts = yield* TelegramAccountService;
+    const tgUserId = BigInt(query.from.id);
+    const retry = (language: string | undefined) =>
+        telegram
+            .call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, { text: menuText(resolveLocale(language), 'retryMenu') }))
+            .pipe(Effect.ignore);
+    const locale = yield* accounts
+        .localeOf(tgUserId, query.from.language_code)
+        .pipe(Effect.tapError(() => retry(query.from.language_code)));
+    yield* accounts
+        .rememberLanguage(tgUserId, query.from.language_code)
+        .pipe(Effect.catch(error => Effect.logWarning('remember_language_failed', failureDetails(error))));
     const match = actionCallback.parse(query.data ?? '');
     const answer = telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id)).pipe(Effect.ignore);
 
     if (query.data?.startsWith('r:') === true) {
-        yield* handleRecordTap(query);
+        yield* handleRecordTap(query, locale);
 
         return;
     }
 
     const tap = parseMenuTap(query.data ?? '');
     if (isDefined(tap) && query.message?.chat.type === 'private') {
-        yield* handleMenuCallback(query, tap, query.message).pipe(
-            Effect.tapErrorTag(['EffectDrizzleQueryError', 'SqlError'], () => {
-                const text = menuText(resolveLocale(query.from.language_code), 'retryMenu');
-                return telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, { text })).pipe(Effect.ignore);
-            })
+        yield* handleMenuCallback(query, tap, { message: query.message, locale }).pipe(
+            Effect.tapErrorTag(['EffectDrizzleQueryError', 'SqlError'], () => retry(locale))
         );
 
         return;
@@ -54,14 +64,13 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
         return;
     }
 
-    const tgUserId = BigInt(query.from.id);
-    const locale = resolveLocale(query.from.language_code);
     yield* answer;
     const { actionId, answer: choice } = match;
     const isEdited = choice === 'e';
     const outcome = yield* decisionService.decide({
         actionId,
         tgUserId,
+        locale,
         confirm: choice === 'y',
         context: actionContextFor
     });
@@ -70,7 +79,7 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
         outcome._tag === 'awaiting'
             ? yield* askApprover(outcome.request, locale, outcome.request.approver.tgUserId === tgUserId)
             : { text: '', rows: [] };
-    const shown = outcome._tag === 'awaiting' ? `${outcome.request.summary}\n\n${plainText(asked.text)}` : outcomeText(locale, outcome);
+    const shown = outcome._tag === 'awaiting' ? `${outcome.viewerSummary}\n\n${plainText(asked.text)}` : outcomeText(locale, outcome);
     yield* noteOutcome(outcome, { actionId, decidedBy: tgUserId, isEdited });
 
     // A second tap leaves the message to the first one
@@ -85,7 +94,7 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
 
     if (isEdited && outcome._tag === 'rejected') {
         const { action } = outcome;
-        const user = yield* menuUserOf(query.from);
+        const user = yield* menuUserOf(query.from, locale);
 
         if (Option.isNone(user) || !isDefined(action)) {
             return;

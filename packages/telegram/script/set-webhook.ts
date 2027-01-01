@@ -1,4 +1,5 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
+import { LocaleEnum } from '@rondo/contracts';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
@@ -21,15 +22,17 @@ const program = Effect.gen(function* () {
         })
     );
     const owners = yield* Config.String('RONDO_OWNER_TG_USER_IDS').pipe(Config.withDefault(''));
-    yield* telegram.call('setMyCommands', api => api.setMyCommands([...memberCommands.uk], { scope: { type: 'all_private_chats' } }));
-    yield* telegram.call('setMyCommands', api =>
-        api.setMyCommands([...memberCommands.ru], { scope: { type: 'all_private_chats' }, language_code: 'ru' })
-    );
-
+    const register = Effect.fn('Webhook.register')(function* (scope: BotCommandScope, commands: typeof memberCommands) {
+        yield* telegram.call('setMyCommands', api => api.setMyCommands([...commands.uk], { scope }));
+        for (const locale of Object.values(LocaleEnum)) {
+            yield* telegram.call('setMyCommands', api => api.setMyCommands([...commands[locale]], { scope, language_code: locale }));
+        }
+        // Remove the previous language-specific override so Telegram uses the Ukrainian default
+        yield* telegram.call('deleteMyCommands', api => api.deleteMyCommands({ scope, language_code: 'ru' }));
+    });
+    yield* register({ type: 'all_private_chats' }, memberCommands);
     for (const owner of owners.split(',').filter(part => /^\d+$/u.test(part.trim()))) {
-        const scope: BotCommandScope = { type: 'chat', chat_id: Number(owner.trim()) };
-        yield* telegram.call('setMyCommands', api => api.setMyCommands([...adminCommands.uk], { scope }));
-        yield* telegram.call('setMyCommands', api => api.setMyCommands([...adminCommands.ru], { scope, language_code: 'ru' }));
+        yield* register({ type: 'chat', chat_id: Number(owner.trim()) }, adminCommands);
     }
     const info = yield* telegram.call('getWebhookInfo', api => api.getWebhookInfo());
     yield* Effect.logInfo(`webhook set: ${info.url} pending=${info.pending_update_count}`);

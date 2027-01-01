@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, type PersonIdType, resolveLocale, SessionStatusEnum } from '@rondo/contracts';
-import { DbService, auditLog, roleGrant, session, team, teamDraft, telegramAccount, ActorKindEnum, RoleEnum } from '@rondo/db';
+import { type SessionIdType, type CommunityIdType, type PersonIdType, SessionStatusEnum } from '@rondo/contracts';
+import { DbService, auditLog, person, roleGrant, session, team, teamDraft, telegramAccount, ActorKindEnum, RoleEnum } from '@rondo/db';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -8,6 +8,7 @@ import * as Layer from 'effect/Layer';
 
 import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { AccessService } from '../../community/service/access.service.ts';
+import { personLocale } from '../../person/util/person-locale.util.ts';
 import { afterStartMs } from '../constant/after-start-ms.constant.ts';
 
 const minute = 60_000;
@@ -164,10 +165,12 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
             const granted = yield* db
                 .selectDistinctOn([telegramAccount.personId], {
                     tgUserId: telegramAccount.tgUserId,
+                    preferredLocale: person.preferredLocale,
                     languageCode: telegramAccount.languageCode
                 })
                 .from(roleGrant)
                 .innerJoin(telegramAccount, eq(telegramAccount.personId, roleGrant.personId))
+                .innerJoin(person, eq(person.id, telegramAccount.personId))
                 .where(
                     and(
                         eq(roleGrant.communityId, communityId),
@@ -178,7 +181,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 .orderBy(telegramAccount.personId, desc(telegramAccount.lastSeenAt));
 
             const ownerIds = [...accessService.ownerTgUserIds].filter(tgUserId => !granted.some(row => row.tgUserId === tgUserId));
-            const admins = granted.map(row => ({ tgUserId: row.tgUserId, locale: resolveLocale(row.languageCode) }));
+            const admins = granted.map(row => ({ tgUserId: row.tgUserId, locale: personLocale(row.preferredLocale, row.languageCode) }));
 
             return [...admins, ...(yield* accessService.recipientsOf(ownerIds))];
         });

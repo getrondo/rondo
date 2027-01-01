@@ -1,8 +1,10 @@
-import { GroupService, GroupSettingsService, TelegramAccountService, AccessService } from '@rondo/core';
+import { CommunityService, GroupService, GroupSettingsService, TelegramAccountService, AccessService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
+import { languageScreen } from '../../@generic/screen/language.screen.ts';
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
+import { isLocale } from '../../@generic/type-guard/is-locale.type-guard.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { GroupMenuService } from '../service/group-menu.service.ts';
 
@@ -17,6 +19,7 @@ export const handleGroupTap = Effect.fn('Bot.handleGroupTap')(function* (
 ) {
     const { groupsScreen, showGroup, leave, decide } = yield* GroupMenuService;
     const { showScreen } = yield* PrivateChatService;
+    const community = yield* CommunityService;
     const groupService = yield* GroupService;
     const groupSettingsService = yield* GroupSettingsService;
 
@@ -63,6 +66,25 @@ export const handleGroupTap = Effect.fn('Bot.handleGroupTap')(function* (
 
     if (!isApprover) {
         return Option.some(menuText(user.locale, 'groupOnlyApprover'));
+    }
+
+    if (op === 'language' || op === 'set-language') {
+        const linked = yield* community.linkedChatsOf(user.communityId);
+        if (!linked.some(chat => chat.chatId === BigInt(chatId))) {
+            return Option.some(menuText(user.locale, 'stale'));
+        }
+        const choice = callback.value;
+        if (op === 'set-language') {
+            if (!isLocale(choice)) {
+                return Option.some(menuText(user.locale, 'stale'));
+            }
+            yield* community.setGroupLocale(user.communityId, choice);
+            yield* showGroup(user, tap, '');
+        } else {
+            const locale = yield* community.groupLocaleOf(user.communityId);
+            yield* showScreen(user.chatId, messageId, languageScreen(user.locale, { chatId, locale }));
+        }
+        return Option.none<string>();
     }
 
     yield* decide(user, op === 'p' || op === 'm' ? `${op}${callback.value}` : op, tap);

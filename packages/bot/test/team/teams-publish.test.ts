@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { MembershipStatusEnum } from '@rondo/contracts';
-import { TeamPreferenceService, SignupService, TelegramAccountService, ResultService } from '@rondo/core';
+import { LocaleEnum, MembershipStatusEnum } from '@rondo/contracts';
+import { CommunityService, TeamPreferenceService, SignupService, TelegramAccountService, ResultService } from '@rondo/core';
 import {
     requireStored,
     DbService,
@@ -51,6 +51,25 @@ const record = recordingTest(() => {
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting the teams', it => {
+    it.effect('uses the group language for the board link on a published lineup', () =>
+        record(function* ({ recorder, sentTo }) {
+            const communities = yield* CommunityService;
+            const { communityId } = yield* teamsGame('teams-board-language', { groupChatId: -3298, adminId: 3298, players: 10 });
+            yield* communities.setGroupLocale(communityId, LocaleEnum.DE);
+            const admin = conversation(recorder, 3298, 'en');
+            yield* openOverview(admin);
+            yield* admin.tap('✅ Send to “Games”');
+            const posted = sentTo(-3298)[0]?.payload;
+            expect(posted?.text).toContain('Teams: Fr 27.11.');
+            expect(posted?.reply_markup).toMatchObject({ inline_keyboard: [[{ text: '📱 Anzeigetafel' }]] });
+        }).pipe(
+            Effect.provideService(
+                ConfigProvider.ConfigProvider,
+                ConfigProvider.fromUnknown({ TELEGRAM_BOARD_LINK: 'https://t.me/test_bot' })
+            )
+        )
+    );
+
     it.effect('posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice', () =>
         record(function* ({ recorder, sentTo }) {
             const teamPreferenceService = yield* TeamPreferenceService;
@@ -134,10 +153,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                     privateAudience: true
                 });
                 yield* seasonFixture.grantOrganizer(communityId, 323);
-                const admin = conversation(recorder, 322, 'ru');
+                const admin = conversation(recorder, 322, 'en');
                 const second = conversation(recorder, 323);
                 yield* openOverview(admin);
-                const confirm = buttonData(admin.screen(), '✅ Отправить мне');
+                const confirm = buttonData(admin.screen(), '✅ Send to me');
                 yield* admin.press(confirm);
                 const done = admin.screen();
                 yield* admin.press(confirm);
@@ -150,6 +169,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 yield* openOverview(second);
                 yield* editAndSwap(second, sessionId);
                 const secondPreview = second.screen();
+                expect(sentTo(322).filter(call => call.method === 'sendMessage')).toHaveLength(quiet);
+                yield* openOverview(admin);
+                const englishPreview = admin.screen().text;
+                expect(englishPreview).toContain('Оновлені склади');
+                expect(englishPreview).toMatch(/Changes:[\s\S]* → 🔵 Blue/u);
                 yield* second.press(buttonData(secondPreview, '✅ Надіслати оновлені'));
                 const update = sentTo(323)
                     .filter(call => call.method === 'sendMessage')
@@ -190,16 +214,15 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 expect(clean).toHaveLength(1);
                 expect(newest).toBe(clean[0]);
                 expect(newest?.payload.reply_markup).toBeUndefined();
-                expect(done.text).toContain('👇 Составы ниже: нажми и удерживай → Переслать → группа.');
+                expect(done.text).toContain('👇 Hold the teams below → Forward → choose a group.');
                 expect(done.text).not.toContain('Оновлені склади');
-                expect(done.text).not.toContain('📨 Составы уже у тебя.');
-                expect(unchanged.text).toContain('📨 Составы уже у тебя.');
+                expect(done.text).not.toContain('📨 Teams already shared in your chat.');
+                expect(unchanged.text).toContain('📨 Teams already shared in your chat.');
                 expect(
                     teamLabels(unchanged)
                         .flat()
                         .filter(label => label.startsWith('✅'))
                 ).toEqual([]);
-                expect(sentTo(322).filter(call => call.method === 'sendMessage')).toHaveLength(quiet);
                 expect(secondPreview.text).toContain('Що змінилося:');
                 expect(String(update[0]?.payload.text)).toMatch(/^Оновлені склади\n<b>Склади:/u);
                 expect(sentTo(-3202)).toEqual([]);
@@ -289,7 +312,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             yield* other.press(retry);
             const delivered = sentTo(-3207).filter(call => call.method === 'sendMessage' && isDefined(call.result));
 
-            expect(overview.text).toContain('Надішлю в «Games» і мені.');
+            expect(overview.text).toContain('Склади з’являться в «Games» і в тебе.');
             expect(teamLabels(overview)[0]).toEqual(['✅ Надіслати']);
             expect(changed.text).toContain('🔄 Поки ти дивився, склади змінилися.');
             expect(changed.text).toContain('Andriy K');

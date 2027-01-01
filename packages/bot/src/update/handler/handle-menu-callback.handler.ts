@@ -1,24 +1,35 @@
 import { isDefined } from '@rnw-community/shared';
-import { resolveLocale } from '@rondo/contracts';
 import { TelegramAccountService } from '@rondo/core';
 import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
+import { languageScreen } from '../../@generic/screen/language.screen.ts';
+import { memberScreen } from '../../@generic/screen/member.screen.ts';
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
+import { isLocale } from '../../@generic/type-guard/is-locale.type-guard.ts';
 import { failureText } from '../../@generic/util/failure-text.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
+import { HomeService } from '../../game/service/home.service.ts';
 
 import { handleMenuTap } from './handle-menu-tap.handler.ts';
+import { registerCommands } from './register-commands.handler.ts';
 
 import type { parseMenuTap } from '../../@generic/util/parse-menu-tap.util.ts';
+import type { LocaleEnum } from '@rondo/contracts';
 
 export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (
     query: CallbackQueryType,
     tap: NonNullable<ReturnType<typeof parseMenuTap>>,
-    { chat: { id: chatId }, message_id: messageId }: NonNullable<CallbackQueryType['message']>
+    {
+        message: {
+            chat: { id: chatId },
+            message_id: messageId
+        },
+        locale
+    }: { readonly message: NonNullable<CallbackQueryType['message']>; readonly locale: LocaleEnum }
 ) {
     const { menuUserOf, showScreen } = yield* PrivateChatService;
 
@@ -26,15 +37,32 @@ export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* 
     const telegramAccountService = yield* TelegramAccountService;
 
     const telegram = yield* TelegramService;
-    const user = yield* menuUserOf(query.from);
-    yield* telegramAccountService.rememberLanguage(BigInt(query.from.id), query.from.language_code);
-    const answer = (toast: string | undefined) =>
+    const { homeScreen } = yield* HomeService;
+    const user = yield* menuUserOf(query.from, locale);
+    const answer = (toast?: string) =>
         telegram
             .call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, isDefined(toast) ? { text: toast } : {}))
             .pipe(Effect.ignore);
 
+    if (tap.family === 'm' && tap.screen === 'language') {
+        yield* dialogService.stopAwaiting(BigInt(query.from.id));
+        const choice = tap.id;
+        if (!isLocale(choice)) {
+            yield* showScreen(chatId, messageId, languageScreen(locale));
+            yield* answer();
+            return;
+        }
+
+        yield* telegramAccountService.chooseLanguage(BigInt(query.from.id), choice);
+        const screen = Option.isSome(user) ? yield* homeScreen({ ...user.value, locale: choice }) : memberScreen(choice);
+        yield* showScreen(chatId, messageId, screen);
+        yield* answer();
+        yield* registerCommands(chatId, choice, Option.isSome(user));
+        return;
+    }
+
     if (Option.isNone(user)) {
-        const revoked = menuText(resolveLocale(query.from.language_code), 'revoked');
+        const revoked = menuText(locale, 'revoked');
         yield* dialogService.clear(BigInt(query.from.id));
         yield* answer(revoked);
         yield* showScreen(chatId, messageId, { text: revoked, keyboard: [] });

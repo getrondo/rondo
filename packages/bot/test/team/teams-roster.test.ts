@@ -69,6 +69,29 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
         })
     );
 
+    it.effect('stops waiting for a guest name when the admin changes language', () =>
+        recordTelegram(function* ({ recorder }) {
+            for (const id of [3876, 3877]) {
+                const { sessionId } = yield* teamsGame(`teams-guest-language-${id}`, { groupChatId: -id, adminId: id, players: 8 });
+                const admin = conversation(recorder, id);
+                yield* admin.type('/start');
+                const start = admin.screen();
+                yield* openEditor(admin);
+                yield* admin.tap('➕ Хтось прийшов');
+                yield* admin.tap('✍️ Інший');
+                if (id === 3876) {
+                    yield* admin.type('/language');
+                    yield* admin.tap('English');
+                } else {
+                    yield* admin.tapOn(start, '🌐 Мова');
+                }
+                yield* admin.type('Who is playing?');
+                expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toEqual([]);
+                expect((yield* draftTeams(sessionId)).teams.flat()).toHaveLength(8);
+            }
+        })
+    );
+
     it.effect('reopens the editor only for the message whose guests were saved before a refused reply', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-retry-input', { groupChatId: -3874, adminId: 3874, players: 12 });
@@ -168,16 +191,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-field', { groupChatId: -3103, adminId: 313, players: 13 });
-            const admin = conversation(recorder, adminNumbered(313, 'ru'));
+            const admin = conversation(recorder, adminNumbered(313, 'de'));
             yield* testClock.setNow(Date.parse('2026-11-27T18:05:00Z'));
             yield* openEditor(admin);
             const noLevels = admin.screen().text;
             const absent = (yield* draftTeams(sessionId)).teams[0]?.[0] ?? '';
             yield* admin.press(playerData(admin.screen(), absent));
-            yield* admin.press(buttonData(admin.screen(), '🚫 Не играет'));
-            yield* admin.press(buttonData(admin.screen(), '🚫 Не пришёл'));
+            yield* admin.press(buttonData(admin.screen(), '🚫 Raus'));
+            yield* admin.press(buttonData(admin.screen(), '🚫 Nicht erschienen'));
             const after = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(admin.screen(), '⚙️ Уровни и цвета'));
+            yield* admin.press(buttonData(admin.screen(), '⚙️ Stärke und Farben'));
             const tiers = admin.screen();
             const someone = requiredId(after.teams[1]?.[0]);
             yield* admin.press(buttonData(tiers, someone));
@@ -187,16 +210,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
                 .select({ mu: rating.mu })
                 .from(rating)
                 .where(and(eq(rating.model, RatingModelEnum.ORGANIZER_SEED)));
-            yield* admin.press(buttonData(cycled, '⬅️ К составам'));
+            yield* admin.press(buttonData(cycled, '⬅️ Zu den Teams'));
             const withLevels = admin.screen().text;
 
-            expect(noLevels).not.toContain('уровни не заданы');
+            expect(noLevels).not.toContain('keine Spielstärke');
             expect(after.teams.flat()).not.toContain(absent);
             expect(after.teams.map(members => members.length)).toEqual([6, 6]);
-            expect(tiers.text).toContain('видишь только ты');
+            expect(tiers.text).toContain('nur für dich sichtbar');
             expect(teamLabels(cycled).flat()).toContain(`💪 ${someone}`);
             expect(stored.map(row => row.mu)).toContain(8);
-            expect(withLevels).toMatch(/⚖️ (Силы равны|Силы почти равны|Одна команда сильнее)\./u);
+            expect(withLevels).toMatch(/⚖️ (Die Teams sind gleich stark|Die Teams sind fast gleich stark|Ein Team ist stärker)\./u);
         })
     );
 

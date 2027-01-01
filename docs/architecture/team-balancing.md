@@ -138,8 +138,7 @@ is headed "Оновлені склади". After the kick-off the card shows onl
 🤝 Нічия, then «Записав: …» and ↩️ Змінити результат. Right after a send the screen keeps one receipt line per destination.
 A stored squad seeds the draft with its players who never signed up (no bot poll); a sign-up that is out still removes one.
 
-Private texts follow the admin's language from their last update (stored on every message and tap), Ukrainian when it
-is unknown; group texts use the community's configured language.
+Private texts use the admin’s choice or their last Telegram language. Missing and russian codes use Ukrainian. Group texts use the community’s configured language.
 
 The result of the evening is one tap on the card after the start; a second tap the same evening (until start + 12 h)
 corrects it by reverting the rating events of that game, unless a later game has already rated those players.

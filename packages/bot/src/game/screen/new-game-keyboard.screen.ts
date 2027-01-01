@@ -32,7 +32,10 @@ const dayRows = ({ draft, data, locale, button }: KeyboardInputInterface): RowsT
     const today = withToday
         ? [
               button(
-                  marked(menuText(locale, 'todayLabel', { date: dayLabel(locale, data.today).slice(3) }), draft.localDate === data.today),
+                  marked(
+                      menuText(locale, 'todayLabel', { date: dayLabel(locale, data.today).replace(/^\S+ /u, '') }),
+                      draft.localDate === data.today
+                  ),
                   'ds',
                   data.today.replaceAll('-', '')
               )

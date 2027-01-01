@@ -3,6 +3,7 @@ import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
 import { badgeOfColour } from '../../@generic/util/badge-of-colour.util.ts';
 import { formatSessionLabel } from '../../@generic/util/format-session-label.util.ts';
 import { paddedColours } from '../../@generic/util/padded-colours.util.ts';
+import { text } from '../../@generic/util/text.util.ts';
 
 import { lineupDiff } from './lineup-diff.util.ts';
 import { lineupPostHtml } from './lineup-post-html.util.ts';
@@ -42,14 +43,18 @@ const postTeamsOf = (state: typeof DraftStateSchema.Type, members: readonly Team
 export const lineupOfDraft = (
     inputs: TeamInputsInterface,
     state: typeof DraftStateSchema.Type,
-    { previous, locale }: { readonly previous: readonly TeamPlacementInterface[]; readonly locale: LocaleEnum }
+    {
+        previous,
+        locale,
+        diffLocale
+    }: { readonly previous: readonly TeamPlacementInterface[]; readonly locale: LocaleEnum; readonly diffLocale: LocaleEnum }
 ) => {
     const teams = postTeamsOf(state, inputs.members);
 
     const placement = teams.flatMap((entry, index) =>
         entry.members.map(member => ({ personId: member.personId, name: member.name, badge: entry.badge, team: index + 1 }))
     );
-    const diff = isNotEmptyArray(previous) ? lineupDiff(previous, placement, locale) : [];
+    const diff = isNotEmptyArray(previous) ? lineupDiff(previous, placement, diffLocale) : [];
     const teamOf = new Map(previous.map(entry => [entry.personId, entry.team]));
     const isSquadChanged = previous.length !== placement.length || placement.some(entry => teamOf.get(entry.personId) !== entry.team);
     const post = (isUpdate: boolean) =>
@@ -61,5 +66,5 @@ export const lineupOfDraft = (
             isUpdate
         });
 
-    return { teams, diff, isSquadChanged, post };
+    return { teams, diff, isSquadChanged, post, boardLabel: text(locale, 'board') };
 };

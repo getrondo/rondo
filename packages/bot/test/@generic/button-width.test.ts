@@ -1,6 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { DrawRuleEnum, LocaleEnum, WinRuleEnum } from '@rondo/contracts';
+import { SessionService, TelegramAccountService } from '@rondo/core';
 import { DbService, venue } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -9,6 +10,7 @@ import * as Effect from 'effect/Effect';
 import { buttonBudget } from '../../src/@generic/util/button-budget.util.ts';
 import { labelWidth } from '../../src/@generic/util/label-width.util.ts';
 import { rulesScreen } from '../../src/record/screen/rules.screen.ts';
+import { recordText } from '../../src/record/util/record-text.util.ts';
 import { ruleChoice } from '../../src/record/util/rule-choice.util.ts';
 
 import { recorded } from './constant/recorded.constant.ts';
@@ -16,11 +18,14 @@ import { seasonFixture } from './constant/season-fixture.constant.ts';
 import { MenuTestLayer } from './layer/menu-test.layer.ts';
 import { adminNumbered } from './util/admin-numbered.util.ts';
 import { conversation } from './util/conversation.util.ts';
+import { listGame } from './util/list-game.util.ts';
+import { postedNight } from './util/posted-night.util.ts';
 
 type Step = readonly ['type' | 'op' | 'pin', string];
 
 const steps: readonly Step[] = [
     ['type', '/start'],
+    ['type', '/language'],
     ['type', '/menu'],
     ['type', '/newgame'],
     ['op', 'a'],
@@ -78,7 +83,7 @@ const record = recordingTest(() => {
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('button widths on a 390 px phone', it => {
-    it.effect('shows every rule and checked choice in full in both languages', () =>
+    it.effect('shows every rule and checked choice in full in all three languages', () =>
         Effect.sync(() => {
             const errors: string[] = [];
             const rules = {
@@ -88,7 +93,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('button wid
                 winRule: WinRuleEnum.WINNER_STAYS,
                 drawRule: DrawRuleEnum.PLAYERS_DECIDE
             };
-            for (const locale of [LocaleEnum.UK, LocaleEnum.RU]) {
+            expect(ruleChoice.label({ locale: LocaleEnum.EN, rules, teamCount: 0, fields: 1, kind: 'd' })).toBe(
+                '🤝 Draw: rock, paper, scissors'
+            );
+            for (const locale of Object.values(LocaleEnum)) {
                 for (const kind of ['l', 'm', 'g', 'w', 'd']) {
                     const base = {
                         locale,
@@ -116,13 +124,129 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('button wid
         })
     );
 
-    it.effect('keeps every button within its row width in Ukrainian and Russian, with long names', () =>
+    it.effect('fits match, score, undo and correction buttons in every language on one and two pitches', () =>
+        record(function* ({ recorder, overflowing }) {
+            const accounts = yield* TelegramAccountService;
+            for (const [index, locale] of Object.values(LocaleEnum).entries()) {
+                for (const teams of [2, 3, 6]) {
+                    const { group, playerNumbered } = yield* postedNight(recorder, `record-width-${locale}-${teams}`, {
+                        adminId: 1560 + index * 10 + teams,
+                        teams,
+                        fieldsPlanned: teams === 6 ? 2 : 1,
+                        groupLocale: locale
+                    });
+                    const player = playerNumbered(0);
+                    const other = playerNumbered(1);
+                    yield* accounts.chooseLanguage(BigInt(player), locale);
+                    yield* accounts.chooseLanguage(BigInt(other), locale);
+                    expect(group.post().text).toContain(recordText(locale, teams === 2 ? 'whoWon' : 'best'));
+                    yield* group.tap(player, recordText(locale, 'myGoals'));
+                    yield* group.tapCard(player, '2');
+                    if (teams === 2) {
+                        yield* group.tap(player, recordText(locale, 'score'));
+                        yield* group.tapCard(player, '2');
+                        yield* group.tapCard(player, '1');
+                        yield* group.tap(player, recordText(locale, 'editScore'));
+                        continue;
+                    }
+                    if (teams === 6) {
+                        yield* group.tap(player, '🟠');
+                        expect(group.post().buttons.some(button => button.text.startsWith('✓'))).toBe(true);
+                    }
+                    const match = recordText(locale, 'match');
+                    yield* group.tap(player, match);
+                    yield* group.tapCard(player, '🔴');
+                    expect(group.toast()).toBe(recordText(locale, 'saved'));
+                    expect(group.card().buttons.map(button => button.text)).toContain(
+                        recordText(locale, 'withdraw', { change: '🔴 – 🔵' })
+                    );
+                    yield* group.tapCard(player, recordText(locale, teams === 6 ? 'score' : 'scoreOf', { number: 2 }));
+                    if (teams === 6 && group.card().text === recordText(locale, 'whichField')) {
+                        yield* group.tapCard(player, recordText(locale, 'field', { field: 2 }));
+                    }
+                    expect(group.card().buttons.some(button => button.text.includes('2:1'))).toBe(true);
+                    yield* group.tapCard(player, '2:1');
+                    yield* group.tapCard(player, '🗑');
+                    if (teams === 6) {
+                        yield* group.tapCard(player, recordText(locale, 'field', { field: 1 }));
+                    }
+                    yield* group.tapCard(player, '🗑');
+                    yield* group.tap(other, match);
+                    yield* group.tapCard(other, '↶');
+                    yield* group.tap(player, recordText(locale, 'reviewRemoval', { number: 2 }));
+                    expect(group.card().buttons.map(button => button.text)).toContain(recordText(locale, 'keep'));
+                    if (teams === 6) {
+                        yield* group.tap(player, match);
+                        yield* group.tapCard(player, '1 🤝');
+                        expect(group.card().buttons.some(button => button.text.includes(recordText(locale, 'score')))).toBe(true);
+                    }
+                }
+            }
+            expect([...new Set(overflowing())]).toEqual([]);
+        })
+    );
+
+    it.effect('fits the group language in the language of each reader', () =>
+        record(function* ({ recorder, overflowing }) {
+            for (const [id, locale, label] of [
+                [1521, 'uk', '🌐 Мова всіх груп: українська'],
+                [1522, 'en', '🌐 All groups: Ukrainian'],
+                [1523, 'de', '🌐 Alle Gruppen: Ukrainisch']
+            ] as const) {
+                yield* seasonFixture.seedSeason(`width-group-${locale}`, { adminId: id, groupChatId: -id });
+                const admin = conversation(recorder, id, locale);
+                yield* admin.type('/menu');
+                yield* admin.tap('👥');
+                yield* admin.tap('Games');
+                expect(admin.labels().flat()).toContain(label);
+            }
+            expect(overflowing()).toEqual([]);
+        })
+    );
+    it.effect('fits the existing-game and queue promotion actions in all three languages', () =>
+        record(function* ({ recorder, overflowing }) {
+            const sessions = yield* SessionService;
+            for (const [index, locale] of Object.values(LocaleEnum).entries()) {
+                const adminId = 1490 + index;
+                const { communityId, north } = yield* seasonFixture.seedSeason(`width-existing-${locale}`, {
+                    adminId,
+                    groupChatId: -adminId
+                });
+                yield* sessions.create({
+                    communityId,
+                    timezone: 'Europe/Vienna',
+                    localDate: '2026-11-27',
+                    localTime: '19:00',
+                    venueId: north,
+                    capacityMax: 22,
+                    title: null,
+                    actorPersonId: null
+                });
+                const admin = conversation(recorder, adminId, locale);
+                yield* admin.type('/newgame');
+                expect(admin.labels().flat()).toContain({ uk: '🛠 З нуля', en: '🛠 Start fresh', de: '🛠 Von vorn' }[locale]);
+                expect(admin.labels().flat()).not.toContain('+1');
+                const id = adminId + 10;
+                const { vote } = yield* listGame(recorder, id, 2);
+                yield* vote(1, 'A');
+                yield* vote(2, 'B');
+                yield* vote(3, 'C');
+                const change = conversation(recorder, id, locale);
+                yield* change.tap('👥 Ліміт');
+                yield* change.type('22');
+                expect(change.labels().flat()).toContain({ uk: 'Так, до 22 місць', en: 'Yes, 22 spots', de: 'Ja, max. 22 Plätze' }[locale]);
+            }
+            expect(overflowing()).toEqual([]);
+        })
+    );
+    it.effect('keeps every button within its row width in Ukrainian, English and German, with long names', () =>
         record(function* ({ recorder, overflowing }) {
             const db = yield* DbService;
 
             for (const [locale, id, chat] of [
                 ['uk', 1301, -13_001],
-                ['ru', 1302, -13_002]
+                ['en', 1302, -13_002],
+                ['de', 1303, -13_003]
             ] as const) {
                 const { communityId, north, park } = yield* seasonFixture.seedSeason(`width-${locale}`, { groupChatId: chat, adminId: id });
                 yield* db.update(venue).set({ name: 'Sportpark Nordbahnhof' }).where(eq(venue.id, north));

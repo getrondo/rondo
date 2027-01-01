@@ -62,26 +62,26 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('design rou
             const cancelled = admin.screen().text;
 
             yield* seasonFixture.seedSeason('r3-receipts-me', { groupChatId: null, adminId: 2902 });
-            const self = conversation(recorder, adminNumbered(2902, 'ru'));
+            const self = conversation(recorder, adminNumbered(2902, 'en'));
             yield* self.type('/newgame');
-            yield* self.tap('✅ Отправить опрос мне');
-            yield* self.tap('✏️ Изменить');
-            yield* self.tap('🕖 Время');
+            yield* self.tap('✅ Send me the poll');
+            yield* self.tap('✏️ Edit');
+            yield* self.tap('🕖 Time');
             yield* self.type('20:15');
             const confirmation = self.screen();
-            yield* self.tap('✅ Изменить и прислать мне');
+            yield* self.tap('✅ Change and send to me');
             const seen = self.seen();
             const notice = seen.findIndex(message => message.text.includes('20:15') && message.id > confirmation.id);
             const receipt = seen.at(-1);
 
-            expect(loud).toBe('✅ Змінено, у «Games» написано.');
+            expect(loud).toBe('✅ Змінено, в «Games» написано.');
             expect(quiet).toBe('✅ Змінено. У групу нічого не надіслано.');
-            expect(cancelled.split('\n')[0]).toBe('✅ Скасовано, у «Games» написано.');
+            expect(cancelled.split('\n')[0]).toBe('✅ Скасовано, в «Games» написано.');
             expect(cancelled).not.toContain('вільно');
             expect(notice).toBeGreaterThan(-1);
             expect(receipt?.id).toBeGreaterThan(seen[notice]?.id ?? Number.MAX_SAFE_INTEGER);
-            expect(receipt?.text.split('\n')[0]).toBe('✅ Изменено. Сообщение выше перешли в группу: нажми и удерживай → Переслать.');
-            expect(seen.find(message => message.id === confirmation.id)?.text).toBe('✅ Сообщение ниже 👇');
+            expect(receipt?.text.split('\n')[0]).toBe('✅ Updated. Hold the message above and tap Forward to share it with the group.');
+            expect(seen.find(message => message.id === confirmation.id)?.text).toBe('✅ See the notice below 👇');
         })
     );
 

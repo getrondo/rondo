@@ -13,7 +13,7 @@ The target of the move in epic #125. Layout rules, kinds and names are in the ro
 7. **Kinds added to the list:** `table` (one Drizzle table; Postgres schemas and enums are `constant`), `screen` (one bot screen or page body), `store` (browser state), `endpoint`, `group` and `api` (contracts), `script` stays an entry folder. The PR that first needs a kind adds it to `AGENTS.md` and the lint setting.
 8. **Every file with one export, except** contracts of one tagged union: `ActionSchema` and `EntryBodySchema` keep their unexported members beside them.
 9. **The order of enum values is stored in Postgres.** Each enum stays on its `pgSchema` object, `scheduling.enum('session_status', SessionStatusEnum)`, which accepts a TypeScript enum. The standalone `pgEnum` would lose the schema. The proof after each move is that `bun run db:generate` writes nothing, which CI already checks.
-10. **An app enum may be smaller than the stored one.** `LocaleEnum` is `uk` and `ru`, the languages with texts. `packages/db` keeps its own stored set (`uk, ru, en, de`). A schema that accepts only some members uses `Schema.Literals` with that subset, for example `ChatPurposeEnum.MAIN` and `ChatPurposeEnum.OTHER` in group files.
+10. **An app enum may be smaller than the stored one.** `LocaleEnum` is `uk`, `en` and `de`, the languages with texts. `packages/db` keeps its own stored set (`uk, ru, en, de`). A schema that accepts only some members uses `Schema.Literals` with that subset, for example `ChatPurposeEnum.MAIN` and `ChatPurposeEnum.OTHER` in group files.
 
 ## Order of the work
 
@@ -44,7 +44,7 @@ Use the type derived from the schema, such as `PersonIdType` from `typeof Person
 
 | Module | Shapes | Boundary |
 | --- | --- | --- |
-| `@generic` | `LocaleEnum` with `resolveLocale`, `CalendarDateSchema`, `ClockTimeSchema` | all |
+| `@generic` | `LocaleEnum` with `resolveLocale` (missing or russian → uk, other unsupported codes → en), `CalendarDateSchema`, `ClockTimeSchema` | all |
 | `person` | `PersonIdSchema`, `AliasIdSchema`, `MiniAppUserSchema`, `RecordSourceEnum`, `RankingEnum`, membership and alias enums | database, tools, launch data |
 | `community` | `CommunityIdSchema`, `ActivityIdSchema`, `ChatPurposeEnum`, `CommunitySettingsSchema` with the parts `ingest`, `groups`, `teams`, `poll`, `GroupsFileSchema` | `org.community.settings`, operator files |
 | `session` | `SessionIdSchema`, `SignupIdSchema`, `SessionStatusEnum`, `CancelReasonEnum`, `SportEnum`, `SignupStatusEnum`, `SignupRoleEnum`, `DrawRuleEnum`, `PollChoiceEnum`, `VoteChoiceEnum`, `PollOptionsSchema` | database, tools, `comms.telegram_poll.options` |

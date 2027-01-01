@@ -1,5 +1,4 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { addDays, weekdayOf } from '@rondo/core';
 
 import { ruleChoice } from '../../record/util/rule-choice.util.ts';
 
@@ -12,7 +11,6 @@ import { withPlaces } from './with-places.util.ts';
 
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
-import type { PreviewInputInterface } from '../interface/preview-input.interface.ts';
 import type { DraftViewType } from '../type/draft-view.type.ts';
 import type { DraftSchema } from '@rondo/contracts';
 
@@ -89,28 +87,15 @@ const typedPlaces = (draft: typeof DraftSchema.cases.new.Type, text: string): Ty
     return places >= 1 && places <= 99 ? { _tag: 'draft', draft: withPlaces(draft, places) } : invalid('badPlaces');
 };
 
-const previewDate = (input: PreviewInputInterface, draft: typeof DraftSchema.cases.new.Type, data: NewGameDataInterface) => {
-    if (isDefined(input.weekday)) {
-        const tomorrow = addDays(data.today, 1);
-
-        return { value: addDays(tomorrow, (input.weekday - weekdayOf(tomorrow) + 7) % 7) };
-    }
-
-    return isDefined(input.date) ? dateOf(input.date, data) : { value: draft.localDate };
-};
-
 const typedPreview = (draft: typeof DraftSchema.cases.new.Type, text: string, data: NewGameDataInterface): TypedOutcomeType => {
-    const input = isDefined(draft.sessionId) ? null : parsePreview(text);
-    const date = isDefined(input) ? previewDate(input, draft, data) : null;
-
-    if (!isDefined(input) || !isDefined(date)) {
+    const input = isDefined(draft.sessionId) ? null : parsePreview(text, data.today);
+    if (!isDefined(input)) {
         return { _tag: 'pass' };
     }
-
-    if ('notice' in date) {
-        return invalid(date.notice);
+    if ('notice' in input) {
+        return invalid(input.notice);
     }
-
+    const localDate = input.date ?? draft.localDate;
     const localTime = input.time ?? draft.localTime;
     const places = input.places ?? draft.places;
 
@@ -118,13 +103,13 @@ const typedPreview = (draft: typeof DraftSchema.cases.new.Type, text: string, da
         return invalid('badPlaces');
     }
 
-    if (isPastToday(data, date.value, localTime) || (isDefined(input.time) && parseTime(input.time)._tag !== 'time')) {
-        return invalid(isDefined(input.time) && parseTime(input.time)._tag !== 'time' ? 'badTime' : 'pastTime');
+    if (isPastToday(data, localDate, localTime)) {
+        return invalid('pastTime');
     }
 
     return {
         _tag: 'draft',
-        draft: advance({ ...draft, localDate: date.value, localTime, places, custom: draft.custom || isDefined(input.places) })
+        draft: advance({ ...draft, localDate, localTime, places, custom: draft.custom || isDefined(input.places) })
     };
 };
 

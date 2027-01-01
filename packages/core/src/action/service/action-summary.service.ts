@@ -1,25 +1,16 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import {
-    LocaleEnum,
-    type AliasIdType,
-    type VenueIdType,
-    type SessionIdType,
-    type CommunityIdType,
-    type PersonIdType,
-    type ActionSchema
-} from '@rondo/contracts';
 import { DbService, person, personAlias, telegramAccount, telegramChat, venue } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { cancelReasonText } from '../../@generic/util/cancel-reason-text.util.ts';
 import { countOf } from '../../@generic/util/count-of.util.ts';
 import { formatSessionLabel } from '../../@generic/util/format-session-label.util.ts';
+import { quoted } from '../../@generic/util/quoted.util.ts';
 import { PollPostService } from '../../post/service/poll-post.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { gameRuleText } from '../../session/util/game-rule-text.util.ts';
@@ -27,6 +18,8 @@ import { PollTemplateService } from '../../signup/service/poll-template.service.
 import { previewOf } from '../../signup/util/preview-of.util.ts';
 import { actionWords } from '../constant/action-words.constant.ts';
 import { noticeText } from '../util/notice-text.util.ts';
+
+import type { LocaleEnum, AliasIdType, VenueIdType, SessionIdType, CommunityIdType, PersonIdType, ActionSchema } from '@rondo/contracts';
 
 const noVenue = {
     venueName: null,
@@ -42,7 +35,9 @@ type GameSize = Pick<typeof ActionSchema.cases.update_session.Type, 'capacityMin
 
 const sizeOf = (locale: LocaleEnum, { fieldsPlanned, capacityMin, capacityMax }: GameSize): string[] => [
     ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
-    ...(isDefined(capacityMin) ? [`${locale === LocaleEnum.UK ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),
+    ...(isDefined(capacityMin)
+        ? [`${{ uk: 'мінімум', en: 'minimum', de: 'mindestens' }[locale]} ${countOf(locale, 'place', capacityMin)}`]
+        : []),
     ...(isDefined(capacityMax) ? [countOf(locale, 'place', capacityMax)] : [])
 ];
 
@@ -138,7 +133,11 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
             const list = original ? `, ${actionWords[locale].list}` : '';
             const closes = chatId?.startsWith('-') === true ? `, ${actionWords[locale].closesAfter}${list}` : '';
 
-            return isDefined(chatId) ? ` «${yield* chatTitle(chatId, locale)}»${topic}${closes}` : '';
+            if (!isDefined(chatId)) {
+                return '';
+            }
+            const title = yield* chatTitle(chatId, locale);
+            return ` ${quoted(locale, title)}${topic}${closes}`;
         });
 
         const describeCreate = Effect.fn('ActionSummaryService.describeCreate')(function* (
@@ -171,7 +170,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         });
 
         const closureText = Effect.fn('ActionSummaryService.closureText')(function* (action: ClosingAction, locale: LocaleEnum) {
-            const { hasPoll, isBlocked, where } = yield* pollPostService.closureOutlook(action.closes);
+            const { hasPoll, isBlocked, where } = yield* pollPostService.closureOutlook(action.closes, locale);
             const isForced = action._tag === 'close_poll' || (action._tag === 'delete_session' && action.isClosure === true);
 
             return hasPoll
@@ -185,19 +184,20 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
             communityId: CommunityIdType
         ) {
             const word = actionWords[locale];
-
+            const quote = (value: string) => quoted(locale, value);
             switch (action._tag) {
                 case 'create_session': {
                     return yield* describeCreate(action, locale, communityId);
                 }
                 case 'update_session': {
                     const before = yield* sessionService.get(action.sessionId);
-                    const venueName = Predicate.isUndefined(action.venueId)
-                        ? before.pipe(
-                              Option.map(value => value.venueName),
-                              Option.getOrNull
-                          )
-                        : (yield* requireDisplay(action.venueId, communityId)).venueName;
+                    const venueName =
+                        'venueId' in action
+                            ? (yield* requireDisplay(action.venueId, communityId)).venueName
+                            : before.pipe(
+                                  Option.map(value => value.venueName),
+                                  Option.getOrNull
+                              );
                     const after = before.pipe(
                         Option.map(value =>
                             formatSessionLabel(locale, {
@@ -230,9 +230,9 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                     return `${word.forward}${yield* placeOfPoll({ chatId: action.chatId }, locale, false)}: ${yield* sessionLabel(locale, action.sessionId)}`;
                 }
                 case 'publish_teams': {
-                    const to = action.preview.to
-                        .map(title => (isDefined(title) ? word.inGroup.replace('{title}', title) : word.toYou))
-                        .join(word.and);
+                    const to = new Intl.ListFormat(locale).format(
+                        action.preview.to.map(title => (isDefined(title) ? word.inGroup.replace('{title}', title) : word.toYou))
+                    );
 
                     return [
                         `${word.teams}: ${yield* sessionLabel(locale, action.sessionId)}`,
@@ -243,16 +243,16 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                     ].join('\n');
                 }
                 case 'merge_people': {
-                    return `${word.merge}: «${yield* nameOfPerson(action.fromPersonId)}» → «${yield* nameOfPerson(action.intoPersonId)}»`;
+                    return `${word.merge}: ${yield* nameOfPerson(action.fromPersonId).pipe(Effect.map(quote))} → ${yield* nameOfPerson(action.intoPersonId).pipe(Effect.map(quote))}`;
                 }
                 case 'link_alias': {
-                    return `${word.link}: «${yield* nickname(action.aliasId)}» → «${yield* nameOfPerson(action.personId)}»`;
+                    return `${word.link}: ${yield* nickname(action.aliasId).pipe(Effect.map(quote))} → ${yield* nameOfPerson(action.personId).pipe(Effect.map(quote))}`;
                 }
                 case 'unlink_alias': {
-                    return `${word.unlink}: «${yield* nickname(action.aliasId)}»`;
+                    return `${word.unlink}: ${yield* nickname(action.aliasId).pipe(Effect.map(quote))}`;
                 }
                 case 'rename_person': {
-                    return `${word.rename}: «${yield* nameOfPerson(action.personId)}» → «${action.displayName}»`;
+                    return `${word.rename}: ${yield* nameOfPerson(action.personId).pipe(Effect.map(quote))} → ${quoted(locale, action.displayName)}`;
                 }
                 case 'grant_admin': {
                     return `${word.admin}: ${yield* nameOfPerson(action.personId)}`;
@@ -271,7 +271,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                 case 'update_venue': {
                     const { venueName } = yield* displayOfVenue(action.venueId, communityId);
                     const active = isDefined(action.active) ? [action.active ? word.venueOn : word.venueOff] : [];
-                    const alias = isDefined(action.alias) ? [`${word.alias} «${action.alias}»`] : [];
+                    const alias = isDefined(action.alias) ? [`${word.alias} ${quoted(locale, action.alias)}`] : [];
                     const details = [action.name, action.shortName, action.station, action.address, action.district, action.indoor].filter(
                         part => isDefined(part)
                     );

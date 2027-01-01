@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
+import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, LocaleEnum } from '@rondo/contracts';
 import { DbService, community } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -26,12 +26,14 @@ const answerLimit = 100;
 const decodeSettings = Schema.decodeUnknownEffect(CommunitySettingsSchema.mapFields(Struct.pick(['poll'])));
 
 const defaultTemplate = (locale: LocaleEnum): NonNullable<(typeof CommunitySettingsSchema.Type)['poll']> => ({
-    question: '⚽ {weekday}, {date}, {time} {place}, {station}\n\n{fields}, {places}',
+    question: `⚽ {weekday}, {date}${locale === LocaleEnum.DE ? '' : ','} {time} {place}, {station}\n\n{fields}, {places}`,
     answers: [text(locale, 'pollIn'), text(locale, 'pollOut')]
 });
 
 const inWords = (locale: LocaleEnum, localDate: string, options: Intl.DateTimeFormatOptions): string =>
-    new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(`${localDate}T12:00:00Z`));
+    new Intl.DateTimeFormat(locale === LocaleEnum.EN ? 'en-GB' : locale, { timeZone: 'UTC', ...options }).format(
+        new Date(`${localDate}T12:00:00Z`)
+    );
 
 const valuesOf = (locale: LocaleEnum, game: PollGameType): Readonly<Record<string, string | null>> => {
     const weekday = inWords(locale, game.localDate, { weekday: 'long' });
@@ -39,7 +41,7 @@ const valuesOf = (locale: LocaleEnum, game: PollGameType): Readonly<Record<strin
     return {
         weekday: `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}`,
         date: inWords(locale, game.localDate, { day: 'numeric', month: 'long' }),
-        time: game.localTime.replace(':', '.'),
+        time: locale === LocaleEnum.UK ? game.localTime.replace(':', '.') : game.localTime,
         place: game.venueShortName ?? game.venueName,
         station: game.venueStation,
         fields: isDefined(game.fieldsPlanned) ? countOf(locale, 'field', game.fieldsPlanned) : null,
@@ -103,7 +105,7 @@ export class PollTemplateService extends Context.Service<PollTemplateService>()(
                 question,
                 answers: template.answers,
                 place,
-                route: routeOf(place),
+                route: routeOf(place, locale),
                 description: descriptionHtml(place, question),
                 descriptionText: descriptionText(place, question)
             } satisfies PollTextInterface;

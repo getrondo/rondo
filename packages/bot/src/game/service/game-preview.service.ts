@@ -1,5 +1,4 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type ActionSchema, LocaleEnum } from '@rondo/contracts';
 import {
     CommunityService,
     PollPostService,
@@ -29,6 +28,7 @@ import { pollHtml } from '../util/poll-html.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { GameTargetInterface } from '../interface/game-target.interface.ts';
+import type { SessionIdType, ActionSchema } from '@rondo/contracts';
 
 export class GamePreviewService extends Context.Service<GamePreviewService>()('@rondo/bot/GamePreviewService', {
     make: Effect.gen(function* () {
@@ -152,11 +152,11 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
                 const names = yield* telegramAccountService.namesOf(others.map(BigInt));
                 const hasSelf = privates.includes(self);
                 const phrase = (form: 'sees' | 'told') =>
-                    [
+                    new Intl.ListFormat(user.locale).format([
                         ...groups.map(title => menuText(user.locale, `${form}Group`, { name: title })),
                         ...others.map(chatId => menuText(user.locale, `${form}Other`, { name: names.get(chatId) ?? chatId })),
                         ...(hasSelf ? [menuText(user.locale, `${form}Self`)] : [])
-                    ].join(user.locale === LocaleEnum.UK ? ' і ' : ' и ');
+                    ]);
 
                 return {
                     me: hasSelf && !isNotEmptyArray(groups) && !isNotEmptyArray(others),
@@ -208,7 +208,7 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
         }) {
             const game = yield* sessionService.require(user.communityId, sessionId);
             const target = yield* targetOfAction(user, action, sessionId);
-            const outlook = yield* pollPostService.closureOutlook('closes' in action ? (action.closes ?? null) : null);
+            const outlook = yield* pollPostService.closureOutlook('closes' in action ? (action.closes ?? null) : null, user.locale);
             const notes = action._tag === 'update_session' ? yield* changeNotes(user, game, action) : [];
             const html = action._tag === 'delete_session' ? '' : yield* groupHtml(user, game, action);
             return confirmationScreen({ user, game, action, target, revision, notice, notes, outlook, html });

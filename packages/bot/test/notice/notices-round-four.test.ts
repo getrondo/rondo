@@ -90,7 +90,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('notice aud
             const { confirmation, receipt } = yield* changeTimeLoudly(admin);
 
             expect(confirmation.text.split('\n')[0]).toBe('Якщо повідомити, так буде в «Copies» і в тебе:');
-            expect(receipt).toBe('✅ Змінено, у «Copies» і тобі написано.');
+            expect(receipt).toBe('✅ Змінено, в «Copies» і тобі написано.');
             expect(noticesTo(-29_102).map(call => call.payload.message_thread_id)).toEqual([4]);
             expect(noticesTo(2912)).toHaveLength(1);
         })

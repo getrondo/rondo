@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { emptyPhone, mergePhone, receive } from '@rondo/board';
-import { type EntryIdType, PhoneSchema, mostEntriesAtOnce, type BoardAnswerSchema } from '@rondo/contracts';
+import { type EntryIdType, type LocaleEnum, PhoneSchema, mostEntriesAtOnce, type BoardAnswerSchema } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -17,6 +17,7 @@ const backupSlots = 16;
 const decodePhone = Schema.decodeUnknownOption(Schema.fromJsonString(PhoneSchema));
 
 interface BoardState {
+    readonly locale: LocaleEnum | null;
     readonly phone: typeof PhoneSchema.Type;
     // Why the server said no. A missing network is not a problem, only a delay
     readonly problem: string | null;
@@ -110,8 +111,10 @@ const createPhone = (gameId: string, userId: number) => {
     const listeners = new Set<() => void>();
     const written = () => readStored(key).pipe(Option.flatMap(({ phone }) => Option.fromNullishOr(phone)));
     const acknowledged = new Set<EntryIdType>();
+    const initial = Option.getOrElse(written(), () => emptyPhone);
     let state: BoardState = {
-        phone: Option.getOrElse(written(), () => emptyPhone),
+        locale: initial.board?.locale ?? null,
+        phone: initial,
         problem: null,
         isOffline: false,
         isKept: true
@@ -119,7 +122,7 @@ const createPhone = (gameId: string, userId: number) => {
 
     let isDenied = false;
     const show = (next: Partial<BoardState>) => {
-        state = { ...state, ...next };
+        state = { ...state, ...next, locale: next.phone?.board?.locale ?? state.locale };
 
         for (const listener of listeners) {
             listener();

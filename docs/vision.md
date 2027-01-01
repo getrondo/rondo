@@ -46,7 +46,7 @@ recognition, and the organizer gets his evenings back.
 1. **Replace the poll, keep the habit.** One-tap "I'm in / I'm out" in the group, live-updating. No commands to learn.
 2. **Bot proposes, human decides.** Cancellations, team line-ups and fines are always confirmed by an organizer.
 3. **Less noise in the group.** Logistics answers go to DMs or into the pinned game card; the group stays social.
-4. **Language per person.** Ukrainian or Russian based on Telegram `language_code`, falling back to Ukrainian; English and German later.
+4. **Language per person.** Ukrainian, English or German. A choice in 🌐 Мова or `/language` takes precedence over Telegram, including on the offline board. Missing and russian codes use Ukrainian, other unsupported codes use English. Group posts follow the community language, initially Ukrainian.
 5. **Privacy first.** Ratings hidden from everyone but admins; minimal personal data; export and delete on request (GDPR).
 6. **Track money, don't move it.** A ledger of who owes and who paid, cash or SEPA, with no payment processing.
 7. **Multi-activity ready.** Football first, but the same engine runs basketball, volleyball, table tennis and league squads.

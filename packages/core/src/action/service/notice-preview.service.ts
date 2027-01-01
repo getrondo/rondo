@@ -131,13 +131,13 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
                 ? yield* pollAudienceService.noticeTargets(game.id, Option.toArray(context.group), [])
                 : [];
             const targets = groups.map(({ chatId, topicId }) => ({ chatId: String(chatId), topicId }));
-            const where = yield* pollPostService.titlesOfChats(
+            const titles = yield* pollPostService.chatTitles(
                 targets.filter(target => target.chatId.startsWith('-')).map(target => target.chatId)
             );
             const { promotion: _previous, ...requested } = action;
             return {
                 ...requested,
-                ...(isNotEmptyArray(players) || losesMinimum ? { promotion: { players, targets, where } } : {}),
+                ...(isNotEmptyArray(players) || losesMinimum ? { promotion: { players, targets, titles } } : {}),
                 ...(automatic ? { capacityMin } : {}),
                 ...(automatic || capacityMax !== asked ? { capacityMax } : {}),
                 seen: {

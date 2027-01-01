@@ -9,13 +9,21 @@ const cancelReasons: Readonly<Record<LocaleEnum, Readonly<Record<CancelReasonEnu
         organizer: 'рішення організатора',
         other: 'інше'
     },
-    ru: {
-        weather: 'погода',
-        low_turnout: 'мало игроков',
-        venue: 'поле недоступно',
-        holiday: 'праздник',
-        organizer: 'решение организатора',
-        other: 'другое'
+    en: {
+        weather: 'weather',
+        low_turnout: 'too few players',
+        venue: 'pitch unavailable',
+        holiday: 'holiday',
+        organizer: 'organiser’s decision',
+        other: 'other'
+    },
+    de: {
+        weather: 'Wetter',
+        low_turnout: 'zu wenige Spieler',
+        venue: 'Platz nicht verfügbar',
+        holiday: 'Feiertag',
+        organizer: 'Entscheidung des Organisators',
+        other: 'Sonstiges'
     }
 };
 

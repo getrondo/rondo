@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, layer } from '@effect/vitest';
-import { CommunityIdSchema, MembershipStatusEnum } from '@rondo/contracts';
+import { CommunityIdSchema, MembershipStatusEnum, PersonIdSchema } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/effect-postgres/migrator';
 import * as Effect from 'effect/Effect';
@@ -14,7 +14,7 @@ import * as Schema from 'effect/Schema';
 import { migrationsFolder } from '../../src/@generic/constant/migrations-folder.constant.ts';
 import { pgliteLayer } from '../../src/@generic/layer/pglite.layer.ts';
 import { openPglite } from '../../src/@generic/provider/open-pglite.provider.ts';
-import { requireStored, DbService, membership, person } from '../../src/index.ts';
+import { DbService, membership } from '../../src/index.ts';
 import { runMigrations } from '../../src/migration.ts';
 
 const dropMigration = '20261125162626_drop_unused_tables';
@@ -50,13 +50,14 @@ layer(Layer.unwrap(Effect.map(openPglite(), pgliteLayer)), { timeout: 120_000 })
         Effect.gen(function* () {
             const db = yield* DbService;
             yield* migrateToPrevious();
-            const people = yield* db
-                .insert(person)
-                .values([{ displayName: 'Kept' }, { displayName: 'Merged' }])
-                .returning({ id: person.id });
-            const kept = yield* requireStored(people[0]?.id);
-            const merged = yield* requireStored(people[1]?.id);
-            // The schema of today has columns the table of that migration does not have
+            // The schema of today has columns the tables of that migration do not have
+            const people = yield* db.execute<{ readonly id: string }>(
+                sql`insert into identity.person (id, display_name)
+                    values (gen_random_uuid(), 'Kept'), (gen_random_uuid(), 'Merged') returning id`
+            );
+            const [kept, merged] = yield* Schema.decodeUnknownEffect(Schema.Tuple([PersonIdSchema, PersonIdSchema]))(
+                people.rows.map(({ id }) => id)
+            );
             const home = yield* db.execute<{ readonly id: string }>(
                 sql`insert into org.community (id, slug, name) values (gen_random_uuid(), 'home', 'Home') returning id`
             );

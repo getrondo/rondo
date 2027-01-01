@@ -46,26 +46,26 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
         })
     );
 
-    it.effect('speaks of my chat, not a group, for a game kept with me, in Russian', () =>
+    it.effect('speaks of my chat, not a group, for a game kept with me, in English', () =>
         record(function* ({ recorder }) {
             yield* seasonFixture.seedSeason('r2-mine', { groupChatId: null, adminId: 1802 });
-            const admin = conversation(recorder, adminNumbered(1802, 'ru'));
+            const admin = conversation(recorder, adminNumbered(1802, 'en'));
             yield* admin.type('/newgame');
-            yield* admin.tap('✅ Отправить опрос мне');
-            yield* admin.tap('✏️ Изменить');
-            yield* admin.tap('🕖 Время');
+            yield* admin.tap('✅ Send me the poll');
+            yield* admin.tap('✏️ Edit');
+            yield* admin.tap('🕖 Time');
             yield* admin.tap('19:30');
             const change = admin.screen();
-            yield* admin.tap('⬅️ Назад');
-            yield* admin.tap('✖️ Отменить игру');
-            yield* admin.tap('Погода');
+            yield* admin.tap('⬅️ Back');
+            yield* admin.tap('✖️ Cancel game');
+            yield* admin.tap('Weather');
             const cancel = admin.screen();
 
-            expect(change.text.split('\n')[0]).toBe('Пришлю тебе, а ты перешлёшь в группу:');
-            expect(change.text).toContain('Опрос в чате не изменится, там останется старое время.');
-            expect(change.text).not.toContain('Игроки узнают');
-            expect(recorded.labelsOf(change)).toEqual(['✅ Изменить и прислать мне', 'Изменить без сообщения', '⬅️ Назад']);
-            expect(recorded.labelsOf(cancel)).toEqual(['✅ Отменить и прислать мне', 'Отменить игру без сообщения', '⬅️ Назад']);
+            expect(change.text.split('\n')[0]).toBe('I’ll send you this to forward to the group:');
+            expect(change.text).toContain('The existing poll will still show the old time.');
+            expect(change.text).not.toContain('Players will hear');
+            expect(recorded.labelsOf(change)).toEqual(['✅ Change and send to me', 'Change without notifying', '⬅️ Back']);
+            expect(recorded.labelsOf(cancel)).toEqual(['✅ Cancel and send to me', 'Cancel without notifying', '⬅️ Back']);
         })
     );
 

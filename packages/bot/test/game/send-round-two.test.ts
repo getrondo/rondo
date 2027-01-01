@@ -11,7 +11,7 @@ import { conversation } from '../@generic/util/conversation.util.ts';
 
 const sendingData = /^n:\d+:ok$|^c:ok:\d+:1$|^c:pr:|^c:fr:/u;
 
-const sendingWord = /Надіслати|Отправить/u;
+const sendingWord = /Надіслати|Send|senden/u;
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();
