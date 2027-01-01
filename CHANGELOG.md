@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/getrondo/rondo/compare/v1.1.1...v1.1.2) (2027-01-01)
+
+
+### Performance Improvements
+
+* **bot:** load the teams editor once and explain cut-off requests ([#160](https://github.com/getrondo/rondo/issues/160)) ([e7b8621](https://github.com/getrondo/rondo/commit/e7b8621071f95b3c31f0b85dfd838426d248cb63))
+
 ## [1.1.1](https://github.com/getrondo/rondo/compare/v1.1.0...v1.1.1) (2026-12-31)
 
 
