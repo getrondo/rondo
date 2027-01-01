@@ -108,3 +108,16 @@
         gap: 8px;
     }
 }
+
+.stage canvas,
+:global([data-scene='4']) .still,
+:global([data-scene='5']) .still {
+    /* Keep the receipt handset clear of the fade at full tilt. */
+    --left: calc(2% * var(--feather, 1));
+    --side: calc(10% * var(--feather, 1));
+    --end: calc(13% * var(--feather, 1));
+    mask-image:
+        linear-gradient(90deg, transparent, black var(--left) calc(100% - var(--side)), transparent),
+        linear-gradient(transparent, black var(--end) calc(100% - var(--end)), transparent);
+    mask-composite: intersect;
+}

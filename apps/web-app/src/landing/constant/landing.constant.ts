@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 const url = 'https://rondo.im/';
+const telegram = 'https://t.me/rondo_vienna_bot';
 const guide = 'https://github.com/getrondo/rondo/blob/main/docs/runbooks/add-bot-to-group.md#кроки-для-організатора';
 const name = 'Rondo';
 const title = `${name} | Telegram-бот для організації футбольних матчів`;
@@ -75,4 +76,4 @@ const jsonLd = JSON.stringify({
     }))
 }).replaceAll('<', '\\u003c');
 
-export const landing = { name, url, guide, invitation, posting, questions, metadata, jsonLd };
+export const landing = { name, url, telegram, guide, invitation, posting, questions, metadata, jsonLd };

@@ -4,29 +4,35 @@ import { BoardDemo } from '../component/board-demo.component.tsx';
 import { GroupSetup } from '../component/group-setup.component.tsx';
 import { PitchStill } from '../component/pitch-still.component.tsx';
 import { PocketPitch } from '../component/pocket-pitch.component.tsx';
+import { landing } from '../constant/landing.constant.ts';
 import styles from '../style/landing.module.css';
 import story from '../style/story.module.css';
 
 const chapters = [
     {
-        title: 'Хто грає?',
-        copy: 'У п’ятницю граємо п’ять на п’ять. У /newgame вкажи час, поле й 15 місць на три команди. №16 піде в резерв.',
-        label: 'Запис на гру'
+        title: 'Хто грає у п’ятницю?',
+        copy: 'Створи гру через /newgame. У чаті голосують 16 гравців. На три команди по п’ять є 15 місць. №16 чекає в резерві.',
+        label: 'Опитування'
     },
     {
-        title: 'Хтось вибув?',
-        copy: 'Усі 15 місць зайняті. №16 чекає в резерві. Щойно №5 відмовиться від гри, Rondo автоматично віддасть місце наступному в черзі.',
-        label: 'Резерв'
+        title: '№16, виходь!',
+        copy: '№5 не встигає на гру. Rondo автоматично віддає його місце першому в резерві. Знову повний склад.',
+        label: 'Заміна'
     },
     {
-        title: 'Хто з ким?',
-        copy: 'У /games перевір збалансовані склади й опублікуй їх у чаті. Червоні й Білі починають, Сині чекають біля поля.',
-        label: 'Команди'
+        title: 'Червоні проти Білих',
+        copy: 'У /games перевір збалансовані склади й опублікуй їх у чаті. Сині чекають своєї черги.',
+        label: 'Три команди'
     },
     {
-        title: 'Який рахунок?',
-        copy: 'Коли Червоні заб’ють, торкнися їхньої половини табло. Вибери, хто забив і хто віддав пас. Помилився? Скасуй гол і запиши його знову.',
-        label: 'Табло'
+        title: 'Сейв і контратака!',
+        copy: 'Білі б’ють по воротах. Воротар Червоних тягне м’яч і починає контратаку. Рахунок досі 0:0.',
+        label: 'Матч'
+    },
+    {
+        title: 'Пас №2. Гол №16!',
+        copy: 'До гри №16 був у резерві. Тепер він забив переможний гол. На табло видно й того, хто віддав пас.',
+        label: 'Рахунок 1:0'
     },
     {
         title: 'Сині на поле!',
@@ -51,12 +57,12 @@ export function Landing() {
         <div className={styles.page} id="top">
             <header className={styles.header}>
                 <a className={styles.logo} href="#top">
-                    <Image src="/landing/mark-dark.svg" width={44} height={44} alt="" />
+                    <Image data-rondo-mascot="" src="/landing/mark-dark.svg" width={44} height={44} alt="" />
                     <Image src="/landing/wordmark.svg" width={112} height={32} alt="Rondo" />
                 </a>
                 <nav aria-label="На сторінці">
                     <a href="#match">Як це працює</a>
-                    <a href="#demo">Спробуй табло</a>
+                    <a href="#start">Як підключити групу</a>
                 </nav>
                 <a
                     className={styles.flag}
@@ -78,10 +84,12 @@ export function Landing() {
                                 <h1>
                                     Збирай своїх. <em>Грай у футбол.</em>
                                 </h1>
-                                <p>Rondo збирає гравців у Telegram, формує команди й веде рахунок. Доступ за запрошенням.</p>
+                                <p>
+                                    Від опитування в чаті до фінального свистка. Rondo збирає команди й веде рахунок. Доступ за запрошенням.
+                                </p>
                                 <div className={[styles.actions, story.actions].join(' ')}>
-                                    <a className={styles.primary} href="#start">
-                                        Як підключити групу <span aria-hidden="true">↓</span>
+                                    <a className={styles.primary} href={landing.telegram}>
+                                        Відкрити в Telegram <span aria-hidden="true">↗</span>
                                     </a>
                                     <a href="#demo">
                                         Спробуй табло <span aria-hidden="true">↓</span>

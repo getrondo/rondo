@@ -29,9 +29,6 @@
     justify-self: center;
     mask-image: radial-gradient(ellipse, #000 57%, transparent 71%);
 }
-.start a {
-    margin-top: 32px;
-}
 .answers {
     background: var(--ink);
     align-items: start;
@@ -106,8 +103,5 @@
     .start ol {
         font-size: 16px;
         margin-top: 16px;
-    }
-    .start a {
-        margin-top: 20px;
     }
 }

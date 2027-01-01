@@ -1,4 +1,4 @@
-import { Group, MeshStandardMaterial } from 'three';
+import { Group, type MeshStandardMaterial } from 'three';
 
 import { footballerPart } from './footballer-part.util.ts';
 
@@ -212,13 +212,13 @@ function leg({ material, kit, skin, trim }: Uniform, side: number) {
     return { thigh, shin };
 }
 
-export function footballer(index: number, kit: string) {
+export function footballer(index: number, kit: string, material: MeshStandardMaterial) {
     const group = new Group();
     const hips = new Group();
-    const keeper = index === 2 || index === 7;
+    const keeper = index % 5 === 2;
     const skin = complexions[(index + Math.floor(index / 5)) % complexions.length] ?? '#ce8054';
     const trim = index >= 5 && index < 10 ? '#55324d' : chalk;
-    const uniform = { material: new MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), skin, kit, trim, keeper };
+    const uniform = { material, skin, kit, trim, keeper };
     const body = jersey(uniform, index);
     const limbs = [-1, 1].map(side => {
         const arm = sleeve(uniform, side);
@@ -229,7 +229,17 @@ export function footballer(index: number, kit: string) {
     });
     hips.add(body);
     group.add(hips);
-    const pose = (stride: number, kick: number, dive: number) => {
+    const pose = ({
+        stride,
+        kick,
+        dive,
+        cheer
+    }: {
+        readonly stride: number;
+        readonly kick: number;
+        readonly dive: number;
+        readonly cheer: number;
+    }) => {
         const lean = 0.09 + Math.abs(stride) * 0.14 - kick * 0.21;
         body.rotation.set(lean, stride * 0.19 - kick * 0.32, kick * 0.16);
         hips.rotation.z = -1.32 * dive;
@@ -246,10 +256,10 @@ export function footballer(index: number, kit: string) {
             const sole = 0.266 * Math.cos(shinAngle) + 0.137 * Math.abs(Math.sin(shinAngle)) + 0.052 * Math.sin(shinAngle);
             support = Math.max(support, Math.cos(thighAngle) * 0.202 + sole);
             arm.rotation.x = -0.51 * swing - 0.22 * kick * side + 0.08 * dive;
-            arm.rotation.z = side * (0.32 + (keeper ? 0.41 : 0) + 0.77 * kick + (keeper ? 2.12 : 2.53) * dive);
+            arm.rotation.z = side * (0.32 + (keeper ? 0.41 : 0) + 0.77 * kick + 2.15 * cheer + (keeper ? 2.12 : 2.53) * dive);
         }
         hips.position.y = support + 0.16 * Math.sin(dive * Math.PI) - 0.03 * dive;
     };
-    pose(0, 0, 0);
+    pose({ stride: 0, kick: 0, dive: 0, cheer: 0 });
     return { group, pose };
 }

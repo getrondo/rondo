@@ -2,6 +2,8 @@ import { isDefined } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 import { useLayoutEffect, useRef } from 'react';
 
+import { matchChapter } from '../util/match-chapter.util.ts';
+
 import type { pitchMotion } from '../runtime/pitch-motion.runtime.ts';
 
 function storyPosition(story: HTMLElement, anchor: HTMLElement, last: number) {
@@ -61,7 +63,7 @@ export function usePitch() {
         let motion = new AbortController();
         let draw: ReturnType<typeof pitchMotion> | null = null;
         const show = (value: number) => {
-            const current = String(Math.floor(value + 0.75));
+            const current = String(matchChapter(value));
             if (story.dataset.now !== current) {
                 story.dataset.now = current;
                 for (const scene of scenes) {

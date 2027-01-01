@@ -1,8 +1,6 @@
-import { ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry } from 'three';
+import { ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry, type Texture } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-
-import { phoneScreen } from './phone-screen.util.ts';
 
 function outline(width: number, height: number, radius: number) {
     const contour = new Shape();
@@ -51,9 +49,8 @@ function chassis() {
     return [new Mesh(mergeGeometries([rail, ...keys]), copper), new Mesh(band, graphite), new Mesh(bezel, glass)];
 }
 
-export function handset() {
+export function handset(texture: Texture) {
     const group = new Group();
-    const { texture, update } = phoneScreen();
     const width = 3.26;
     const height = 7.02;
     const display = new ShapeGeometry(outline(width, height, 0.45), 12);
@@ -64,5 +61,5 @@ export function handset() {
     const screen = new Mesh(display, new MeshBasicMaterial({ map: texture, toneMapped: false }));
     screen.position.z = 0.179;
     group.add(...chassis(), screen);
-    return { group, update };
+    return group;
 }

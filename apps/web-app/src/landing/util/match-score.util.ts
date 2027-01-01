@@ -14,6 +14,8 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { actorTexture } from './actor-texture.util.ts';
+import { matchBall } from './match-ball.util.ts';
+import { matchChapter } from './match-chapter.util.ts';
 
 const leather = () =>
     actorTexture(256, 128, context => {
@@ -107,14 +109,14 @@ export const matchScore = () => {
     const { sparks, burst } = celebration();
     group.add(board, ball, sparks);
     const update = (progress: number) => {
-        const shot = MathUtils.smoothstep(progress, 3.25, 3.7) - MathUtils.smoothstep(progress, 4.25, 4.72);
-        const finish = MathUtils.clamp((progress - 3.64) / 0.35, 0, 1);
-        ball.position.set(5.27 * shot, radius + 0.38 * Math.sin(Math.PI * shot), 0.16 * shot);
+        const finish = MathUtils.clamp((progress - 4.82) / 0.51, 0, 1);
+        matchBall(ball.position, progress);
         ball.rotation.z = -ball.position.x / radius;
-        const scored = ball.position.x >= 5;
+        ball.rotation.x = ball.position.z / radius;
+        board.visible = progress < 3.64 || progress > 5.53;
+        const scored = matchChapter(progress) === 5;
         zero.visible = !scored;
         one.visible = scored;
-        board.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * finish));
         burst(finish);
     };
     return { group, ball, update };

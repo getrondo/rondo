@@ -10,7 +10,6 @@ interface MotionControls {
 }
 
 export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, controls: MotionControls) {
-    const view = pitch(canvas, context);
     const { stage, button, signal } = controls;
     let desired = 0;
     let progress = 0;
@@ -21,6 +20,8 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     let frame = 0;
     let last = 0;
     let visible = true;
+    const mascot = document.querySelector<HTMLImageElement>('img[data-rondo-mascot]');
+    const view = pitch(canvas, context, mascot);
     const render = (time: number) => {
         frame = 0;
         if (signal.aborted || document.hidden || !visible) {
@@ -28,7 +29,8 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         }
         const seconds = last === 0 ? 1 / 60 : Math.min((time - last) / 1000, 0.12);
         const ease = 1 - Math.exp(-10 * seconds);
-        const delta = Math.min(1.65 * seconds, Math.abs(desired - progress) * ease);
+        const speed = progress >= 3.25 && progress <= 5 ? 0.9 : 1.65;
+        const delta = Math.min(Math.max(speed, (Math.abs(desired - progress) - 1) * 5) * seconds, Math.abs(desired - progress) * ease);
         progress += Math.sign(desired - progress) * delta;
         x += (horizontal - x) * ease;
         y += (vertical - y) * ease;
@@ -48,6 +50,7 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             frame = requestAnimationFrame(render);
         }
     };
+    mascot?.addEventListener('load', wake, { once: true, signal });
     const observer = new IntersectionObserver(entries => {
         visible = entries.at(-1)?.isIntersecting ?? false;
         wake();
@@ -71,7 +74,7 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     });
     return (value: number, resize: boolean) => {
         desired = value;
-        if (resize || Math.abs(value - progress) > 1.12) {
+        if (resize || Math.abs(value - progress) > 2) {
             progress = value;
         }
         if (resize) {

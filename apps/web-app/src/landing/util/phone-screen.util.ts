@@ -1,12 +1,12 @@
 import { MathUtils } from 'three';
 
 import { actorTexture } from './actor-texture.util.ts';
+import { matchChapter } from './match-chapter.util.ts';
 
 const ink = '#f9fbff';
 const blue = '#55c2ff';
 const accent = '#ffb46b';
 const panel = '#23374c';
-const steps = [0.9, 1.8, 2.8, 3.8, 4.82, 5.7];
 const teams = [
     ['Червоні', '#fe6245'],
     ['Білі', '#fff1d8'],
@@ -49,7 +49,7 @@ function plane(context: CanvasRenderingContext2D, x: number, y: number) {
 
 function telegram(context: CanvasRenderingContext2D) {
     fill(context, [0, 0, 390, 142, 0], '#192a3d');
-    label(context, '19:00', [35, 38, 21]);
+    label(context, '15:30', [35, 38, 21]);
     fill(context, [133, 12, 124, 36, 18], '#03050b');
     fill(context, [227, 19, 22, 22, 11], '#191d2d');
     fill(context, [231, 22, 8, 8, 4], '#46567f');
@@ -99,11 +99,10 @@ function lineup(context: CanvasRenderingContext2D) {
 }
 
 function match(context: CanvasRenderingContext2D, step: number) {
-    const next = step === 6;
     const goal = step === 5;
-    label(context, next ? 'Новий матч' : 'На полі', [42, 309, 40, ink, 292]);
+    label(context, goal ? 'На полі' : 'Новий матч', [42, 309, 40, ink, 292]);
     fill(context, [42, 378, 49, 49, 25], teams[0][1]);
-    fill(context, [287, 378, 49, 49, 25], teams[next ? 2 : 1][1]);
+    fill(context, [287, 378, 49, 49, 25], teams[goal ? 1 : 2][1]);
     label(context, goal ? '1:0' : '0:0', [106, 444, 112, ink, 166]);
     if (goal) {
         label(context, 'Гол', [43, 524, 39]);
@@ -112,11 +111,14 @@ function match(context: CanvasRenderingContext2D, step: number) {
         label(context, '№2', [219, 583, 41, blue]);
     } else {
         label(context, 'Червоні', [43, 524, 39]);
-        label(context, next ? 'Сині' : 'Білі', [43, 583, 39]);
+        label(context, 'Сині', [43, 583, 39]);
     }
 }
 
-function conversation(context: CanvasRenderingContext2D, step: number, votes: number) {
+function conversation(
+    context: CanvasRenderingContext2D,
+    { step, votes, mascot }: { readonly step: number; readonly votes: number; readonly mascot: HTMLImageElement | null }
+) {
     const sky = context.createLinearGradient(0, 150, 390, 730);
     sky.addColorStop(0, '#114358');
     sky.addColorStop(1, '#09192b');
@@ -125,7 +127,6 @@ function conversation(context: CanvasRenderingContext2D, step: number, votes: nu
     telegram(context);
     fill(context, [14, 160, 344, 460, 28], panel);
     fill(context, [36, 175, 73, 73, 37], '#211625');
-    const mascot = document.querySelector('img[src$="/landing/mark-dark.svg"]');
     if (mascot instanceof HTMLImageElement && mascot.complete && mascot.naturalWidth > 0) {
         context.drawImage(mascot, 41, 180, 63, 63);
     } else {
@@ -146,7 +147,7 @@ function conversation(context: CanvasRenderingContext2D, step: number, votes: nu
     } else {
         match(context, step);
     }
-    const replies = ['Я в грі!', '№16 у резерві', 'Я на заміну!', 'Граємо!', 'Сейв!', 'Гооол!', 'Граємо далі!'];
+    const replies = ['Я в грі!', '№16 у резерві', 'Я на заміну!', 'Граємо!', '', 'Гооол!', 'Граємо далі!'];
     fill(context, [64, 637, 311, 75, 28], '#176eaa');
     label(context, replies[step] ?? '', [84, 686, 34, ink, 225]);
     context.strokeStyle = '#98e5ff';
@@ -160,25 +161,23 @@ function conversation(context: CanvasRenderingContext2D, step: number, votes: nu
     context.fillRect(0, 0, 390, 840);
 }
 
-export function phoneScreen() {
+export function phoneScreen(mascot: HTMLImageElement | null) {
     let paint: ((step: number, votes: number) => void) | null = null;
     const texture = actorTexture(780, 1680, context => {
         context.scale(2, 2);
         context.lineJoin = 'round';
         context.lineCap = 'round';
-        paint = (step, votes) => conversation(context, step, votes);
+        paint = (step, votes) => conversation(context, { step, votes, mascot });
     });
     let lastStep = -1;
     let lastVotes = 0;
+    let wasReady = false;
     const update = (progress: number) => {
-        const votes = 5 + Math.round(10 * MathUtils.smoothstep(progress, 0.25, 0.9));
-        let step = 0;
-        for (const at of steps) {
-            if (progress >= at) {
-                step += 1;
-            }
-        }
-        if (step !== lastStep || votes !== lastVotes) {
+        const votes = [5, 8, 12, 15][Math.round(3 * MathUtils.smoothstep(progress, 0.25, 0.9))] ?? 5;
+        const step = matchChapter(progress);
+        const ready = mascot instanceof HTMLImageElement && mascot.complete && mascot.naturalWidth > 0;
+        if (step !== lastStep || votes !== lastVotes || ready !== wasReady) {
+            wasReady = ready;
             paint?.(step, votes);
             texture.needsUpdate = true;
             lastStep = step;
