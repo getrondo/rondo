@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.2.0](https://github.com/getrondo/rondo/compare/v1.1.2...v1.2.0) (2027-01-01)
+
+
+### Features
+
+* **bot:** manage games and teams in fewer taps ([#189](https://github.com/getrondo/rondo/issues/189)) ([dfc7b51](https://github.com/getrondo/rondo/commit/dfc7b515663b4450cfcb3b0e27c19764124d0412))
+* **bot:** offer the usual game ready to post with one tap ([#184](https://github.com/getrondo/rondo/issues/184)) ([68b46cc](https://github.com/getrondo/rondo/commit/68b46cc2def332513cedce2f302346ee8a8146e5))
+* **bot:** record an evening with one tap per match ([#181](https://github.com/getrondo/rondo/issues/181)) ([2cff0a9](https://github.com/getrondo/rondo/commit/2cff0a9a4ed63e90d8cd19c6f3fb33b9db4122d1))
+* **bot:** set the fields, length and rules of every game ([#173](https://github.com/getrondo/rondo/issues/173)) ([fb7f6d6](https://github.com/getrondo/rondo/commit/fb7f6d6ab43902488b40f56c771cf26cd48a7821))
+* speak Ukrainian, English and German ([#183](https://github.com/getrondo/rondo/issues/183)) ([ab5596f](https://github.com/getrondo/rondo/commit/ab5596f872227687b74d847c173869802e6f287d))
+* **web-app:** bring the landing pitch to life on scroll ([#186](https://github.com/getrondo/rondo/issues/186)) ([b81ac06](https://github.com/getrondo/rondo/commit/b81ac06ede18f1e6a4882aeceba5e26699775819))
+* **web-app:** introduce Rondo with an interactive football pitch ([#180](https://github.com/getrondo/rondo/issues/180)) ([5eda610](https://github.com/getrondo/rondo/commit/5eda61035b4093e7abf8c693c928a43e294008a8))
+
+
+### Bug Fixes
+
+* **board:** count a match once when the board and the card record it together ([#185](https://github.com/getrondo/rondo/issues/185)) ([fe53510](https://github.com/getrondo/rondo/commit/fe53510b93d46e075ce6e271a993bc922c24ca96))
+* **bot:** add typed guests once when Telegram repeats the message ([#172](https://github.com/getrondo/rondo/issues/172)) ([dd91ed6](https://github.com/getrondo/rondo/commit/dd91ed6f71d1400a2820b4e0bcce03aca0714ce9))
+* **bot:** recover unreadable teams and never repeat a promotion notice ([#177](https://github.com/getrondo/rondo/issues/177)) ([ae665e4](https://github.com/getrondo/rondo/commit/ae665e47f5205485ef85039240d514bd393c400e))
+* never wait for Telegram while a database lock is held ([#187](https://github.com/getrondo/rondo/issues/187)) ([2e2b83f](https://github.com/getrondo/rondo/commit/2e2b83f5859a37fec9732015454c315c8441fd0d))
+
 ## [1.1.2](https://github.com/getrondo/rondo/compare/v1.1.1...v1.1.2) (2027-01-01)
 
 
