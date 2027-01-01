@@ -20,7 +20,7 @@ Drizzle takes TypeScript enums directly from contracts for shared codes and from
 | **Enums as types, vocabularies as tables** | Small closed sets are Postgres enums (`signup_status`). Community-extensible sets are tables (activities, team colours).                                                                                                                          |
 | **Privacy by design** | Personal data is concentrated in `identity`; analytics use `person_id`. `erasePerson` scrubs names, nicknames and raw tokens and sets `person.anonymized_at` without breaking aggregates (see the import runbook). Ratings live in `play_private`, granted only to the `rondo_admin` role. Row-level tenant isolation is planned with the second tenant (no epic yet). |
 | **Provenance**                             | Every imported or derived row has `source` (`bot`, `import`, `manual`) and optional `ingest.source_ref_id`, so imported history can be re-run idempotently and told apart.                                                                                     |
-| **Messages outside transactions** | A Telegram message is claimed in the database, sent, and its receipt stored. An unknown result is never sent again by itself. Polls and the end of a poll are the exception: they run inside a short transaction. There is no outbox worker. |
+| **Messages outside transactions** | A Telegram message is claimed in the database, sent, and its receipt stored. An unknown result is never sent again by itself. Poll publication reserves an open row with message ID zero and a temporary poll ID until the Telegram receipt replaces both. A deletion reserves the last list edit and checks the game and votes again after stopping the polls. There is no outbox worker. |
 
 ## Entity–relationship overview
 
@@ -117,6 +117,9 @@ erDiagram
 
 A list also has a `game_card` message reference in the chat of the original poll. `editing_at` reserves an edit,
 `next_edit_at` spaces out edits and keeps a wait that Telegram asked for, and `refresh_at` schedules removal of the headline at kick-off.
+The poll receipt also creates the due list row. A vote or repair job can claim an unsent or definitely refused list after the Telegram wait while the original poll is open.
+A claimed or uncertain send stays excluded. A stale edit lease expires after 65 seconds.
+A removed list retains its reference, so it stays removed.
 
 ### `finance`: double-entry ledger (track only)
 

@@ -183,6 +183,33 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
         })
     );
 
+    it.effect('sends a refused first list once on the next vote or scheduled repair', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { repairPosts } = yield* RecordPostService;
+            const db = yield* DbService;
+            for (const id of [7191, 7192]) {
+                recorder.failures.set('sendRichMessage', refusal('sendRichMessage', 'Too Many Requests', { error_code: 429 }));
+                const { vote, group, sessionId } = yield* listGame(recorder, id, 10);
+                recorder.failures.delete('sendRichMessage');
+                expect(group.posts()).toBe(0);
+                if (id === 7191) {
+                    yield* vote(1, 'First');
+                    expect(group.post().text).toContain('First');
+                } else {
+                    yield* repairPosts(new Date(testClock.thursdayMorning));
+                }
+                expect(group.posts()).toBe(1);
+                yield* vote(2, 'Second');
+                yield* repairPosts(new Date(testClock.thursdayMorning + 60_000));
+                expect(group.posts()).toBe(1);
+                expect(group.post().text).toContain('Second');
+                const posts = yield* db.select().from(gamePost).where(eq(gamePost.sessionId, sessionId));
+                expect(posts).toMatchObject([{ status: 'sent' }]);
+                expect(posts[0]?.messageId).toEqual(expect.any(Number));
+            }
+        })
+    );
+
     it.effect('never retries an uncertain list send or rolls back its poll', () =>
         recordTelegram(function* ({ recorder }) {
             const { repairPosts } = yield* RecordPostService;

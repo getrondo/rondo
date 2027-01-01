@@ -149,7 +149,7 @@ export class ImportService extends Context.Service<ImportService>()('@rondo/inge
             const asOf = instantToLocalDate(lastSent, config.timeZone);
 
             return yield* db.withCommunityLock(
-                { slug: config.slug },
+                { slug: config.slug, historyImport: true },
                 Effect.gen(function* () {
                     yield* liveChatService.assertKnownChats(config);
                     const numbered = [

@@ -111,40 +111,34 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
         });
 
         const recordAuthor = Effect.fn('IngestService.recordAuthor')(function* (communityId: CommunityIdType, message: GroupMessage) {
-            yield* db.transaction(transaction =>
-                Effect.gen(function* () {
-                    const [sender] = yield* transaction
-                        .select({ anonymizedAt: person.anonymizedAt })
-                        .from(person)
-                        .where(eq(person.id, message.senderPersonId))
-                        .for('share');
-
-                    if (isDefined(sender?.anonymizedAt)) {
-                        return;
-                    }
-
-                    yield* transaction
-                        .insert(telegramAuthor)
-                        .values({
-                            communityId,
-                            displayName: message.senderName,
-                            tgUserId: message.senderTgUserId,
-                            personId: message.senderPersonId,
-                            messageCount: 1,
-                            firstSeenAt: message.sentAt,
-                            lastSeenAt: message.sentAt
-                        })
-                        .onConflictDoUpdate({
-                            target: [telegramAuthor.communityId, telegramAuthor.displayName],
-                            set: {
-                                tgUserId: sql`coalesce(${telegramAuthor.tgUserId}, excluded.tg_user_id)`,
-                                personId: sql`coalesce(${telegramAuthor.personId}, excluded.person_id)`,
-                                messageCount: sql`${telegramAuthor.messageCount} + 1`,
-                                lastSeenAt: sql`excluded.last_seen_at`
-                            }
-                        });
+            const [sender] = yield* db
+                .select({ anonymizedAt: person.anonymizedAt })
+                .from(person)
+                .where(eq(person.id, message.senderPersonId))
+                .for('share');
+            if (isDefined(sender?.anonymizedAt)) {
+                return;
+            }
+            yield* db
+                .insert(telegramAuthor)
+                .values({
+                    communityId,
+                    displayName: message.senderName,
+                    tgUserId: message.senderTgUserId,
+                    personId: message.senderPersonId,
+                    messageCount: 1,
+                    firstSeenAt: message.sentAt,
+                    lastSeenAt: message.sentAt
                 })
-            );
+                .onConflictDoUpdate({
+                    target: [telegramAuthor.communityId, telegramAuthor.displayName],
+                    set: {
+                        tgUserId: sql`coalesce(${telegramAuthor.tgUserId}, excluded.tg_user_id)`,
+                        personId: sql`coalesce(${telegramAuthor.personId}, excluded.person_id)`,
+                        messageCount: sql`${telegramAuthor.messageCount} + 1`,
+                        lastSeenAt: sql`excluded.last_seen_at`
+                    }
+                });
         });
 
         const venueIdFor = Effect.fn('IngestService.venueIdFor')(function* (
@@ -240,6 +234,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             fact: LineupFactInterface,
             message: GroupMessage
         ) {
+            yield* recordAuthor(communityId, message);
             const otherChatId = message.isMain ? null : Number(message.chatId);
             const sameDay = yield* footballOn(communityId, fact.localDate);
             const own = yield* gamesOfChat(sameDay, message);
@@ -270,7 +265,11 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             importedConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
             message: GroupMessage
         ) {
-            yield* recordAuthor(communityId, message);
+            const author = db.transaction(() => recordAuthor(communityId, message));
+            if (!message.isTrusted) {
+                yield* author;
+                return { poll: false, lineup: false } satisfies LiveIngestResult;
+            }
 
             const telegramMessage = {
                 id: message.messageId,
@@ -282,9 +281,6 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
                 poll: message.poll,
                 media: []
             };
-            if (!message.isTrusted) {
-                return { poll: false, lineup: false } satisfies LiveIngestResult;
-            }
 
             const config = yield* venueService.withKnown(communityId, importedConfig);
             const venueOf = makeVenueMatcher(config);
@@ -322,7 +318,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
 
             const isStored = Option.isSome(lineup)
                 ? yield* db.withCommunityLock({ id: communityId }, applyLineup({ communityId, config }, lineup.value, message))
-                : true;
+                : yield* author.pipe(Effect.as(true));
 
             const sameDay = Option.isSome(cancellation) ? yield* gamesOn(communityId, cancellation.value.localDate) : [];
             const [target, ...others] = yield* gamesOfChat(sameDay, message);

@@ -3,6 +3,7 @@ import { LocaleEnum, type ActionSchema } from '@rondo/contracts';
 import * as Predicate from 'effect/Predicate';
 
 import { countOf } from '../../@generic/util/count-of.util.ts';
+import { fitNames } from '../../@generic/util/fit-names.util.ts';
 import { quoted } from '../../@generic/util/quoted.util.ts';
 import { minimumOf } from '../../session/util/minimum-of.util.ts';
 
@@ -37,9 +38,9 @@ const capacityFacts = (locale: LocaleEnum, action: Update, promoted: number) => 
 export const promotionText = (locale: LocaleEnum, action: Update) => {
     const { promotion } = action;
     const list = new Intl.ListFormat(locale);
-    const players = promotion?.players.map(player => player.displayName) ?? [];
+    const players = promotion?.players ?? [];
     const many = players.length > 1;
-    const names = list.format(players);
+    const names = list.format(fitNames(players, 3000, player => player.displayName));
     const { change, facts, short, summary } = capacityFacts(locale, action, players.length);
     const titles = promotion?.titles?.map(title => quoted(locale, title)) ?? [promotion?.where ?? ''];
     const privateChat = promotion?.targets.some(target => !target.chatId.startsWith('-')) === true;

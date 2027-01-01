@@ -185,8 +185,7 @@ export class ActionService extends Context.Service<ActionService>()('@rondo/core
 
             if (action._tag === 'announce_session' || (action._tag === 'create_session' && action.announce)) {
                 const group = yield* targets.linkedTarget(context, action, tgUserId);
-                const prepare =
-                    action._tag === 'create_session' ? sessionActions.createFrom(action, context) : Effect.succeed(action.sessionId);
+                const prepare = action._tag === 'create_session' ? sessionActions.createFrom(action, context) : action.sessionId;
 
                 const { communityId } = context;
                 return yield* pollService.publish({

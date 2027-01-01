@@ -1,4 +1,4 @@
-export { maxWaitInTransaction } from './client/constant/max-wait-in-transaction.constant.ts';
+export { pollWait } from './client/constant/poll-wait.constant.ts';
 export { TelegramApiError } from './client/error/telegram-api.error.ts';
 export type { CallOptionsInterface } from './client/interface/call-options.interface.ts';
 export { TelegramService } from './client/service/telegram.service.ts';

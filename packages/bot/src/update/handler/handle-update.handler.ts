@@ -89,7 +89,7 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
         return noFollowUp;
     }
 
-    const claim = yield* claimUpdate(update.update_id);
+    const claim = yield* claimUpdate(update.update_id, 'poll_answer' in update ? update.poll_answer.poll_id : null);
     if (Option.isNone(claim)) {
         return noFollowUp;
     }

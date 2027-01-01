@@ -43,7 +43,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('sign-ups through the bot poll', it =>
                 approval: ownerApproval,
                 note: null,
                 approvedSummary: null,
-                prepare: Effect.succeed(sessionId),
+                prepare: sessionId,
                 settle: () => Effect.void
             });
             const [poll] = yield* db

@@ -115,7 +115,7 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
 
         const lockSession = Effect.fn('SeatService.lockSession')(function* (sessionId: SessionIdType) {
             const [row] = yield* db
-                .select({ status: session.status, capacityMax: session.capacityMax })
+                .select({ status: session.status, capacityMax: session.capacityMax, version: sql<string>`xmin::text` })
                 .from(session)
                 .where(eq(session.id, sessionId))
                 .for('update');

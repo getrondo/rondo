@@ -3,10 +3,12 @@ import { isEmptyString } from '@rnw-community/shared';
 import { PostDeliveryService, SeatService } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
 import { GamePostKindEnum } from '@rondo/db';
-import { recordTelegram } from '@rondo/telegram/testing';
+import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';
 
+import { RecordPostService } from '../../src/record/service/record-post.service.ts';
+import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { RaceMenuLayer } from '../@generic/layer/race-menu.layer.ts';
 import { listGame } from '../@generic/util/list-game.util.ts';
 import { startUpdatesAt } from '../@generic/util/start-updates-at.util.ts';
@@ -14,6 +16,30 @@ import { startUpdatesAt } from '../@generic/util/start-updates-at.util.ts';
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 
 layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('player list on Postgres', it => {
+    it.effect.skipIf(withoutPostgres)('claims one refused list when a vote and a job race after retry_after', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { repairPosts } = yield* RecordPostService;
+            recorder.failures.set(
+                'sendRichMessage',
+                refusal('sendRichMessage', 'Too Many Requests', {
+                    error_code: 429,
+                    parameters: { retry_after: 120 }
+                })
+            );
+            const adminId = yield* Random.nextIntBetween(3_000_000, 3_900_000);
+            yield* startUpdatesAt(adminId * 1000);
+            const { vote, group, chatId } = yield* listGame(recorder, adminId, 10);
+            recorder.failures.delete('sendRichMessage');
+            yield* vote(1, 'Early');
+            expect(group.posts()).toBe(0);
+            yield* testClock.advanceNow(120_000);
+            yield* Effect.all([vote(2, 'Now'), repairPosts(new Date(testClock.thursdayMorning + 123_000))], { concurrency: 2 });
+            expect(group.posts()).toBe(1);
+            expect(group.post().text).toContain('Now');
+            expect(recorder.calls.filter(call => call.method === 'sendRichMessage' && call.payload.chat_id === chatId)).toHaveLength(2);
+        })
+    );
+
     it.effect.skipIf(withoutPostgres)('gives concurrent voters one last seat and shows the other in the same list', () =>
         recordTelegram(function* ({ recorder }) {
             const postDeliveryService = yield* PostDeliveryService;

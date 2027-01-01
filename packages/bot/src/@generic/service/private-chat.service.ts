@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { AccessService, CommunityService, instantToLocalDate, localTimeOf, text } from '@rondo/core';
+import { AccessService, CommunityService, fitHtml, instantToLocalDate, localTimeOf, text } from '@rondo/core';
 import { DbService, adminState, session } from '@rondo/db';
 import { TelegramService, type UserType } from '@rondo/telegram';
 import { eq } from 'drizzle-orm';
@@ -11,6 +11,7 @@ import * as Option from 'effect/Option';
 
 import { actionCallback } from '../util/action-callback.util.ts';
 import { menuText } from '../util/menu-text.util.ts';
+import { proposalText } from '../util/proposal-text.util.ts';
 
 import type { MenuUserInterface } from '../interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../interface/screen.interface.ts';
@@ -57,8 +58,6 @@ const clearPrivateKeyboard = Effect.fn('PrivateChatService.clearPrivateKeyboard'
     );
 });
 
-const telegramMessageLimit = 4000;
-
 const confirmationKeyboard = (locale: LocaleEnum, actionId: ActionIdType) => ({
     inline_keyboard: [
         [
@@ -73,7 +72,7 @@ const sendProposal = Effect.fn('PrivateChatService.sendProposal')(function* (
     locale: LocaleEnum,
     proposal: { readonly actionId: ActionIdType; readonly summary: string }
 ) {
-    yield* sendPrivate(chatId, `${proposal.summary}\n\n${text(locale, 'confirmQuestion')}`.slice(0, telegramMessageLimit), {
+    yield* sendPrivate(chatId, proposalText(proposal.summary, text(locale, 'confirmQuestion')), {
         reply_markup: confirmationKeyboard(locale, proposal.actionId)
     });
 });
@@ -126,7 +125,7 @@ const showScreen = Effect.fn('PrivateChatService.showScreen')(function* (
     messageId: number | null,
     screen: ScreenInterface
 ) {
-    const body = screen.text.slice(0, telegramMessageLimit);
+    const body = fitHtml(screen.text);
     const options = {
         parse_mode: 'HTML' as const,
         reply_markup: { inline_keyboard: screen.keyboard },
@@ -217,6 +216,7 @@ export class PrivateChatService extends Context.Service<PrivateChatService>()('@
             menuUserOf,
             sendPrivate,
             editPrivate,
+            proposalText,
             sendProposal,
             sendCard,
             editCard,

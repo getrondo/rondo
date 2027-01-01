@@ -1,15 +1,16 @@
-import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { isString, isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type SessionIdType, type CommunityIdType, type ActionResultSchema, PollChoiceEnum } from '@rondo/contracts';
-import { DbService, messageRef, telegramPoll, MessagePurposeEnum } from '@rondo/db';
-import { maxWaitInTransaction } from '@rondo/telegram';
-import { and, eq, isNull } from 'drizzle-orm';
+import { DbService, messageRef, telegramPoll, MessagePurposeEnum, requireStored, gamePost, GamePostKindEnum } from '@rondo/db';
+import { pollWait } from '@rondo/telegram';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Ref from 'effect/Ref';
 
+import { requestLeaseMs } from '../../@generic/constant/request-lease-ms.constant.ts';
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
+import { blocked } from '../../@generic/util/blocked.util.ts';
 import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
 import { ChatService } from '../../chat/service/chat.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
@@ -19,16 +20,15 @@ import { PlayerListService } from './player-list.service.ts';
 import { PollTemplateService } from './poll-template.service.ts';
 import { SeatService } from './seat.service.ts';
 
-import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
 
 interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements> {
     readonly communityId: CommunityIdType;
-    readonly group: GroupTargetInterface;
+    readonly group: Parameters<ChatService['Service']['write']>[0]['target'];
     readonly approval: ApprovalType;
     readonly note: string | null | undefined;
     readonly approvedSummary: string | null;
-    readonly prepare: Effect.Effect<SessionIdType, PrepareFailure, PrepareRequirements>;
+    readonly prepare: SessionIdType | Effect.Effect<SessionIdType, PrepareFailure, PrepareRequirements>;
     readonly settle: (
         result: Required<Extract<typeof ActionResultSchema.Type, { readonly messageId: number }>>
     ) => Effect.Effect<void, SettleFailure, SettleRequirements>;
@@ -43,16 +43,20 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
         const sessionService = yield* SessionService;
         const pollTemplateService = yield* PollTemplateService;
 
-        const publish = Effect.fn('PollService.publish')(function* <PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements>(
-            input: PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements>
-        ) {
+        const publish = Effect.fn('PollService.publish')(function* <
+            SettleFailure,
+            SettleRequirements,
+            PrepareFailure = never,
+            PrepareRequirements = never
+        >(input: PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements>) {
             const { group: target, approval } = input;
             const { chatId } = target;
-            const sentMessage = yield* Ref.make<number | null>(null);
-            const isWritten = yield* Ref.make(false);
+            let sentMessage: number | null = null;
+            let isWritten = false;
 
-            const send = Effect.gen(function* () {
-                const sessionId = yield* input.prepare;
+            const uncertain = ActionFailedError.make({ failure: { code: 'result_uncertain' } });
+            const claim = Effect.gen(function* () {
+                const sessionId = isString(input.prepare) ? input.prepare : yield* input.prepare;
 
                 const open = yield* seatService.lockSession(sessionId);
 
@@ -60,18 +64,24 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                     return yield* ActionFailedError.make({ failure: { code: 'game_over' } });
                 }
 
-                const openPolls = yield* db
-                    .select({ pollId: telegramPoll.pollId })
+                const now = yield* DateTime.nowAsDate;
+                const [existing] = yield* db
+                    .select()
                     .from(telegramPoll)
                     .where(and(eq(telegramPoll.sessionId, sessionId), isNull(telegramPoll.closedAt)));
 
-                if (isNotEmptyArray(openPolls)) {
+                if (isDefined(existing)) {
+                    // A worker that died after sending cannot tell us whether the poll arrived
+                    if (existing.messageId === 0 && now.getTime() - existing.createdAt.getTime() >= requestLeaseMs) {
+                        yield* db.delete(telegramPoll).where(eq(telegramPoll.pollId, existing.pollId));
+                        return 'abandoned' as const;
+                    }
                     return yield* ActionFailedError.make({ failure: { code: 'poll_open' } });
                 }
 
                 const game = yield* sessionService.require(input.communityId, sessionId);
 
-                if (game.startsAt.getTime() <= (yield* DateTime.nowAsDate).getTime()) {
+                if (game.startsAt <= now) {
                     return yield* ActionFailedError.make({ failure: { code: 'time_passed' } });
                 }
 
@@ -81,27 +91,20 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                     return yield* ActionFailedError.make({ failure: { code: 'preview_changed' } });
                 }
 
-                const { messageId, pollId } = yield* chatService.write({
-                    target,
-                    approval,
-                    content: { _tag: 'poll', poll, sessionId },
-                    options: maxWaitInTransaction
-                });
-                yield* Ref.set(sentMessage, messageId);
-                yield* db
+                // Message zero reserves the slot until Telegram returns the real identifiers
+                const [reserved] = yield* db
                     .insert(telegramPoll)
-                    .values({ pollId, chatId, messageId, sessionId, options: [PollChoiceEnum.IN, PollChoiceEnum.OUT] });
-                yield* db
-                    .insert(messageRef)
-                    .values({ chatId, messageId, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId })
-                    .onConflictDoNothing();
-                yield* input.settle({ sessionId, messageId, pollId });
-                yield* Ref.set(isWritten, true);
-
-                return { sessionId, messageId };
+                    .values({
+                        sessionId,
+                        chatId,
+                        pollId: sql`gen_random_uuid()::text`,
+                        messageId: 0,
+                        createdAt: now,
+                        options: [PollChoiceEnum.IN, PollChoiceEnum.OUT]
+                    })
+                    .returning({ token: telegramPoll.pollId });
+                return { sessionId, poll, game, version: open.value.version, token: yield* requireStored(reserved?.token) };
             });
-
-            const uncertain = ActionFailedError.make({ failure: { code: 'result_uncertain' } });
             const recover = Effect.fn('PollService.recover')(function* (sent: number) {
                 const saved = yield* db
                     .select({ sessionId: telegramPoll.sessionId })
@@ -117,7 +120,7 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                 }
 
                 // Only the commit can have failed, and it may still go through
-                if (yield* Ref.get(isWritten)) {
+                if (isWritten) {
                     return yield* uncertain;
                 }
 
@@ -131,26 +134,84 @@ export class PollService extends Context.Service<PollService>()('@rondo/core/Pol
                 });
             });
 
-            // Roll back before recovery and leave half of the deadline's ten seconds for other finalizers
-            const result = yield* Effect.uninterruptibleMask(restore =>
-                restore(db.transaction(() => send)).pipe(
+            const deliver = Effect.fn('PollService.deliver')(function* (restore: typeof Effect.interruptible) {
+                const reserved = yield* db.transaction(() => claim);
+                if (reserved === 'abandoned') {
+                    return yield* uncertain;
+                }
+                const { sessionId, token, poll, game, version } = reserved;
+                const owned = and(eq(telegramPoll.pollId, token), eq(telegramPoll.messageId, 0));
+                const release = db
+                    .transaction(() =>
+                        Effect.gen(function* () {
+                            yield* seatService.lockSession(sessionId);
+                            const [removed] = yield* db.delete(telegramPoll).where(owned).returning({ id: telegramPoll.sessionId });
+                            if (isDefined(removed) && !isString(input.prepare)) {
+                                yield* sessionService.undoCreation(sessionId, version);
+                            }
+                        })
+                    )
+                    .pipe(Effect.catchCause(error => Effect.logWarning('poll_release_failed', causeCodes(error), { sessionId })));
+                const save = Effect.fn('PollService.save')(function* (messageId: number, pollId: string) {
+                    const open = yield* seatService.lockSession(sessionId);
+                    if (open._tag === 'None' || open.value.version !== version || game.startsAt <= (yield* DateTime.nowAsDate)) {
+                        return yield* ActionFailedError.make({ failure: { code: 'preview_changed' } });
+                    }
+                    const [saved] = yield* db
+                        .update(telegramPoll)
+                        .set({ pollId, messageId })
+                        .where(and(owned, isNull(telegramPoll.closedAt), eq(telegramPoll.chatId, chatId)))
+                        .returning({ id: telegramPoll.pollId });
+                    if (!isDefined(saved)) {
+                        return yield* uncertain;
+                    }
+                    yield* db
+                        .insert(messageRef)
+                        .values({ chatId, messageId, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId })
+                        .onConflictDoNothing();
+                    if (chatId < 0n) {
+                        yield* db
+                            .insert(gamePost)
+                            .values({ sessionId, kind: GamePostKindEnum.LIST, ...target })
+                            .onConflictDoUpdate({
+                                target: [gamePost.sessionId, gamePost.kind],
+                                set: target,
+                                setWhere: isNull(gamePost.status)
+                            });
+                    }
+                    yield* input.settle({ sessionId, messageId, pollId });
+                    isWritten = true;
+                    return { sessionId, messageId };
+                });
+                const send = Effect.gen(function* () {
+                    const { messageId, pollId } = yield* chatService.write({
+                        target,
+                        approval,
+                        content: { _tag: 'poll', poll, sessionId },
+                        options: pollWait
+                    });
+                    sentMessage = messageId;
+                    return yield* db.transaction(() => save(messageId, pollId)).pipe(Effect.retry({ while: blocked, times: 2 }));
+                });
+
+                return yield* restore(send).pipe(
                     Effect.catchCause(cause =>
                         Effect.gen(function* () {
-                            const sent = yield* Ref.get(sentMessage);
+                            const sent = sentMessage;
                             if (!isDefined(sent)) {
                                 return yield* Effect.failCause(cause);
                             }
 
                             yield* Effect.logError('[poll] sent but not saved', causeCodes(cause));
                             return yield* recover(sent).pipe(Effect.timeoutOrElse({ duration: '5 seconds', orElse: () => uncertain }));
-                        })
+                        }).pipe(Effect.ensuring(release))
                     )
-                )
-            );
-
+                );
+            });
+            const result = yield* Effect.uninterruptibleMask(deliver);
             if (chatId < 0n) {
                 yield* playerListService
-                    .publishPost({ sessionId: result.sessionId, target, approval, isAgain: false, now: yield* DateTime.nowAsDate })
+                    .publishPost({ sessionId: result.sessionId, target, approval, now: yield* DateTime.nowAsDate })
                     .pipe(Effect.catchCause(cause => Effect.logWarning('[list] not published', causeCodes(cause))));
                 yield* chatService
                     .write({ target, approval, content: { _tag: 'pin', messageId: result.messageId } })

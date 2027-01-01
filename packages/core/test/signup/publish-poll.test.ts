@@ -306,7 +306,6 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
         record(function* ({ countOfCalls }) {
             const actionSummaryService = yield* ActionSummaryService;
             const proposalService = yield* ProposalService;
-
             const sessionService = yield* SessionService;
             const db = yield* DbService;
             const { communityId, decide, confirm } = yield* publishing('publish-once-fc', -108);
@@ -337,6 +336,28 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
         })
     );
 
+    it.effect('reports an abandoned poll claim without resending or removing the saved game', () =>
+        record(function* ({ countOfCalls }) {
+            const db = yield* DbService;
+            const { communityId, group, confirm } = yield* publishing('abandoned-fc', -119);
+            const sessionId = yield* (yield* SessionService).create(gameOf(communityId));
+            yield* db.insert(telegramPoll).values({
+                sessionId,
+                chatId: group.chatId,
+                pollId: 'abandoned',
+                messageId: 0,
+                options: ['in', 'out'],
+                createdAt: expiredAt
+            });
+            const before = countOfCalls('sendPoll');
+            const { outcome } = yield* confirm({ _tag: 'announce_session', sessionId });
+            expect(reasonIn(outcome)).toContain('result_uncertain');
+            expect(countOfCalls('sendPoll')).toBe(before);
+            expect(yield* gamesOf(communityId)).toHaveLength(1);
+            expect(yield* db.select().from(telegramPoll).where(eq(telegramPoll.sessionId, sessionId))).toEqual([]);
+        })
+    );
+
     it.effect('keeps the poll open when the lost commit was saved', () =>
         record(function* ({ countOfCalls }) {
             const pollService = yield* PollService;
@@ -362,7 +383,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
                 approval: ownerApproval,
                 note: null,
                 approvedSummary: null,
-                prepare: Effect.succeed(sessionId),
+                prepare: sessionId,
                 settle: () => Effect.fail('the connection dropped')
             });
 

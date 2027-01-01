@@ -3,6 +3,7 @@ import { type CommunityIdType, SessionStatusEnum, VenueKindEnum } from '@rondo/c
 import {
     session,
     gameOffer,
+    sentPoll,
     telegramPoll,
     importedPoll,
     ImportedPollKindEnum,
@@ -52,7 +53,7 @@ const pollChats = sql<string[]>`array(select ${messageRef.chatId}::text from ${m
 // delays from the hourly job or the admin’s tap, while still learning from earlier manual posts
 const firstPosted = sql<Date>`least(
     (select min(${telegramPoll.createdAt}) from ${telegramPoll} where ${telegramPoll.sessionId}=${session.id}
-        and ${telegramPoll.chatId}<0 and ${telegramPoll.createdAt}>'epoch'),
+        and ${sentPoll} and ${telegramPoll.chatId}<0 and ${telegramPoll.createdAt}>'epoch'),
     (select min(${importedPoll.postedAt}) from ${importedPoll} where ${importedPoll.sessionId}=${session.id}
         and ${importedPoll.kind}=${ImportedPollKindEnum.PARTICIPATION} and ${importedPoll.postedAt}>'epoch'),
     (select min(ref.sent_at) from ingest.extraction found join ingest.source_ref ref on ref.id=found.source_ref_id
@@ -160,6 +161,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                     sessionId: session.id,
                     localDate: session.localDate,
                     hasPoll: sql<boolean>`exists (select 1 from ${messageRef} where ${messageRef.entityId} = ${session.id} and ${messageRef.purpose} = 'poll')
+                or exists (select 1 from ${telegramPoll} where ${telegramPoll.sessionId} = ${session.id} and ${telegramPoll.messageId} = 0)
                 or exists (select 1 from comms.imported_poll poll where poll.session_id = ${session.id} and poll.kind = 'participation')`
                 })
                 .from(session)

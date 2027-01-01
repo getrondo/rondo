@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
 import { LocaleEnum, type SessionIdType, type CommunityIdType, ClosesSchema, SessionStatusEnum } from '@rondo/contracts';
-import { DbService, pendingAction, session, telegramPoll, auditLog, PendingActionStatusEnum } from '@rondo/db';
+import { DbService, pendingAction, session, sentPoll, telegramPoll, auditLog, PendingActionStatusEnum } from '@rondo/db';
 import { and, asc, eq, inArray, isNull, notExists, notInArray, sql, desc } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -84,7 +84,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
             const open = yield* db
                 .select()
                 .from(telegramPoll)
-                .where(and(eq(telegramPoll.sessionId, sessionId), isNull(telegramPoll.closedAt)));
+                .where(and(eq(telegramPoll.sessionId, sessionId), sentPoll, isNull(telegramPoll.closedAt)));
             const kept: boolean[] = [];
 
             for (const poll of open) {
@@ -148,7 +148,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
                 .selectDistinct({ sessionId: telegramPoll.sessionId })
                 .from(telegramPoll)
                 .innerJoin(session, eq(session.id, telegramPoll.sessionId))
-                .where(and(isNull(telegramPoll.closedAt), inArray(session.status, closedStatuses), notExists(told)))
+                .where(and(sentPoll, isNull(telegramPoll.closedAt), inArray(session.status, closedStatuses), notExists(told)))
                 .orderBy(asc(telegramPoll.sessionId));
             const left: SessionIdType[] = [];
 

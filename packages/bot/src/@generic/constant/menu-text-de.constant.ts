@@ -90,6 +90,7 @@ export const menuTextDe = {
     whereAsk: '📤 Wohin soll die Umfrage?',
     lateToday: 'Für die üblichen Zeiten ist es heute zu spät.',
     retryMenu: 'Das hat nicht geklappt. Versuch es noch mal.',
+    reasonLockTimeout: 'Eine Änderung läuft gerade. Versuch es in ein paar Sekunden noch mal.',
     reasonOther: 'Etwas ist schiefgegangen. Nichts gesendet. Versuch es noch mal.',
     startHello: 'Hallo {name}! Lass uns ein Spiel planen. Ich zeige dir zuerst die Umfrage und warte vor dem Senden auf dein ✅.',
     selfLine: '👤 Die Umfrage kommt hier an. Leite sie selbst an die Gruppe weiter.',

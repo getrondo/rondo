@@ -23,6 +23,7 @@ const game = [
     'game_over',
     'host_not_playing',
     'lineup_changed',
+    'lock_timeout',
     'no_such_time',
     'no_teams',
     'not_a_player',

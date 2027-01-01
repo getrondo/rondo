@@ -86,6 +86,8 @@ const duringImport = Effect.fn('test.duringImport')(function* <Value, Failure>(
     yield* Deferred.await(held);
     const importing = yield* Effect.forkChild(importGames(slug));
     yield* waitFor('relation');
+    // The import must still hold the community lock after a normal request would have timed out
+    yield* Effect.sleep('2100 millis');
     const changing = yield* Effect.forkChild(Effect.exit(change));
     const waited = yield* Effect.exit(waitFor('advisory'));
     yield* Deferred.succeed(release, true);

@@ -19,6 +19,7 @@ import {
     session,
     signup,
     signupEvent,
+    sentPoll,
     telegramPoll
 } from '@rondo/db';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
@@ -157,7 +158,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 .select({ sessionId: telegramPoll.sessionId, communityId: session.communityId, options: telegramPoll.options })
                 .from(telegramPoll)
                 .innerJoin(session, eq(session.id, telegramPoll.sessionId))
-                .where(eq(telegramPoll.pollId, input.pollId));
+                .where(and(eq(telegramPoll.pollId, input.pollId), sentPoll));
 
             if (!isDefined(poll)) {
                 return Option.none<PollAnswerOutcome>();

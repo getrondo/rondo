@@ -1,13 +1,24 @@
 import { isString } from '@rnw-community/shared';
-import { gamePost, DbService, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
-import { eq, and, type SQL, sql } from 'drizzle-orm';
+import {
+    gamePost,
+    telegramChat,
+    telegramPoll,
+    pendingAction,
+    PendingActionStatusEnum,
+    DbService,
+    GamePostKindEnum,
+    LineupDeliveryStatusEnum
+} from '@rondo/db';
+import { eq, and, or, inArray, isNull, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
-import { ChangedLists } from '../constant/changed-lists.constant.ts';
+import { firstListDue } from '../util/first-list-due.util.ts';
 
 import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
+const changedLists = Context.Reference<Set<SessionIdType> | null>('@rondo/core/ChangedLists', { defaultValue: () => null });
 
 export class GamePostService extends Context.Service<GamePostService>()('@rondo/core/GamePostService', {
     make: Effect.gen(function* () {
@@ -22,13 +33,23 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
                 .set({ shown: null })
                 .where(
                     and(
-                        eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
+                        or(
+                            eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
+                            and(
+                                eq(gamePost.kind, GamePostKindEnum.LIST),
+                                // A vote during the first send makes the receipt wait and see the change
+                                or(
+                                    isNull(gamePost.status),
+                                    inArray(gamePost.status, [LineupDeliveryStatusEnum.REFUSED, LineupDeliveryStatusEnum.CLAIMED])
+                                )
+                            )
+                        ),
                         isString(game) ? eq(gamePost.sessionId, game) : game,
                         ...(kind === 'both' ? [] : [eq(gamePost.kind, kind)])
                     )
                 )
                 .returning({ id: gamePost.sessionId, kind: gamePost.kind });
-            const lists = yield* ChangedLists;
+            const lists = yield* changedLists;
             for (const row of changed) {
                 if (row.kind === GamePostKindEnum.LIST) {
                     lists?.add(row.id);
@@ -52,8 +73,54 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
             );
         });
 
-        return { markStale, invalidateNames };
+        const firstListApproval = Effect.fn('GamePostService.firstListApproval')(function* (sessionId: SessionIdType, now: Date) {
+            const [approved] = yield* db
+                .select({
+                    chatId: telegramPoll.chatId,
+                    topicId: gamePost.topicId,
+                    approver: pendingAction.approverTgUserId,
+                    requester: pendingAction.requestedByTgUserId
+                })
+                .from(gamePost)
+                .innerJoin(telegramPoll, and(eq(telegramPoll.sessionId, gamePost.sessionId), eq(telegramPoll.chatId, gamePost.chatId)))
+                .innerJoin(pendingAction, sql`${pendingAction.result} ->> 'pollId' = ${telegramPoll.pollId}`)
+                .where(
+                    and(
+                        eq(gamePost.sessionId, sessionId),
+                        firstListDue(now),
+                        isNull(telegramPoll.closedAt),
+                        eq(pendingAction.status, PendingActionStatusEnum.CONFIRMED),
+                        inArray(pendingAction.kind, ['create_session', 'announce_session'])
+                    )
+                )
+                .limit(1);
+            return approved;
+        });
+
+        const dueForRepair = Effect.fn('GamePostService.dueForRepair')(function* (now: Date) {
+            return yield* db
+                .select({ sessionId: gamePost.sessionId, kind: gamePost.kind })
+                .from(gamePost)
+                // A group that is switched off waits until it is on again
+                .innerJoin(telegramChat, and(eq(telegramChat.chatId, gamePost.chatId), eq(telegramChat.isPosting, true)))
+                // However old the game is, because an erased player may stand on any post
+                .where(
+                    or(
+                        firstListDue(now),
+                        and(
+                            eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
+                            isNotNull(gamePost.messageId),
+                            or(isNull(gamePost.shown), lte(gamePost.refreshAt, now))
+                        )
+                    )
+                )
+                .orderBy(gamePost.updatedAt)
+                .limit(20);
+        });
+
+        return { dueForRepair, markStale, invalidateNames, firstListApproval };
     })
 }) {
+    static readonly changedLists = changedLists;
     static readonly layer = Layer.effect(GamePostService, GamePostService.make);
 }
