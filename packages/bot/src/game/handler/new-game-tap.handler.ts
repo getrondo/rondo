@@ -68,14 +68,27 @@ export const newGameTap = Effect.fn('Bot.newGameTap')(function* (
     const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeNewDraft(row.draft)));
 
-    if (Option.isNone(state) || Option.isNone(draft) || state.value.messageId !== messageId) {
+    if (
+        Option.isNone(state) ||
+        Option.isNone(draft) ||
+        state.value.messageId !== messageId ||
+        state.value.communityId !== user.communityId
+    ) {
         return yield* replyStale(user, messageId, revision);
     }
 
     const row = state.value;
     const sending = op === 'ok' || op === 'sv';
     if (sending && String(row.revision) === revision) {
-        return yield* confirmNewGame({ user, row, draft: draft.value, tap: { withPoll: op === 'ok', messageId } });
+        const consumed = yield* dialogService.consume(user, row.revision);
+        if (Option.isNone(consumed)) {
+            return yield* replyStale(user, messageId, revision);
+        }
+        return yield* confirmNewGame({
+            user,
+            draft: draft.value,
+            tap: { withPoll: op === 'ok', messageId, revision, expected: consumed.value.revision }
+        });
     }
     if (op === 'x') {
         yield* dialogService.clear(user.tgUserId, { messageId, now: user.now });

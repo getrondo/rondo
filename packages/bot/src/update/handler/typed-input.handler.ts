@@ -21,12 +21,17 @@ const readDuration = Schema.decodeUnknownOption(DraftSchema.cases.duration);
 export const typedInput = Effect.fn('Bot.typedInput')(function* (user: MenuUserInterface, message: MessageType, updateId: number) {
     const dialogService = yield* DialogService;
     const { rulesPage } = yield* GameListService;
-    const { showScreen, clearKeyboard } = yield* PrivateChatService;
+    const { showScreen, showRevoked, clearKeyboard } = yield* PrivateChatService;
     const { handleTeamsInput } = yield* TeamEntryService;
 
     const state = yield* dialogService.load(user.tgUserId, user.now);
     if (Option.isNone(state) || !isDefined(state.value.awaiting)) {
         return false;
+    }
+
+    if (state.value.communityId !== user.communityId) {
+        yield* showRevoked(user, null);
+        return true;
     }
 
     const duration = readDuration(state.value.draft);

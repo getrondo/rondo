@@ -2,6 +2,7 @@ import { gameCallback } from './game-callback.util.ts';
 import { groupCallback } from './group-callback.util.ts';
 import { menuCallback } from './menu-callback.util.ts';
 import { newGameCallback } from './new-game-callback.util.ts';
+import { offerCallback } from './offer-callback.util.ts';
 import { teamsCallback } from './teams-callback.util.ts';
 
 export const parseMenuTap = (data: string) => {
@@ -17,6 +18,9 @@ export const parseMenuTap = (data: string) => {
         }
         case 'n:': {
             return newGameCallback.parse(data);
+        }
+        case 'o:': {
+            return offerCallback.parse(data);
         }
         case 't:': {
             return { family: 't', tap: teamsCallback.parse(data) } as const;

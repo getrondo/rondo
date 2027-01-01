@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { type LocaleEnum, SessionIdSchema } from '@rondo/contracts';
 import { TelegramAccountService } from '@rondo/core';
 import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
@@ -9,6 +10,7 @@ import { memberScreen } from '../../@generic/screen/member.screen.ts';
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { isLocale } from '../../@generic/type-guard/is-locale.type-guard.ts';
 import { failureText } from '../../@generic/util/failure-text.util.ts';
+import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
@@ -18,7 +20,6 @@ import { handleMenuTap } from './handle-menu-tap.handler.ts';
 import { registerCommands } from './register-commands.handler.ts';
 
 import type { parseMenuTap } from '../../@generic/util/parse-menu-tap.util.ts';
-import type { LocaleEnum } from '@rondo/contracts';
 
 export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* (
     query: CallbackQueryType,
@@ -38,7 +39,14 @@ export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* 
 
     const telegram = yield* TelegramService;
     const { homeScreen } = yield* HomeService;
-    const user = yield* menuUserOf(query.from, locale);
+    const requested = tap.family === 'o' ? tap.communityId : null;
+    const resume = tap.family === 'm' && tap.screen === 'offers';
+    const target = resume ? tap.id : requested;
+    const game = tap.family === 'c' || (tap.family === 'm' && ['g', 'rr', 'rp', 'rs', 'rt'].includes(tap.screen));
+    const teamSession = tap.family === 't' ? tap.tap?.sessionId : null;
+    const sessionId = game ? fromShortId(tap.id, SessionIdSchema) : (teamSession ?? null);
+    const dialog = tap.family === 'n' || (tap.family === 'm' && tap.screen === 'ngc');
+    const user = yield* menuUserOf(query.from, locale, { requested: target, sessionId, dialog });
     const answer = (toast?: string) =>
         telegram
             .call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, isDefined(toast) ? { text: toast } : {}))
@@ -63,7 +71,9 @@ export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* 
 
     if (Option.isNone(user)) {
         const revoked = menuText(locale, 'revoked');
-        yield* dialogService.clear(BigInt(query.from.id));
+        if (!isDefined(target)) {
+            yield* dialogService.clear(BigInt(query.from.id));
+        }
         yield* answer(revoked);
         yield* showScreen(chatId, messageId, { text: revoked, keyboard: [] });
 

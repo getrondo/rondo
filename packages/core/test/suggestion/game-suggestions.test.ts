@@ -69,26 +69,26 @@ const mondayGame = {
 
 describe('game predictions', () => {
     it('proposes tomorrow on a Thursday, then the next usual game', () => {
-        expect(predictGames(history, [], '2026-11-26')).toEqual([fridayGame, mondayGame]);
+        expect(predictGames(history, [], { today: '2026-11-26' })).toEqual([fridayGame, mondayGame]);
     });
 
     it('proposes Monday first on a Sunday and on a Friday', () => {
-        expect(predictGames(history, [], '2026-11-29')[0]).toEqual(mondayGame);
-        expect(predictGames(history, [], '2026-11-27').map(game => game.localDate)).toEqual(['2026-11-30', '2026-12-04']);
-        expect(predictGames(history, [], '2026-11-24')).toHaveLength(2);
+        expect(predictGames(history, [], { today: '2026-11-29' })[0]).toEqual(mondayGame);
+        expect(predictGames(history, [], { today: '2026-11-27' }).map(game => game.localDate)).toEqual(['2026-11-30', '2026-12-04']);
+        expect(predictGames(history, [], { today: '2026-11-24' })).toHaveLength(2);
     });
 
     it('never proposes today and skips days whose game already has a poll', () => {
         const planned: PlannedGameInterface[] = [{ sessionId: testId.session('s1'), localDate: '2026-11-27', hasPoll: true }];
 
-        expect(predictGames(history, [], '2026-11-25').map(game => game.localDate)).toEqual(['2026-11-27', '2026-11-30']);
-        expect(predictGames(history, planned, '2026-11-26').map(game => game.localDate)).toEqual(['2026-11-30', '2026-12-04']);
+        expect(predictGames(history, [], { today: '2026-11-25' }).map(game => game.localDate)).toEqual(['2026-11-27', '2026-11-30']);
+        expect(predictGames(history, planned, { today: '2026-11-26' }).map(game => game.localDate)).toEqual(['2026-11-30', '2026-12-04']);
     });
 
     it('offers to post the poll of a planned game that has none', () => {
         const planned: PlannedGameInterface[] = [{ sessionId: testId.session('s1'), localDate: '2026-11-27', hasPoll: false }];
 
-        expect(predictGames(history, planned, '2026-11-26')[0]).toEqual({
+        expect(predictGames(history, planned, { today: '2026-11-26' })[0]).toEqual({
             _tag: 'announce',
             sessionId: testId.session('s1'),
             localDate: '2026-11-27',
@@ -102,7 +102,7 @@ describe('game predictions', () => {
             { ...played({ localDate: '2026-11-11', localTime: '20:00' }, 'lake', 16), chatIds: ['-2'] }
         ];
         const both = { ...played({ localDate: '2026-11-20', localTime: '19:00' }, 'arena', 22), chatIds: ['-1', '-2'] };
-        const candidates = predictGames([both, ...wednesdays, ...history], [], '2026-11-24');
+        const candidates = predictGames([both, ...wednesdays, ...history], [], { today: '2026-11-24' });
 
         expect(candidates.map(game => [game.localDate, game.audience])).toEqual([
             ['2026-11-25', ['-2']],
@@ -111,7 +111,9 @@ describe('game predictions', () => {
     });
 
     it('has nothing to propose with too little history', () => {
-        expect(predictGames([played({ localDate: '2026-11-20', localTime: '19:00' }, 'arena', 22)], [], '2026-11-26')).toEqual([]);
+        expect(predictGames([played({ localDate: '2026-11-20', localTime: '19:00' }, 'arena', 22)], [], { today: '2026-11-26' })).toEqual(
+            []
+        );
     });
 
     it('lists days from tomorrow with the usual ones first and today last while its time is ahead', () => {

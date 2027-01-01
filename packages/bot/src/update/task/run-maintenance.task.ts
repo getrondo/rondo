@@ -1,5 +1,5 @@
 import { addMillis, PollClosureService, ScheduleService } from '@rondo/core';
-import { DbService, processedUpdate, assistantMessage } from '@rondo/db';
+import { DbService, gameOffer, processedUpdate, assistantMessage } from '@rondo/db';
 import { count, and, isNull, gte, gt, lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -71,6 +71,7 @@ export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Da
                 'notice of dropped updates',
                 droppedUpdates.pipe(Effect.flatMap(dropped => notifyOwnersOfFailure('ownerDroppedUpdates', dropped, now)))
             ),
+            isDone('removal of expired game offers', db.delete(gameOffer).where(lt(gameOffer.startsAt, addMillis(now, -85 * dayMs)))),
             isDone('removal of updates', db.delete(processedUpdate).where(lt(processedUpdate.at, addMillis(now, -7 * dayMs)))),
             isDone(
                 'removal of the assistant history',

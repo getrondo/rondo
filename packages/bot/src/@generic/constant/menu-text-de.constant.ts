@@ -1,4 +1,7 @@
+import { offerTextDe } from './offer-text-de.constant.ts';
+
 export const menuTextDe = {
+    ...offerTextDe,
     language: '🌐 Sprache',
     groupLanguage: '🌐 Sprache aller Gruppen',
     groupLanguageShort: '🌐 Alle Gruppen',

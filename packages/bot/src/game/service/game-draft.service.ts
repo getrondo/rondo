@@ -47,7 +47,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
         const sessionService = yield* SessionService;
         const rules = yield* GameRulesService;
 
-        const { showScreen, clearKeyboard } = yield* PrivateChatService;
+        const { showScreen, showRevoked, clearKeyboard } = yield* PrivateChatService;
         const { loadNewGameData, draftFromAction } = yield* GameCreationService;
 
         const pollOf = Effect.fn('GameDraftService.pollOf')(function* (user: MenuUserInterface, draft: typeof DraftSchema.cases.new.Type) {
@@ -143,6 +143,16 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             return { ...draft, ...size, sized: true, settings: draft.settings ?? settings, fields: booked };
         });
 
+        const prepareDraft = Effect.fn('GameDraftService.prepareDraft')(function* (
+            user: MenuUserInterface,
+            draft: typeof DraftSchema.cases.new.Type,
+            data: NewGameDataInterface
+        ) {
+            const filled = yield* withDefaults(user, draft);
+            const minimum = filled.view === 'main' || isDefined(filled.minimum) ? draftMinimum(filled, data) : null;
+            return yield* withSummary(user, { ...filled, minimum, targets: targetsOf(draft, data) }, data);
+        });
+
         const presentNewGame = Effect.fn('GameDraftService.presentNewGame')(function* ({
             user,
             draft,
@@ -152,16 +162,17 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             readonly user: MenuUserInterface;
             readonly draft: typeof DraftSchema.cases.new.Type;
             readonly data: NewGameDataInterface;
-            readonly at: { readonly messageId: number | null; readonly expected: number | null };
+            readonly at: { readonly messageId: number | null; readonly expected: number | null; readonly offerAt?: Date | undefined };
         }) {
             const { messageId } = at;
-            const filled = yield* withDefaults(user, draft);
-            const minimum = filled.view === 'main' || isDefined(filled.minimum) ? draftMinimum(filled, data) : null;
-            const prepared = yield* withSummary(user, { ...filled, minimum, targets: targetsOf(draft, data) }, data);
-            const saved = yield* dialogService.write({ ...user, messageId, awaiting: awaitingOf(prepared), draft: prepared }, at.expected);
+            const prepared = yield* prepareDraft(user, draft, data);
+            const saved = yield* dialogService.write(
+                { ...user, messageId, offerAt: at.offerAt, awaiting: awaitingOf(prepared), draft: prepared },
+                at.expected
+            );
 
             if (Option.isNone(saved)) {
-                return;
+                return false;
             }
 
             const preview = prepared.view === 'main' ? yield* previewOf(user, prepared) : null;
@@ -171,6 +182,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             if (shownId !== messageId) {
                 yield* dialogService.moveMessage(user.tgUserId, shownId, saved.value.revision);
             }
+            return true;
         });
 
         const openNewGame = Effect.fn('GameDraftService.openNewGame')(function* (user: MenuUserInterface, messageId: number | null) {
@@ -200,33 +212,41 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             );
         });
 
-        const continueNewGame = Effect.fn('GameDraftService.continueNewGame')(function* (user: MenuUserInterface, messageId: number) {
-            const live = yield* liveDraftElsewhere(user, messageId);
+        const continueNewGame = Effect.fn('GameDraftService.continueNewGame')(function* (
+            user: MenuUserInterface,
+            messageId: number | null
+        ) {
+            const live = isDefined(messageId)
+                ? yield* liveDraftElsewhere(user, messageId)
+                : yield* dialogService.load(user.tgUserId, user.now);
             const draft = live.pipe(Option.flatMap(row => decodeNewDraft(row.draft)));
 
             if (Option.isNone(live) || Option.isNone(draft)) {
-                return yield* openNewGame(user, messageId);
+                if (isDefined(messageId)) {
+                    yield* openNewGame(user, messageId);
+                }
+                return;
             }
 
+            if (live.value.communityId !== user.communityId) {
+                yield* showRevoked(user, messageId);
+                return;
+            }
             const data = yield* loadNewGameData(user);
             yield* clearOld(user, live.value.messageId);
-
-            return yield* presentNewGame({ user, draft: draft.value, data, at: { messageId, expected: live.value.revision } });
+            yield* presentNewGame({ user, draft: draft.value, data, at: { messageId, expected: live.value.revision } });
         });
 
-        const reopenNewGame = Effect.fn('GameDraftService.reopenNewGame')(function* (user: MenuUserInterface) {
-            const state = yield* dialogService.load(user.tgUserId, user.now);
-            const draft = state.pipe(Option.flatMap(row => decodeNewDraft(row.draft)));
-
-            if (Option.isSome(draft)) {
-                const data = yield* loadNewGameData(user);
-                const row = Option.getOrNull(state);
-                yield* clearOld(user, row?.messageId ?? null);
-                yield* presentNewGame({ user, draft: draft.value, data, at: { messageId: null, expected: row?.revision ?? null } });
-            }
-        });
-
-        return { presentNewGame, openNewGame, openNewGameFrom, clearOld, liveDraftElsewhere, continueNewGame, reopenNewGame };
+        return {
+            prepareDraft,
+            previewOf,
+            presentNewGame,
+            openNewGame,
+            openNewGameFrom,
+            clearOld,
+            liveDraftElsewhere,
+            continueNewGame
+        };
     })
 }) {
     static readonly layer = Layer.effect(GameDraftService, GameDraftService.make);

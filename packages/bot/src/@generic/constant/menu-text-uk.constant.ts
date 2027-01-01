@@ -1,4 +1,7 @@
+import { offerTextUk } from './offer-text-uk.constant.ts';
+
 export const menuTextUk = {
+    ...offerTextUk,
     language: '🌐 Мова',
     groupLanguage: '🌐 Мова всіх груп',
     groupLanguageShort: '🌐 Усі групи',

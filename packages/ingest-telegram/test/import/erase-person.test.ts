@@ -190,10 +190,10 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
         { ...action, payload: { name: 'Зорро' }, summary: 'rename Зорро' },
         { ...action, payload: { name: 'keep' }, summary: 'rename Other' }
     ]);
-    yield* db
-        .insert(adminState)
-        .values({ tgUserId: 5n, communityId, draft: { note: 'zorro_tg' }, expiresAt })
-        .onConflictDoNothing();
+    yield* db.insert(adminState).values([
+        { tgUserId: 5n, communityId, draft: { note: 'zorro_tg' }, awaiting: 'venue_name', mutedOffers: [communityId], expiresAt },
+        { tgUserId: BigInt(goneId), communityId, mutedOffers: [communityId], expiresAt }
+    ]);
 
     return { communityId, personId, shared };
 });
@@ -225,17 +225,17 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 nicknames: 2,
                 authors: 1,
                 pendingActions: 1,
-                adminStates: 1,
+                adminStates: 2,
                 assistantMessages: 0
             });
+            const dialogs = yield* db.select().from(adminState).where(eq(adminState.communityId, communityId));
+            expect(dialogs).toMatchObject([{ tgUserId: 5n, mutedOffers: [communityId], awaiting: null, draft: {}, revision: 1 }]);
+            expect(dialogs[0]?.expiresAt.getTime()).toBeLessThanOrEqual((yield* DateTime.nowAsDate).getTime());
             const afterErasure = yield* leaks;
             expect(afterErasure).toEqual([]);
             // A short or escaped name is in no search text: every posted text of the community goes
-            const deliveryTexts = yield* db
-                .select({ text: lineupDelivery.text })
-                .from(lineupDelivery)
-                .where(isNotNull(lineupDelivery.text));
-            expect(deliveryTexts).toEqual([]);
+            const deliveryTexts = yield* db.$count(lineupDelivery, isNotNull(lineupDelivery.text));
+            expect(deliveryTexts).toBe(0);
             const storedCounts = yield* countsOf(communityId, personId);
             expect(storedCounts).toEqual(before);
             const actions = yield* db

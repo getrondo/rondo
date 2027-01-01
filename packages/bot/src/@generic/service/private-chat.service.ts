@@ -1,6 +1,8 @@
 import { isDefined } from '@rnw-community/shared';
 import { AccessService, CommunityService, instantToLocalDate, localTimeOf, text } from '@rondo/core';
+import { DbService, adminState, session } from '@rondo/db';
 import { TelegramService, type UserType } from '@rondo/telegram';
+import { eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -8,10 +10,11 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { actionCallback } from '../util/action-callback.util.ts';
+import { menuText } from '../util/menu-text.util.ts';
 
 import type { MenuUserInterface } from '../interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../interface/screen.interface.ts';
-import type { ActionIdType, LocaleEnum } from '@rondo/contracts';
+import type { ActionIdType, LocaleEnum, SessionIdType } from '@rondo/contracts';
 import type { Api } from 'grammy';
 
 type SendOptions = NonNullable<Parameters<Api['sendMessage']>[2]>;
@@ -148,13 +151,47 @@ const showScreen = Effect.fn('PrivateChatService.showScreen')(function* (
 
 const clearKeyboard = (chatId: number, messageId: number) => clearPrivateKeyboard(chatId, messageId).pipe(Effect.ignore);
 
+const showRevoked = (user: MenuUserInterface, messageId: number | null) =>
+    showScreen(user.chatId, messageId, { text: menuText(user.locale, 'revoked'), keyboard: [] });
+
 export class PrivateChatService extends Context.Service<PrivateChatService>()('@rondo/bot/PrivateChatService', {
     make: Effect.gen(function* () {
         const accessService = yield* AccessService;
         const communityService = yield* CommunityService;
-        const menuUserOf = Effect.fn('PrivateChatService.menuUserOf')(function* (from: UserType, locale: LocaleEnum) {
+        const db = yield* DbService;
+        const menuUserOf = Effect.fn('PrivateChatService.menuUserOf')(function* (
+            from: Pick<UserType, 'id'>,
+            locale: LocaleEnum,
+            {
+                requested,
+                sessionId,
+                dialog = false
+            }: {
+                readonly requested?: string | null;
+                readonly sessionId?: SessionIdType | null;
+                readonly dialog?: boolean;
+            } = {}
+        ) {
             const tgUserId = BigInt(from.id);
-            const [communityId] = yield* accessService.communityIdsOf(tgUserId);
+            const communities = yield* accessService.communityIdsOf(tgUserId);
+            const now = yield* DateTime.nowAsDate;
+            let communityId = isDefined(requested) ? communities.find(id => id === requested) : communities[0];
+            // Game buttons identify a session, even when the offer came from a second community
+            if (isDefined(sessionId) && communities.length > 1) {
+                const [game] = yield* db.select({ id: session.communityId }).from(session).where(eq(session.id, sessionId));
+                if (isDefined(game) && communities.includes(game.id)) {
+                    communityId = game.id;
+                }
+            }
+            if (dialog && communities.length > 1) {
+                const [row] = yield* db
+                    .select({ id: adminState.communityId, expiresAt: adminState.expiresAt })
+                    .from(adminState)
+                    .where(eq(adminState.tgUserId, tgUserId));
+                if (isDefined(row) && row.expiresAt > now && communities.includes(row.id)) {
+                    communityId = row.id;
+                }
+            }
 
             if (!isDefined(communityId)) {
                 return Option.none<MenuUserInterface>();
@@ -162,11 +199,11 @@ export class PrivateChatService extends Context.Service<PrivateChatService>()('@
 
             const profile = yield* communityService.profile(communityId);
             const timezone = Option.match(profile, { onNone: () => 'Europe/Vienna', onSome: value => value.timezone });
-            const now = yield* DateTime.nowAsDate;
 
             return Option.some<MenuUserInterface>({
                 tgUserId,
                 chatId: from.id,
+                ...(communities.length > 1 && Option.isSome(profile) ? { communityName: profile.value.name } : {}),
                 communityId,
                 locale,
                 now,
@@ -176,7 +213,18 @@ export class PrivateChatService extends Context.Service<PrivateChatService>()('@
             });
         });
 
-        return { menuUserOf, sendPrivate, editPrivate, sendProposal, sendCard, editCard, closeCard, showScreen, clearKeyboard };
+        return {
+            menuUserOf,
+            sendPrivate,
+            editPrivate,
+            sendProposal,
+            sendCard,
+            editCard,
+            closeCard,
+            showScreen,
+            showRevoked,
+            clearKeyboard
+        };
     })
 }) {
     static readonly layer = Layer.effect(PrivateChatService, PrivateChatService.make);

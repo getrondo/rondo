@@ -21,7 +21,7 @@ const audienceOn = (pattern: readonly PastGameInterface[], localDate: string): r
 export const predictGames = (
     games: readonly PastGameInterface[],
     planned: readonly PlannedGameInterface[],
-    today: string
+    { today, limit = candidateCount }: { readonly today: string; readonly limit?: number }
 ): GameCandidateType[] => {
     const pattern = patternOf(games, today);
     const usualGameOn = (localDate: string): GamePlanInterface | null => {
@@ -58,9 +58,9 @@ export const predictGames = (
         return null;
     };
 
-    return usualWeekdays(pattern, today)
+    const candidates = usualWeekdays(pattern, today)
         .map(candidateOn)
         .filter(candidate => isDefined(candidate))
-        .toSorted((left, right) => left.localDate.localeCompare(right.localDate))
-        .slice(0, candidateCount);
+        .toSorted((left, right) => left.localDate.localeCompare(right.localDate));
+    return candidates.slice(0, limit);
 };

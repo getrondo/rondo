@@ -18,6 +18,7 @@ import {
     DbService,
     sessionChange,
     attendance,
+    gameOffer,
     GamePostKindEnum,
     type DatabaseType
 } from '@rondo/db';
@@ -149,8 +150,10 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
             readonly localDate: string;
             readonly localTime: string;
             readonly venueId: VenueIdType | null;
+            readonly offered?: boolean | undefined;
         }) {
             const activityId = yield* footballActivity(input.communityId);
+            const sameVenue = isDefined(input.venueId) ? eq(session.venueId, input.venueId) : isNull(session.venueId);
             const [found] = yield* db
                 .select({ id: session.id })
                 .from(session)
@@ -159,9 +162,13 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                         eq(session.communityId, input.communityId),
                         eq(session.activityId, activityId),
                         eq(session.localDate, input.localDate),
-                        eq(session.startsAt, instantOf(input.localDate, input.localTime, input.timezone)),
-                        isDefined(input.venueId) ? eq(session.venueId, input.venueId) : isNull(session.venueId),
-                        ne(session.status, SessionStatusEnum.CANCELLED)
+                        ...(input.offered === true
+                            ? []
+                            : [
+                                  eq(session.startsAt, instantOf(input.localDate, input.localTime, input.timezone)),
+                                  sameVenue,
+                                  ne(session.status, SessionStatusEnum.CANCELLED)
+                              ])
                     )
                 )
                 .limit(1);
@@ -188,8 +195,20 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                         title: input.title,
                         source: RecordSourceEnum.BOT
                     })
-                    .returning({ id: session.id });
+                    .returning({ id: session.id, startsAt: session.startsAt });
                 const sessionId = yield* requireStored(row?.id);
+                if (isDefined(row)) {
+                    yield* db
+                        .update(gameOffer)
+                        .set({ sessionId })
+                        .where(
+                            and(
+                                eq(gameOffer.communityId, input.communityId),
+                                eq(gameOffer.startsAt, row.startsAt),
+                                isNull(gameOffer.sessionId)
+                            )
+                        );
+                }
                 yield* rules.setRules({
                     game: { id: sessionId, communityId: input.communityId, fieldsPlanned },
                     teamCount: null,

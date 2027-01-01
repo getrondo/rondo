@@ -153,15 +153,22 @@ Only real Telegram can prove that text mentions survive a forward and whether an
 
 ## Before the game
 
-`/api/cron/teams` runs `runTeamsTick` once an hour at :00, 13–23 UTC on weekdays and 9–23 UTC on weekends
+`/api/cron/teams` runs `runTeamsTick` once an hour at :00, 06:00 through 23:00 UTC every day
 (`apps/web-app/vercel.json`). The proposal goes out at the last hourly check that is at least `settings.teams.leadMinutes`
 (default 60) before the start, so 60 to 119 minutes before it: a 19:00 game at 18:00, an 18:30 game at 17:00, a 19:30 game
-at 18:00 (the organizer's own median is 104 minutes). The hours cover weekday starts from 14:00 through 00:59 UTC the next day and weekend
-starts from 10:00 through 00:59 UTC the next day, which is where the community's games are (weekday evenings, weekend days); a game outside
-them still has its editor on the card. Never for cancelled games, games whose teams exist, or fewer than eight players (a
+at 18:00 (the organizer's own median is 104 minutes). The hours cover starts from 07:00 through 00:59 UTC the next day.
+Games outside those hours still have an editor on the card. Never for cancelled games, games whose teams exist, or fewer than eight players (a
 gentle note instead). Claims are single updates, so a retried or doubled check sends once; a moved game is judged by its
 current start; after a missed hour the next check still sends while the game has not started. A game on the hour whose
 only due check is missed gets no automatic proposal (the next check is at its start).
+
+The same job checks expired approvals, record prompts and repairs, roster changes and private game suggestions.
+Suggestions go to the current approver at the median posting lead for a usual slot. The job catches up by at most
+three hours and leaves at least twelve hours before kickoff. A suggestion due before 03:00 UTC skips the 06:00 run.
+Any football game on the local date, including a cancelled one, prevents an offer.
+For each game the earliest valid group poll, imported poll or source message gives its posting time.
+For the first game created at an offered kickoff, use the earlier of that posting time and the offer’s scheduled due time.
+This keeps the median stable through delayed job runs and confirmations while allowing earlier manual posts to advance it.
 
 Late changes need no cron. Every vote marks the draft changed, and the vote itself sends the quiet note to the admins
 when five minutes have passed since the last one, and at once from 15 minutes before to 15 minutes after the start. A
@@ -169,9 +176,9 @@ change held back by the five-minute pause goes out with the next vote, the next 
 hourly check; a vote that changes nothing does not use up the pause. The card and the editor always show the current
 state. ✅ in the note accepts the fewest moves, and re-sends when the teams were already posted.
 
-Cost on Neon's free plan (0.25 CU minimum, suspended after 5 idle minutes): 11 checks on a weekday and 15 on a weekend day
-are 85 a week, about 370 a month. A check that finds the database asleep keeps it awake about 5 minutes:
-370 × 5/60 h × 0.25 CU ≈ 7.7 CU-hours a month at most, less when a check falls into time the votes already keep awake.
+Cost on Neon's free plan (0.25 CU minimum, suspended after 5 idle minutes): 18 checks a day
+are 126 a week, or 540 in 30 days. A check that finds the database asleep keeps it awake about 5 minutes:
+540 × 5/60 h × 0.25 CU ≈ 11.25 CU-hours a month at most, less when a check falls into time the votes already keep awake.
 The daily maintenance adds about 30 × 5/60 × 0.25 ≈ 0.6. A store outside Postgres (Vercel Runtime Cache, Global Config)
 or Vercel Queues would wake the database only when needed, but an hourly check is precise enough and needs no new
 product or dependency.

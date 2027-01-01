@@ -1,12 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
-import { quoted, type PollTextInterface } from '@rondo/core';
-import { escapeHtml } from '@rondo/telegram';
 
 import { dayLabel } from '../../@generic/util/day-label.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { newGameCallback } from '../../@generic/util/new-game-callback.util.ts';
 import { rulesScreen } from '../../record/screen/rules.screen.ts';
-import { destinationTitles } from '../util/destination-titles.util.ts';
+import { destinationLine } from '../util/destination-line.util.ts';
 import { isSelfAudience } from '../util/is-self-audience.util.ts';
 import { noticeText } from '../util/notice-text.util.ts';
 import { pollHtml } from '../util/poll-html.util.ts';
@@ -17,6 +15,7 @@ import { newGameKeyboard } from './new-game-keyboard.screen.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { DraftSchema } from '@rondo/contracts';
+import type { PollTextInterface } from '@rondo/core';
 
 const draftSummary = ({
     user,
@@ -33,7 +32,6 @@ const draftSummary = ({
 }) => {
     const duplicate = data.planned.some(game => game.localDate === draft.localDate && game.sessionId !== draft.sessionId);
 
-    const titles = destinationTitles(draft, data);
     const day = isDefined(draft.localDate) ? dayLabel(user.locale, draft.localDate) : '';
     const notice = noticeText(user, draft.notice);
     const changed = draft.notice?.startsWith('✓') === true;
@@ -42,7 +40,7 @@ const draftSummary = ({
         ...(isDefined(draft.warning) ? [draft.warning] : []),
         menuText(user.locale, isDefined(draft.sessionId) ? 'ngAnnounce' : 'ngTitle'),
         ...(duplicate ? [menuText(user.locale, 'duplicate', { label: day })] : []),
-        ...(titles.length > 1 ? [escapeHtml(titles.map(title => quoted(user.locale, title)).join(', '))] : []),
+        ...destinationLine(draft, data, user.locale),
         ...(isDefined(poll) ? [pollHtml(poll, true)] : []),
         ...(!changed && data.typingHint && !isDefined(draft.sessionId) ? [menuText(user.locale, 'typingHint')] : []),
         menuText(user.locale, isSelfAudience(draft, data) ? 'selfLine' : 'pinList'),

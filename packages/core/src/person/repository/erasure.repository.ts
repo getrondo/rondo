@@ -9,6 +9,7 @@ import {
     lineupDelivery,
     teamDraft,
     adminState,
+    gameOffer,
     assistantMessage,
     pendingAction,
     LineupDeliveryStatusEnum
@@ -201,22 +202,27 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
                     )
                 )
                 .returning({ id: pendingAction.id });
+            // Keep the claim so a retry cannot send a second offer
+            yield* db
+                .update(gameOffer)
+                .set({ tgUserId: null, draft: null })
+                .where(or(inArray(gameOffer.tgUserId, [...tgUserIds]), mentions(gameOffer.draft, texts)));
             const states = yield* db
                 .delete(adminState)
-                .where(
-                    or(
-                        inArray(adminState.tgUserId, [...tgUserIds]),
-                        mentions(adminState.draft, texts),
-                        mentions(adminState.awaiting, texts)
-                    )
-                )
+                .where(inArray(adminState.tgUserId, [...tgUserIds]))
+                .returning({ id: adminState.tgUserId });
+            // A mention invalidates the dialog but leaves the other admin’s offer preferences intact
+            const cleared = yield* db
+                .update(adminState)
+                .set({ draft: {}, awaiting: null, messageId: null, expiresAt: decidedAt, revision: sql`${adminState.revision} + 1` })
+                .where(or(mentions(adminState.draft, texts), mentions(adminState.awaiting, texts)) ?? sql`false`)
                 .returning({ id: adminState.tgUserId });
             const conversation = yield* db
                 .delete(assistantMessage)
                 .where(or(inArray(assistantMessage.tgUserId, [...tgUserIds]), mentions(assistantMessage.content, texts)))
                 .returning({ id: assistantMessage.id });
 
-            return { pendingActions: actions.length, adminStates: states.length, assistantMessages: conversation.length };
+            return { pendingActions: actions.length, adminStates: states.length + cleared.length, assistantMessages: conversation.length };
         });
 
         return { ownNicknames, maskNickname, eraseAuthors, stopPublishing, eraseGuests, eraseTexts };
