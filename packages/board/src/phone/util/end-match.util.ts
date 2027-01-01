@@ -14,8 +14,8 @@ import type { FieldActionType } from '../type/field-action.type.ts';
 export const endMatch =
     (field: FieldType, leaves?: number): FieldActionType =>
     (phone, board, tap) => {
-        const { waiting, match, teams, score, clock } = fieldView(phone, board, field);
-        if (waiting) {
+        const { waiting, final, match, teams, score, clock } = fieldView(phone, board, field);
+        if (waiting || isDefined(final)) {
             return phone;
         }
         const matchId = match?.id ?? MatchIdSchema.make(tap.newId());
@@ -26,5 +26,5 @@ export const endMatch =
 
         const done = [...phone.done, { kind: 'end' as const, matchId, teams, field, clock }].slice(-mostUndo);
 
-        return withSlot({ ...say(phone, tap, bodies), done }, field, { clock: idle, pair: null });
+        return withSlot({ ...say(phone, tap, bodies), board: phone.board ?? board, done }, field, { clock: idle, pair: null });
     };

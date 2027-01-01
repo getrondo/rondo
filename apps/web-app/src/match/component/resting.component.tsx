@@ -18,8 +18,18 @@ interface RestingProps {
 
 export const Resting = ({ board, view, nextPair, words, onIncoming }: RestingProps) => {
     const { resting } = view;
-
-    // With one team resting, the main button already names it
+    const [waitingTeam] = resting;
+    if (board.teams.length === 3 && isDefined(waitingTeam)) {
+        return (
+            <div className={styles.resting}>
+                <span>{words('resting')}</span>
+                <strong>
+                    <TeamDisc board={board} team={waitingTeam} />
+                    {teamOf(board, waitingTeam).name}
+                </strong>
+            </div>
+        );
+    }
     if (resting.length < 2) {
         return null;
     }

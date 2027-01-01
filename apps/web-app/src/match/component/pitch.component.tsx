@@ -1,5 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 
+import boardStyles from '../../@generic/style/board.module.css';
 import { clockText } from '../../@generic/util/clock-text.util.ts';
 import { teamOf } from '../../team/util/team-of.util.ts';
 import styles from '../style/pitch.module.css';
@@ -39,18 +40,22 @@ const clockState = ({ isRunning, isOver }: PitchProps['clock']): string => {
     return isRunning ? 'running' : 'waiting';
 };
 
-const scorersOf = ({ match }: FieldViewInterface, board: typeof BoardViewSchema.Type, side: 0 | 1): readonly string[] => {
+const scorersOf = (match: FieldViewInterface['match'], board: typeof BoardViewSchema.Type, side: 0 | 1): readonly string[] => {
+    const goals = match?.goals.filter(goal => goal.side === side) ?? [];
+    // Late uploads can still be waiting for a score correction or have been declined
+    if (match?.isFinal && goals.length > (match.score?.[side] ?? 0)) {
+        return [];
+    }
     const counts = new Map<string, number>();
-
-    for (const goal of match?.goals ?? []) {
-        const name = goal.side === side ? board.players.find(({ personId }) => personId === goal.scorerId)?.name : null;
+    for (const goal of goals) {
+        const name = board.players.find(({ personId }) => personId === goal.scorerId)?.name;
 
         if (isDefined(name)) {
             counts.set(name, (counts.get(name) ?? 0) + 1);
         }
     }
 
-    return [...counts].map(([name, goals]) => (goals > 1 ? `${name} ×${goals}` : name));
+    return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
 };
 
 // Next to a running time the word for pause would read as a state
@@ -64,7 +69,9 @@ const ClockSign = ({ action, label }: { readonly action: BoardKey; readonly labe
     );
 
 export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, children }: PitchProps) => {
-    const { teams, score } = view;
+    const { teams, score, final } = view;
+    const isFinal = isDefined(final);
+    const result = isFinal ? teams.map((team, index) => `${teamOf(board, team).name} ${score[index]}`).join(', ') : '';
     const { isRunning, isOver, leftMs } = clock;
     const action = clockKey(isRunning, view.clock.spentMs > 0);
     const label = words(action);
@@ -74,6 +81,10 @@ export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, chi
         <div className={styles.pitch}>
             {([0, 1] as const).map(side => {
                 const { name, look } = teamOf(board, teams[side]);
+                const scorers = scorersOf(final ?? view.match, board, side);
+                const goal = isFinal
+                    ? [words('nextGoal', { team: name }), words('fullTime'), result, ...scorers].join(', ')
+                    : words('goalOf', { team: name, score: score.join(':') });
 
                 return (
                     <button
@@ -82,7 +93,7 @@ export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, chi
                         className={styles.goal}
                         disabled={view.waiting}
                         style={look}
-                        aria-label={words('goalOf', { team: name, score: `${score[0]}:${score[1]}` })}
+                        aria-label={goal}
                         onClick={() => onGoal(side)}
                     >
                         <span className={styles.ring} aria-hidden />
@@ -92,33 +103,45 @@ export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, chi
                             {score[side]}
                         </span>
                         <span className={styles.names}>
-                            {isKnown || view.waiting ? null : <span>{words('tapGoal')}</span>}
-                            {scorersOf(view, board, side).map(scorer => (
+                            {isKnown || view.waiting || isFinal ? null : <span>{words('tapGoal')}</span>}
+                            {scorers.map(scorer => (
                                 <span key={scorer}>{scorer}</span>
                             ))}
                         </span>
                     </button>
                 );
             })}
-            <button
-                type="button"
-                className={styles.clock}
-                disabled={view.waiting}
-                data-state={clockState(clock)}
-                aria-label={`${label}, ${clockText(leftMs)}`}
-                onClick={onClock}
-            >
-                {/* Rondo's own mark: a pass that travels around the ball */}
-                <svg viewBox="0 0 100 100" aria-hidden>
-                    <circle cx="50" cy="50" r="45" className={styles.track} />
-                    <circle cx="50" cy="50" r="45" className={styles.arc} pathLength={1} style={{ strokeDashoffset: 1 - played }} />
-                    <g style={{ transform: `rotate(${played * 360}deg)` }} className={styles.pass}>
-                        <circle cx="50" cy="5" r="5.5" />
-                    </g>
-                </svg>
-                <span className={styles.time}>{clockText(leftMs)}</span>
-                <span className={styles.label}>{isOver && isRunning ? words('over') : <ClockSign action={action} label={label} />}</span>
-            </button>
+            <output className={isFinal ? styles.clock : boardStyles.unseen}>
+                {isFinal ? (
+                    <>
+                        {words('fullTime')}
+                        <span className={boardStyles.unseen}> {score.join(':')}</span>
+                    </>
+                ) : null}
+            </output>
+            {isFinal ? null : (
+                <button
+                    type="button"
+                    className={styles.clock}
+                    disabled={view.waiting}
+                    data-state={clockState(clock)}
+                    aria-label={`${label}, ${clockText(leftMs)}`}
+                    onClick={onClock}
+                >
+                    {/* Rondo's own mark: a pass that travels around the ball */}
+                    <svg viewBox="0 0 100 100" aria-hidden>
+                        <circle cx="50" cy="50" r="45" className={styles.track} />
+                        <circle cx="50" cy="50" r="45" className={styles.arc} pathLength={1} style={{ strokeDashoffset: 1 - played }} />
+                        <g style={{ transform: `rotate(${played * 360}deg)` }} className={styles.pass}>
+                            <circle cx="50" cy="5" r="5.5" />
+                        </g>
+                    </svg>
+                    <span className={styles.time}>{clockText(leftMs)}</span>
+                    <span className={styles.label}>
+                        {isOver && isRunning ? words('over') : <ClockSign action={action} label={label} />}
+                    </span>
+                </button>
+            )}
             {children}
         </div>
     );

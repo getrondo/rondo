@@ -7,6 +7,7 @@ import type { ClockType } from '../type/clock.type.ts';
 export interface FieldViewInterface {
     readonly field: FieldType;
     readonly match: RecordedMatchType | null;
+    readonly final: RecordedMatchType | null;
     readonly teams: PairType;
     readonly score: PairType;
     readonly clock: ClockType;

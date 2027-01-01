@@ -6,13 +6,14 @@ import {
     endMatch,
     fieldView,
     lastDone,
+    recordOf,
     toggleClock,
     undoLast,
     type FieldActionType,
     type PairType
 } from '@rondo/board';
 import { EntryIdSchema, type BoardViewSchema, type PhoneSchema } from '@rondo/contracts';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { telegramBridge } from '../../@generic/provider/telegram-bridge.provider.ts';
 import styles from '../../@generic/style/board.module.css';
@@ -33,6 +34,8 @@ import type { PanelType } from '../type/panel.type.ts';
 const doubleTapMs = 900;
 // A second undo is wanted sooner than a second goal
 const doubleActionMs = 500;
+// The new match starts under the same thumb that just finished the last one
+const restartMs = 1500;
 
 const tapNow = () => ({ now: Date.now(), newId: () => crypto.randomUUID() });
 
@@ -45,10 +48,18 @@ interface LiveFieldProps {
     readonly words: BoardWordsType;
 }
 
-const useTapGuard = () => {
+const useTapGuard = (finalId: string | undefined) => {
     const lastTap = useRef({ at: 0, on: '' });
+    const previous = useRef(finalId);
+    useLayoutEffect(() => {
+        if (isDefined(finalId) && previous.current !== finalId) {
+            lastTap.current = { at: performance.now(), on: 'action' };
+        }
+        previous.current = finalId;
+    }, [finalId]);
+
     const isShaky = (on: string, pauseMs: number): boolean => {
-        const at = tapNow().now;
+        const at = performance.now();
         const { current } = lastTap;
         // The sheet has just closed, and the pitch lies under it
         const pause = current.on === 'sheet' ? doubleActionMs : pauseMs;
@@ -63,7 +74,7 @@ const useTapGuard = () => {
     };
 
     const fromSheet = (action: () => void) => {
-        lastTap.current = { at: tapNow().now, on: 'sheet' };
+        lastTap.current = { at: performance.now(), on: 'sheet' };
         action();
     };
     return { isShaky, fromSheet };
@@ -72,8 +83,8 @@ const useTapGuard = () => {
 const useField = ({ change: update, phone, board, field }: LiveFieldProps) => {
     const [panel, setPanel] = useState<PanelType>({ kind: 'idle', recorded: null });
     const [incoming, setIncoming] = useState<number | null>(null);
-    const { isShaky, fromSheet } = useTapGuard();
     const view = fieldView(phone, board, field);
+    const { isShaky, fromSheet } = useTapGuard(view.final?.id);
     const { teams, score } = view;
     const clock = useMatchClock(view, board.rules.minutes);
     useTimeSignal(clock.isOver, clock.isRunning);
@@ -95,7 +106,7 @@ const useField = ({ change: update, phone, board, field }: LiveFieldProps) => {
         const goalId = EntryIdSchema.make(crypto.randomUUID());
         change(addGoal(field, side, goalId));
         telegramBridge.feel('goal');
-        setPanel({ kind: 'scorer', goalId, team: teams[side], isEverybody: false });
+        setPanel({ kind: 'scorer', goalId, team: teams[side], isEverybody: false, isNewMatch: isDefined(view.final) });
     };
     const finish = (options: { readonly leaves?: number; readonly pair?: PairType } = {}) => {
         const { leaves, pair } = options;
@@ -109,8 +120,8 @@ const useField = ({ change: update, phone, board, field }: LiveFieldProps) => {
         setPanel({ kind: 'idle', recorded: { teams, score } });
     };
     // The buttons change their meaning after a tap, so a shaking finger would do the next thing too
-    const act = (action: () => void) => {
-        if (!isShaky('action', doubleActionMs)) {
+    const act = (action: () => void, pauseMs = doubleActionMs) => {
+        if (!isShaky('action', pauseMs)) {
             action();
         }
     };
@@ -139,6 +150,14 @@ export const LiveField = (props: LiveFieldProps) => {
     // Whoever recorded one goal knows how
     const isKnown = isNotEmptyArray(phone.done);
     const last = lastDone(phone, field);
+    const previousScore =
+        board.teams.length === 2 && last?.kind === 'end' ? recordOf(board, phone.pending).byId.get(last.matchId)?.score : null;
+    const onClock = () => {
+        timeSignal.prepareSignal();
+        telegramBridge.feel('light');
+        change(toggleClock(field));
+        setPanel(shown => (shown.kind === 'idle' ? { kind: 'idle', recorded: null } : shown));
+    };
     const isUrgent = clock.isOver || view.isGoalLimit;
     const isChoosing = panel.kind === 'leaves' || panel.kind === 'pairs';
     // A match began with the wrong teams
@@ -146,20 +165,7 @@ export const LiveField = (props: LiveFieldProps) => {
 
     return (
         <>
-            <Pitch
-                board={board}
-                view={view}
-                clock={clock}
-                words={words}
-                isKnown={isKnown}
-                onGoal={goal}
-                onClock={() => {
-                    timeSignal.prepareSignal();
-                    telegramBridge.feel('light');
-                    change(toggleClock(field));
-                    setPanel(shown => (shown.kind === 'idle' ? { kind: 'idle', recorded: null } : shown));
-                }}
-            >
+            <Pitch board={board} view={view} clock={clock} words={words} isKnown={isKnown} onGoal={goal} onClock={onClock}>
                 <FieldPanel
                     panel={panel}
                     board={board}
@@ -185,6 +191,7 @@ export const LiveField = (props: LiveFieldProps) => {
                 board={board}
                 view={view}
                 last={last}
+                previousScore={previousScore}
                 nextPair={nextPair}
                 isUrgent={isUrgent}
                 isChoosing={isChoosing}
@@ -192,7 +199,7 @@ export const LiveField = (props: LiveFieldProps) => {
                 words={words}
                 onUndo={() => act(undo)}
                 onChange={() => act(() => setPanel({ kind: 'pairs' }))}
-                onGoOn={() => act(goOn)}
+                onGoOn={() => (isDefined(view.final) ? act(onClock, restartMs) : act(goOn))}
             />
         </>
     );
