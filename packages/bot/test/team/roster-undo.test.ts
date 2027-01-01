@@ -2,8 +2,18 @@ import { layer, expect } from '@effect/vitest';
 import { SessionStatusEnum, SignupStatusEnum, SignupRoleEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { SeatService, SignupService } from '@rondo/core';
-import { DbService, attendance, session, signup, team, lineupEntry, EntryResolutionEnum } from '@rondo/db';
-import { recordTelegram } from '@rondo/telegram/testing';
+import {
+    DbService,
+    attendance,
+    session,
+    signup,
+    team,
+    lineupEntry,
+    EntryResolutionEnum,
+    lineupDelivery,
+    LineupDeliveryStatusEnum
+} from '@rondo/db';
+import { recordTelegram, interruptSend } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 
 import { teamsCallback } from '../../src/@generic/util/teams-callback.util.ts';
@@ -68,6 +78,41 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guarded ro
             expect(admin.labels().flat()).not.toContain('↩️ Скасувати');
             expect((yield* seats.roster(sessionId)).find(seat => seat.isGuest)?.status).toBe(SignupStatusEnum.IN);
             expect((yield* draftTeams(sessionId)).row.publishedAt).toBeNull();
+        })
+    );
+
+    it.effect('protects guest undo during a claimed group send and after interruption', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { sessionId } = yield* teamsGame('interrupted-undo', { groupChatId: -3934, adminId: 3934, players: 9 });
+            const admin = conversation(recorder, 3934);
+            yield* openEditor(admin);
+            yield* admin.tap('Bohdan');
+            yield* admin.tap('➕ Bohdan +1');
+            const old = admin.screen();
+            yield* interruptSend(admin.tap('✅ Надіслати'), 'sendMessage');
+            const { row } = yield* draftTeams(sessionId);
+            expect(row.publishedAt).toBeNull();
+            expect(row.state.history).toHaveLength(0);
+            expect(yield* db.select().from(lineupDelivery).where(eq(lineupDelivery.sessionId, sessionId))).toMatchObject([
+                { status: LineupDeliveryStatusEnum.UNCERTAIN }
+            ]);
+            yield* admin.tapOn(old, '↩️ Скасувати');
+            expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Bohdan +1');
+            yield* admin.tap('Andriy');
+            yield* admin.tap('➕ Andriy +1');
+            expect(admin.labels().flat()).not.toContain('↩️ Скасувати');
+            const next = yield* draftTeams(sessionId);
+            expect(next.row.state.history[0]?.roster?._tag).toBe('guest');
+            yield* db
+                .update(lineupDelivery)
+                .set({ status: LineupDeliveryStatusEnum.CLAIMED })
+                .where(eq(lineupDelivery.sessionId, sessionId));
+            const base = { sessionId, version: next.row.version, page: 0 };
+            yield* admin.press(teamsCallback.build(base, 'e'));
+            expect(admin.labels().flat()).not.toContain('↩️ Скасувати');
+            yield* admin.press(teamsCallback.build(base, 'u'));
+            expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Andriy +1');
         })
     );
 

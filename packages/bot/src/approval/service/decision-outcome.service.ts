@@ -183,16 +183,14 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
             const { communityId, tgUserId, now } = user;
             const create = proposalService
                 .propose({ communityId, tgUserId, action, summary, now })
-                .pipe(Effect.map(actionId => ({ actionId, reused: false })));
-            const { actionId, reused } = yield* action._tag === 'publish_teams'
+                .pipe(Effect.map(actionId => ({ actionId, approverTgUserId: null })));
+            const { actionId, approverTgUserId } = yield* action._tag === 'publish_teams'
                 ? db.withCommunityLock(
                       { id: communityId },
-                      openOffer(action, action.sessionId, tgUserId).pipe(
-                          Effect.flatMap(id => (isDefined(id) ? Effect.succeed({ actionId: id, reused: true }) : create))
-                      )
+                      openOffer(action, action.sessionId, tgUserId).pipe(Effect.filterOrElse(isDefined, () => create))
                   )
                 : create;
-            if (reused) {
+            if (isDefined(approverTgUserId)) {
                 return { _tag: 'asked', ...waitingFor(user.locale, actionId, context.approver ?? '') } as const;
             }
             const outcome = yield* decisionService.decide({

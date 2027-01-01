@@ -119,7 +119,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
             const now = yield* DateTime.nowAsDate;
             const identity = action._tag === 'publish_teams' ? { version: action.version, fingerprint: action.fingerprint } : {};
             const [offer] = yield* db
-                .select({ id: pendingAction.id })
+                .select({ actionId: pendingAction.id, approverTgUserId: pendingAction.approverTgUserId })
                 .from(pendingAction)
                 .where(
                     and(
@@ -131,7 +131,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                     )
                 );
 
-            return offer?.id;
+            return offer;
         });
 
         // The gate kept the poll of a game open: the approver gets one button that closes it, and nothing more is written
@@ -170,7 +170,9 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
 
                 const actionId = yield* db.withCommunityLock(
                     { id: communityId },
-                    openOffer(action, sessionId, tgUserId).pipe(Effect.flatMap(id => (isDefined(id) ? Effect.succeed(null) : propose)))
+                    openOffer(action, sessionId, tgUserId).pipe(
+                        Effect.flatMap(offer => (isDefined(offer) ? Effect.succeed(null) : propose))
+                    )
                 );
 
                 if (!isDefined(actionId)) {

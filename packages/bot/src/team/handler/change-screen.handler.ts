@@ -76,6 +76,9 @@ export const changeScreen = Effect.fn('Bot.teamsChange')(function* (
     const { applyChange } = yield* TeamRosterService;
     const { loadOverview } = yield* TeamPublishService;
 
+    if (tap.op === 'u' && view.plan.isRosterProtected && isDefined(view.row.state.history[0]?.roster)) {
+        return null;
+    }
     const mover = playersOf(view.row.state)[Number(tap.args[0])];
     const guests = isDefined(mover) ? hostGuestsInTeam(view.row.state, view.inputs, mover).length : 0;
 

@@ -1,5 +1,9 @@
 import { layer, expect } from '@effect/vitest';
+import { LocaleEnum } from '@rondo/contracts';
+import { CommunityService, TeamService, ProposalService } from '@rondo/core';
+import { DbService, pendingAction } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
+import { eq } from 'drizzle-orm';
 
 import { recorded } from '../@generic/constant/recorded.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
@@ -7,9 +11,43 @@ import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
+import { openOverview } from '../@generic/util/open-overview.util.ts';
+import { teamsGame } from '../@generic/util/teams-game.util.ts';
 import { walkManual } from '../@generic/util/walk-manual.util.ts';
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('two admins after the council', it => {
+    it.effect('resumes the same team proposal if the previous tap stopped before assigning the approver', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const teams = yield* TeamService;
+            const communities = yield* CommunityService;
+            const proposals = yield* ProposalService;
+            const { communityId, sessionId } = yield* teamsGame('resume-teams', { groupChatId: -42_531, adminId: 42_531, players: 10 });
+            yield* seasonFixture.grantOrganizer(communityId, 42_532);
+            const helper = conversation(recorder, 42_532);
+            yield* openOverview(helper);
+            const action = yield* teams.propose({
+                communityId,
+                sessionId,
+                teams: null,
+                teamCount: null,
+                actorPersonId: null,
+                locale: LocaleEnum.UK,
+                privateChatId: 42_532,
+                fallback: yield* communities.mainGroupOf(communityId)
+            });
+            const id = yield* proposals.propose({ communityId, tgUserId: 42_532n, action, summary: 'Teams' });
+            yield* helper.tap('✅ Надіслати в «Games»');
+            expect(yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId))).toMatchObject([
+                { id, approverTgUserId: 42_531n }
+            ]);
+            const approver = conversation(recorder, 42_531);
+            expect(approver.screen().text).toContain('👥 Опублікувати склади');
+            yield* approver.tap('✅ Надіслати в «Games»');
+            expect(recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === -42_531)).toHaveLength(1);
+        })
+    );
+
     it.effect('shows the game the other admin already posted instead of creating a second one', () =>
         recordTelegram(function* ({ recorder }) {
             const { communityId } = yield* seasonFixture.seedSeason('r3-two-admins', { groupChatId: -23_001, adminId: 2301 });

@@ -189,6 +189,11 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                 deliveries,
                 diff,
                 isUpdate,
+                isRosterProtected: stored.some(
+                    entry =>
+                        entry.chatId < 0n &&
+                        (entry.status === LineupDeliveryStatusEnum.CLAIMED || entry.status === LineupDeliveryStatusEnum.UNCERTAIN)
+                ),
                 clearsResult,
                 fingerprint: fingerprintOf(deliveries, clearsResult)
             } satisfies LineupPlanInterface;

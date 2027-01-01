@@ -30,7 +30,8 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
         ) {
             const changed = yield* db
                 .update(gamePost)
-                .set({ shown: null })
+                // A vote invalidates the displayed list, but must not renew a dead worker's claim
+                .set({ shown: null, updatedAt: sql`${gamePost.updatedAt}` })
                 .where(
                     and(
                         or(

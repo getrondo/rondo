@@ -179,7 +179,9 @@ export const editorScreen = (user: MenuUserInterface, view: EditorViewInterface)
     const seat = view.roster.find(entry => entry.personId === last?.personId);
     const canUndo =
         isNotEmptyArray(state.history) &&
-        (!isDefined(last) || last._tag === 'attendance' || (!isClosed(view.inputs.game.status) && seat?.version === last.version));
+        (!isDefined(last) ||
+            (!view.plan.isRosterProtected &&
+                (last._tag === 'attendance' || (!isClosed(view.inputs.game.status) && seat?.version === last.version))));
     const undo = button('undoLast', 'u');
     const limit = view.inputs.game.capacityMax;
     const full = isDefined(limit) && view.inputs.members.filter(member => !member.isGk).length >= limit;

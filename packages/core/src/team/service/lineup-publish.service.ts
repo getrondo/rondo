@@ -155,6 +155,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
             const delivered: DeliveryOutcomeInterface[] = [];
 
             for (const claim of claims) {
+                const protect = claim.delivery.chatId < 0n ? teamDraftService.protectRoster(input.sessionId) : Effect.void;
                 const outcome = yield* lineupDeliveryService
                     .deliver({
                         ...input,
@@ -164,11 +165,18 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
                     })
                     .pipe(
                         Effect.onInterrupt(() =>
-                            lineupRepository.interrupt(input.sessionId, claims.slice(delivered.length)).pipe(Effect.orDie)
+                            db
+                                .withCommunityLock(
+                                    { id: input.communityId },
+                                    protect.pipe(
+                                        Effect.andThen(lineupRepository.interrupt(input.sessionId, claims.slice(delivered.length)))
+                                    )
+                                )
+                                .pipe(Effect.orDie)
                         )
                     );
                 if (outcome.status === LineupDeliveryStatusEnum.UNCERTAIN && outcome.chatId < 0n) {
-                    yield* db.withCommunityLock({ id: input.communityId }, teamDraftService.protectRoster(input.sessionId));
+                    yield* db.withCommunityLock({ id: input.communityId }, protect);
                 }
                 delivered.push(outcome);
             }
