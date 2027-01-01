@@ -4,6 +4,7 @@ import { CommunityService, TeamService, ProposalService } from '@rondo/core';
 import { DbService, pendingAction } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
 
 import { recorded } from '../@generic/constant/recorded.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
@@ -45,6 +46,24 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('two admins
             expect(approver.screen().text).toContain('👥 Опублікувати склади');
             yield* approver.tap('✅ Надіслати в «Games»');
             expect(recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === -42_531)).toHaveLength(1);
+        })
+    );
+
+    it.effect('asks once and never claims a failure when a deputy taps twice at the same moment', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { communityId } = yield* teamsGame('double-teams', { groupChatId: -42_541, adminId: 42_541, players: 10 });
+            yield* seasonFixture.grantOrganizer(communityId, 42_542);
+            const helper = conversation(recorder, 42_542);
+            yield* openOverview(helper);
+            const overview = helper.screen();
+            const send = () => helper.tapOn(overview, '✅ Надіслати в «Games»');
+            yield* Effect.all([send(), send()], { concurrency: 'unbounded' });
+
+            expect(yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId))).toHaveLength(1);
+            expect(recorder.calls.filter(call => call.method === 'sendMessage' && call.payload.chat_id === 42_541)).toHaveLength(1);
+            expect(helper.screen().text).toContain('Чекаємо на');
+            expect(JSON.stringify(helper.screen())).toContain('Відкликати');
         })
     );
 

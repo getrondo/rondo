@@ -176,7 +176,11 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
                         )
                     );
                 if (outcome.status === LineupDeliveryStatusEnum.UNCERTAIN && outcome.chatId < 0n) {
-                    yield* db.withCommunityLock({ id: input.communityId }, protect);
+                    // The uncertain delivery itself already blocks an undo, so a busy lock must not stop the other groups
+                    yield* db.withCommunityLock({ id: input.communityId }, protect).pipe(
+                        Effect.tapError(() => Effect.logWarning('roster_protection_failed', { sessionId: input.sessionId })),
+                        Effect.ignore
+                    );
                 }
                 delivered.push(outcome);
             }

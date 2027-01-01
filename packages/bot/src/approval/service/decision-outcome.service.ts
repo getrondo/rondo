@@ -201,6 +201,11 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                 now: user.now
             });
 
+            // A double tap can meet its first tap between the request and its approver
+            if (outcome._tag === 'missing' && action._tag === 'publish_teams' && isNotEmptyString(context.approver)) {
+                return { _tag: 'asked', ...waitingFor(user.locale, actionId, context.approver) } as const;
+            }
+
             if (outcome._tag === 'awaiting') {
                 return { _tag: 'asked', ...(yield* askApprover(outcome.request, user.locale)) } as const;
             }
