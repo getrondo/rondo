@@ -1,5 +1,5 @@
 import { layer, expect } from '@effect/vitest';
-import { ProposalService, PollClosureService } from '@rondo/core';
+import { ProposalService, PollClosureService, TelegramAccountService } from '@rondo/core';
 import { seedGame, linkGroup } from '@rondo/core/testing';
 import { DbService, telegramChat, session, telegramPoll, pendingAction, community, messageRef } from '@rondo/db';
 import { recordingTest, makeRecorder, interruptSend, refusal } from '@rondo/telegram/testing';
@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { ApprovalService } from '../../src/approval/service/approval.service.ts';
+import { DecisionOutcomeService } from '../../src/approval/service/decision-outcome.service.ts';
 import { runMaintenance } from '../../src/update/task/run-maintenance.task.ts';
 import { recorded } from '../@generic/constant/recorded.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
@@ -54,7 +55,20 @@ const record = recordingTest(() => {
         return { communityId, approver, helper, sessionId: game?.id ?? '' };
     });
 
-    return { recorder, methodsTo, posted };
+    const outdated = Effect.fn('test.outdated')(function* (slug: string, chatId: number) {
+        const proposalService = yield* ProposalService;
+        const { communityId, sessionId } = yield* seedGame(slug);
+        yield* linkGroup(communityId, { chatId });
+        const preview = { html: 'old', targets: [{ chatId: String(chatId), topicId: null }] };
+        const action = { _tag: 'update_session', sessionId, localTime: '20:00', notify: true, preview } as const;
+        const actionId = yield* proposalService.propose({ communityId, tgUserId: 77n, action, summary: 'change' });
+        const helper = conversation(recorder, adminNumbered(77));
+        const approver = conversation(recorder, adminNumbered(42));
+        yield* helper.press(`act:${actionId}:y`);
+        return { helper, approver, actionId };
+    });
+
+    return { recorder, methodsTo, posted, outdated };
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and notice approvals', it => {
@@ -82,22 +96,50 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('poll and n
 
             const preview = yield* interrupt('forwardMessage');
             expect(preview).toMatchObject({ status: 'failed', result: { failure: { code: 'unexpected' } } });
+            const retry = `act:${preview?.id}:y`;
+            const stranger = conversation(recorder, adminNumbered(88));
+            const before = recorder.calls.length;
+            yield* stranger.press(retry);
+            expect(recorder.calls.slice(before).map(call => call.method)).toEqual(['answerCallbackQuery']);
+
+            for (const [locale, reason] of [
+                ['uk', 'Не вдалося передати запит організатору. У групу нічого не надіслано.'],
+                ['ru', 'Не удалось передать запрос организатору. В группу ничего не отправлено.']
+            ] as const) {
+                const requester = conversation(recorder, adminNumbered(77, locale));
+                const start = recorder.calls.length;
+                yield* requester.press(retry);
+                expect(recorder.calls.slice(start).map(call => call.method)).toEqual(['answerCallbackQuery', 'editMessageText']);
+                expect(requester.screen().text).toContain(reason);
+                expect(requester.screen().buttons).toEqual([]);
+            }
+
             const buttons = yield* interrupt('sendMessage');
             expect(buttons).toMatchObject({ status: 'proposed', approverTgUserId: 42n, result: null });
         })
     );
 
-    it.effect('shows a failure when the refreshed approval button could not be delivered', () =>
-        record(function* ({ recorder }) {
-            const proposalService = yield* ProposalService;
+    it.effect('reports an interrupted refresh on the original withdraw button', () =>
+        record(function* ({ outdated }) {
+            const { helper, approver, actionId } = yield* outdated('interrupted-refresh', -2304);
+            const approval = yield* ApprovalService.make.pipe(
+                Effect.updateService(TelegramAccountService, accounts => ({ ...accounts, namesOf: () => Effect.interrupt }))
+            );
+            const decisions = yield* DecisionOutcomeService.make.pipe(Effect.provideService(ApprovalService, approval));
+            const refresh = yield* approver
+                .press(`act:${actionId}:y`)
+                .pipe(Effect.provideService(DecisionOutcomeService, decisions), Effect.exit);
+            expect(refresh._tag).toBe('Failure');
+            yield* helper.tap('Відкликати запит');
 
-            const { communityId, sessionId } = yield* seedGame('approval-refresh');
-            yield* linkGroup(communityId, { chatId: -2303 });
-            const preview = { html: 'old', targets: [{ chatId: '-2303', topicId: null }] };
-            const action = { _tag: 'update_session', sessionId, localTime: '20:00', notify: true, preview } as const;
-            const actionId = yield* proposalService.propose({ communityId, tgUserId: 77n, action, summary: 'change' });
-            const approver = conversation(recorder, adminNumbered(42));
-            yield* conversation(recorder, player).press(`act:${actionId}:y`);
+            expect(helper.screen().text).toContain('Не вдалося передати запит організатору. У групу нічого не надіслано.');
+            expect(helper.screen().buttons).toEqual([]);
+        })
+    );
+
+    it.effect('shows a failure when the refreshed approval button could not be delivered', () =>
+        record(function* ({ recorder, outdated }) {
+            const { approver, actionId } = yield* outdated('approval-refresh', -2303);
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
             yield* approver.press(`act:${actionId}:y`).pipe(Effect.ensuring(Effect.sync(() => recorder.failures.delete('sendMessage'))));
 

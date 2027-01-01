@@ -1,11 +1,9 @@
-import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { isNotEmptyArray } from '@rnw-community/shared';
 import { AwaitingEnum, type DraftSchema } from '@rondo/contracts';
 import {
     TelegramAccountService,
-    type DraftRowInterface,
     LineupPlanService,
     CommunityService,
-    TeamInputService,
     TeamDraftService,
     TeamScheduleService,
     SeatService,
@@ -28,12 +26,14 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 
+type Loaded = Pick<EditorViewInterface, 'row' | 'inputs'>;
+type ViewOptions = Partial<Pick<EditorViewInterface, 'page' | 'notes' | 'after'>>;
+
 export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/bot/TeamViewService', {
     make: Effect.gen(function* () {
         const telegramAccountService = yield* TelegramAccountService;
         const lineupPlanService = yield* LineupPlanService;
         const communityService = yield* CommunityService;
-        const teamInputService = yield* TeamInputService;
         const teamDraftService = yield* TeamDraftService;
         const teamScheduleService = yield* TeamScheduleService;
         const seatService = yield* SeatService;
@@ -44,7 +44,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
 
         const planOf = Effect.fn('TeamViewService.planOf')(function* (
             user: MenuUserInterface,
-            loaded: { readonly row: DraftRowInterface; readonly inputs: EditorViewInterface['inputs'] },
+            loaded: Loaded,
             retryToken: string | null = null
         ) {
             return yield* lineupPlanService.plan({
@@ -58,33 +58,21 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             });
         });
 
-        const loadView = Effect.fn('TeamViewService.loadView')(function* (
-            user: MenuUserInterface,
-            sessionId: string,
-            options: {
-                readonly page?: number;
-                readonly notes?: readonly string[];
-                readonly after?: EditorViewInterface['after'];
-                readonly row?: DraftRowInterface;
-                readonly offerLevels?: boolean;
-                readonly place?: boolean;
-            } = {}
-        ) {
-            const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
-            const loaded = isDefined(options.row)
-                ? { row: options.row, inputs: yield* teamInputService.load(user.communityId, sessionId) }
-                : yield* teamDraftService.open(user.communityId, sessionId, actor);
-            const placed =
-                options.place === true && isNotEmptyArray(loaded.row.state.pending)
-                    ? yield* teamDraftService.change(
-                          { sessionId, version: loaded.row.version, key: `place:${loaded.row.version}`, actorPersonId: actor },
-                          state => Effect.succeed(rebalanced(loaded.inputs, state))
-                      )
-                    : null;
-            const opened = { row: placed?.row ?? loaded.row, inputs: loaded.inputs };
+        const viewOf = Effect.fn('TeamViewService.viewOf')(function* (user: MenuUserInterface, loaded: Loaded, options: ViewOptions) {
+            const { sessionId } = loaded.row;
+            const roster = yield* seatService.roster(sessionId);
+            // Poll votes can change seats without changing the draft version. Posted squads also include unsigned players.
+            const seated = roster.filter(entry => entry.status === 'in');
+            const { seats } = loaded.inputs;
+            const changed = seated.length !== seats.size || seated.some(entry => seats.get(entry.personId) !== entry.role);
+            let opened = loaded;
+            if (changed) {
+                const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
+                opened = yield* teamDraftService.open(user.communityId, sessionId, actor);
+            }
+
             const plan = yield* planOf(user, opened);
             const pages = Math.max(1, Math.ceil(opened.row.state.teams.length / 2));
-            const roster = yield* seatService.roster(sessionId);
             const names = yield* personService.namesOf([...opened.row.state.joined, ...opened.row.state.left]);
 
             return {
@@ -98,9 +86,30 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
                 page: Math.min(options.page ?? 0, pages - 1),
                 notes: options.notes ?? [],
                 after: options.after ?? null,
-                offerLevels:
-                    options.offerLevels === true && (yield* teamScheduleService.claimLevelsOffer(user.communityId, actor, user.now))
+                offerLevels: false
             } satisfies EditorViewInterface;
+        });
+
+        const loadView = Effect.fn('TeamViewService.loadView')(function* (
+            user: MenuUserInterface,
+            sessionId: string,
+            options: ViewOptions & { readonly place?: boolean; readonly offerLevels?: boolean } = {}
+        ) {
+            const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
+            const loaded = yield* teamDraftService.open(user.communityId, sessionId, actor);
+            const placed =
+                options.place === true && isNotEmptyArray(loaded.row.state.pending)
+                    ? yield* teamDraftService.change(
+                          { sessionId, version: loaded.row.version, key: `place:${loaded.row.version}`, actorPersonId: actor },
+                          state => Effect.succeed(rebalanced(loaded.inputs, state))
+                      )
+                    : null;
+            const opened = { row: placed?.row ?? loaded.row, inputs: loaded.inputs };
+            const view = yield* viewOf(user, opened, options);
+
+            return options.offerLevels === true
+                ? { ...view, offerLevels: yield* teamScheduleService.claimLevelsOffer(user.communityId, actor, user.now) }
+                : view;
         });
 
         const showTeams = Effect.fn('TeamViewService.showTeams')(function* (
@@ -151,7 +160,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             yield* showTeams(user, messageId, { sessionId, screen: editorScreen(user, view) });
         });
 
-        return { planOf, loadView, showTeams, showEditor };
+        return { planOf, viewOf, loadView, showTeams, showEditor };
     })
 }) {
     static readonly layer = Layer.effect(TeamViewService, TeamViewService.make);

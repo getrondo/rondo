@@ -68,7 +68,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
                     tier: isDefined(seed) ? tierOfLevel(seed) : null
                 };
             });
-            return { members, strengthOf, hasLevels };
+            return { members, seats: new Map(rows.map(row => [row.personId, row.role])), strengthOf, hasLevels };
         });
 
         const historyRows = Effect.fn('TeamInputService.historyRows')(function* (communityId: string, before: string) {
@@ -100,7 +100,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
             const game = yield* sessionService.require(communityId, sessionId);
             const [activity] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, sessionId));
             const activityId = activity?.activityId ?? '';
-            const { members, strengthOf, hasLevels } = yield* membersOf(sessionId, activityId);
+            const { members, seats, strengthOf, hasLevels } = yield* membersOf(sessionId, activityId);
             const ids = members.map(member => member.personId);
             const among = new Set(ids);
             const profiles = isNotEmptyArray(ids)
@@ -146,6 +146,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
             return {
                 game,
                 members,
+                seats,
                 players,
                 habits,
                 recent,

@@ -199,7 +199,7 @@ The four commands in `script/` compose the layers. No other workspace imports th
 
 The `update` root composes `BotLayer`. The web runtime supplies core and the database, and each write resolves the current Telegram client. `UpdateLeaseService` tracks sends inside the claimed update. The router returns deferred work to the webhook caller after settling the lease.
 
-`handleGameInput` hands the decoded teams draft and revision to `update`, which calls `TeamEntryService`. The update handlers route menu taps, commands and typed input. Team handlers route editor taps and results.
+`handleGameInput` hands the decoded teams draft and revision to `update`, which calls `TeamEntryService`. A consumed guest input keeps the incoming private message id in the dialog row until another screen replaces it. A retry of that message reopens the editor. The update handlers route menu taps, commands and typed input. Team handlers route editor taps and results.
 
 `DialogService.write` checks the expected revision when one is supplied and saves unconditionally with `null`. `GameDraftService` prepares the draft and poll preview for `newGameScreen`. `GameActionService.confirmTap` reads the confirmation. `ReceiptService` saves completed revisions and `replyStale` shows the receipt or the stale screen when needed.
 

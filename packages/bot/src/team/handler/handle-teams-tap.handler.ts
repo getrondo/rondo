@@ -35,8 +35,6 @@ const isDirectRemoval = (user: MenuUserInterface, view: EditorViewInterface, tap
 };
 
 const routedTap = Effect.fn('Bot.teamsRoutedTap')(function* (user: MenuUserInterface, tap: TeamsTapInterface, messageId: number) {
-    const { showTeams } = yield* TeamViewService;
-
     const { publishAndShow } = yield* TeamPublishService;
 
     if (tap.op === 'W') {
@@ -51,15 +49,6 @@ const routedTap = Effect.fn('Bot.teamsRoutedTap')(function* (user: MenuUserInter
 
     if (tap.op === 'X') {
         yield* publishAndShow(user, tap, messageId);
-
-        return Option.none<string>();
-    }
-
-    const asked =
-        (tap.op === 'J' && tap.args.length === 1) || (tap.op === 'P' && tap.args.length === 2) ? yield* fullScreen(user, tap) : null;
-
-    if (isDefined(asked)) {
-        yield* showTeams(user, messageId, { sessionId: tap.sessionId, screen: asked });
 
         return Option.none<string>();
     }
@@ -85,10 +74,19 @@ const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUserInterface, t
     }
 
     const view = yield* loadView(user, tap.sessionId, { page: tap.page, offerLevels: tap.op === 'O', place: tap.op === 'O' });
+    const asked =
+        (tap.op === 'J' && tap.args.length === 1) || (tap.op === 'P' && tap.args.length === 2) ? yield* fullScreen(user, view, tap) : null;
+
+    if (isDefined(asked)) {
+        yield* showTeams(user, messageId, { sessionId: tap.sessionId, screen: asked });
+
+        return Option.none<string>();
+    }
+
     const direct = isDirectRemoval(user, view, tap) ? { ...tap, op: 'R', args: [tap.args[0] ?? '', '0'] } : tap;
 
     if (changingOps.has(direct.op)) {
-        const changed = yield* changeScreen(user, direct);
+        const changed = yield* changeScreen(user, view, direct);
         yield* showTeams(user, messageId, { sessionId: tap.sessionId, screen: changed.screen });
 
         return Option.fromNullishOr(changed.toast);

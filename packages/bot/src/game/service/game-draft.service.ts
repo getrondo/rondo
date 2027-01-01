@@ -37,7 +37,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
         const sessionService = yield* SessionService;
 
         const { showScreen, clearKeyboard } = yield* PrivateChatService;
-        const { loadNewGameData } = yield* GameCreationService;
+        const { loadNewGameData, draftFromAction } = yield* GameCreationService;
 
         const pollOf = Effect.fn('GameDraftService.pollOf')(function* (user: MenuUserInterface, draft: typeof DraftSchema.cases.new.Type) {
             if (isDefined(draft.sessionId)) {
@@ -127,6 +127,15 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             yield* presentNewGame({ user, draft: startDraft(data), data, at: { messageId, expected: null } });
         });
 
+        // The approver edits the request as their own new game
+        const openNewGameFrom = Effect.fn('GameDraftService.openNewGameFrom')(function* (
+            user: MenuUserInterface,
+            action: typeof ActionSchema.cases.create_session.Type
+        ) {
+            const { draft, data } = yield* draftFromAction(user, action);
+            yield* presentNewGame({ user, draft, data, at: { messageId: null, expected: null } });
+        });
+
         const clearOld = (user: MenuUserInterface, messageId: number | null) =>
             isDefined(messageId) ? clearKeyboard(user.chatId, messageId) : Effect.void;
 
@@ -153,16 +162,6 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             return yield* presentNewGame({ user, draft: draft.value, data, at: { messageId, expected: live.value.revision } });
         });
 
-        // The approver changes what another admin prepared, as their own new game
-        const openNewGameFrom = Effect.fn('GameDraftService.openNewGameFrom')(function* (
-            user: MenuUserInterface,
-            action: typeof ActionSchema.cases.create_session.Type
-        ) {
-            const data = yield* loadNewGameData(user);
-            const draft = startDraft(data, action);
-            yield* presentNewGame({ user, draft, data, at: { messageId: null, expected: null } });
-        });
-
         const reopenNewGame = Effect.fn('GameDraftService.reopenNewGame')(function* (user: MenuUserInterface) {
             const state = yield* dialogService.load(user.tgUserId, user.now);
             const draft = state.pipe(Option.flatMap(row => decodeNewDraft(row.draft)));
@@ -175,7 +174,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             }
         });
 
-        return { presentNewGame, openNewGame, clearOld, liveDraftElsewhere, continueNewGame, openNewGameFrom, reopenNewGame };
+        return { presentNewGame, openNewGame, openNewGameFrom, clearOld, liveDraftElsewhere, continueNewGame, reopenNewGame };
     })
 }) {
     static readonly layer = Layer.effect(GameDraftService, GameDraftService.make);

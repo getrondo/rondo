@@ -82,9 +82,9 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const input = { tgUserId: 2n, communityId, messageId: 1, awaiting: AwaitingEnum.GROUP_TOPIC, draft: { chatId: 3 }, now };
             const saved = yield* dialogService.write(input, null).pipe(Effect.flatMap(Effect.fromOption));
             const expired = yield* dialogService.takeAwaiting(2n, saved.revision, later);
-            const stale = yield* dialogService.consume(2n, saved.revision + 1, now);
+            const stale = yield* dialogService.consume(input, saved.revision + 1);
             const [won, lost] = yield* Effect.all(
-                [dialogService.consume(2n, saved.revision, now), dialogService.consume(2n, saved.revision, now)],
+                [dialogService.consume(input, saved.revision), dialogService.consume(input, saved.revision)],
                 {
                     concurrency: 2
                 }
@@ -113,7 +113,7 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const first = yield* save(10, 1);
             yield* dialogService.clear(3n);
             const second = yield* save(11, 2);
-            yield* dialogService.consume(3n, second.revision, now);
+            yield* dialogService.consume(input, second.revision);
             const third = yield* save(12, 3);
             const stale = yield* dialogService.write({ ...input, messageId: 12, draft: { chatId: 5 } }, second.revision);
             yield* dialogService.moveMessage(3n, 99, second.revision);
