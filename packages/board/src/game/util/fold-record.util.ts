@@ -2,6 +2,7 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 
 import { activeMatches } from './active-matches.util.ts';
 import { claimOf } from './claim-of.util.ts';
+import { distinctMatches } from './distinct-matches.util.ts';
 import { leaderOf } from './leader-of.util.ts';
 import { standingsOf } from './standings-of.util.ts';
 import { tableDecides } from './table-decides.util.ts';
@@ -11,6 +12,7 @@ import type { GameRecordInterface } from '../interface/game-record.interface.ts'
 import type { RecordedGoalInterface } from '../interface/recorded-goal.interface.ts';
 import type { WaitingInterface } from '../interface/waiting.interface.ts';
 import type { EntryType } from '../type/entry.type.ts';
+import type { GameRulesType } from '../type/game-rules.type.ts';
 import type { PairType } from '../type/pair.type.ts';
 import type { RecordedMatchType } from '../type/recorded-match.type.ts';
 import type { MatchIdType, EntryIdType, PersonIdType, EntryBodySchema } from '@rondo/contracts';
@@ -20,10 +22,8 @@ type TargetId = typeof EntryBodySchema.cases.remove.fields.targetId.Type;
 // The wire format lets a removal name either a goal or a match
 const targetOf = <Value>(rows: ReadonlyMap<TargetId, Value>, id: TargetId) => rows.get(id);
 
-interface Said {
-    readonly by: PersonIdType;
+interface Said extends EntryType {
     readonly value: string;
-    readonly body: typeof EntryBodySchema.Type;
 }
 
 interface Fold {
@@ -34,7 +34,11 @@ interface Fold {
     readonly declined: Set<TargetId>;
     // Goals the board knew of a player when somebody said the total
     readonly liveThen: Map<PersonIdType, number>;
-    readonly goals: Map<EntryIdType, Pick<RecordedGoalInterface, 'by' | 'side'> & { readonly matchId: MatchIdType }>;
+    readonly goals: Map<
+        EntryIdType,
+        Pick<RecordedGoalInterface, 'by' | 'side'> & { readonly matchId: MatchIdType; readonly time: number | undefined }
+    >;
+    readonly finishes: Map<MatchIdType, EntryType>;
     readonly matches: Map<MatchIdType, Pick<RecordedMatchType, 'by' | 'teams' | 'field'>>;
     waiting: (WaitingInterface & { readonly key: string; readonly value: string })[];
 }
@@ -153,6 +157,7 @@ const settle = (fold: Fold, key: string, said: Said) => {
     // On parallel pitches, the waiting team goes to the first match to finish, regardless of who scored first
     if ((said.body.kind === 'score' || said.body.kind === 'outcome') && !fold.owned.has(key)) {
         const { matchId } = said.body;
+        fold.finishes.set(matchId, said);
         const match = fold.matches.get(matchId);
         if (isDefined(match)) {
             fold.matches.delete(matchId);
@@ -212,7 +217,7 @@ const read = (fold: Fold, entry: EntryType) => {
     }
 
     if (body.kind === 'goal') {
-        fold.goals.set(id, { matchId: body.matchId, by, side: body.side });
+        fold.goals.set(id, { matchId: body.matchId, by, side: body.side, time: entry.happenedAt });
         const late = lateScoreOf(fold, entry, id);
 
         if (isDefined(late)) {
@@ -247,7 +252,7 @@ const read = (fold: Fold, entry: EntryType) => {
         // What somebody asked for already counts, so nobody waits for it any more
         fold.waiting = others.filter(waiting => waiting.key !== key || waiting.value !== value);
     } else if (isSame || mayDecide(current, entry) || isDefined(agreed)) {
-        settle(fold, key, { by: agreed?.by ?? by, value, body });
+        settle(fold, key, { ...entry, by: agreed?.by ?? by, value });
 
         const isCounted = body.kind === 'remove' && isDefined(targetOf(fold.goals, body.targetId)) && !fold.declined.has(body.targetId);
         const late = isCounted ? lateScoreOf(fold, entry, body.targetId) : null;
@@ -263,7 +268,7 @@ const read = (fold: Fold, entry: EntryType) => {
 const isStillOpen = (fold: Fold, { body }: WaitingInterface): boolean =>
     isAboutSomething(fold, body) && !('matchId' in body && fold.removed.has(body.matchId));
 
-export const foldRecord = (entries: readonly EntryType[], teams: readonly number[], fieldCount = 2): GameRecordInterface => {
+export const foldRecord = (entries: readonly EntryType[], teams: readonly number[], rules?: GameRulesType): GameRecordInterface => {
     const fold: Fold = {
         teams,
         owned: new Map(),
@@ -272,6 +277,7 @@ export const foldRecord = (entries: readonly EntryType[], teams: readonly number
         liveThen: new Map(),
         goals: new Map(),
         matches: new Map(),
+        finishes: new Map(),
         waiting: []
     };
     const seen = new Set<EntryIdType>();
@@ -283,7 +289,8 @@ export const foldRecord = (entries: readonly EntryType[], teams: readonly number
         }
     }
 
-    const matches = matchesOf(fold);
+    const byId = distinctMatches(matchesOf(fold), fold, rules?.minutes ?? 0);
+    const matches = [...new Set(byId.values())];
     const said = [...fold.owned.values()].flatMap(({ body }) => (body.kind === 'total' ? [body.playerId] : []));
     const scorers = matches.flatMap(({ goals }) => goals.flatMap(({ scorerId }) => (isDefined(scorerId) ? [scorerId] : [])));
     const totals = new Map([...said, ...scorers].map(playerId => [playerId, totalOf(fold, matches, playerId) ?? 0]));
@@ -297,7 +304,8 @@ export const foldRecord = (entries: readonly EntryType[], teams: readonly number
         winner: isDefined(winner) ? Number(winner) : derived,
         totals,
         matches,
-        active: activeMatches(entries, matches, fieldCount),
+        byId,
+        active: activeMatches(entries, byId, rules?.fieldCount ?? 2),
         waiting: fold.waiting
             .filter(entry => (!useTable || entry.body.kind !== 'winner') && isStillOpen(fold, entry))
             .map(({ entryId, by, body }) => ({ entryId, by, body }))

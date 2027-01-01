@@ -8,7 +8,8 @@ import { EntryIdSchema } from '../../record/schema/entry.id-schema.ts';
 import { DrawRuleEnum } from '../../session/enum/draw-rule.enum.ts';
 import { WinRuleEnum } from '../../session/enum/win-rule.enum.ts';
 
-const entry = Schema.Struct({ id: EntryIdSchema, by: PersonIdSchema, isAdmin: Schema.Boolean, body: EntryBodySchema });
+const happenedAt = Schema.optionalKey(Schema.Int);
+const entry = Schema.Struct({ id: EntryIdSchema, by: PersonIdSchema, isAdmin: Schema.Boolean, happenedAt, body: EntryBodySchema });
 
 export const BoardViewSchema = Schema.Struct({
     locale: Schema.optionalKey(Schema.Enum(LocaleEnum)),

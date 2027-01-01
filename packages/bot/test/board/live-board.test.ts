@@ -209,6 +209,26 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
         })
     );
 
+    it.effect.each([true, false])('keeps the next pair after a shared match and retry with supportsOutcomes %s', supports =>
+        recordTelegram(function* ({ recorder }) {
+            const adminId = supports ? 711 : 718;
+            const { sessionId, group, playerNumbered } = yield* postedNight(recorder, `board-${adminId}`, { adminId, teams: 3 });
+            const phone = phoneOf(playerNumbered(0), sessionId, supports);
+            yield* phone.sync();
+            phone.goal(0);
+            phone.end();
+            yield* phone.sync();
+            yield* group.tap(playerNumbered(1), '➕ Матч');
+            yield* group.tapCard(playerNumbered(1), '🟢');
+            phone.goal(1);
+            phone.end();
+            yield* phone.sync(true);
+            yield* phone.sync();
+            expect(phone.record().matches.map(match => match.score?.join(':'))).toEqual(['1:0', '0:1']);
+            expect(phone.view()).toMatchObject({ teams: [3, 2], match: null });
+        })
+    );
+
     it.effect('shares scored and unscored matches without sending a false score to old phones', () =>
         recordTelegram(function* ({ recorder }) {
             const { answerBoard } = yield* BoardService;
