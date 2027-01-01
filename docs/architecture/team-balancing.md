@@ -155,7 +155,7 @@ Only real Telegram can prove that text mentions survive a forward and whether an
 ## Before the game
 
 `/api/cron/teams` runs `runTeamsTick` once an hour at :00, 13–21 UTC on weekdays and 9–21 UTC on weekends
-(`apps/web/vercel.json`). The proposal goes out at the last hourly check that is at least `settings.teams.leadMinutes`
+(`apps/web-app/vercel.json`). The proposal goes out at the last hourly check that is at least `settings.teams.leadMinutes`
 (default 60) before the start, so 60 to 119 minutes before it: a 19:00 game at 18:00, an 18:30 game at 17:00, a 19:30 game
 at 18:00 (the organizer's own median is 104 minutes). The hours cover weekday starts from 14:00 to 22:59 UTC and weekend
 starts from 10:00 to 22:59 UTC, which is where the community's games are (weekday evenings, weekend days); a game outside

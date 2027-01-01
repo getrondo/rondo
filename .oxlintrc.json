@@ -38,7 +38,7 @@
     "settings": {
         "architecture": {
             "rootModules": {
-                "apps/web": "server",
+                "apps/web-app": "server",
                 "packages/assistant": "assistant",
                 "packages/core": "core",
                 "packages/lint": "plugin",
@@ -46,7 +46,7 @@
                 "packages/ingest-telegram": "ingestion"
             },
             "packageDirections": {
-                "@rondo/web": [
+                "@rondo/web-app": [
                     "@rondo/contracts",
                     "@rondo/board",
                     "@rondo/assistant",
@@ -65,7 +65,8 @@
                 "@rondo/telegram": ["@rondo/contracts"],
                 "@rondo/lint": ["@rondo/contracts"]
             },
-            "frameworkDirs": ["apps/web/src/app"],
+            "frameworkDirs": ["apps/web-app/src/app"],
+            "frameworkExports": ["default", "metadata", "viewport", "maxDuration", "GET", "POST"],
             "entryFiles": [
                 "packages/db/src/migration.ts",
                 "packages/db/src/testing.ts",
@@ -97,6 +98,7 @@
                 "hook",
                 "component",
                 "rule",
+                "store",
                 "screen"
             ]
         },
@@ -306,7 +308,7 @@
     },
     "overrides": [
         {
-            "files": ["apps/web/**"],
+            "files": ["apps/web-app/**"],
             "plugins": ["react", "jsx-a11y"],
             "rules": {
                 "react/jsx-filename-extension": [
@@ -373,7 +375,7 @@
             }
         },
         {
-            "files": ["apps/web/**"],
+            "files": ["apps/web-app/**"],
             "plugins": ["nextjs"],
             "rules": {}
         },
@@ -420,7 +422,7 @@
             }
         },
         {
-            "files": ["apps/web/src/app/**", "packages/lint/src/index.ts", "**/*.config.{ts,js,mjs,cjs,mts,cts}"],
+            "files": ["apps/web-app/src/app/**", "packages/lint/src/index.ts", "**/*.config.{ts,js,mjs,cjs,mts,cts}"],
             "rules": {
                 "import/no-default-export": "off"
             }
@@ -979,47 +981,6 @@
             }
         },
         {
-            "files": ["apps/web/src/game/board-store.ts", "apps/web/src/game/field-panel.tsx", "apps/web/src/game/live-field.tsx"],
-            "rules": {
-                "max-lines-per-function": "off"
-            }
-        },
-        {
-            "files": ["apps/web/src/game/field-panel.tsx", "apps/web/src/game/game-board.tsx", "apps/web/src/game/live-field.tsx"],
-            "rules": {
-                "jsx-a11y/prefer-tag-over-role": "off"
-            },
-            "plugins": ["jsx-a11y"]
-        },
-        {
-            "files": ["apps/web/src/game/game-board.tsx"],
-            "rules": {
-                "react/set-state-in-effect": "off"
-            },
-            "plugins": ["react"]
-        },
-        {
-            "files": ["apps/web/src/game/live-field.tsx"],
-            "rules": {
-                "react/purity": "off"
-            },
-            "plugins": ["react"]
-        },
-        {
-            "files": ["apps/web/src/game/game-board.tsx"],
-            "rules": {
-                "react-effect/no-initialize-state": "off"
-            }
-        },
-        {
-            "files": ["apps/web/src/game/use-clock.ts"],
-            "rules": {
-                "react-effect/no-external-store-subscription": "off",
-                "react-effect/no-adjust-state-on-prop-change": "off",
-                "react-effect/no-event-handler": "off"
-            }
-        },
-        {
             "files": ["packages/core/**", "packages/db/**"],
             "rules": {
                 "no-restricted-imports": [
@@ -1053,21 +1014,6 @@
             "files": ["apps/*/src/**", "packages/!(lint)/src/**"],
             "rules": {
                 "no-undefined": "error"
-            }
-        },
-        {
-            "files": ["apps/web/**"],
-            "rules": {
-                "architecture/workspace-name": "off"
-            }
-        },
-        {
-            "files": ["apps/web/**"],
-            "rules": {
-                "architecture/file-layout": "off",
-                "architecture/one-export-per-file": "off",
-                "architecture/export-matches-file-name": "off",
-                "architecture/import-ending": "off"
             }
         }
     ]

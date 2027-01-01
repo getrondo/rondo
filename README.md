@@ -40,7 +40,7 @@ Epics are also tracked as GitHub issues with the `epic` label.
 ## Repository
 
 ```
-apps/web                  Next.js app on Vercel: Telegram webhook and cron routes
+apps/web-app              Next.js app on Vercel: Telegram webhook and cron routes
 packages/bot              Update router: group listener, admin chat, poll answers, confirmations, jobs
 packages/assistant        AI SDK assistant: tools over the domain, proposals instead of writes
 packages/core             Domain: sessions, sign-ups, teams, stats, people, live ingest, actions

@@ -19,7 +19,7 @@ Prefer the simplest solution that satisfies the goal and fits the existing code.
 | Neon: connections, branches, compute cost (connection strings only through `isec`, never `.env`) | `.agents/skills/neon-postgres/SKILL.md` |
 | SQL, indexes, locks, query cost | `.agents/skills/supabase-postgres-best-practices/SKILL.md` |
 | turbo.json, pipelines, caching | `.agents/skills/turborepo/SKILL.md` |
-| any screen in `apps/web`: look, layout, type, motion | `docs/brand/BRAND.md`, then `.agents/skills/frontend-design`, `apple-design`, `emil-design-eng`, `design-taste-frontend` and `hallmark` |
+| any screen in `apps/web-app`: look, layout, type, motion | `docs/brand/BRAND.md`, then `.agents/skills/frontend-design`, `apple-design`, `emil-design-eng`, `design-taste-frontend` and `hallmark` |
 | building or reviewing an animation | `.agents/skills/animate/SKILL.md`, `.agents/skills/review-animations/SKILL.md` |
 | React and interface code review | `.agents/skills/vercel-react-best-practices/SKILL.md`, `.agents/skills/web-design-guidelines/SKILL.md` |
 | migrating leftover Effect v3 code                                                                              | `.agents/skills/effect-v3-to-v4/SKILL.md`        |
@@ -31,15 +31,15 @@ Prefer the simplest solution that satisfies the goal and fits the existing code.
 
 ## Migration
 
-**New files follow this standard now.** Migrate existing code one workspace at a time, beginning with contracts. Keep SQL, stored data, wire values and user behaviour intact. Separate moves with import changes from changes to logic. Keep the existing 140-column, four-space formatting until a dedicated formatting change.
+Keep SQL, stored data, wire values and user behaviour intact. Separate moves with import changes from changes to logic. Keep the existing 140-column, four-space formatting until a dedicated formatting change.
 
-The last two overrides in `.oxlintrc.json` cover old layout and naming by workspace, then old imports by file. Only remove entries. Never extend them, even to cover a new file in an old package. Remove each workspace and its file exceptions when it moves. The [audit](docs/lint-rejected-rules.md) lists the other exceptions to remove. A package-wide exemption makes review responsible for new files in that package.
+All workspaces follow the module layout. Keep the architecture rules enabled everywhere. The [audit](docs/lint-rejected-rules.md) records the remaining tooling exceptions.
 
 ## Workspaces
 
 | Workspace | Responsibility | Allowed Rondo dependencies |
 | --- | --- | --- |
-| `apps/web` | Next.js routes, game board and runtime | contracts, board, assistant, bot, core, db, telegram |
+| `apps/web-app` | Next.js routes, game board and runtime | contracts, board, assistant, bot, core, db, telegram |
 | `packages/assistant` | AI Gateway, prompts and tools | contracts, core, db, telegram |
 | `packages/board` | Game rules, standings and offline phone state | contracts |
 | `packages/bot` | Telegram updates, menus and jobs | contracts, board, assistant, core, db, telegram |
@@ -52,13 +52,13 @@ The last two overrides in `.oxlintrc.json` cover old layout and naming by worksp
 
 The [module plan](docs/architecture/modules.md) names every module, its import order and the steps of the move. `packages/contracts` is the sole home of boundary shapes, including network, storage and export formats. Declare each shape once with Effect Schema and derive types with `typeof GameSchema.Type`, `Pick` or `Omit`. Keep old readers compatible. Stored codes are append-only. Drizzle still owns physical tables and inferred database rows.
 
-Use package names and declared entry points across workspaces. Source imports only runtime dependencies. Replace legacy wildcard exports with explicit exports from `src/index.ts` during migration. Only package entries may re-export, and never with `export *`. New applications have matching `apps/<name>-app` and `@rondo/<name>-app` names. Root scripts live in `scripts/`, CI in `.github/` and decisions in GitHub Issues and [ADRs](docs/adr).
+Use package names and declared entry points across workspaces. Source imports only runtime dependencies. List public exports explicitly in `src/index.ts`. Only package entries may re-export, and never with `export *`. New applications have matching `apps/<name>-app` and `@rondo/<name>-app` names. Root scripts live in `scripts/`, CI in `.github/` and decisions in GitHub Issues and [ADRs](docs/adr).
 
 ## Layout
 
 - Use `src/<module>/<kind>/<name>.<kind>.ts` and `.tsx` for JSX. Tests mirror that capability as `test/<module>/<name>.test.ts`. Shared test kit belongs under `test/@generic/<kind>/`.
 - Name a module for one capability. Never nest modules. `@generic` is shared by multiple modules and may only import itself and packages. A sibling’s repository is private. Call its service instead.
-- Only entry points and routes import root modules (`update` in bot, `server` in web and `plugin` in lint). Next.js routes under `apps/web/src/app`, public assets, configs and package entry files stay thin. CLI mains move to the workspace’s `script/` directory. Test helpers use the explicit `./testing` entry in `src/testing.ts`.
+- Only entry points and routes import root modules (`update` in bot, `server` in web and `plugin` in lint). Next.js routes under `apps/web-app/src/app`, public assets, configs and package entry files stay thin. CLI mains move to the workspace’s `script/` directory. Test helpers use the explicit `./testing` entry in `src/testing.ts`.
 - Use relative imports with real endings such as `../schema/game.schema.ts`. No aliases. Use literal dynamic imports.
 
 ### Names
@@ -72,7 +72,7 @@ Use full words and kebab-case paths. Each file has one named export matching its
 | `handler`, `provider`, `runtime`, `task`, `prompt` | Update handler, external adapter, runtime, scheduled job or AI prompt |
 | `table` | One Drizzle table. Postgres schemas and enums use `constant`. |
 | `endpoint` | One HTTP API endpoint |
-| `hook`, `component`, `screen`, `rule` | React hook, component, pure bot screen or page body, lint rule |
+| `hook`, `component`, `screen`, `store`, `rule` | React hook, component, pure bot screen or page body, browser state, lint rule |
 
 ## Code
 

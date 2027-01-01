@@ -1,0 +1,6 @@
+import { telegramRoute } from '../../../server/handler/telegram-route.handler.ts';
+import { serve } from '../../../server/runtime/serve.runtime.ts';
+
+export const maxDuration = 60;
+
+export const POST = serve(telegramRoute);
