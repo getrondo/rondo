@@ -1,11 +1,12 @@
 import { isDefined } from '@rnw-community/shared';
-import { GameLinkSchema, MiniAppUserSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
+import { GameLinkSchema, MiniAppUserSchema, resolveLocale, LocaleEnum } from '@rondo/contracts';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { quietly } from './quietly.util.ts';
 
 const launchKey = 'rondo-launch';
+const decodeLocale = Schema.decodeUnknownOption(Schema.Enum(LocaleEnum));
 const decodeUser = Schema.decodeUnknownOption(Schema.fromJsonString(MiniAppUserSchema));
 const decodeLink = Schema.decodeUnknownOption(GameLinkSchema);
 const decodeTheme = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ bg_color: Schema.String })));
@@ -42,6 +43,7 @@ export const readLaunch = (): Launch => {
     const direct = query.get('g');
     const link = decodeLink(isDefined(direct) ? { g: direct } : { startapp: data.get('start_param') ?? query.get('tgWebAppStartParam') });
     const user = decodeUser(data.get('user'));
+    const requested = decodeLocale(query.get('locale'));
     const language = user.pipe(Option.map(({ language_code: code }) => code));
     const theme = decodeTheme(launch.get('tgWebAppThemeParams')).pipe(Option.map(({ bg_color: colour }) => isDarkColour(colour)));
 
@@ -49,7 +51,7 @@ export const readLaunch = (): Launch => {
         initData,
         gameId: Option.match(link, { onNone: () => '', onSome: value => ('g' in value ? value.g : value.startapp) }),
         userId: Option.match(user, { onNone: () => 0, onSome: ({ id }) => id }),
-        locale: resolveLocale(Option.getOrNull(language)),
+        locale: isDefined(direct) && Option.isSome(requested) ? requested.value : resolveLocale(Option.getOrNull(language)),
         isDark: Option.getOrElse(theme, () => window.matchMedia('(prefers-color-scheme: dark)').matches)
     };
 };

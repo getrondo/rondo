@@ -30,31 +30,31 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('live draft
     it.effect('asks before a new game from an older menu replaces a draft on a newer message', () =>
         recordTelegram(function* ({ recorder }) {
             yield* seasonFixture.seedSeason('r4-live-ask', { groupChatId: -32_002, adminId: 3202 });
-            const admin = conversation(recorder, adminNumbered(3202, 'ru'));
+            const admin = conversation(recorder, adminNumbered(3202, 'en'));
             yield* admin.type('/menu');
             const home = admin.screen();
             yield* admin.type('/menu');
             const other = admin.screen();
             yield* admin.type('/newgame');
             yield* admin.tap('+1');
-            yield* admin.tapOn(home, '➕ Новая игра');
+            yield* admin.tapOn(home, '➕ New game');
             const asked = admin.screen();
-            yield* admin.tap('▶️ Продолжить');
+            yield* admin.tap('▶️ Continue');
             const continued = admin.screen();
-            yield* admin.tapOn(other, '➕ Новая игра');
-            yield* admin.tap('🔄 Начать заново');
+            yield* admin.tapOn(other, '➕ New game');
+            yield* admin.tap('🔄 Start over');
             const restarted = admin.screen();
 
             expect(asked.id).toBe(home.id);
-            expect(asked.text).toBe('Есть незаконченная новая игра. Продолжить её или начать заново?');
-            expect(recorded.labelsOf(asked)).toEqual(['▶️ Продолжить', '🔄 Начать заново']);
+            expect(asked.text).toBe('You have an unfinished game draft. Continue or start over?');
+            expect(recorded.labelsOf(asked)).toEqual(['▶️ Continue', '🔄 Start over']);
             expect(continued.id).toBe(home.id);
-            expect(recorded.labelsOf(continued)).toContain('Макс. 23');
-            expect(recorded.labelsOf(restarted)).toContain('Макс. 22');
+            expect(recorded.labelsOf(continued)).toContain('Max. 23');
+            expect(recorded.labelsOf(restarted)).toContain('Max. 22');
         })
     );
 
-    it.effect('says how long the poll is when a poll line makes it too long, in Ukrainian and Russian', () =>
+    it.effect('says how long the poll is when a poll line makes it too long, in Ukrainian and English', () =>
         recordTelegram(function* ({ recorder }) {
             yield* seasonFixture.seedSeason('r4-too-long', { groupChatId: -32_003, adminId: 3203 });
             const uk = conversation(recorder, adminNumbered(3203));
@@ -62,15 +62,15 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('live draft
             yield* uk.tap('📝 Примітка');
             yield* uk.type('x'.repeat(280));
             const long = uk.screen();
-            yield* seasonFixture.seedSeason('r4-too-long-ru', { groupChatId: -32_004, adminId: 3204 });
-            const ru = conversation(recorder, adminNumbered(3204, 'ru'));
-            yield* ru.type('/newgame');
-            yield* ru.tap('📝 Строка');
-            yield* ru.type('x'.repeat(280));
+            yield* seasonFixture.seedSeason('r4-too-long-en', { groupChatId: -32_004, adminId: 3204 });
+            const en = conversation(recorder, adminNumbered(3204, 'en'));
+            yield* en.type('/newgame');
+            yield* en.tap('📝 Note');
+            yield* en.type('x'.repeat(280));
 
             expect(long.text.split('\n')[0]).toMatch(/^⚠️ Опитування задовге: \d{3} символів із 300\. Скороти рядок\.$/u);
             expect(recorded.labelsOf(long).some(label => label.startsWith('✅'))).toBe(false);
-            expect(ru.screen().text.split('\n')[0]).toMatch(/^⚠️ Опрос слишком длинный: \d{3} символов из 300\. Сократи строку\.$/u);
+            expect(en.screen().text.split('\n')[0]).toMatch(/^⚠️ Poll too long \(\d{3}\/300 characters\)\. Shorten the note\.$/u);
         })
     );
 

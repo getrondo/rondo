@@ -25,8 +25,6 @@ import type { PlanInputInterface } from '../interface/plan-input.interface.ts';
 
 type Delivery = LineupPlanInterface['deliveries'][number];
 
-const boardLabels = { uk: '📱 Табло наживо', ru: '📱 Табло вживую' };
-
 const isDueBy = ({
     stored,
     storedText,
@@ -134,9 +132,10 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                 ));
             const inputs = input.loaded?.inputs ?? (yield* teamInputService.load(input.communityId, input.sessionId));
             const previous = yield* squadService.publishedPlacement(input.sessionId);
-            const { teams, diff, isSquadChanged, post } = lineupOfDraft(inputs, input.state ?? row.state, {
+            const { teams, diff, isSquadChanged, post, boardLabel } = lineupOfDraft(inputs, input.state ?? row.state, {
                 previous,
-                locale: input.locale
+                locale: input.locale,
+                diffLocale: input.diffLocale ?? input.locale
             });
             const audience = yield* audienceForTeams(input);
             const stored = yield* db.select().from(lineupDelivery).where(eq(lineupDelivery.sessionId, input.sessionId));
@@ -173,7 +172,7 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                     chatId: target.chatId,
                     topicId: target.topicId,
                     title: target.title,
-                    ...(!isPrivate && isDefined(url) ? { link: { text: boardLabels[input.locale], url } } : {}),
+                    ...(!isPrivate && isDefined(url) ? { link: { text: boardLabel, url } } : {}),
                     html: isPrivate && isUpdate && isDue ? post(true) : clean,
                     text: clean,
                     messageId: isPrivate || !isSameTopic || input.asNewMessage === true ? null : (found?.messageId ?? null),

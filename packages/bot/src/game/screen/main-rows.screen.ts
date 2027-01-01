@@ -32,17 +32,13 @@ const postLabel = (draft: typeof DraftSchema.cases.new.Type, data: NewGameDataIn
             : fitted(locale, 'resendTo', destinationTitles(draft, data).slice(0, 1));
     }
 
-    const announce = isDefined(draft.sessionId);
-
     if (isSelfAudience(draft, data)) {
-        return menuText(locale, announce ? 'sendExistingMe' : 'sendMe');
+        return menuText(locale, 'sendMe');
     }
 
     const titles = destinationTitles(draft, data);
 
-    return titles.length > 1
-        ? menuText(locale, announce ? 'postExistingBoth' : 'postBoth')
-        : fitted(locale, announce ? 'postExistingTo' : 'postTo', titles);
+    return titles.length > 1 ? menuText(locale, 'postBoth') : fitted(locale, 'postTo', titles);
 };
 
 const otherRows = ({ draft, data, locale, button }: KeyboardInputInterface): RowsType => {
@@ -65,7 +61,7 @@ export const mainRows = ({ draft, data, locale, button }: KeyboardInputInterface
     const first = isDefined(draft.summary) ? [[button(postLabel(draft, data, locale), 'ok')]] : [];
 
     if (isDefined(draft.sessionId)) {
-        return [...first, ...otherRows({ draft, data, locale, button }), [...where, ...last]];
+        return [...first, ...otherRows({ draft, data, locale, button }), ...(data.hasGroup ? [where] : []), last];
     }
 
     const manualRows = draft.manual ? [[button(menuText(locale, 'save'), 'sv')]] : [];

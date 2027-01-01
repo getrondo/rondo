@@ -302,7 +302,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('the priva
             yield* group.tapCard(player, '1 🤝');
             const draw = '<b>Поле 1 · 🔴 🤝 🔵 Хто лишається?</b>';
             expect(group.card().text).toContain(draw);
-            expect(group.card().buttons.map(button => button.text)).toContain('Рахунок · поле 2');
+            expect(group.card().buttons.map(button => button.text)).toContain('Рахунок: поле 2');
             yield* group.press(player, picker, true);
             expect(group.card().text).toContain('Поле 2');
             expect(group.card().buttons.map(button => button.text)).toContain('🟢 2:0 🟡');
@@ -324,7 +324,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('the priva
             expect((yield* service.load(sessionId)).record.matches.map(match => match.field)).toStrictEqual([1, 2]);
             yield* group.tapCard(player, 'Інша пара');
             yield* group.tapCard(player, 'Поле 2');
-            yield* group.tapCard(player, '🗑 Прибрати матч');
+            yield* group.tapCard(player, '🗑 Прибрати');
             const remove = group.card().buttons[0]?.callback_data ?? '';
             yield* group.press(player, remove, true);
             expect(group.card().text).toContain('🗑 Прибрано: Поле 2 · 🟢 перемогли 🟡');
@@ -385,7 +385,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('the priva
                 '🟢',
                 '🤝',
                 '🟡',
-                'Рахунок · поле 2',
+                'Рахунок: поле 2',
                 'Інша пара / 🗑',
                 '↶ Скасувати 🔴 – 🔵',
                 'Закрити'

@@ -30,6 +30,8 @@ describe('system prompt', () => {
 
     it('answers in the admin locale', () => {
         expect(buildSystemPrompt(context)).toContain('Always answer in Ukrainian');
-        expect(buildSystemPrompt({ ...context, locale: LocaleEnum.RU })).toContain('Always answer in Russian');
+        expect(buildSystemPrompt({ ...context, locale: LocaleEnum.DE })).toContain('Always answer in German');
+        expect(buildSystemPrompt({ ...context, locale: LocaleEnum.EN })).toContain('Always answer in English');
+        expect(buildSystemPrompt(context)).toContain('never in russian');
     });
 });

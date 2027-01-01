@@ -3,6 +3,7 @@ import * as Option from 'effect/Option';
 
 import { addDays } from '../../@generic/util/add-days.util.ts';
 import { isCalendarDate } from '../../@generic/util/is-calendar-date.util.ts';
+import { parseCalendarDate } from '../../@generic/util/parse-calendar-date.util.ts';
 import { weekdayOf } from '../../@generic/util/weekday-of.util.ts';
 
 import { findWeekday } from './find-weekday.util.ts';
@@ -47,6 +48,14 @@ const explicitDate = (text: string, postedDate: string): string | undefined =>
         .at(0);
 
 export const resolveGameDate = (text: string, postedDate: string): { date: string; confidence: number } => {
+    const label = /(?:teams|склади):\s+\p{L}{2,3}\.?,?\s+(\d{1,2}(?:\.\d{1,2}\.?|\s+[a-z]{3,4}))\s+\d{1,2}:\d{2}/iu.exec(text);
+    if (isDefined(label?.[1])) {
+        const date = parseCalendarDate(label[1], postedDate, 'posted');
+        if (date._tag === 'date') {
+            return { date: date.value, confidence: 0.95 };
+        }
+    }
+
     const explicit = explicitDate(text, postedDate);
 
     if (isDefined(explicit)) {

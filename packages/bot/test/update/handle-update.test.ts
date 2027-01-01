@@ -220,7 +220,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const reply = recorder.calls.at(-1);
 
             expect(modelCalls).toBe(before);
-            expect(String(reply?.payload.text)).toContain('Пока я работаю с администраторами');
+            expect(String(reply?.payload.text)).toContain('Поки що я працюю з адміністраторами');
         })
     );
 
@@ -454,7 +454,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const db = yield* DbService;
             const chatId = -100_903;
             const { communityId } = yield* seedCommunity(seedConfig('language-fc'));
-            yield* db.update(community).set({ defaultLocale: StoredLocaleEnum.RU }).where(eq(community.id, communityId));
+            yield* db.update(community).set({ defaultLocale: StoredLocaleEnum.DE }).where(eq(community.id, communityId));
             yield* linkGroup(communityId, { chatId }, owner.id);
             yield* handleUpdate(groupUpdate(owner, chatId, { text: '/link language-fc' }));
             const sessionId = yield* promoteIn(chatId, communityId, null);
@@ -463,13 +463,15 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
                 .filter(call => call.method === 'sendMessage')
                 .map(call => String(call.payload.text ?? call.payload.question));
 
-            expect(JSON.stringify(callsTo(chatId)[0]?.payload)).toContain('Играю');
+            expect(JSON.stringify(callsTo(chatId)[0]?.payload)).toContain('✅ Dabei');
             const edits = callsTo(chatId).filter(call => call.method === 'editMessageText');
-            expect(JSON.stringify(edits[0]?.payload.rich_message)).toContain('Кто играет · 1');
-            expect(edits.at(-1)?.payload.rich_message).toMatchObject({ html: '<p><b>❌ Игра отменена</b></p><p>Пт 04.12 19:30–21:00</p>' });
-            expect(texts.some(entry => entry.includes('освободилось место'))).toBe(true);
-            expect(texts.at(-1)).toContain('Отменено: Пт 04.12 19:30');
-            expect(texts.at(-1)).toContain('погода');
+            expect(JSON.stringify(edits[0]?.payload.rich_message)).toContain('Dabei · 1');
+            expect(edits.at(-1)?.payload.rich_message).toMatchObject({
+                html: '<p><b>❌ Spiel abgesagt</b></p><p>Fr 04.12. 19:30–21:00</p>'
+            });
+            expect(texts.some(entry => entry.includes('ein Platz ist frei'))).toBe(true);
+            expect(texts.at(-1)).toContain('Abgesagt: Fr 04.12. 19:30');
+            expect(texts.at(-1)).toContain('Wetter');
             expect(String(callsTo(owner.id).at(-1)?.payload.text)).toContain('Виконано');
         })
     );

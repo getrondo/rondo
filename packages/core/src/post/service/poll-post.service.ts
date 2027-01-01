@@ -6,7 +6,9 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
-import type { SessionIdType, ClosesSchema } from '@rondo/contracts';
+import { quoted } from '../../@generic/util/quoted.util.ts';
+
+import type { LocaleEnum, SessionIdType, ClosesSchema } from '@rondo/contracts';
 
 export class PollPostService extends Context.Service<PollPostService>()('@rondo/core/PollPostService', {
     make: Effect.gen(function* () {
@@ -60,7 +62,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
             } satisfies typeof ClosesSchema.Type;
         });
 
-        const titlesOfChats = Effect.fn('PollPostService.titlesOfChats')(function* (chatIds: readonly string[]) {
+        const chatTitles = Effect.fn('PollPostService.chatTitles')(function* (chatIds: readonly string[]) {
             const rows = isNotEmptyArray(chatIds)
                 ? yield* db
                       .select({ title: telegramChat.title })
@@ -68,13 +70,21 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
                       .where(sql`${telegramChat.chatId}::text = any(${sql.param([...chatIds])}::text[])`)
                 : [];
 
-            return [...rows.map(({ title }) => `«${title}»`), ...(rows.length < chatIds.length ? ['❓'] : [])].join(', ');
+            return [...rows.map(({ title }) => title), ...(rows.length < chatIds.length ? [null] : [])];
+        });
+
+        const titlesOfChats = Effect.fn('PollPostService.titlesOfChats')(function* (chatIds: readonly string[], locale: LocaleEnum) {
+            const titles = yield* chatTitles(chatIds);
+            return titles.map(title => quoted(locale, title)).join(', ');
         });
 
         // Whether the poll closes where it is, or a group that is switched off or gone keeps it open
-        const closureOutlook = Effect.fn('PollPostService.closureOutlook')(function* (closes: typeof ClosesSchema.Type | null | undefined) {
+        const closureOutlook = Effect.fn('PollPostService.closureOutlook')(function* (
+            closes: typeof ClosesSchema.Type | null | undefined,
+            locale: LocaleEnum
+        ) {
             const chatIds = closes?.chatIds ?? [];
-            const where = yield* titlesOfChats(chatIds);
+            const where = yield* titlesOfChats(chatIds, locale);
             const open = yield* db
                 .select({ chatId: telegramChat.chatId })
                 .from(telegramChat)
@@ -83,7 +93,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
             return { hasPoll: isNotEmptyArray([...(closes?.pollIds ?? [])]), isBlocked: open.length < chatIds.length, where };
         });
 
-        return { hasOpenPoll, chatsOf, openOf, closureOf, titlesOfChats, closureOutlook };
+        return { hasOpenPoll, chatsOf, openOf, closureOf, chatTitles, titlesOfChats, closureOutlook };
     })
 }) {
     static readonly layer = Layer.effect(PollPostService, PollPostService.make);

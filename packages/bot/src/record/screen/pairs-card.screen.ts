@@ -40,7 +40,7 @@ export const pairsCard = (
                 named ? 1 : 3
             ),
             [
-                ...(isNotEmptyArray(view.record.matches) ? [cardButton(view, locale, ['removeMatch', 'd'])] : []),
+                ...(isNotEmptyArray(view.record.matches) ? [cardButton(view, locale, ['removeShort', 'd'])] : []),
                 cardButton(view, locale, ['back', 'a', field])
             ]
         ]

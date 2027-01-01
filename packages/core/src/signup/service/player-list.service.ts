@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, LocaleEnum, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
+import { type SessionIdType, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { GamePostKindEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
@@ -63,10 +63,10 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             const closed = game.status === SessionStatusEnum.CANCELLED || game.status === SessionStatusEnum.MOVED;
             const title = isDefined(headline) ? [`<b>${headline}</b>`] : [];
             const isRecruiting = !closed && isDefined(headline);
-            const limit = isDefined(game.capacityMax) ? ` ${locale === LocaleEnum.UK ? 'з' : 'из'} ${game.capacityMax}` : '';
+            const limit = isDefined(game.capacityMax) ? ` ${{ uk: 'з', en: 'of', de: 'von' }[locale]} ${game.capacityMax}` : '';
             const count = isRecruiting
-                ? `${locale === LocaleEnum.UK ? 'Хто грає' : 'Кто играет'} · ${taken}${limit}`
-                : `<b>${locale === LocaleEnum.UK ? 'Склад' : 'Состав'} · ${seated.length}</b>`;
+                ? `${{ uk: 'Хто грає', en: 'Players', de: 'Dabei' }[locale]} · ${taken}${limit}`
+                : `<b>${{ uk: 'Склад', en: 'Lineup', de: 'Aufstellung' }[locale]} · ${seated.length}</b>`;
             const field = seated.filter(entry => entry.role === SignupRoleEnum.FIELD);
             const keepers = seated.filter(entry => entry.role === SignupRoleEnum.GK);
             const names = [
@@ -77,7 +77,7 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
                 [...title, count],
                 ...(isNotEmptyArray(names) ? [names] : []),
                 ...(isRecruiting && isNotEmptyArray(waiting)
-                    ? [[`⏳ ${locale === LocaleEnum.UK ? 'Черга' : 'Очередь'}: ${waiting.map(nameOf).join(', ')}`]]
+                    ? [[`⏳ ${{ uk: 'Черга', en: 'Waitlist', de: 'Warteliste' }[locale]}: ${waiting.map(nameOf).join(', ')}`]]
                     : [])
             ];
             const parts = [

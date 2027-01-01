@@ -1,6 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { LocaleEnum } from '@rondo/contracts';
-import { type TierType, playersOf, usualTeamCount } from '@rondo/core';
+import { type TierType, countOf, playersOf, usualTeamCount } from '@rondo/core';
 
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
 import { badgeAt } from '../util/badge-at.util.ts';
@@ -21,12 +20,6 @@ const chunk = (buttons: readonly MenuButtonInterface[], size: number): MenuButto
     Array.from({ length: Math.ceil(buttons.length / size) }, (_row, index) => buttons.slice(index * size, index * size + size));
 
 const tierMark: Readonly<Record<TierType, string>> = { strong: '💪', normal: '🙂', new: '🌱' };
-
-const teamsCount = (locale: LocaleEnum, count: number): string => {
-    const few = count >= 2 && count <= 4;
-
-    return locale === LocaleEnum.RU ? `${count} ${few ? 'команды' : 'команд'}` : `${count} ${few ? 'команди' : 'команд'}`;
-};
 
 export const settingsScreen = (user: MenuUserInterface, view: EditorViewInterface): ScreenInterface => {
     const players = playersOf(view.row.state);
@@ -56,7 +49,7 @@ export const settingsScreen = (user: MenuUserInterface, view: EditorViewInterfac
             ),
             ...chunk(
                 counts.map(entry => ({
-                    text: teamsText(user.locale, 'teamCount', { count: teamsCount(user.locale, entry) }),
+                    text: teamsText(user.locale, 'teamCount', { count: countOf(user.locale, 'team', entry) }),
                     callback_data: teamsCallback.build(baseOf(view), 'n', [entry])
                 })),
                 1

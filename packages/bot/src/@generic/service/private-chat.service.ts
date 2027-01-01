@@ -1,5 +1,4 @@
 import { isDefined } from '@rnw-community/shared';
-import { type ActionIdType, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import { AccessService, CommunityService, instantToLocalDate, localTimeOf, text } from '@rondo/core';
 import { TelegramService, type UserType } from '@rondo/telegram';
 import * as Context from 'effect/Context';
@@ -12,6 +11,7 @@ import { actionCallback } from '../util/action-callback.util.ts';
 
 import type { MenuUserInterface } from '../interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../interface/screen.interface.ts';
+import type { ActionIdType, LocaleEnum } from '@rondo/contracts';
 import type { Api } from 'grammy';
 
 type SendOptions = NonNullable<Parameters<Api['sendMessage']>[2]>;
@@ -152,7 +152,7 @@ export class PrivateChatService extends Context.Service<PrivateChatService>()('@
     make: Effect.gen(function* () {
         const accessService = yield* AccessService;
         const communityService = yield* CommunityService;
-        const menuUserOf = Effect.fn('PrivateChatService.menuUserOf')(function* (from: UserType) {
+        const menuUserOf = Effect.fn('PrivateChatService.menuUserOf')(function* (from: UserType, locale: LocaleEnum) {
             const tgUserId = BigInt(from.id);
             const [communityId] = yield* accessService.communityIdsOf(tgUserId);
 
@@ -168,7 +168,7 @@ export class PrivateChatService extends Context.Service<PrivateChatService>()('@
                 tgUserId,
                 chatId: from.id,
                 communityId,
-                locale: resolveLocale(from.language_code),
+                locale,
                 now,
                 today: instantToLocalDate(now, timezone),
                 nowTime: localTimeOf(now, timezone),

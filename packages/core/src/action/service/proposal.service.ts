@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type CommunityIdType, ActionSchema, type ActionResultSchema } from '@rondo/contracts';
+import { type LocaleEnum, type CommunityIdType, ActionSchema, type ActionResultSchema } from '@rondo/contracts';
 import { requireStored, DbService, pendingAction, PendingActionStatusEnum } from '@rondo/db';
 import { and, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -13,6 +13,7 @@ import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { CommunityService } from '../../community/service/community.service.ts';
 import { GroupSettingsService } from '../../community/service/group-settings.service.ts';
+import { TelegramAccountService } from '../../person/service/telegram-account.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 
 import { ActionSummaryService } from './action-summary.service.ts';
@@ -21,7 +22,10 @@ import { NoticePreviewService } from './notice-preview.service.ts';
 
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
 
+const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 const confirmationWindowMs = 30 * 60_000;
+
+type StoredAction = Pick<typeof pendingAction.$inferSelect, 'communityId' | 'payload'>;
 
 interface Review {
     readonly context: ActionContextInterface;
@@ -30,6 +34,7 @@ interface Review {
 
 export class ProposalService extends Context.Service<ProposalService>()('@rondo/core/ProposalService', {
     make: Effect.gen(function* () {
+        const accounts = yield* TelegramAccountService;
         const targets = yield* ActionTargetService;
         const previews = yield* NoticePreviewService;
         const summaries = yield* ActionSummaryService;
@@ -38,14 +43,24 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
         const settings = yield* GroupSettingsService;
         const sessions = yield* SessionService;
 
-        const read = Effect.fn('ProposalService.read')(function* ({
-            id,
-            payload
-        }: Pick<typeof pendingAction.$inferSelect, 'id' | 'payload'>) {
-            return yield* Schema.decodeUnknownEffect(ActionSchema)(payload).pipe(
-                Effect.tapError(() => Effect.logWarning('action_payload_invalid', { actionId: id })),
-                Effect.option
-            );
+        const read = Effect.fn('ProposalService.read')(function* (row: Pick<typeof pendingAction.$inferSelect, 'id' | 'payload'>) {
+            const action = decodeAction(row.payload);
+            if (Option.isNone(action)) {
+                yield* Effect.logWarning('action_payload_invalid', { actionId: row.id });
+            }
+            return action;
+        });
+
+        const summaryFor = (row: StoredAction, locale: LocaleEnum, action = decodeAction(row.payload)) =>
+            Option.isSome(action) ? summaries.describe(action.value, locale, row.communityId) : Effect.succeed('');
+
+        const displaySummary = (row: StoredAction, locale: LocaleEnum, action?: Option.Option<typeof ActionSchema.Type>) =>
+            summaryFor(row, locale, action).pipe(Effect.catchTag('ActionFailedError', () => Effect.succeed('')));
+
+        const receiptFor = Effect.fn('ProposalService.receiptFor')(function* (row: StoredAction, requestedBy: bigint) {
+            const locale = yield* accounts.localeOf(requestedBy, null);
+            const summary = yield* displaySummary(row, locale);
+            return { locale, title: summary.split('\n')[0] ?? '' };
         });
 
         const propose = Effect.fn('ProposalService.propose')(function* (input: {
@@ -85,7 +100,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 return null;
             }
 
-            const { id, summary, requestedByTgUserId: requestedBy } = proposed;
+            const { id, requestedByTgUserId: requestedBy } = proposed;
             const approver = yield* settings.approverOf(proposed.communityId).pipe(Effect.map(Option.getOrNull));
 
             if (!isDefined(approver)) {
@@ -102,6 +117,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 return yield* ActionFailedError.make({ failure: { code: 'game_exists', sessionId: existing.value } });
             }
 
+            const summary = yield* summaryFor(proposed, approver.locale, Option.some(action));
             const kickoff = yield* targets.kickoffOf(action, context);
             const expiresAt = isDefined(kickoff) && kickoff > now ? kickoff : addMillis(now, confirmationWindowMs);
             const passed = yield* db
@@ -176,7 +192,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
             }
 
             const fresh = yield* previews.withNotice(action, context);
-            const summary = yield* summaries.describe(fresh, approver.value.locale, proposed.communityId);
+            const summary = yield* summaryFor(proposed, approver.value.locale, Option.some(fresh));
             const actionId = yield* propose({ communityId: proposed.communityId, tgUserId: requestedBy, action: fresh, summary, now });
             yield* db.update(pendingAction).set({ approverTgUserId, expiresAt }).where(eq(pendingAction.id, actionId));
             const older = sql`${id} in (${pendingAction.id}::text, ${pendingAction.result} ->> 'fresh')`;
@@ -248,7 +264,11 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                         isNull(pendingAction.result)
                     )
                 )
-                .returning({ requestedBy: pendingAction.requestedByTgUserId, summary: pendingAction.summary });
+                .returning({
+                    requestedBy: pendingAction.requestedByTgUserId,
+                    communityId: pendingAction.communityId,
+                    payload: pendingAction.payload
+                });
         });
 
         const removeTexts = Effect.fn('ProposalService.removeTexts')(function* (createdBefore: Date) {
@@ -270,7 +290,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 );
         });
 
-        return { read, propose, review, dropProposals, expireStale, takeExpired, removeTexts };
+        return { read, decodeAction, displaySummary, receiptFor, propose, review, dropProposals, expireStale, takeExpired, removeTexts };
     })
 }) {
     static readonly layer = Layer.effect(ProposalService, ProposalService.make);

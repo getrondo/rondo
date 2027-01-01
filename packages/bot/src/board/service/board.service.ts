@@ -2,7 +2,6 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
     SessionIdSchema,
     BoardRequestSchema,
-    resolveLocale,
     type PersonIdType,
     type SessionIdType,
     type BoardViewSchema,
@@ -34,6 +33,7 @@ import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);
 
 const boardOf = (view: GameViewInterface, me: PersonIdType, locale: LocaleEnum): typeof BoardViewSchema.Type => ({
+    locale,
     title: formatSessionLabel(locale, view.game),
     me,
     isAdmin: view.admins.has(me),
@@ -62,12 +62,12 @@ const query = (link: typeof GameLinkSchema.Type) => new URLSearchParams(link).to
 const setting = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 // A private chat opens the page itself
-const boardPageOf = (sessionId: SessionIdType) =>
+const boardPageOf = (sessionId: SessionIdType, locale: LocaleEnum) =>
     setting('VERCEL_PROJECT_PRODUCTION_URL').pipe(
         Effect.map(found =>
             Option.match(found, {
                 onNone: () => null,
-                onSome: host => `https://${host}/game?${query({ g: toShortId(sessionId) })}`
+                onSome: host => `https://${host}/game?${query({ g: toShortId(sessionId), locale })}`
             })
         )
     );
@@ -95,7 +95,8 @@ export class BoardService extends Context.Service<BoardService>()('@rondo/bot/Bo
                 ? yield* gameRecordService.addEntries({ sessionId, personId, now, entries })
                 : yield* gameRecordService.load(sessionId);
             const me = yield* gameRecordService.requireRecorder(view, personId);
-            const board = boardOf(view, me, resolveLocale(user.languageCode));
+            const locale = yield* telegramAccountService.localeOf(user.tgUserId, user.languageCode);
+            const board = boardOf(view, me, locale);
             const compatible = request.supportsOutcomes === true ? board : { ...board, entries: legacyEntries(view) };
             const mark = digestOf(compatible);
             const answer: typeof BoardAnswerSchema.Type = { mark, board: mark === request.mark ? null : compatible };

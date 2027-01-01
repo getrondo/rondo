@@ -142,7 +142,11 @@ const postKeyboard = (locale: LocaleEnum, view: GameViewInterface): ChatButtonTy
     const choices = showWinner && !isDefined(view.official) ? view.teams.map(({ ordinal }) => ordinal) : [];
     const options = choices.length === 2 ? [...choices, 0] : choices;
     const winnerButtons = options.map(ordinal =>
-        choiceButton({ text: teamLabel(locale, view, ordinal), callback_data: recordCallback.build(id, 'w', ordinal) }, winner === ordinal)
+        choiceButton(
+            { text: teamLabel(locale, view, ordinal), callback_data: recordCallback.build(id, 'w', ordinal) },
+            winner === ordinal,
+            2
+        )
     );
     const rows = chunks(winnerButtons, 2);
     const goals = { text: recordText(locale, 'myGoals'), callback_data: recordCallback.build(id, 'g') };

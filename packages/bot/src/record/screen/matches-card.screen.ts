@@ -59,9 +59,7 @@ const question = (
         callback_data: data('v', pair, team, position)
     });
     const { title, number } = matchTitle(locale, view, { teams, field });
-    const text = split
-        ? `${recordText(locale, 'score')} · ${recordText(locale, 'field', { field }).toLocaleLowerCase(locale)}`
-        : recordText(locale, 'scoreOf', { number });
+    const text = split ? recordText(locale, 'scoreOn', { field }) : recordText(locale, 'scoreOf', { number });
 
     return {
         title,
@@ -107,8 +105,8 @@ export const matchesCard = (
     }
     const close = cardButton(view, locale, ['close', 'x']);
     const choice = isDefined(teams) ? [field, teams.join('-')] : [];
-    const otherPair = cardButton(view, locale, split ? ['otherPair', 'k', 'i', ...choice] : ['otherPair', 'i', 1]);
-    const pair = isDefined(last) ? { ...otherPair, text: `${otherPair.text} / 🗑` } : otherPair;
+    const label = isDefined(last) ? 'pairOrRemove' : 'otherPair';
+    const pair = cardButton(view, locale, split ? [label, 'k', 'i', ...choice] : [label, 'i', 1]);
     const scores = turns.map(turn => turn.score).filter(isDefined);
     const score = scores.length > 1 ? cardButton(view, locale, ['score', 'k', 'b', ...choice]) : scores[0];
     const receipt = removing === -1 ? note : recordText(locale, 'pendingRemoval', { number: removing + 1 });

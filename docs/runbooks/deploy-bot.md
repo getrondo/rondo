@@ -72,12 +72,13 @@ isec run getrondo prod -- sh -c 'RONDO_WEBHOOK_URL=https://<production-domain>/a
 3. Bots cannot list existing members, so people appear once they write, vote or join. The bot reads games only in the bound topic.
    In General, or in a group without topics, the whole group outside other topics counts.
 4. Set the language of the group and the poll template once (`isec`, production database, ask the owner first).
+   Use `uk` for Ukrainian, `en` for English or `de` for German in `default_locale`.
    Placeholders: `{weekday}`, `{date}`, `{time}`, `{place}`, `{station}`, `{fields}`, `{places}`. One without a value
    disappears with the separator beside it. Without a template the bot uses a generic one. The import keeps both.
 
    ```sql
    update org.community
-   set default_locale = 'ru',
+   set default_locale = 'uk',
        settings = settings || '{"poll": {"question": "{weekday}, {date}, {time} {place}, {station}!\n\n{fields}, {places}", "answers": ["+", "-"]}}'
    where slug = '<community-slug>';
    ```

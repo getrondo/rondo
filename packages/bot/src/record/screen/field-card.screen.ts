@@ -44,7 +44,7 @@ export const fieldCard = (tap: RecordTapInterface, pair: PairType | null): Scree
                 ? recordCallback.build(view.game.id, 'b', teams.join('-'), position)
                 : recordCallback.build(view.game.id, 'i', field);
         const label = recordText(locale, 'field', { field });
-        const badges = teams.map(team => badgeOf(view, team)).join(' – ');
+        const badges = teams.map(team => badgeOf(view, team)).join('–');
         return { text: uncertain ? label : `${label} · ${badges}`, callback_data: data };
     });
     return {

@@ -21,5 +21,6 @@ export const lineupWords: Readonly<
         guest: 'гість',
         team: 'Команда'
     },
-    ru: { title: 'Составы', updated: 'Обновлённые составы', fromLosers: 'от проигравших', friend: 'друг', guest: 'гость', team: 'Команда' }
+    en: { title: 'Teams', updated: 'Updated teams', fromLosers: 'from the losing team', friend: 'friend', guest: 'guest', team: 'Team' },
+    de: { title: 'Teams', updated: 'Neue Teams', fromLosers: 'vom Verliererteam', friend: 'Freund', guest: 'Gast', team: 'Team' }
 };

@@ -116,24 +116,23 @@ const choices = (input: RuleInput): RuleChoice | null => {
 const selected = (input: RuleInput, token: string | undefined) =>
     choices(input)?.options.find((option, index) => tokenOf(option, index) === token);
 
-const numeric = (text: string) => /^([+-]?\d+(?:[.,]\d+)?)(?:\s*(?:хв|хвилин|мин|min|minutes))?$/iu.exec(text.trim())?.[1];
+const numeric = (text: string) => /^([+-]?\d+(?:[.,]\d+)?)(?:\s*(?:хв|хвилин|мин|min|minutes?|minuten?))?$/iu.exec(text.trim())?.[1];
 
 const readMinutes = (
     { locale, kind, duration }: { readonly locale: LocaleEnum; readonly kind: string; readonly duration: number },
     text: string
 ) => {
     const { min, max } = rangeOf(kind, duration);
-    const uk = locale === LocaleEnum.UK;
     const value = Number(text.replace(',', '.'));
     if (/^\d+$/u.test(text) && value >= min && value <= max) {
         const patch = kind === 'm' ? { minutes: value } : { duration: value };
         return { patch, notice: null };
     }
-    const low = uk ? 'замало' : 'мало';
-    const high = uk ? 'забагато' : 'много';
+    const low = { uk: 'замало', en: 'is too low', de: 'ist zu wenig' }[locale];
+    const high = { uk: 'забагато', en: 'is too high', de: 'ist zu viel' }[locale];
     const setting = recordText(locale, kind === 'm' ? 'matchName' : 'durationName');
-    const range = uk ? `Від ${min} до ${max}.` : `От ${min} до ${max}.`;
-    const integer = uk ? 'Напиши ціле число.' : 'Напиши целое число.';
+    const range = { uk: `Від ${min} до ${max}.`, en: `From ${min} to ${max}.`, de: `Von ${min} bis ${max}.` }[locale];
+    const integer = { uk: 'Напиши ціле число.', en: 'Enter a whole number.', de: 'Gib eine ganze Zahl ein.' }[locale];
     const reason = value >= min && value <= max ? integer : `${text.slice(0, 20)} ${value < min ? low : high}.`;
     return { patch: null, notice: `${setting}: ${reason} ${range}` };
 };
@@ -154,7 +153,7 @@ const label = (input: RuleInput) => {
         }
         case 'g': {
             return recordText(locale, 'goals', {
-                limit: gameRuleText.goalsText(locale, rules.goalLimit).replace(/ (?:гола|голів|голов)$/u, '')
+                limit: gameRuleText.goalsText(locale, rules.goalLimit).replace(/ (?:гола|голів|goals?|Tore?)$/u, '')
             });
         }
         case 'w': {
@@ -164,10 +163,15 @@ const label = (input: RuleInput) => {
             return recordText(locale, 'winRule', { rule: win });
         }
         default: {
-            if (effective === DrawRuleEnum.SECOND_DRAW_LEAVES || effective === DrawRuleEnum.UNTIL_LOSS) {
+            if (
+                effective === DrawRuleEnum.SECOND_DRAW_LEAVES ||
+                effective === DrawRuleEnum.UNTIL_LOSS ||
+                (locale === LocaleEnum.DE && effective === DrawRuleEnum.LONGEST_LEAVES)
+            ) {
                 return draw;
             }
-            return recordText(locale, 'drawRule', { rule: draw.replace(/^\S+\s/u, '').toLowerCase() });
+            const rule = draw.replace(/^\S+\s/u, '');
+            return recordText(locale, 'drawRule', { rule: locale === LocaleEnum.DE ? rule : rule.toLowerCase() });
         }
     }
 };

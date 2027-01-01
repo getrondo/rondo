@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, ClosesSchema, SessionStatusEnum } from '@rondo/contracts';
+import { LocaleEnum, type SessionIdType, type CommunityIdType, ClosesSchema, SessionStatusEnum } from '@rondo/contracts';
 import { DbService, pendingAction, session, telegramPoll, auditLog, PendingActionStatusEnum } from '@rondo/db';
 import { and, asc, eq, inArray, isNull, notExists, notInArray, sql, desc } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -76,7 +76,11 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
         });
 
         // The groups whose poll could not be closed because nothing may be written there
-        const close = Effect.fn('PollClosureService.close')(function* (sessionId: SessionIdType, approval: ApprovalType | null) {
+        const close = Effect.fn('PollClosureService.close')(function* (
+            sessionId: SessionIdType,
+            approval: ApprovalType | null,
+            locale: LocaleEnum = LocaleEnum.UK
+        ) {
             const open = yield* db
                 .select()
                 .from(telegramPoll)
@@ -111,7 +115,10 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
             }
 
             const chatIds = kept.includes(true) ? yield* pollPostService.chatsOf(sessionId) : [];
-            return yield* pollPostService.titlesOfChats(chatIds.map(chatId => `${chatId}`));
+            return yield* pollPostService.titlesOfChats(
+                chatIds.map(chatId => `${chatId}`),
+                locale
+            );
         });
 
         const requireClosed = Effect.fn('PollClosureService.requireClosed')(function* (sessionId: SessionIdType, approval: ApprovalType) {

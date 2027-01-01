@@ -14,6 +14,7 @@ export const person = identity.table('person', {
     id: id().$type<PersonIdType>(),
     displayName: text('display_name').notNull(),
     locale: localeEnum('locale').notNull().default(StoredLocaleEnum.UK),
+    preferredLocale: localeEnum('preferred_locale'),
     birthDate: date('birth_date', { mode: 'string' }),
     source: recordSourceEnum('source').notNull().default(RecordSourceEnum.BOT),
     createdAt: createdAt(),

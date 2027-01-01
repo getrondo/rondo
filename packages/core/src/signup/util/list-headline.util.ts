@@ -6,10 +6,7 @@ import { minimumOf } from '../../session/util/minimum-of.util.ts';
 
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 
-const ordinals = {
-    uk: ['першу', 'другу', 'третю', 'четверту', 'п’яту', 'шосту', 'сьому', 'восьму', 'дев’яту', 'десяту'],
-    ru: ['первую', 'вторую', 'третью', 'четвёртую', 'пятую', 'шестую', 'седьмую', 'восьмую', 'девятую', 'десятую']
-};
+const ordinals = ['першу', 'другу', 'третю', 'четверту', 'п’яту', 'шосту', 'сьому', 'восьму', 'дев’яту', 'десяту'];
 
 interface HeadlineInput {
     readonly locale: LocaleEnum;
@@ -21,10 +18,10 @@ interface HeadlineInput {
 export const listHeadline = ({ locale, game, taken, now }: HeadlineInput): string | null => {
     if (game.status === SessionStatusEnum.CANCELLED || game.status === SessionStatusEnum.MOVED) {
         if (game.status === SessionStatusEnum.MOVED) {
-            return '↪️ Перенесено';
+            return { uk: '↪️ Перенесено', en: '↪️ Rescheduled', de: '↪️ Verschoben' }[locale];
         }
 
-        return locale === LocaleEnum.UK ? '❌ Гру скасовано' : '❌ Игра отменена';
+        return { uk: '❌ Гру скасовано', en: '❌ Game cancelled', de: '❌ Spiel abgesagt' }[locale];
     }
     if (now >= game.startsAt || game.status === SessionStatusEnum.PLAYED) {
         return null;
@@ -35,21 +32,33 @@ export const listHeadline = ({ locale, game, taken, now }: HeadlineInput): strin
     const maximum = game.capacityMax ?? Infinity;
     const left = minimum - taken;
     if (left > 0) {
-        return locale === LocaleEnum.UK ? `Ще ${left}, і граємо` : `Ещё ${left}, и играем`;
+        return { uk: `Ще ${left}, і граємо`, en: `${left} more and we’re on`, de: `Noch ${left}, dann spielen wir` }[locale];
     }
     if (taken >= maximum) {
-        return locale === LocaleEnum.UK ? '✅ Повний склад' : '✅ Полный состав';
+        return { uk: '✅ Повний склад', en: '✅ Game full', de: '✅ Spiel voll' }[locale];
     }
 
-    const playing = locale === LocaleEnum.UK ? '✅ Граємо' : '✅ Играем';
-    const more = locale === LocaleEnum.UK ? 'Ще' : 'Ещё';
+    const playing = { uk: '✅ Граємо', en: '✅ Game on', de: '✅ Wir spielen' }[locale];
+    const more = { uk: 'Ще', en: '', de: 'Noch' }[locale];
     const size = Math.floor(minimum / (2 * fields));
     const next = Math.floor(taken / size) + 1;
     const needed = next * size - taken;
     if (size === 0 || next * size > maximum) {
-        return Number.isFinite(maximum) ? `${playing}. ${more} ${countOf(locale, 'place', maximum - taken)}` : playing;
+        if (!Number.isFinite(maximum)) {
+            return playing;
+        }
+        const places = countOf(locale, 'place', maximum - taken);
+        return locale === LocaleEnum.EN ? `${playing}. ${places} left` : `${playing}. ${more} ${places}`;
     }
-    const ordinal = ordinals[locale][next - 1];
+    if (locale === LocaleEnum.EN) {
+        const team = next === 3 ? 'a third team' : `team ${next}`;
+        return `${playing}. ${needed} more for ${team}`;
+    }
+    if (locale === LocaleEnum.DE) {
+        const team = next === 3 ? 'ein drittes Team' : `Team ${next}`;
+        return `${playing}. Noch ${needed} für ${team}`;
+    }
+    const ordinal = ordinals[next - 1];
     const team = isDefined(ordinal) ? `${ordinal} команду` : `команду №${next}`;
 
     return `${playing}. ${more} ${needed} на ${team}`;

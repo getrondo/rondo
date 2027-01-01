@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."person" ADD COLUMN "preferred_locale" "identity"."locale";

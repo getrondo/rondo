@@ -117,6 +117,14 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
                 .where(and(eq(adminState.tgUserId, tgUserId), eq(adminState.revision, revision)));
         });
 
+        // Changing language ends a text prompt but the buttons on the original draft stay usable
+        const stopAwaiting = Effect.fn('DialogService.stopAwaiting')(function* (tgUserId: bigint) {
+            yield* db
+                .update(adminState)
+                .set({ awaiting: null })
+                .where(and(eq(adminState.tgUserId, tgUserId), isNotNull(adminState.awaiting)));
+        });
+
         // With a message, only a draft on that message (or on none, or an expired one) is cleared
         const clear = Effect.fn('DialogService.clear')(function* (
             tgUserId: bigint,
@@ -132,7 +140,7 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
                 .where(and(eq(adminState.tgUserId, tgUserId), ...onMessage));
         });
 
-        return { write, load, takeAwaiting, consume, moveMessage, clear };
+        return { write, load, takeAwaiting, consume, moveMessage, stopAwaiting, clear };
     })
 }) {
     static readonly layer = Layer.effect(DialogService, DialogService.make);

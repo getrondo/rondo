@@ -3,8 +3,11 @@ import { isDefined } from '@rnw-community/shared';
 import { LocaleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 
+import { defaultGuestPatterns } from '../../src/message/constant/default-guest-patterns.constant.ts';
+import { compilePatterns } from '../../src/message/util/compile-patterns.util.ts';
 import { extractLineup } from '../../src/message/util/extract-lineup.util.ts';
 import { makeVenueMatcher } from '../../src/message/util/make-venue-matcher.util.ts';
+import { toMember } from '../../src/message/util/to-member.util.ts';
 import { lineupDiff } from '../../src/team/util/lineup-diff.util.ts';
 import { lineupPostHtml } from '../../src/team/util/lineup-post-html.util.ts';
 import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
@@ -93,10 +96,8 @@ describe('the posted line-up', () => {
                 'Friend Mark'
             ].join('\n')
         );
-        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: LocaleEnum.RU })).toContain(
-            'Обновлённые составы\n<b>Составы:'
-        );
-        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: LocaleEnum.RU })).toContain('🔴 <b>Красные · 4</b>');
+        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: LocaleEnum.EN })).toContain('Updated teams\n<b>Teams:');
+        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: LocaleEnum.EN })).toContain('🔴 <b>Red · 4</b>');
         expect(lineupPostHtml({ ...post, showHandles: true })).toContain('\n@andriy_k +2\n');
         const [firstTeam, secondTeam] = teams;
         const short = {
@@ -110,7 +111,7 @@ describe('the posted line-up', () => {
         expect(lineupPostHtml(short)).toContain('🔵 <b>Сині · 3</b>\nA\nB\nC');
         expect(lineupPostHtml(short)).not.toContain('програла');
         expect(lineupPostHtml(three)).toContain('🟢 <b>Зелені · 3</b> (+1 з команди, що програла)\nA\nB\nC');
-        expect(lineupPostHtml({ ...three, locale: LocaleEnum.RU })).toContain('🟢 <b>Зелёные · 3</b> (+1 от проигравших)');
+        expect(lineupPostHtml({ ...three, locale: LocaleEnum.EN })).toContain('🟢 <b>Green · 3</b> (+1 from the losing team)');
     });
 
     it('stays under the Telegram limit by shortening long names', () => {
@@ -124,6 +125,33 @@ describe('the posted line-up', () => {
         expect(html).toContain('…');
     });
 
+    it('keeps generic guest labels separate from named hosts', () => {
+        const context = { selfAliases: new Set<string>(), guestPatterns: compilePatterns(defaultGuestPatterns), mentions: [] };
+        for (const label of ['guest player', 'Guest 2']) {
+            expect(toMember(label, context)?.guest).toEqual({ count: 1, host: undefined });
+        }
+        expect(toMember('Guest Ada', context)?.guest).toEqual({ count: 1, host: 'Ada' });
+    });
+    it('reads English and German team posts and guest labels back in', () => {
+        const config = seedConfig('languages');
+        for (const [locale, title] of [
+            [LocaleEnum.UK, 'Пт 27.11 19:00'],
+            [LocaleEnum.EN, 'Fri 27 Nov 19:00'],
+            [LocaleEnum.DE, 'Fr 27.11. 19:00']
+        ] as const) {
+            const { text, mentions } = forwardOf(lineupPostHtml({ ...post, locale, title, isUpdate: true }));
+            const fact = extractLineup(
+                { id: 1, kind: 'message', sentAt: new Date('2026-11-26T12:00:00Z'), authorId: 1, text, mentions, media: [] },
+                config,
+                makeVenueMatcher(config)
+            );
+            expect(fact?.localDate).toBe('2026-11-27');
+            expect(fact?.localTime).toBe('19:00');
+            expect(fact?.teams.map(team => team.emoji)).toEqual(['🔴', '🔵', '🟢']);
+            expect(fact?.teams[1]?.members[2]?.guest).toEqual({ host: 'Andriy', count: 1 });
+            expect(fact?.teams[2]?.members[3]?.guest).toEqual({ host: 'Mark', count: 1 });
+        }
+    });
     it('reads back through our own squad importer as the same teams and guests, forwarded or not', () => {
         const { text, mentions } = forwardOf(lineupPostHtml(post));
         const config = seedConfig('round-trip');
@@ -169,6 +197,6 @@ describe('the posted line-up', () => {
         ];
 
         expect(lineupDiff(before, after, LocaleEnum.UK)).toEqual(['A → 🔵 Сині', '+ D → 🔴 Червоні', '− C']);
-        expect(lineupDiff(before, after, LocaleEnum.RU)).toEqual(['A → 🔵 Синие', '+ D → 🔴 Красные', '− C']);
+        expect(lineupDiff(before, after, LocaleEnum.EN)).toEqual(['A → 🔵 Blue', '+ D → 🔴 Red', '− C']);
     });
 });

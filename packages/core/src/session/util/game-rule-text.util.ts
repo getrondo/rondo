@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { LocaleEnum, WinRuleEnum, type DrawRuleEnum, type GameSettingsSchema } from '@rondo/contracts';
+import { type LocaleEnum, WinRuleEnum, type DrawRuleEnum, type GameSettingsSchema } from '@rondo/contracts';
 
 const drawRuleNames: Readonly<Record<LocaleEnum, Readonly<Record<DrawRuleEnum, string>>>> = {
     uk: {
@@ -10,13 +10,21 @@ const drawRuleNames: Readonly<Record<LocaleEnum, Readonly<Record<DrawRuleEnum, s
         penalties: '🥅 Пенальті',
         both_leave: '👋 Ідуть обидві'
     },
-    ru: {
-        players_decide: '✊ Камень, ножницы, бумага',
-        until_loss: '♾ Играют до поражения',
-        second_draw_leaves: '2️⃣ У кого 2 ничьи, уходит',
-        longest_leaves: '⌛ Уходит, кто дольше играл',
-        penalties: '🥅 Пенальти',
-        both_leave: '👋 Уходят обе'
+    en: {
+        players_decide: '✊ Rock, paper, scissors',
+        until_loss: '♾ Both stay on',
+        second_draw_leaves: '2️⃣ Off after two draws in a row',
+        longest_leaves: '⌛ Team on longest goes off',
+        penalties: '🥅 Penalties',
+        both_leave: '👋 Both go off'
+    },
+    de: {
+        players_decide: '✊ Schere, Stein, Papier',
+        until_loss: '♾ Beide bleiben',
+        second_draw_leaves: '2️⃣ Raus nach zwei Remis in Folge',
+        longest_leaves: '⌛ Wer länger spielt, geht raus',
+        penalties: '🥅 Elfmeterschießen',
+        both_leave: '👋 Beide gehen'
     }
 };
 
@@ -27,28 +35,39 @@ const winRuleNames: Readonly<Record<LocaleEnum, Readonly<Record<WinRuleEnum, str
         three_in_a_row: 'Після 3 перемог поспіль — заміна',
         round_robin: 'Кожен з кожним'
     },
-    ru: {
-        winner_stays: 'Победитель остаётся',
-        two_in_a_row: 'До 2 побед подряд',
-        three_in_a_row: 'До 3 побед подряд',
-        round_robin: 'Каждый с каждым'
+    en: {
+        winner_stays: 'Winner stays',
+        two_in_a_row: 'Off after 2 straight wins',
+        three_in_a_row: 'Off after 3 straight wins',
+        round_robin: 'Round robin'
+    },
+    de: {
+        winner_stays: 'Sieger bleibt',
+        two_in_a_row: 'Nach 2 Siegen in Folge raus',
+        three_in_a_row: 'Nach 3 Siegen in Folge raus',
+        round_robin: 'Jeder gegen jeden'
     }
 };
 
 type Settings = typeof GameSettingsSchema.Type;
 
-const goalsText = (locale: LocaleEnum, goals: number | null): string => {
+const goalsText = (locale: LocaleEnum, goals: number | null, compact = false): string => {
     if (!isDefined(goals)) {
-        return locale === LocaleEnum.UK ? 'без ліміту' : 'без лимита';
+        return { uk: 'без ліміту', en: 'no limit', de: 'ohne Limit' }[locale];
     }
-    const plural = locale === LocaleEnum.UK ? 'голів' : 'голов';
-    return goals === 1 ? 'до 1 гола' : `до ${goals} ${plural}`;
+    const one = new Intl.PluralRules(locale).select(goals) === 'one';
+    return {
+        uk: `до ${goals} ${one ? 'гола' : 'голів'}`,
+        en: compact ? `first to ${goals}` : `first to ${goals} ${one ? 'goal' : 'goals'}`,
+        de: `bis ${goals} ${one ? 'Tor' : 'Tore'}`
+    }[locale];
 };
 
 const label = (locale: LocaleEnum, { duration, minutes, goalLimit, twoMinutes }: Settings, teamCount = 0) => {
-    const unit = locale === LocaleEnum.UK ? 'хв' : 'мин';
-    const match = teamCount === 2 && !isDefined(twoMinutes) ? '' : ` · матч ${minutes}′`;
-    return `⚙️ ${duration} ${unit}${match} · ${goalsText(locale, goalLimit)}`;
+    const unit = { uk: ' хв', en: '′', de: '′' }[locale];
+    const name = { uk: 'матч', en: 'match', de: 'Match' }[locale];
+    const match = teamCount === 2 && !isDefined(twoMinutes) ? '' : ` · ${name} ${minutes}′`;
+    return `⚙️ ${duration}${unit}${match} · ${goalsText(locale, goalLimit, true)}`;
 };
 
 const rotation = (locale: LocaleEnum, { winRule, drawRule }: Settings) => {

@@ -11,6 +11,6 @@ export const openEditor = (admin: ReturnType<typeof conversation>) =>
             admin
                 .screen()
                 .buttons.flat()
-                .find(button => /Змінити склади|Изменить составы/u.test(button.text))?.callback_data ?? 'm:gone'
+                .find(button => /Змінити склади|Edit teams|Teams ändern/u.test(button.text))?.callback_data ?? 'm:gone'
         );
     });

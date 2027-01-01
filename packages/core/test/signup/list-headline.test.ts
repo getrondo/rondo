@@ -12,21 +12,25 @@ const game = { startsAt: new Date(1), status: SessionStatusEnum.OPEN, fieldsPlan
 it.effect('counts missing seats and whole teams on all pitches until kick-off', () =>
     Effect.sync(() => {
         expect(listHeadline({ locale: LocaleEnum.UK, game, taken: 8, now })).toBe('Ще 2, і граємо');
+        expect(listHeadline({ locale: LocaleEnum.EN, game, taken: 12, now })).toBe('✅ Game on. 3 more for a third team');
+        expect(listHeadline({ locale: LocaleEnum.DE, game, taken: 12, now })).toBe('✅ Wir spielen. Noch 3 für ein drittes Team');
         expect(listHeadline({ locale: LocaleEnum.UK, game, taken: 11, now })).toBe('✅ Граємо. Ще 4 на третю команду');
         expect(listHeadline({ locale: LocaleEnum.UK, game: { ...game, capacityMax: 14 }, taken: 11, now })).toBe('✅ Граємо. Ще 3 місця');
-        expect(listHeadline({ locale: LocaleEnum.RU, game: { ...game, capacityMax: 14 }, taken: 13, now })).toBe('✅ Играем. Ещё 1 место');
+        expect(listHeadline({ locale: LocaleEnum.DE, game: { ...game, capacityMax: 14 }, taken: 13, now })).toBe(
+            '✅ Wir spielen. Noch 1 Platz'
+        );
         expect(listHeadline({ locale: LocaleEnum.UK, game, taken: 15, now })).toBe('✅ Повний склад');
-        expect(listHeadline({ locale: LocaleEnum.RU, game, taken: 8, now })).toBe('Ещё 2, и играем');
-        expect(listHeadline({ locale: LocaleEnum.RU, game: { ...game, capacityMax: null }, taken: 15, now })).toBe(
-            '✅ Играем. Ещё 5 на четвёртую команду'
+        expect(listHeadline({ locale: LocaleEnum.DE, game, taken: 8, now })).toBe('Noch 2, dann spielen wir');
+        expect(listHeadline({ locale: LocaleEnum.DE, game: { ...game, capacityMax: null }, taken: 15, now })).toBe(
+            '✅ Wir spielen. Noch 5 für Team 4'
         );
         expect(listHeadline({ locale: LocaleEnum.UK, game: { ...game, capacityMax: null }, taken: 100, now })).toBe(
             '✅ Граємо. Ще 5 на команду №21'
         );
         const two = { ...game, fieldsPlanned: 2, capacityMin: null, capacityMax: 30 };
         expect(listHeadline({ locale: LocaleEnum.UK, game: two, taken: 21, now })).toBe('✅ Граємо. Ще 4 на п’яту команду');
-        expect(listHeadline({ locale: LocaleEnum.RU, game: { ...two, capacityMin: 19 }, taken: 21, now })).toBe(
-            '✅ Играем. Ещё 3 на шестую команду'
+        expect(listHeadline({ locale: LocaleEnum.DE, game: { ...two, capacityMin: 19 }, taken: 21, now })).toBe(
+            '✅ Wir spielen. Noch 3 für Team 6'
         );
         expect(listHeadline({ locale: LocaleEnum.UK, game: { ...two, capacityMax: 8 }, taken: 8, now })).toBe('✅ Повний склад');
         expect(listHeadline({ locale: LocaleEnum.UK, game: { ...game, capacityMin: 1, capacityMax: null }, taken: 1, now })).toBe(
@@ -36,8 +40,8 @@ it.effect('counts missing seats and whole teams on all pitches until kick-off', 
         expect(
             listHeadline({ locale: LocaleEnum.UK, game: { ...game, status: SessionStatusEnum.CANCELLED }, taken: 15, now: game.startsAt })
         ).toBe('❌ Гру скасовано');
-        expect(listHeadline({ locale: LocaleEnum.RU, game: { ...game, status: SessionStatusEnum.MOVED }, taken: 2, now })).toBe(
-            '↪️ Перенесено'
+        expect(listHeadline({ locale: LocaleEnum.DE, game: { ...game, status: SessionStatusEnum.MOVED }, taken: 2, now })).toBe(
+            '↪️ Verschoben'
         );
     })
 );

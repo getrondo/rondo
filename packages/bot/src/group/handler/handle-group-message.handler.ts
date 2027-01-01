@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type CommunityIdType, resolveLocale, ChatPurposeEnum, MembershipStatusEnum } from '@rondo/contracts';
+import { type CommunityIdType, ChatPurposeEnum, MembershipStatusEnum } from '@rondo/contracts';
 import {
     LineupDeliveryService,
     PollAudienceService,
@@ -131,7 +131,8 @@ export const handleGroupMessage = Effect.fn('Bot.handleGroupMessage')(function* 
     });
 
     if (result.isSquadSkipped === true) {
-        yield* sendPrivate(sender.id, menuText(resolveLocale(sender.language_code), 'squadSkipped', { title: groupTitle })).pipe(
+        const locale = yield* telegramAccountService.localeOf(BigInt(sender.id), sender.language_code);
+        yield* sendPrivate(sender.id, menuText(locale, 'squadSkipped', { title: groupTitle })).pipe(
             Effect.catchTag('TelegramApiError', error =>
                 Effect.logWarning('group_squad_notice_failed', failureDetails(error), { communityId })
             )

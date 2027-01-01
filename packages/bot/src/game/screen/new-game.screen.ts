@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { quoted, type PollTextInterface } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { dayLabel } from '../../@generic/util/day-label.util.ts';
@@ -16,7 +17,6 @@ import { newGameKeyboard } from './new-game-keyboard.screen.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { DraftSchema } from '@rondo/contracts';
-import type { PollTextInterface } from '@rondo/core';
 
 const draftSummary = ({
     user,
@@ -42,7 +42,7 @@ const draftSummary = ({
         ...(isDefined(draft.warning) ? [draft.warning] : []),
         menuText(user.locale, isDefined(draft.sessionId) ? 'ngAnnounce' : 'ngTitle'),
         ...(duplicate ? [menuText(user.locale, 'duplicate', { label: day })] : []),
-        ...(titles.length > 1 ? [escapeHtml(titles.map(title => `«${title}»`).join(', '))] : []),
+        ...(titles.length > 1 ? [escapeHtml(titles.map(title => quoted(user.locale, title)).join(', '))] : []),
         ...(isDefined(poll) ? [pollHtml(poll, true)] : []),
         ...(!changed && data.typingHint && !isDefined(draft.sessionId) ? [menuText(user.locale, 'typingHint')] : []),
         menuText(user.locale, isSelfAudience(draft, data) ? 'selfLine' : 'pinList'),

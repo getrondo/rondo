@@ -85,7 +85,10 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
             }
 
             const anonymizedAt = yield* DateTime.nowAsDate;
-            yield* db.update(person).set({ displayName: erasedName, birthDate: null, anonymizedAt }).where(inArray(person.id, personIds));
+            yield* db
+                .update(person)
+                .set({ displayName: erasedName, birthDate: null, preferredLocale: null, anonymizedAt })
+                .where(inArray(person.id, personIds));
             yield* db
                 .update(telegramAccount)
                 .set({ username: null, firstName: erasedName, lastName: null, languageCode: null })

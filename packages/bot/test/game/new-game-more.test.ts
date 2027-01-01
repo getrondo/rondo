@@ -127,7 +127,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
             expect(announce.buttons.map(row => row.map(button => button.text))).toEqual([
                 ['✅ Надіслати в «Games»'],
                 ['↔️ Пн 30.11 18:30 · Park Field'],
-                ['📤 Куди', '🛠 З нуля', '🏠 Меню']
+                ['📤 Куди'],
+                ['🛠 З нуля', '🏠 Меню']
             ]);
             expect(duplicate).toContain('На цей день уже є гра: Пт 27.11');
             expect(games).toHaveLength(1);

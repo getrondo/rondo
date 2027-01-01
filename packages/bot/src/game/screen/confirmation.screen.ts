@@ -69,7 +69,7 @@ const okLabel = ({
 
         const listed = toKey === 'notifyTo' || toKey === 'cancelTo' ? target.reached : null;
         const key = isDefined(listed) && (toKey === 'notifyTo' || toKey === 'cancelTo') ? (`${toKey}List` as const) : toKey;
-        const named = isDefined(listed) ? listed.sees : where;
+        const named = isDefined(listed) ? listed.told : where;
         const room = full - labelWidth(menuText(user.locale, key, { where: '' }));
 
         return menuText(user.locale, key, { where: fitLabel(named, room) });
@@ -122,7 +122,8 @@ export const confirmationScreen = ({
         const { question, button } = promotionText(user.locale, action);
         return {
             text: [...(isDefined(notice) ? [notice] : []), escapeHtml(question)].join('\n'),
-            keyboard: [[{ ...ok(false), text: button }, ...nav]]
+            keyboard:
+                labelWidth(button) > buttonBudget(2) ? [[{ ...ok(false), text: button }], nav] : [[{ ...ok(false), text: button }, ...nav]]
         } satisfies ScreenInterface;
     }
     const where = escapeHtml(outlook.where);

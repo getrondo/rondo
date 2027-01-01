@@ -1,4 +1,6 @@
-import { LocaleEnum } from '@rondo/contracts';
+import { quoted } from '@rondo/core';
 
-export const quotedTitles = (titles: readonly string[], locale: LocaleEnum): string =>
-    titles.map(title => `«${title}»`).join(locale === LocaleEnum.UK ? ' і ' : ' и ');
+import type { LocaleEnum } from '@rondo/contracts';
+
+export const quotedTitles = (titles: readonly (string | null)[], locale: LocaleEnum): string =>
+    new Intl.ListFormat(locale).format(titles.map(title => quoted(locale, title)));

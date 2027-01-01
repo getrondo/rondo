@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { quoted } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -59,13 +60,15 @@ const resultLines = Effect.fn('Bot.resultLines')(function* (
     const { runConfirmed } = yield* DecisionOutcomeService;
     const [first, ...forwards] = draft.targets;
     const lines = [
-        menuText(user.locale, isDefined(draft.sessionId) ? 'announced' : 'created', { where: escapeHtml(`«${first?.title ?? ''}»`) })
+        menuText(user.locale, isDefined(draft.sessionId) ? 'announced' : 'created', {
+            where: escapeHtml(quoted(user.locale, first?.title ?? ''))
+        })
     ];
 
     const other = yield* Effect.all(
         Array.from(forwards, chat =>
             Effect.gen(function* () {
-                const where = `«${chat.title}»`;
+                const where = quoted(user.locale, chat.title);
                 const target = { where, isPrivate: false };
                 const forwarded = yield* runConfirmed(
                     user,
@@ -113,7 +116,7 @@ export const confirmNewGame = Effect.fn('Bot.confirmNewGame')(function* ({
     const { messageId, withPoll } = tap;
     const [first] = draft.targets;
     const self = withPoll && (first?.id ?? data.selfChatId) === data.selfChatId;
-    const target = { where: `«${first?.title ?? ''}»`, isPrivate: self };
+    const target = { where: quoted(user.locale, first?.title ?? ''), isPrivate: self };
     const outcome = yield* runConfirmed(user, actionOf(draft, withPoll, data), { summary: withPoll ? draft.summary : null, target });
 
     if (outcome._tag === 'asked') {

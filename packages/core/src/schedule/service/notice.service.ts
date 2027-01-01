@@ -102,8 +102,11 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
             return sent;
         });
 
-        const titlesOf = Effect.fn('NoticeService.titlesOf')(function* (chatIds: readonly bigint[]) {
-            const groups = yield* pollPostService.titlesOfChats(chatIds.filter(chatId => chatId < 0n).map(chatId => `${chatId}`));
+        const titlesOf = Effect.fn('NoticeService.titlesOf')(function* (chatIds: readonly bigint[], locale: LocaleEnum) {
+            const groups = yield* pollPostService.titlesOfChats(
+                chatIds.filter(chatId => chatId < 0n).map(chatId => `${chatId}`),
+                locale
+            );
 
             return [groups, chatIds.some(chatId => chatId > 0n) ? privately : ''].filter(part => isNotEmptyString(part)).join(', ');
         });
@@ -145,8 +148,8 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
                 return yield* ActionFailedError.make({
                     failure: {
                         code: 'notice_missed',
-                        chats: yield* titlesOf(missed),
-                        sent: isEmptyArray(sent) ? '—' : yield* titlesOf(sent)
+                        chats: yield* titlesOf(missed, notice.locale),
+                        sent: isEmptyArray(sent) ? '—' : yield* titlesOf(sent, notice.locale)
                     }
                 });
             }

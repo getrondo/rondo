@@ -47,17 +47,22 @@ it.effect('keeps the released order and spelling of every shared Postgres enum',
             'penalties',
             'both_leave'
         ]);
-        expect(Object.values(LocaleEnum)).toStrictEqual(['uk', 'ru']);
+        expect(Object.values(LocaleEnum)).toStrictEqual(['uk', 'en', 'de']);
     })
 );
 
-it.effect('uses the released fallback for stored and launch language codes', () =>
+it.effect('resolves language and regional variants for stored and launch language codes', () =>
     Effect.sync(() => {
         for (const [language, expected] of [
-            ['RU-region', 'ru'],
-            ['ru', 'ru'],
+            ['RU-region', 'uk'],
+            ['ru', 'uk'],
             ['uk', 'uk'],
-            ['de', 'uk'],
+            ['uk-UA', 'uk'],
+            ['en-GB', 'en'],
+            ['de-AT', 'de'],
+            ['de', 'de'],
+            ['fr', 'en'],
+            ['', 'uk'],
             [null, 'uk'],
             [undefined, 'uk']
         ] as const) {

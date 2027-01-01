@@ -8,6 +8,7 @@ export interface PlanInputInterface {
     readonly communityId: CommunityIdType;
     readonly sessionId: SessionIdType;
     readonly locale: LocaleEnum;
+    readonly diffLocale?: LocaleEnum;
     readonly privateChatId: number | null;
     readonly fallback: Option.Option<GroupTargetInterface>;
     readonly state?: typeof DraftStateSchema.Type;

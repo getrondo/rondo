@@ -1,6 +1,7 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
 import { type LocaleEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
+    quoted,
     countOf,
     text as message,
     minimumOf,
@@ -31,7 +32,8 @@ type ClosedStatus = Predicate.Refinement.Out<typeof isClosed>;
 
 const closedText: Readonly<Record<LocaleEnum, Record<ClosedStatus, string>>> = {
     uk: { played: 'Зіграно', cancelled: 'Скасовано', moved: 'Перенесено' },
-    ru: { played: 'Сыграно', cancelled: 'Отменено', moved: 'Перенесено' }
+    en: { played: 'Played', cancelled: 'Cancelled', moved: 'Rescheduled' },
+    de: { played: 'Gespielt', cancelled: 'Abgesagt', moved: 'Verschoben' }
 };
 
 const pollLine = (user: MenuUserInterface, state: CardStateInterface, audience: readonly bigint[]): string[] => {
@@ -135,7 +137,7 @@ export const gameCardScreen = ({
               ...headerLines,
               ...(isUpcoming
                   ? state.unknownTo
-                        .map(chat => menuText(user.locale, 'uncertainForward', { where: escapeHtml(`«${chat.title}»`) }))
+                        .map(chat => menuText(user.locale, 'uncertainForward', { where: escapeHtml(quoted(user.locale, chat.title)) }))
                         .filter(line => header?.text.includes(line) !== true)
                   : []),
               title,

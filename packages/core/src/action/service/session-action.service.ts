@@ -76,7 +76,7 @@ export class SessionActionService extends Context.Service<SessionActionService>(
                 }
             } else {
                 yield* sessions.cancel(before, action.reason, actorPersonId);
-                openIn = yield* pollClosureService.close(before.id, { ...approval, closes: action.closes });
+                openIn = yield* pollClosureService.close(before.id, { ...approval, closes: action.closes }, locale);
             }
             if (action.notify && isDefined(action.preview)) {
                 const { html, targets: shown } = action.preview;

@@ -122,6 +122,10 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
                         return yield* ActionFailedError.make({ failure: { code: 'nickname_rejected' } });
                     }
 
+                    yield* db.execute(sql`update identity.person kept set preferred_locale = gone.preferred_locale
+                        from identity.person gone where kept.id = ${input.intoPersonId}::uuid and gone.id = ${input.fromPersonId}::uuid
+                        and kept.preferred_locale is null and gone.preferred_locale is not null`);
+
                     // The surviving person's fixed colour wins, two would refuse the merge
                     yield* db.execute(sql`delete from play_private.home_colour gone using play_private.home_colour kept
                 where gone.person_id = ${input.fromPersonId}::uuid and kept.person_id = ${input.intoPersonId}::uuid

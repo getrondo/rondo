@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from '@effect/vitest';
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { addGoal, emptyPhone, endMatch } from '@rondo/board';
-import { BoardEndpoint, PhoneSchema, type BoardViewSchema, DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
+import { BoardEndpoint, LocaleEnum, PhoneSchema, type BoardViewSchema, DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
@@ -12,6 +12,7 @@ import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { boardWords } from '../../src/@generic/util/board-words.util.ts';
 import { createBoardStore } from '../../src/board/store/create-board.store.ts';
 
 const own = 'rondo-board:7:open';
@@ -79,6 +80,15 @@ const releasedForgetOthers = (ownKey: string) => {
         }
     }
 };
+
+it.effect('restores the chosen language and unsent entries without a connection', () =>
+    Effect.sync(() => {
+        fakeStorage([[own, JSON.stringify({ ...unsent, board: { ...board, locale: LocaleEnum.DE } })]]);
+        const { phone } = open().read();
+        expect(phone.pending).toEqual([tap]);
+        expect(boardWords(phone.board?.locale ?? LocaleEnum.UK)('tapGoal')).toBe('+ Tor');
+    })
+);
 
 it.effect('rescues pending taps in unreadable games before the first write and before either cleanup runs', () =>
     Effect.sync(() => {
@@ -235,7 +245,7 @@ it.effect.each(['storage', 'memory'])('ends the same match with the goal confirm
 
 it.effect('keeps a refused board hidden when the clear fails and storage becomes writable again', () =>
     Effect.gen(function* () {
-        const stale = JSON.stringify({ ...emptyPhone, board, mark: 'old' });
+        const stale = JSON.stringify({ ...emptyPhone, board: { ...board, locale: LocaleEnum.DE }, mark: 'old' });
         const { storage, values } = fakeStorage([[own, stale]]);
         const client = HttpClient.make(request => {
             const response = Response.json({ code: 'not_a_player' }, { status: 409 });
@@ -256,7 +266,12 @@ it.effect('keeps a refused board hidden when the clear fails and storage becomes
         });
         storage.full = true;
         yield* Effect.promise(store.sync);
-        expect(store.read()).toMatchObject({ problem: 'not_a_player', isKept: false, phone: { board: null, mark: null } });
+        expect(store.read()).toMatchObject({
+            locale: LocaleEnum.DE,
+            problem: 'not_a_player',
+            isKept: false,
+            phone: { board: null, mark: null }
+        });
         storage.full = false;
         store.change(phone => phone);
         expect(values.get(own)).toBe(JSON.stringify(emptyPhone));

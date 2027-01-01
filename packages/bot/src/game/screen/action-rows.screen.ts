@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { toShortId, type SessionViewInterface } from '@rondo/core';
+import { toShortId, quoted, type SessionViewInterface } from '@rondo/core';
 
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { gameCallback } from '../../@generic/util/game-callback.util.ts';
@@ -43,7 +43,7 @@ export const actionRows = (
             ? [
                   [
                       {
-                          text: fitLabel(menuText(user.locale, 'postCard', { where: `«${firstChat.title}»` }), buttonWidth),
+                          text: fitLabel(menuText(user.locale, 'postCard', { where: quoted(user.locale, firstChat.title) }), buttonWidth),
                           callback_data: gameCallback.build('p', id)
                       }
                   ]
@@ -57,7 +57,7 @@ export const actionRows = (
     const unknownRows = state.unknownTo.map(chat => [
         {
             text: menuText(user.locale, 'resendTo', {
-                where: `«${fitLabel(chat.title, retryRoom(user))}»`
+                where: quoted(user.locale, fitLabel(chat.title, retryRoom(user)))
             }),
             callback_data: gameCallback.build('fr', id, toShortId(chat.token))
         }

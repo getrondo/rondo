@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1d78dbbb-ae24-402e-89e7-6afd8fffdad7",
+  "prevIds": [
+    "e9b5d612-1fbb-4a45-ade3-d5e68982d392"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "person",
+        "preferred_locale"
+      ],
+      "writes": [
+        "s|col|identity.person.preferred_locale",
+        "n|col|identity.person.preferred_locale",
+        "e|col|identity.person.preferred_locale"
+      ],
+      "reads": [
+        "n|tbl|identity.person",
+        "n|sch|identity",
+        "n|enum|identity.locale"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "person",
+        "name": "preferred_locale",
+        "type": "locale",
+        "typeSchema": "identity",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

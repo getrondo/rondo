@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { EntryIdSchema, resolveLocale, type EntryBodySchema } from '@rondo/contracts';
+import { EntryIdSchema, type LocaleEnum, type EntryBodySchema } from '@rondo/contracts';
 import {
     addMillis,
     boardLinkOf,
@@ -9,7 +9,8 @@ import {
     PostDeliveryService,
     CommunityService,
     TelegramAccountService,
-    plainText
+    plainText,
+    text
 } from '@rondo/core';
 import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
@@ -24,7 +25,6 @@ import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { recordCallback } from '../../@generic/util/record-callback.util.ts';
 import { RecordPostService } from '../service/record-post.service.ts';
 import { matchOperation } from '../util/match-operation.util.ts';
-import { recordText } from '../util/record-text.util.ts';
 
 import { answerTo } from './answer-to.handler.ts';
 
@@ -41,7 +41,7 @@ const writingOps = new Set(['w', 'n', 'y', 'z']);
 const showAnswer = Effect.fn('Bot.showRecordCard')(function* (
     query: CallbackQueryType,
     screen: RecordCardInterface | 'close',
-    { game, now }: { readonly game: GameViewInterface['game']; readonly now: Date }
+    { game, now, locale }: { readonly game: GameViewInterface['game']; readonly now: Date; readonly locale: LocaleEnum }
 ) {
     const { closeCard, editCard, sendCard } = yield* PrivateChatService;
 
@@ -68,7 +68,7 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (
         last?.some(button => 'callback_data' in button && button.callback_data === recordCallback.build(game.id, 'x')) === true;
     const index = hasClose ? keyboard.length - 1 : keyboard.length;
     const rows = isDefined(url)
-        ? [...keyboard.slice(0, index), [{ text: recordText(resolveLocale(from.language_code), 'board'), url }], ...keyboard.slice(index)]
+        ? [...keyboard.slice(0, index), [{ text: text(locale, 'board'), url }], ...keyboard.slice(index)]
         : keyboard;
     const options = { parse_mode: 'HTML' as const, reply_markup: { inline_keyboard: rows } };
 
@@ -77,7 +77,7 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (
         : sendCard({ chatId: message.chat.id, queryId: query.id, body: screen.text, options });
 });
 
-const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType) {
+const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType, locale: LocaleEnum) {
     const { refreshPost } = yield* RecordPostService;
 
     const gameRecordService = yield* GameRecordService;
@@ -85,7 +85,6 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
     const communityService = yield* CommunityService;
     const telegramAccountService = yield* TelegramAccountService;
 
-    const locale = resolveLocale(query.from.language_code);
     const parsed = recordCallback.parse(query.data ?? '');
     const chatId = query.message?.chat.id;
 
@@ -120,7 +119,7 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
         });
     const answer: AnswerInterface = yield* answerTo(op, { view, user: { locale, personId }, args, id, add });
     const shown = isDefined(answer.screen)
-        ? showAnswer(query, answer.screen, { game: view.game, now }).pipe(
+        ? showAnswer(query, answer.screen, { game: view.game, now, locale }).pipe(
               Effect.catchTag('TelegramApiError', error =>
                   notModified.test(error.description)
                       ? Effect.void
@@ -139,10 +138,9 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
     return answer.toast;
 });
 
-export const handleRecordTap = Effect.fn('Bot.handleRecordTap')(function* (query: CallbackQueryType) {
+export const handleRecordTap = Effect.fn('Bot.handleRecordTap')(function* (query: CallbackQueryType, locale: LocaleEnum) {
     const telegram = yield* TelegramService;
-    const locale = resolveLocale(query.from.language_code);
-    const toast = yield* recordTap(query).pipe(
+    const toast = yield* recordTap(query, locale).pipe(
         Effect.catchTag('ActionFailedError', error => Effect.succeed(plainText(failureText(locale, error.failure).text)))
     );
     yield* telegram

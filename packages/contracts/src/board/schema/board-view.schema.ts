@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
+import { LocaleEnum } from '../../@generic/enum/locale.enum.ts';
 import { PersonIdSchema } from '../../person/schema/person.id-schema.ts';
 import { EntryBodySchema } from '../../record/schema/entry-body.schema.ts';
 import { EntryIdSchema } from '../../record/schema/entry.id-schema.ts';
@@ -10,6 +11,7 @@ import { WinRuleEnum } from '../../session/enum/win-rule.enum.ts';
 const entry = Schema.Struct({ id: EntryIdSchema, by: PersonIdSchema, isAdmin: Schema.Boolean, body: EntryBodySchema });
 
 export const BoardViewSchema = Schema.Struct({
+    locale: Schema.optionalKey(Schema.Enum(LocaleEnum)),
     title: Schema.String,
     me: PersonIdSchema,
     isAdmin: Schema.Boolean,

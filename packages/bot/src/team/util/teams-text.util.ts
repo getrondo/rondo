@@ -1,9 +1,13 @@
-import { teamsTextRu } from '../constant/teams-text-ru.constant.ts';
+import { teamsTextDe } from '../constant/teams-text-de.constant.ts';
+import { teamsTextEn } from '../constant/teams-text-en.constant.ts';
 import { teamsTextUk } from '../constant/teams-text-uk.constant.ts';
 
 import type { LocaleEnum } from '@rondo/contracts';
 
-const catalogue = { uk: teamsTextUk, ru: teamsTextRu } as const satisfies Record<LocaleEnum, Record<string, string>>;
+const catalogue = { uk: teamsTextUk, en: teamsTextEn, de: teamsTextDe } as const satisfies Record<
+    LocaleEnum,
+    Record<keyof typeof teamsTextUk, string>
+>;
 
 type TeamsKeyType = keyof (typeof catalogue)['uk'];
 

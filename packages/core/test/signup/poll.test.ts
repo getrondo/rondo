@@ -67,12 +67,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
             const nothing = yield* pollTemplateService.format(communityId, bare, null);
 
             expect(full).toMatchObject({
-                question: 'Пятница, 20 ноября, 19.00 Sport Arena, U9 Station!\n\n1 поле, 20 мест\nБез телеграма:\nдвое',
+                question: 'Пʼятниця, 20 листопада, 19.00 Sport Arena, U9 Station!\n\n1 поле, 20 місць\nБез телеграма:\nдвое',
                 answers: ['👍', '👎']
             });
-            expect(noVenue.question).toBe('Пятница, 20 ноября, 19.00!\n\n2 поля, 21 место');
-            expect(noStation.question).toBe('Пятница, 20 ноября, 19.00 Sport Arena Vienna North!\n\n20 мест');
-            expect(nothing.question).toBe('Пятница, 20 ноября, 19.00!');
+            expect(noVenue.question).toBe('Пʼятниця, 20 листопада, 19.00!\n\n2 поля, 21 місце');
+            expect(noStation.question).toBe('Пʼятниця, 20 листопада, 19.00 Sport Arena Vienna North!\n\n20 місць');
+            expect(nothing.question).toBe('Пʼятниця, 20 листопада, 19.00!');
         })
     );
 
@@ -80,12 +80,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
         recordTelegram(function* () {
             const pollTemplateService = yield* PollTemplateService;
 
+            const english = yield* seed('poll-default-en', StoredLocaleEnum.EN);
+            const british = yield* pollTemplateService.format(english, game, null);
+            expect(british.question).toContain('Friday, 20 November, 19:00');
             const communityId = yield* seed('poll-default-fc', StoredLocaleEnum.DE);
             const poll = yield* pollTemplateService.format(communityId, { ...game, fieldsPlanned: 5, capacityMax: 22 }, null);
 
             expect(poll).toMatchObject({
-                question: '⚽ Пʼятниця, 20 листопада, 19.00 Sport Arena, U9 Station\n\n5 полів, 22 місця',
-                answers: ['✅ Граю', '❌ Не граю']
+                question: '⚽ Freitag, 20. November 19:00 Sport Arena, U9 Station\n\n5 Spielfelder, 22 Plätze',
+                answers: ['✅ Dabei', '❌ Nicht dabei']
             });
         })
     );
@@ -146,9 +149,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
             expect(poll.description).toBe(`📍 <a href="${url.replaceAll('&', '&amp;')}"><b>Main Street 1 &amp; Co</b></a>`);
             expect(previewOf(poll)).toBe(
                 [
-                    'Пятница, 20 ноября, 19.00 Sport Arena, U9 Station!',
+                    'Пʼятниця, 20 листопада, 19.00 Sport Arena, U9 Station!',
                     '',
-                    '1 поле, 20 мест',
+                    '1 поле, 20 місць',
                     '',
                     '▫️ 👍',
                     '▫️ 👎',
@@ -164,7 +167,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
             expect(bareVenue.place).toMatchObject({ name: game.venueName, address: null, station: null });
             expect(bareVenue.route).toBeNull();
             expect(none.place).toBeNull();
-            expect(previewOf(none)).toBe('Пятница, 20 ноября, 19.00!\n\n▫️ 👍\n▫️ 👎');
+            expect(previewOf(none)).toBe('Пʼятниця, 20 листопада, 19.00!\n\n▫️ 👍\n▫️ 👎');
         })
     );
 
@@ -201,9 +204,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
                 [
                     '➕ Нова гра: Пт 20.11 19:00 · Park Field, 1 поле, 20 місць і опублікувати опитування в групі:',
                     '',
-                    'Пятница, 20 ноября, 19.00 Park, U9 Park!',
+                    'Пʼятниця, 20 листопада, 19.00 Park, U9 Park!',
                     '',
-                    '1 поле, 20 мест',
+                    '1 поле, 20 місць',
                     'Мячи есть',
                     '',
                     '▫️ 👍',

@@ -10,6 +10,7 @@ import {
     SessionService,
     formatSessionLabel,
     countOf,
+    text,
     type SessionViewInterface
 } from '@rondo/core';
 import * as Context from 'effect/Context';
@@ -49,14 +50,14 @@ export class RecordMenuService extends Context.Service<RecordMenuService>()('@ro
             readonly hasStarted: boolean;
         }) {
             const { locale } = user;
-            const page = teamCount > 0 ? yield* boardPageOf(game.id) : null;
+            const page = teamCount > 0 ? yield* boardPageOf(game.id, locale) : null;
             const id = toShortId(game.id);
             const rules = yield* gameRules.settingsOf(game, teamCount);
             const fields = game.fieldsPlanned ?? 1;
             const settings = { text: gameRuleText.label(locale, rules, teamCount), callback_data: menuCallback.build('rr', id) };
             const post = { text: recordText(locale, 'postShort'), callback_data: menuCallback.build('rp', id) };
             const rows: ScreenInterface['keyboard'] = [
-                ...(isDefined(page) ? [[{ text: recordText(locale, 'board'), web_app: { url: page } }]] : []),
+                ...(isDefined(page) ? [[{ text: text(locale, 'board'), web_app: { url: page } }]] : []),
                 ...(hasStarted
                     ? [[post, { ...settings, text: `⚙️ ${recordText(locale, 'rulesTitle')}` }]]
                     : [
@@ -75,7 +76,7 @@ export class RecordMenuService extends Context.Service<RecordMenuService>()('@ro
         const cardRules = Effect.fn('RecordMenuService.cardRules')(function* (
             user: MenuUserInterface,
             sessionId: SessionIdType,
-            [kind = '', index, text]: readonly string[]
+            [kind = '', index, minutes]: readonly string[]
         ) {
             const game = yield* sessions.require(user.communityId, sessionId);
             const teamCount = (yield* squads.storedTeams(sessionId)).length;
@@ -83,7 +84,9 @@ export class RecordMenuService extends Context.Service<RecordMenuService>()('@ro
             const before = yield* gameRules.settingsOf(game, teamCount);
             const input = { locale, rules: before, teamCount, kind, fields: game.fieldsPlanned ?? 1 };
             const typed =
-                index === 'typed' && isDefined(text) ? ruleChoice.readMinutes({ kind, locale, duration: before.duration }, text) : null;
+                index === 'typed' && isDefined(minutes)
+                    ? ruleChoice.readMinutes({ kind, locale, duration: before.duration }, minutes)
+                    : null;
             const selected = ruleChoice.selected(input, index);
             if (isDefined(index) && !isDefined(typed) && !isDefined(selected)) {
                 return null;

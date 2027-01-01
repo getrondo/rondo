@@ -19,7 +19,7 @@ import { MatchMark } from '../../team/component/match-mark.component.tsx';
 import { createBoardStore } from '../store/create-board.store.ts';
 
 import type { BoardWordsType } from '../../@generic/type/board-words.type.ts';
-import type { BoardViewSchema, PhoneSchema } from '@rondo/contracts';
+import type { BoardViewSchema, LocaleEnum, PhoneSchema } from '@rondo/contracts';
 
 type BoardKey = Parameters<BoardWordsType>[0];
 
@@ -113,10 +113,15 @@ const PitchTab = ({
     );
 };
 
-const OpenBoard = ({ store, words }: { readonly store: BoardStore; readonly words: BoardWordsType }) => {
-    const { phone, problem, isOffline, isKept } = useSyncExternalStore(store.subscribe, store.read);
+const OpenBoard = ({ store, fallback }: { readonly store: BoardStore; readonly fallback: LocaleEnum }) => {
+    const { phone, problem, isOffline, isKept, locale: lastLocale } = useSyncExternalStore(store.subscribe, store.read);
     const [field, setField] = useState<1 | 2>(1);
     const { board } = phone;
+    const locale = lastLocale ?? fallback;
+    const words = boardWords(locale);
+    useEffect(() => {
+        document.documentElement.lang = locale;
+    }, [locale]);
     useDelivery(store);
 
     const problemText = isDefined(problem) ? words(problems[problem] ?? 'failed') : null;
@@ -233,11 +238,9 @@ export const GameBoard = () => {
         return <main className={styles.message} aria-busy />;
     }
 
-    const words = boardWords(opened.launch.locale);
-
     return isNotEmptyString(opened.launch.gameId) && isNotEmptyString(opened.launch.initData) ? (
-        <OpenBoard store={opened.store} words={words} />
+        <OpenBoard store={opened.store} fallback={opened.launch.locale} />
     ) : (
-        <Message title={words('noGame')} />
+        <Message title={boardWords(opened.launch.locale)('noGame')} />
     );
 };
