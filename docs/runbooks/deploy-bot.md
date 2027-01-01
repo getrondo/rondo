@@ -1,6 +1,6 @@
 # Runbook: deploy and operate the bot
 
-The bot is the Next.js app in `apps/web`, deployed to the Vercel project `rondo`
+The bot is the Next.js app in `apps/web-app`, deployed to the Vercel project `rondo`
 (Git-connected to `getrondo/rondo`: `production` → production, pull requests → previews).
 
 ## Secrets
@@ -32,9 +32,15 @@ Merging the release PR creates the tag and GitHub Release. The workflow **Releas
 
 The workflow checks the [GitHub deployments API](https://docs.github.com/en/rest/deployments/deployments) for up to ten minutes. The newest deployment by `vercel[bot]` for the release SHA in `Production` must have a successful latest status. A failure or error stops the job immediately. The job checks the branch tip again before accepting success. Preview deployments and commit statuses cannot confirm production. The workflow and its local tests use `jq`.
 
+### One-time web app move (step 12)
+
+Previews and production share the Vercel **Root Directory**. Keep this as the only open PR during the switch. Immediately before merging, change the project’s **Settings → Build and Deployment → Root Directory** from `apps/web` to `apps/web-app`. Run the PR preview with that setting and verify `/game` before merging. Previews for older branches will fail until those branches rebase onto the move.
+
+Start **Prepare release** immediately after the merge and verify the release before starting step 13. To restore service, promote the previous successful production deployment in Vercel. Leave **Root Directory** at `apps/web-app` so the next build can find the app. Change it back to `apps/web` only if the move itself is reverted on `main`, at the same time as that revert.
+
 ### Before merging the workflow
 
-1. Create `production` at the currently deployed commit. It must exist and be the Vercel production branch **before merge**. Keep `main` disabled in `apps/web/vercel.json`. Check that the [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-github) publishes deployment records: the project setting `gitProviderOptions.createDeployments` must be `enabled`. If only commit statuses appear, the workflow will time out even after a successful build.
+1. Create `production` at the currently deployed commit. It must exist and be the Vercel production branch **before merge**. Keep `main` disabled in `apps/web-app/vercel.json`. Check that the [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-github) publishes deployment records: the project setting `gitProviderOptions.createDeployments` must be `enabled`. If only commit statuses appear, the workflow will time out even after a successful build.
 2. Keep deletion and force pushes blocked on both branches in a ruleset with no bypass. Keep PR and up-to-date check requirements on `main` only. Protect workflow changes because any workflow with write access to contents can act as GitHub Actions.
 3. Do not add an update restriction for `production`. An organization ruleset cannot exempt the built-in GitHub Actions app, so the release could not move the branch. Nobody moves `production` by hand, except in [Recovery](#recovery).
 

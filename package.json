@@ -6,10 +6,10 @@
     "scripts": {
         "format": "bun fmt --no-script",
         "format:check": "bun fmt --no-script --check",
-        "typegen": "bun run --filter @rondo/web typegen",
+        "typegen": "bun run --filter @rondo/web-app typegen",
         "lint": "turbo run lint:repo --filter=//",
         "lint:repo": "bun run typegen && bun lint --no-script --deny-warnings apps packages scripts *.ts && bun run lint:effect && bun run lint:disables",
-        "lint:effect": "p=$(git ls-files '*tsconfig.json' '*tsconfig.effect.json' ':!apps/web/tsconfig.json') && [ -n \"$p\" ] && echo \"$p\" | xargs -P 4 -I{} effect-tsgo tsrs --noEmit --incremental false -p {}",
+        "lint:effect": "p=$(git ls-files '*tsconfig.json' '*tsconfig.effect.json' ':!apps/web-app/tsconfig.json') && [ -n \"$p\" ] && echo \"$p\" | xargs -P 4 -I{} effect-tsgo tsrs --noEmit --incremental false -p {}",
         "typecheck": "turbo run typecheck typecheck:root",
         "typecheck:root": "bun check --no-script scripts *.ts",
         "test": "turbo run test test:root --concurrency=1 --continue",

@@ -1,0 +1,26 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "framework": "nextjs",
+    "regions": ["fra1"],
+    "installCommand": "bunx bun@1.5.0 install --frozen-lockfile",
+    "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then DATABASE_URL=\"$DATABASE_URL_UNPOOLED\" bunx bun@1.5.0 run --filter @rondo/db db:migrate; fi && cd ../.. && bunx bun@1.5.0 run build --filter=@rondo/web-app",
+    "crons": [
+        {
+            "path": "/api/cron/maintenance",
+            "schedule": "0 4 * * *"
+        },
+        {
+            "path": "/api/cron/teams",
+            "schedule": "0 13-21 * * 1-5"
+        },
+        {
+            "path": "/api/cron/teams",
+            "schedule": "0 9-21 * * 0,6"
+        }
+    ],
+    "git": {
+        "deploymentEnabled": {
+            "main": false
+        }
+    }
+}

@@ -29,7 +29,7 @@ One pull request each. Each one also updates the callers and the runtime that co
 | 9 | `packages/ingest-telegram` | |
 | 10 | `packages/assistant` | Checked tool inputs, typed errors, cancelled tool calls |
 | 11 | `packages/bot` | One load per tap in the teams editor |
-| 12 | `apps/web` becomes `apps/web-app` | Typed client, first tests for routes and the offline store |
+| 12 | `apps/web-app` | Typed client, first tests for routes and the offline store |
 | 13 | Branded ids and enum members | Swapped ids no longer compile |
 
 - **First move, then change.** The first commits only move files and change imports. Behaviour changes follow in their own commits, each with a test. SQL, stored values, callback data and links stay byte-identical.
@@ -211,7 +211,7 @@ Each callback family (`m`, `n`, `c`, `g`, `r`, `t`, `act`) has one codec in `@ge
 
 ## apps/web-app
 
-| Module | Takes | May import |
+| Module | Responsibility | May import |
 | --- | --- | --- |
 | `@generic` | words, launch bridge, clock text, styles | — |
 | `team` | team colours and marks | `@generic` |

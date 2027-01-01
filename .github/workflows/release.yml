@@ -72,7 +72,7 @@ jobs:
               run: bun run test:race
             - name: Web build
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-              run: bun run build --filter=@rondo/web
+              run: bun run build --filter=@rondo/web-app
 
     deploy:
         name: Deploy production

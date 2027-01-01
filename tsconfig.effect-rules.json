@@ -167,58 +167,6 @@
                                 "processEnv": "error"
                             }
                         }
-                    },
-                    {
-                        "include": [
-                            "packages/core/test/admin-actions.test.ts",
-                            "packages/core/test/admin-state.race.test.ts",
-                            "packages/core/test/pending-action.test.ts"
-                        ],
-                        "options": {
-                            "diagnosticSeverity": {
-                                "allOfMapToForEach": "off"
-                            }
-                        }
-                    },
-                    {
-                        "include": ["apps/web/src/game/utils/quietly.util.ts", "apps/web/src/server/read-json.ts"],
-                        "options": {
-                            "diagnosticSeverity": {
-                                "effectTryWithoutCatch": "off"
-                            }
-                        }
-                    },
-                    {
-                        "include": ["packages/core/test/live-ingest.test.ts", "packages/core/test/pending-action.test.ts"],
-                        "options": {
-                            "diagnosticSeverity": {
-                                "globalDateInEffect": "off"
-                            }
-                        }
-                    },
-                    {
-                        "include": [
-                            "packages/core/test/admin-actions.test.ts",
-                            "packages/core/test/live-ingest.test.ts",
-                            "packages/core/test/pending-action.test.ts"
-                        ],
-                        "options": {
-                            "diagnosticSeverity": {
-                                "missingConcurrencyOption": "off"
-                            }
-                        }
-                    },
-                    {
-                        "include": [
-                            "packages/core/test/admin-actions.test.ts",
-                            "packages/core/test/admin-state.race.test.ts",
-                            "packages/core/test/live-ingest.test.ts"
-                        ],
-                        "options": {
-                            "diagnosticSeverity": {
-                                "yieldInCallArgument": "off"
-                            }
-                        }
                     }
                 ]
             }

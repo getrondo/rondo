@@ -152,19 +152,19 @@ jobs:
               id: next-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: apps/web/.next/cache
-                  key: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('apps/web/src/**', 'apps/web/public/**', 'apps/web/next.config.ts', 'packages/*/src/**') }}
+                  path: apps/web-app/.next/cache
+                  key: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('apps/web-app/src/**', 'apps/web-app/public/**', 'apps/web-app/next.config.ts', 'packages/*/src/**') }}
                   restore-keys: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
 
             - name: Web build
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-              run: bun run build --filter=@rondo/web
+              run: bun run build --filter=@rondo/web-app
 
             - name: Save Next.js cache on main
               if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: apps/web/.next/cache
+                  path: apps/web-app/.next/cache
                   key: ${{ steps.next-cache.outputs.cache-primary-key }}
 
             - name: Postgres race tests
