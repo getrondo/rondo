@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, importedPoll, messageRef, signup, teamDraft, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -28,7 +29,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
             const game = yield* twoGroupGame('delivery-assistant', [-7501, -7502], 75_000);
             const action = yield* teamsActionAsOwner({ communityId: game.communityId, sessionId: game.sessionId }, null);
             const [row] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, game.sessionId));
-            const [first = '', second = ''] = action.teams.map(entry => entry.players[0]?.personId);
+            const first = requiredId(action.teams[0]?.players[0]?.personId);
+            const second = requiredId(action.teams[1]?.players[0]?.personId);
             yield* teamDraftService.change(
                 { sessionId: game.sessionId, version: row?.version ?? 0, key: 'w', actorPersonId: null },
                 state => Effect.succeed(swapPlayers(state, first, second))

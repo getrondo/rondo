@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { ActionSchema, type ActionResultSchema } from '@rondo/contracts';
-import { DbService, pendingAction } from '@rondo/db';
+import { type CommunityIdType, ActionSchema, type ActionResultSchema } from '@rondo/contracts';
+import { requireStored, DbService, pendingAction } from '@rondo/db';
 import { and, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -49,7 +49,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
         });
 
         const propose = Effect.fn('ProposalService.propose')(function* (input: {
-            readonly communityId: string;
+            readonly communityId: CommunityIdType;
             readonly tgUserId: bigint;
             readonly action: typeof ActionSchema.Type;
             readonly summary: string;
@@ -70,7 +70,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 })
                 .returning({ id: pendingAction.id });
 
-            return row?.id ?? '';
+            return yield* requireStored(row?.id);
         });
 
         // A write to a group is decided by the approver alone, whoever prepared it
@@ -197,7 +197,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
         });
 
         // What was proposed for this group while the bot wrote only privately must be shown and approved again
-        const dropProposals = Effect.fn('ProposalService.dropProposals')(function* (communityId: string, chatId: bigint) {
+        const dropProposals = Effect.fn('ProposalService.dropProposals')(function* (communityId: CommunityIdType, chatId: bigint) {
             const group = yield* communityService.mainGroupOf(communityId);
             const proposed = yield* db
                 .select({ id: pendingAction.id, payload: pendingAction.payload })

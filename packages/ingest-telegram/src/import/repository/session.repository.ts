@@ -17,6 +17,7 @@ import type { ReferenceIdsInterface } from '../interface/reference-ids.interface
 import type { SessionContextInterface } from '../interface/session-context.interface.ts';
 import type { SessionLineupInterface } from '../interface/session-lineup.interface.ts';
 import type { LiveMessagesType } from '../type/live-messages.type.ts';
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 const isManualIn = (sessionId: typeof session.id) => and(eq(lineupEntry.sessionId, sessionId), eq(lineupEntry.resolvedBy, 'manual'));
 
@@ -24,7 +25,7 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const publishedLineups = Effect.fn('SessionRepository.publishedLineups')(function* (communityId: string) {
+        const publishedLineups = Effect.fn('SessionRepository.publishedLineups')(function* (communityId: CommunityIdType) {
             return yield* db
                 .selectDistinct({ sessionId: teamMember.sessionId })
                 .from(teamMember)
@@ -32,7 +33,7 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
                 .where(and(eq(session.communityId, communityId), eq(teamMember.assignedBy, 'balancer')));
         });
 
-        const manualLineups = Effect.fn('SessionRepository.manualLineups')(function* (communityId: string) {
+        const manualLineups = Effect.fn('SessionRepository.manualLineups')(function* (communityId: CommunityIdType) {
             return yield* db
                 .selectDistinct({ sessionId: lineupEntry.sessionId })
                 .from(lineupEntry)
@@ -103,8 +104,8 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
 
         const deleteStaleSessions = Effect.fn('SessionRepository.deleteStaleSessions')(function* (
             { communityId, allowRemoval }: LoadContextInterface,
-            currentIds: ReadonlySet<string>,
-            withoutSquad: ReadonlySet<string>
+            currentIds: ReadonlySet<SessionIdType>,
+            withoutSquad: ReadonlySet<SessionIdType>
         ) {
             const imported = yield* db.$count(session, and(eq(session.communityId, communityId), eq(session.source, 'import')));
             const stored = yield* db

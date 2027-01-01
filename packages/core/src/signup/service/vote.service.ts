@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
-import { PollChoiceEnum, PollOptionsSchema, type SignupRoleEnum } from '@rondo/contracts';
-import { DbService, person, pollVote, session, signup, signupEvent, telegramPoll } from '@rondo/db';
+import { type SessionIdType, type PersonIdType, PollChoiceEnum, PollOptionsSchema, type SignupRoleEnum } from '@rondo/contracts';
+import { requireStored, DbService, person, pollVote, session, signup, signupEvent, telegramPoll } from '@rondo/db';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -21,7 +21,7 @@ const validOptions = Schema.is(PollOptionsSchema);
 const pollChoices = Object.values(PollChoiceEnum);
 
 interface PollAnswerOutcome {
-    readonly sessionId: string;
+    readonly sessionId: SessionIdType;
     readonly status: 'in' | 'out' | 'waitlisted';
     readonly promoted: readonly PromotedPlayerInterface[];
 }
@@ -29,7 +29,7 @@ interface PollAnswerOutcome {
 interface Ballot {
     readonly pollId: string;
     readonly tgUserId: bigint;
-    readonly sessionId: string;
+    readonly sessionId: SessionIdType;
     readonly choice: `${PollChoiceEnum}` | null;
 }
 
@@ -40,8 +40,8 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         const seatService = yield* SeatService;
 
         const writeSignup = Effect.fn('VoteService.writeSignup')(function* (input: {
-            readonly sessionId: string;
-            readonly personId: string;
+            readonly sessionId: SessionIdType;
+            readonly personId: PersonIdType;
             readonly role: `${SignupRoleEnum}`;
             readonly status: 'in' | 'out' | 'waitlisted';
         }) {
@@ -60,10 +60,11 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 .values(input)
                 .onConflictDoUpdate({ target: [signup.sessionId, signup.personId], set: { role: input.role, status: input.status } })
                 .returning({ id: signup.id });
+            const signupId = yield* requireStored(stored?.id);
 
             if (previous?.status !== input.status) {
                 yield* db.insert(signupEvent).values({
-                    signupId: stored?.id ?? '',
+                    signupId,
                     fromStatus: previous?.status ?? null,
                     toStatus: input.status,
                     actorPersonId: input.personId
@@ -72,8 +73,8 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         });
 
         const setSignup = Effect.fn('VoteService.setSignup')(function* (
-            sessionId: string,
-            personId: string,
+            sessionId: SessionIdType,
+            personId: PersonIdType,
             { choice, asksGoalkeeper }: { readonly choice: `${PollChoiceEnum}`; readonly asksGoalkeeper: boolean }
         ) {
             const locked = yield* seatService.lockSession(sessionId);
@@ -156,7 +157,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
             );
         });
 
-        const signedUp = Effect.fn('VoteService.signedUp')(function* (sessionId: string) {
+        const signedUp = Effect.fn('VoteService.signedUp')(function* (sessionId: SessionIdType) {
             const vote = latestVotes(db);
 
             return yield* db

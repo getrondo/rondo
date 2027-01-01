@@ -14,7 +14,7 @@ export const importedPoll = comms.table(
     {
         pollId: text('poll_id').primaryKey(),
         communityId: requiredRef('community_id', () => community.id),
-        sessionId: ref('session_id').references(() => session.id, { onDelete: 'set null' }),
+        sessionId: ref('session_id', () => session.id),
         chatId: bigint('chat_id', { mode: 'number' }),
         messageId: bigint('message_id', { mode: 'number' }).notNull(),
         postedAt: instant('posted_at').notNull(),

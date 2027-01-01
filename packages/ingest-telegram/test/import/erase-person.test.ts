@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import {
     type TelegramMessageType,
     AliasLinkService,
@@ -37,6 +38,8 @@ import * as Option from 'effect/Option';
 import { ApprovalService } from '../../src/approval/service/approval.service.ts';
 import { ImportService } from '../../src/import/service/import.service.ts';
 import { ImportTestLayer } from '../@generic/layer/import-test.layer.ts';
+
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const goneId = 7_700_001;
 
@@ -116,7 +119,7 @@ const leaks = Effect.gen(function* () {
     return found;
 });
 
-const countsOf = Effect.fn('test.countsOf')(function* (communityId: string, personId: string) {
+const countsOf = Effect.fn('test.countsOf')(function* (communityId: CommunityIdType, personId: PersonIdType) {
     const db = yield* DbService;
     const ofPerson = yield* db
         .select({ sessionId: attendance.sessionId })
@@ -138,7 +141,7 @@ const countsOf = Effect.fn('test.countsOf')(function* (communityId: string, pers
     };
 });
 
-const rawsOf = (communityId: string) =>
+const rawsOf = (communityId: CommunityIdType) =>
     Effect.gen(function* () {
         const db = yield* DbService;
         return yield* db
@@ -155,13 +158,13 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
     const db = yield* DbService;
     yield* importAll(slug);
     const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
-    const communityId = home?.id ?? '';
-    const personId = (yield* telegramAccountService.personIdOf(BigInt(goneId))) ?? '';
+    const communityId = requiredId(home?.id);
+    const personId = yield* telegramAccountService.personIdOf(BigInt(goneId)).pipe(Effect.map(requiredId));
     const [alias] = yield* db
         .select()
         .from(personAlias)
         .where(and(eq(personAlias.communityId, communityId), eq(personAlias.aliasNorm, 'зорро')));
-    yield* aliasLinkService.linkAlias({ communityId, aliasId: alias?.id ?? '', personId, actorPersonId: null });
+    yield* aliasLinkService.linkAlias({ communityId, aliasId: requiredId(alias?.id), personId, actorPersonId: null });
     yield* importAll(slug);
     const [shared] = yield* db
         .select({ id: lineupEntry.id })
@@ -170,7 +173,9 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
         .where(and(eq(session.communityId, communityId), eq(lineupEntry.raw, '@zorro_tg')));
 
     const [game] = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, communityId));
-    yield* db.insert(lineupDelivery).values({ sessionId: game?.id ?? '', chatId: -1n, text: '<a>Ян</a>, <a>D&amp;G</a>', status: 'sent' });
+    yield* db
+        .insert(lineupDelivery)
+        .values({ sessionId: requiredId(game?.id), chatId: -1n, text: '<a>Ян</a>, <a>D&amp;G</a>', status: 'sent' });
     yield* db.insert(person).values({ displayName: 'Дон Диего', mergedIntoPersonId: personId });
     const expiresAt = DateTime.toDate(DateTime.makeUnsafe('2030-01-01T00:00:00Z'));
     const action = { communityId, requestedByTgUserId: 5n, kind: 'rename_person', expiresAt };
@@ -293,7 +298,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
             const slug = 'erase-shared-fc';
             yield* importAll(slug);
             const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
-            const communityId = home?.id ?? '';
+            const communityId = requiredId(home?.id);
             const personId = yield* telegramAccountService.syncMember(communityId, { id: 991n, firstName: 'Gone' }, 'active');
             const otherPersonId = yield* telegramAccountService.syncMember(communityId, { id: 992n, firstName: 'Stays' }, 'active');
             const [alias] = yield* db
@@ -304,14 +309,19 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 .select({ id: lineupEntry.id })
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))
-                .where(and(eq(lineupEntry.aliasId, alias?.id ?? ''), eq(session.localDate, '2025-05-01')));
-            yield* aliasLinkService.linkAlias({ communityId, aliasId: alias?.id ?? '', personId: otherPersonId, actorPersonId: null });
-            yield* aliasLinkService.linkEntry({ communityId, entryId: first?.id ?? '', personId, actorPersonId: null });
+                .where(and(eq(lineupEntry.aliasId, requiredId(alias?.id)), eq(session.localDate, '2025-05-01')));
+            yield* aliasLinkService.linkAlias({
+                communityId,
+                aliasId: requiredId(alias?.id),
+                personId: otherPersonId,
+                actorPersonId: null
+            });
+            yield* aliasLinkService.linkEntry({ communityId, entryId: requiredId(first?.id), personId, actorPersonId: null });
             const entries = db
                 .select({ date: session.localDate, raw: lineupEntry.raw, personId: lineupEntry.personId })
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))
-                .where(eq(lineupEntry.aliasId, alias?.id ?? ''))
+                .where(eq(lineupEntry.aliasId, requiredId(alias?.id)))
                 .orderBy(session.localDate);
 
             const absentId = yield* telegramAccountService.syncMember(communityId, { id: 994n, firstName: 'Absent' }, 'active');
@@ -360,7 +370,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 .select({ personId: homeColour.personId })
                 .from(homeColour)
                 .where(inArray(homeColour.personId, [personId, neighbourId]));
-            const rename = (id: string) => personService.rename({ communityId, personId: id, displayName: 'Again', actorPersonId: null });
+            const rename = (id: PersonIdType) =>
+                personService.rename({ communityId, personId: id, displayName: 'Again', actorPersonId: null });
             const refused = { failure: { code: 'person_not_found' } };
 
             expect(colours).toEqual([{ personId: neighbourId }]);

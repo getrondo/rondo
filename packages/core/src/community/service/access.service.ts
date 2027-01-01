@@ -1,5 +1,5 @@
 import { isEmptyArray, isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, type PersonIdType, resolveLocale } from '@rondo/contracts';
 import { DbService, community, roleGrant, telegramAccount } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Config from 'effect/Config';
@@ -40,16 +40,16 @@ export class AccessService extends Context.Service<AccessService>()('@rondo/core
             return rows.map(row => row.communityId);
         });
 
-        const isAdminOf = Effect.fn('AccessService.isAdminOf')(function* (tgUserId: bigint, communityId: string) {
+        const isAdminOf = Effect.fn('AccessService.isAdminOf')(function* (tgUserId: bigint, communityId: CommunityIdType) {
             const ids = yield* communityIdsOf(tgUserId);
 
             return ids.includes(communityId);
         });
 
         const grant = Effect.fn('AccessService.grant')(function* (input: {
-            readonly communityId: string;
-            readonly personId: string;
-            readonly grantedBy: string | null;
+            readonly communityId: CommunityIdType;
+            readonly personId: PersonIdType;
+            readonly grantedBy: PersonIdType | null;
         }) {
             const existing = yield* db
                 .select({ id: roleGrant.id })
@@ -70,7 +70,7 @@ export class AccessService extends Context.Service<AccessService>()('@rondo/core
             }
         });
 
-        const adminPersonIds = Effect.fn('AccessService.adminPersonIds')(function* (communityId: string) {
+        const adminPersonIds = Effect.fn('AccessService.adminPersonIds')(function* (communityId: CommunityIdType) {
             const granted = yield* db
                 .select({ personId: roleGrant.personId })
                 .from(roleGrant)

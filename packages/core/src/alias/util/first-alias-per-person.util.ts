@@ -1,4 +1,5 @@
 import type { VoteMatchInterface } from '../interface/vote-match.interface.ts';
+import type { AliasIdType, PersonIdType } from '@rondo/contracts';
 
 export const firstAliasPerPerson = (matches: readonly VoteMatchInterface[]): VoteMatchInterface[] => {
     const sharedByName = new Map<string, number>();
@@ -7,7 +8,7 @@ export const firstAliasPerPerson = (matches: readonly VoteMatchInterface[]): Vot
         sharedByName.set(`${personId}|${aliasId}`, (sharedByName.get(`${personId}|${aliasId}`) ?? 0) + shared);
     }
 
-    const aliasByPerson = new Map<string, string>();
+    const aliasByPerson = new Map<PersonIdType, AliasIdType>();
     const sharedOf = ({ personId, aliasId }: VoteMatchInterface): number => sharedByName.get(`${personId}|${aliasId}`) ?? 0;
 
     for (const match of matches.toSorted((left, right) => sharedOf(right) - sharedOf(left))) {

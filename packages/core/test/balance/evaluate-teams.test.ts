@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { testId } from '@rondo/contracts/testing';
 
 import { habitsOf } from '../../src/balance/util/habits-of.util.ts';
 import { pairKey } from '../../src/balance/util/pair-key.util.ts';
@@ -15,10 +16,10 @@ const core = [
 const gameRows = (index: number, teams: readonly (readonly string[])[]): HistoryRowInterface[] =>
     teams.flatMap((team, ordinal) =>
         team.map(player => ({
-            game: `g${index}`,
+            game: testId.session(`g${index}`),
             date: `2026-0${1 + Math.floor(index / 28)}-${String(1 + (index % 28)).padStart(2, '0')}`,
             team: ordinal + 1,
-            player
+            player: testId.person(player)
         }))
     );
 
@@ -30,9 +31,9 @@ describe('habits and offline evaluation', () => {
         const rows = Array.from({ length: 12 }, (_, index) => gameRows(index, core)).flat();
         const { habits, recent } = habitsOf(rows, '2026-03-01');
 
-        expect(habits.get(pairKey('a', 'b'))).toBeGreaterThan(1);
-        expect(habits.get(pairKey('a', 'd'))).toBeLessThan(-0.3);
-        expect(recent.get(pairKey('a', 'b'))).toBeCloseTo(1.75);
+        expect(habits.get(pairKey(testId.person('a'), testId.person('b')))).toBeGreaterThan(1);
+        expect(habits.get(pairKey(testId.person('a'), testId.person('d')))).toBeLessThan(-0.3);
+        expect(recent.get(pairKey(testId.person('a'), testId.person('b')))).toBeCloseTo(1.75);
         expect(habitsOf(rows, '2026-01-01').habits.size).toBe(0);
     });
 

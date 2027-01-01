@@ -3,9 +3,11 @@ import * as Effect from 'effect/Effect';
 
 import { publishPlanned } from './publish-planned.util.ts';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 // The competing write ends before the first send starts
 export const publishWhile = Effect.fn('test.publishWhile')(function* <Value, Failure, Requirements>(
-    target: { readonly communityId: string; readonly sessionId: string },
+    target: { readonly communityId: CommunityIdType; readonly sessionId: SessionIdType },
     during: Effect.Effect<Value, Failure, Requirements>
 ) {
     const context = yield* Effect.context<Requirements>();

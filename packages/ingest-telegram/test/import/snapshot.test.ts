@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { LinkEvidenceService } from '@rondo/core';
 import {
     DbService,
@@ -32,6 +33,8 @@ import { testConfig } from '../@generic/constant/test-config.constant.ts';
 import { ImportTestLayer } from '../@generic/layer/import-test.layer.ts';
 import { accountPerson } from '../@generic/util/account-person.util.ts';
 import { message } from '../@generic/util/message.util.ts';
+
+import type { SessionIdType } from '@rondo/contracts';
 
 const { games, ids, pollMessage, messages, pollIdIn, load, resolutions } = snapshotFixture;
 layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
@@ -120,15 +123,15 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             yield* db
                 .update(lineupEntry)
                 .set({ personId: other, resolvedBy: 'manual' })
-                .where(eq(lineupEntry.id, manual?.entry.id ?? ''));
+                .where(eq(lineupEntry.id, requiredId(manual?.entry.id)));
             yield* db
                 .update(attendance)
                 .set({ outcome: 'no_show', source: 'manual' })
-                .where(and(eq(attendance.sessionId, manual?.entry.sessionId ?? ''), eq(attendance.personId, organizer)));
+                .where(and(eq(attendance.sessionId, requiredId(manual?.entry.sessionId)), eq(attendance.personId, organizer)));
             yield* db
                 .update(personAlias)
                 .set({ resolution: 'guest' })
-                .where(eq(personAlias.id, again.alias('гонзо')?.id ?? ''));
+                .where(eq(personAlias.id, requiredId(again.alias('гонзо')?.id)));
             yield* db.insert(telegramChat).values({ chatId: -900n, communityId: again.communityId, kind: 'supergroup', title: 'Test' });
             const live = again.entries.find(({ localDate }) => localDate === '2025-05-05');
             yield* db.insert(messageRef).values({
@@ -136,14 +139,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 messageId: live?.entry.messageId ?? 0,
                 purpose: 'lineup',
                 entityType: 'session',
-                entityId: live?.entry.sessionId ?? ''
+                entityId: requiredId(live?.entry.sessionId)
             });
             const third = yield* load(slug);
             const kept = third.entries.filter(({ entry }) => entry.sessionId === manual?.entry.sessionId);
             const [noShow] = yield* db
                 .select()
                 .from(attendance)
-                .where(and(eq(attendance.sessionId, manual?.entry.sessionId ?? ''), eq(attendance.personId, organizer)));
+                .where(and(eq(attendance.sessionId, requiredId(manual?.entry.sessionId)), eq(attendance.personId, organizer)));
             const liveEntries = third.entries.filter(({ entry }) => entry.sessionId === live?.entry.sessionId);
 
             expect(kept.filter(({ entry }) => entry.resolvedBy === 'manual').map(({ entry }) => entry.personId)).toEqual([other]);
@@ -164,7 +167,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             yield* db
                 .update(personAlias)
                 .set({ personId: legacy?.id, guestPersonId: legacy?.id, resolution: 'suggested', occurrences: 99 })
-                .where(eq(personAlias.id, before.alias('олег')?.id ?? ''));
+                .where(eq(personAlias.id, requiredId(before.alias('олег')?.id)));
             const [stale] = yield* db.insert(person).values({ displayName: 'Stale', source: 'import' }).returning({ id: person.id });
             yield* db.insert(personAlias).values({
                 communityId: before.communityId,
@@ -178,7 +181,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const leftovers = yield* db
                 .select({ id: person.id })
                 .from(person)
-                .where(eq(person.id, stale?.id ?? ''));
+                .where(eq(person.id, requiredId(stale?.id)));
             const sessions = yield* db
                 .select({ ids: sql<string>`string_agg(${session.id}::text, ',' order by ${session.localDate})` })
                 .from(session)
@@ -197,7 +200,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const db = yield* DbService;
             const slug = 'edited-fc';
             const first = yield* load(slug);
-            const gameOn = (date: string): string => first.entries.find(({ localDate }) => localDate === date)?.entry.sessionId ?? '';
+            const gameOn = (date: string) => requiredId(first.entries.find(({ localDate }) => localDate === date)?.entry.sessionId);
             const edited = gameOn('2025-05-07');
             const cancelled = gameOn('2025-05-08');
             const startsAt = DateTime.toDate(DateTime.makeUnsafe('2025-06-20T18:30:00Z'));
@@ -248,14 +251,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .insert(session)
                 .values({
                     communityId,
-                    activityId: football?.id ?? '',
+                    activityId: requiredId(football?.id),
                     localDate: '2025-05-03',
                     startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-03T17:00:00Z')),
                     status: 'played',
                     source: 'bot'
                 })
                 .returning({ id: session.id });
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             const [oldTeam] = yield* db.insert(team).values({ sessionId, ordinal: 1 }).returning({ id: team.id });
             yield* db.insert(personAlias).values({
                 communityId,
@@ -264,7 +267,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 alias: 'Странник',
                 aliasNorm: 'странник'
             });
-            yield* db.insert(teamMember).values(people.map(({ id }) => ({ teamId: oldTeam?.id ?? '', sessionId, personId: id })));
+            yield* db.insert(teamMember).values(people.map(({ id }) => ({ teamId: requiredId(oldTeam?.id), sessionId, personId: id })));
             yield* db
                 .insert(attendance)
                 .values(people.map(({ id }) => ({ sessionId, personId: id, outcome: 'attended' as const, source: 'bot' as const })));
@@ -312,7 +315,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 return db
                     .update(lineupEntry)
                     .set({ personId: other, resolvedBy: 'manual' })
-                    .where(eq(lineupEntry.id, found?.id ?? ''))
+                    .where(eq(lineupEntry.id, requiredId(found?.id)))
                     .returning({ sessionId: lineupEntry.sessionId });
             };
             const [gone] = yield* linkTo('2025-05-05', 'Олег');
@@ -329,14 +332,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                         : item
                 );
             const again = yield* load(slug, partial);
-            const manualIn = (sessionId: string | undefined) =>
+            const manualIn = (sessionId: SessionIdType | undefined) =>
                 again.entries
                     .filter(({ entry }) => entry.sessionId === sessionId && entry.resolvedBy === 'manual')
                     .map(({ entry }) => entry.personId);
             const played = yield* db
                 .select({ sessionId: attendance.sessionId })
                 .from(attendance)
-                .where(and(eq(attendance.personId, other), eq(attendance.sessionId, changed?.sessionId ?? '')));
+                .where(and(eq(attendance.personId, other), eq(attendance.sessionId, requiredId(changed?.sessionId))));
 
             expect(manualIn(gone?.sessionId)).toEqual([other]);
             expect(manualIn(pollOnly?.sessionId)).toEqual([other]);

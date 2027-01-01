@@ -30,8 +30,8 @@ export const changeScreen = Effect.fn('Bot.teamsChange')(function* (
     const mover = playersOf(view.row.state)[Number(tap.args[0])];
     const guests = isDefined(mover) ? hostGuestsInTeam(view.row.state, view.inputs, mover).length : 0;
 
-    if (tap.op === 'm' && guests > 0 && !isDefined(tap.args[2]) && tap.version === view.row.version) {
-        return { screen: moveScreen(user, view, { personId: mover ?? '', team: Number(tap.args[1]), guests }), toast: null };
+    if (tap.op === 'm' && isDefined(mover) && guests > 0 && !isDefined(tap.args[2]) && tap.version === view.row.version) {
+        return { screen: moveScreen(user, view, { personId: mover, team: Number(tap.args[1]), guests }), toast: null };
     }
 
     const change = yield* applyChange({

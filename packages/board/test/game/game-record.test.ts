@@ -1,5 +1,6 @@
 import { expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
@@ -11,22 +12,32 @@ import type { EntryBodySchema } from '@rondo/contracts';
 const teams = [1, 2, 3];
 
 const said = (...rows: readonly (readonly [string, typeof EntryBodySchema.Type])[]): EntryType[] =>
-    rows.map(([by, body], index) => ({ id: `e${index}`, by, isAdmin: by === 'admin', body }));
+    rows.map(([by, body], index) => ({ id: testId.entry(`e${index}`), by: testId.person(by), isAdmin: by === 'admin', body }));
 
 const winner = (team: number): typeof EntryBodySchema.Type => ({ kind: 'winner', team });
-const total = (playerId: string, goals: number): typeof EntryBodySchema.Type => ({ kind: 'total', playerId, goals });
+const total = (playerId: string, goals: number): typeof EntryBodySchema.Type => ({
+    kind: 'total',
+    playerId: testId.person(playerId),
+    goals
+});
 const score = (matchId: string, pair: PairType, goals: PairType): typeof EntryBodySchema.Type => ({
     kind: 'score',
-    matchId,
+    matchId: testId.match(matchId),
     teams: pair,
     goals,
     field: 1
 });
-const goal = (matchId: string, side: 0 | 1): typeof EntryBodySchema.Type => ({ kind: 'goal', matchId, teams: [1, 2], side, field: 1 });
+const goal = (matchId: string, side: 0 | 1): typeof EntryBodySchema.Type => ({
+    kind: 'goal',
+    matchId: testId.match(matchId),
+    teams: [1, 2],
+    side,
+    field: 1
+});
 
 const played = (id: string, pair: PairType, goals: PairType): RecordedMatchInterface => ({
-    id,
-    by: 'a',
+    id: testId.match(id),
+    by: testId.person('a'),
     teams: pair,
     field: 1,
     goals: [],
@@ -36,22 +47,27 @@ const played = (id: string, pair: PairType, goals: PairType): RecordedMatchInter
 });
 
 const credited = (index: number): EntryType[] => [
-    { id: `goal${index}`, by: 'b', isAdmin: false, body: goal('m1', 0) },
+    { id: testId.entry(`goal${index}`), by: testId.person('b'), isAdmin: false, body: goal('m1', 0) },
     {
-        id: `credit${index}`,
-        by: 'b',
+        id: testId.entry(`credit${index}`),
+        by: testId.person('b'),
         isAdmin: false,
-        body: { kind: 'credit', goalId: `goal${index}`, scorerId: 'a', assistId: null }
+        body: { kind: 'credit', goalId: testId.entry(`goal${index}`), scorerId: testId.person('a'), assistId: null }
     }
 ];
 
-const correction = (by: string, body: typeof EntryBodySchema.Type): EntryType => ({ id: `x-${by}`, by, isAdmin: false, body });
+const correction = (by: string, body: typeof EntryBodySchema.Type): EntryType => ({
+    id: testId.entry(`x-${by}`),
+    by: testId.person(by),
+    isAdmin: false,
+    body
+});
 
 const removal = (by: string, targetId: string, id = `undo-${targetId}`): EntryType => ({
-    id,
-    by,
+    id: testId.entry(id),
+    by: testId.person(by),
     isAdmin: by === 'admin',
-    body: { kind: 'remove', targetId }
+    body: { kind: 'remove', targetId: testId.entry(targetId) }
 });
 
 it.effect('changes what somebody else said only after a second player agrees', () =>
@@ -76,7 +92,9 @@ it.effect('stops waiting for a change that counts by now', () =>
             ['a', score('m3', [2, 1], [1, 0])]
         );
         expect(foldRecord(asked, teams)).toMatchObject({ winner: 2, waiting: [{ by: 'b' }] });
-        expect(foldRecord([...asked, { id: 'yes', by: 'c', isAdmin: false, body: winner(2) }], teams)).toMatchObject({
+        expect(
+            foldRecord([...asked, { id: testId.entry('yes'), by: testId.person('c'), isAdmin: false, body: winner(2) }], teams)
+        ).toMatchObject({
             winner: 2,
             waiting: []
         });
@@ -85,7 +103,7 @@ it.effect('stops waiting for a change that counts by now', () =>
 
 it.effect('believes a player about their own goals and asks a second player about the rest', () =>
     Effect.sync(() => {
-        expect(foldRecord(said(['b', total('a', 3)], ['a', total('a', 1)]), teams).totals.get('a')).toBe(1);
+        expect(foldRecord(said(['b', total('a', 3)], ['a', total('a', 1)]), teams).totals.get(testId.person('a'))).toBe(1);
         expect(foldRecord(said(['a', total('a', 1)], ['b', total('a', 3)]), teams)).toMatchObject({
             totals: new Map([['a', 1]]),
             waiting: [{ by: 'b' }]
@@ -95,11 +113,20 @@ it.effect('believes a player about their own goals and asks a second player abou
 
 it.effect('takes a lower total from the player and still adds goals a phone delivers later', () =>
     Effect.sync(() => {
-        const corrected: EntryType[] = [...credited(1), ...credited(2), { id: 'own', by: 'a', isAdmin: false, body: total('a', 1) }];
-        expect(foldRecord(corrected, teams).totals.get('a')).toBe(1);
+        const corrected: EntryType[] = [
+            ...credited(1),
+            ...credited(2),
+            { id: testId.entry('own'), by: testId.person('a'), isAdmin: false, body: total('a', 1) }
+        ];
+        expect(foldRecord(corrected, teams).totals.get(testId.person('a'))).toBe(1);
         const later = [...corrected, ...credited(3)];
-        expect(foldRecord(later, teams).totals.get('a')).toBe(3);
-        expect(foldRecord([...later, { id: 'again', by: 'a', isAdmin: false, body: total('a', 1) }], teams).totals.get('a')).toBe(1);
+        expect(foldRecord(later, teams).totals.get(testId.person('a'))).toBe(3);
+        expect(
+            foldRecord(
+                [...later, { id: testId.entry('again'), by: testId.person('a'), isAdmin: false, body: total('a', 1) }],
+                teams
+            ).totals.get(testId.person('a'))
+        ).toBe(1);
     })
 );
 
@@ -112,20 +139,26 @@ it.effect('takes the winner from the points and lets two players correct it', ()
             [3, 1],
             [2, 0]
         ]);
-        const doubted = [...matches, { id: 'x', by: 'b', isAdmin: false, body: winner(3) }];
+        const doubted = [...matches, { id: testId.entry('x'), by: testId.person('b'), isAdmin: false, body: winner(3) }];
         expect(foldRecord(doubted, teams)).toMatchObject({ winner: 1, waiting: [{ by: 'b' }] });
-        expect(foldRecord([...doubted, { id: 'y', by: 'c', isAdmin: false, body: winner(3) }], teams).winner).toBe(3);
+        expect(
+            foldRecord([...doubted, { id: testId.entry('y'), by: testId.person('c'), isAdmin: false, body: winner(3) }], teams).winner
+        ).toBe(3);
     })
 );
 
 it.effect('removes an own goal at once and the goal of another player after an agreement', () =>
     Effect.sync(() => {
         const goals = said(['a', goal('m1', 0)], ['b', goal('m1', 0)]);
-        const remove: typeof EntryBodySchema.Type = { kind: 'remove', targetId: 'e1' };
-        expect(foldRecord([...goals, { id: 'x', by: 'b', isAdmin: false, body: remove }], teams).matches[0]?.score).toStrictEqual([1, 0]);
-        const asked = [...goals, { id: 'x', by: 'a', isAdmin: false, body: remove }];
+        const remove: typeof EntryBodySchema.Type = { kind: 'remove', targetId: testId.entry('e1') };
+        expect(
+            foldRecord([...goals, { id: testId.entry('x'), by: testId.person('b'), isAdmin: false, body: remove }], teams).matches[0]?.score
+        ).toStrictEqual([1, 0]);
+        const asked = [...goals, { id: testId.entry('x'), by: testId.person('a'), isAdmin: false, body: remove }];
         expect(foldRecord(asked, teams)).toMatchObject({ matches: [{ score: [2, 0] }], waiting: [{ by: 'a' }] });
-        expect(foldRecord([...asked, { id: 'y', by: 'c', isAdmin: false, body: remove }], teams)).toMatchObject({
+        expect(
+            foldRecord([...asked, { id: testId.entry('y'), by: testId.person('c'), isAdmin: false, body: remove }], teams)
+        ).toMatchObject({
             matches: [{ score: [1, 0] }],
             waiting: []
         });
@@ -143,9 +176,9 @@ it.effect('asks for another score when a goal arrives after the end of its match
         });
         // Both phones had seen the same goal, and the second one says so
         expect(foldRecord([...late, correction('b', score('m1', [1, 2], [1, 0]))], teams).waiting).toStrictEqual([]);
-        const undo = correction('b', { kind: 'remove', targetId: 'e2' });
+        const undo = correction('b', { kind: 'remove', targetId: testId.entry('e2') });
         expect(foldRecord([...late, undo], teams).waiting).toStrictEqual([]);
-        expect(foldRecord([...late, correction('a', { kind: 'decline', entryId: 'e2' }), undo], teams)).toMatchObject({
+        expect(foldRecord([...late, correction('a', { kind: 'decline', entryId: testId.entry('e2') }), undo], teams)).toMatchObject({
             matches: [{ score: [1, 0] }],
             waiting: []
         });
@@ -170,11 +203,21 @@ it.effect('asks for another score when a goal is taken back after the end of its
 it.effect('lets nobody end or remove a match against the goals of others alone', () =>
     Effect.sync(() => {
         const goals = said(['a', goal('m1', 0)], ['a', goal('m1', 0)]);
-        const stale = foldRecord([...goals, { id: 'x', by: 'b', isAdmin: false, body: score('m1', [1, 2], [1, 0]) }], teams);
+        const stale = foldRecord(
+            [...goals, { id: testId.entry('x'), by: testId.person('b'), isAdmin: false, body: score('m1', [1, 2], [1, 0]) }],
+            teams
+        );
         expect(stale).toMatchObject({ matches: [{ score: [2, 0], isFinal: false }], waiting: [{ by: 'b' }] });
-        const remove: EntryType = { id: 'y', by: 'a', isAdmin: false, body: { kind: 'remove', targetId: 'm1' } };
+        const remove: EntryType = {
+            id: testId.entry('y'),
+            by: testId.person('a'),
+            isAdmin: false,
+            body: { kind: 'remove', targetId: testId.match('m1') }
+        };
         expect(foldRecord([...goals, remove], teams).matches).toHaveLength(0);
-        expect(foldRecord([...goals, { id: 'z', by: 'b', isAdmin: false, body: goal('m1', 0) }, remove], teams)).toMatchObject({
+        expect(
+            foldRecord([...goals, { id: testId.entry('z'), by: testId.person('b'), isAdmin: false, body: goal('m1', 0) }, remove], teams)
+        ).toMatchObject({
             matches: [{ score: [3, 0] }],
             waiting: [{ by: 'a' }]
         });
@@ -185,8 +228,8 @@ it.effect('forgets who left when a drawn match goes on', () =>
     Effect.sync(() => {
         const drawn = said(
             ['a', score('m1', [1, 2], [1, 1])],
-            ['a', { kind: 'leaves', matchId: 'm1', team: 1 }],
-            ['a', { kind: 'reopen', matchId: 'm1' }],
+            ['a', { kind: 'leaves', matchId: testId.match('m1'), team: 1 }],
+            ['a', { kind: 'reopen', matchId: testId.match('m1') }],
             ['b', score('m1', [1, 2], [2, 1])]
         );
         const { matches } = foldRecord(drawn, teams);
@@ -205,7 +248,7 @@ it.effect.prop(
         Effect.sync(() => {
             const entries = taps.map(({ by, side, order }, index) => ({
                 order,
-                entry: { id: `g${index}`, by, isAdmin: false, body: goal('m1', side) }
+                entry: { id: testId.entry(`g${index}`), by: testId.person(by), isAdmin: false, body: goal('m1', side) }
             }));
             const delivered = [...entries, ...entries.map(({ entry, order }) => ({ entry, order: -order }))]
                 .toSorted((left, right) => left.order - right.order)

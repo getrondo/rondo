@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { MatchIdSchema, type EntryBodySchema } from '@rondo/contracts';
 
 import { idle } from '../constant/idle.constant.ts';
 import { mostUndo } from '../constant/most-undo.constant.ts';
@@ -9,13 +10,12 @@ import { withSlot } from './with-slot.util.ts';
 
 import type { FieldType } from '../../game/type/field.type.ts';
 import type { FieldActionType } from '../type/field-action.type.ts';
-import type { EntryBodySchema } from '@rondo/contracts';
 
 export const endMatch =
     (field: FieldType, leaves?: number): FieldActionType =>
     (phone, board, tap) => {
         const { match, teams, score, clock } = fieldView(phone, board, field);
-        const matchId = match?.id ?? tap.newId();
+        const matchId = match?.id ?? MatchIdSchema.make(tap.newId());
         const bodies: readonly (typeof EntryBodySchema.Type)[] = [
             { kind: 'score', matchId, teams, goals: score, field },
             ...(isDefined(leaves) ? [{ kind: 'leaves' as const, matchId, team: leaves }] : [])

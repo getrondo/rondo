@@ -26,8 +26,9 @@ import { teamsText } from '../util/teams-text.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
+import type { SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
-const changesText = (names: (personId: string) => string, joined: readonly string[], left: readonly string[]): string =>
+const changesText = (names: (personId: PersonIdType) => string, joined: readonly PersonIdType[], left: readonly PersonIdType[]): string =>
     [
         ...(isNotEmptyArray(joined) ? [`+${joined.length}: ${joined.map(personId => names(personId)).join(', ')}`] : []),
         ...(isNotEmptyArray(left) ? [`−${left.length}: ${left.map(personId => names(personId)).join(', ')}`] : [])
@@ -43,7 +44,7 @@ export class TeamNoticeService extends Context.Service<TeamNoticeService>()('@ro
         const sessionService = yield* SessionService;
         const { sendPrivate } = yield* PrivateChatService;
 
-        const adminUsers = Effect.fn('TeamNoticeService.adminUsers')(function* (communityId: string, now: Date) {
+        const adminUsers = Effect.fn('TeamNoticeService.adminUsers')(function* (communityId: CommunityIdType, now: Date) {
             const profile = yield* communityService.profile(communityId);
             const timezone = Option.match(profile, { onNone: () => 'Europe/Vienna', onSome: value => value.timezone });
             const admins = yield* teamScheduleService.communityAdmins(communityId);
@@ -76,7 +77,7 @@ export class TeamNoticeService extends Context.Service<TeamNoticeService>()('@ro
             );
         });
 
-        const notifyRosterChange = Effect.fn('TeamNoticeService.notifyRosterChange')(function* (sessionId: string, now: Date) {
+        const notifyRosterChange = Effect.fn('TeamNoticeService.notifyRosterChange')(function* (sessionId: SessionIdType, now: Date) {
             const game = yield* sessionService.get(sessionId);
             const before = yield* teamDraftService.load(sessionId);
             const previous = Option.match(before, { onNone: () => null, onSome: row => row.notifiedAt });
@@ -111,7 +112,7 @@ export class TeamNoticeService extends Context.Service<TeamNoticeService>()('@ro
 
             const proposal = rebalanced(opened.inputs, cleared.row.state);
             const known = yield* personService.namesOf([...joined, ...left, ...opened.inputs.members.map(member => member.personId)]);
-            const names = (personId: string) => escapeHtml(known.get(personId) ?? '?');
+            const names = (personId: PersonIdType) => escapeHtml(known.get(personId) ?? '?');
             const base = { sessionId, version: cleared.row.version, page: 0 };
 
             const admins = yield* adminUsers(game.value.communityId, now);
@@ -159,7 +160,7 @@ export class TeamNoticeService extends Context.Service<TeamNoticeService>()('@ro
             return true;
         });
 
-        const rosterChanged = Effect.fn('TeamNoticeService.rosterChanged')(function* (sessionId: string, now: Date) {
+        const rosterChanged = Effect.fn('TeamNoticeService.rosterChanged')(function* (sessionId: SessionIdType, now: Date) {
             const draft = yield* teamDraftService.load(sessionId);
 
             if (Option.isNone(draft)) {

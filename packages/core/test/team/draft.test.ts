@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, signup } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -14,6 +15,8 @@ import { undo } from '../../src/team/util/undo.util.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
 
+import type { PersonIdType } from '@rondo/contracts';
+
 layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
     it.effect('opens one draft per game, applies a tap once, tells a double tap from another admin and undoes', () =>
         recordTelegram(function* () {
@@ -22,7 +25,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
             const { communityId, sessionId } = yield* playedGame('draft-taps', 14, 81_000);
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
             const again = yield* teamDraftService.open(communityId, sessionId, null);
-            const [first = '', second = ''] = [row.state.teams[0]?.[0], row.state.teams[1]?.[0]];
+            const first = requiredId(row.state.teams[0]?.[0]);
+            const second = requiredId(row.state.teams[1]?.[0]);
             const tap = { sessionId, version: row.version, key: '1:w', actorPersonId: null };
             const swapped = yield* teamDraftService.change(tap, state => Effect.succeed(swapPlayers(state, first, second)));
             const doubled = yield* teamDraftService.change(tap, state => Effect.succeed(swapPlayers(state, first, second)));
@@ -54,7 +58,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
             yield* db
                 .update(signup)
                 .set({ status: 'out' })
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, people[5] ?? '')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(people[5]))));
             const late = yield* telegramAccountService.syncMember(communityId, { id: 82_100n, firstName: 'Late' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: late, status: 'in' });
             const reopened = yield* teamDraftService.open(communityId, sessionId, null);
@@ -96,9 +100,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
             const teamDraftService = yield* TeamDraftService;
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-keeper-vote', 8, 90_200);
-            const [former = '', , changed = ''] = people;
+            const former = requiredId(people[0]);
+            const changed = requiredId(people[2]);
             const opened = yield* teamDraftService.open(communityId, sessionId, null);
-            const role = (personId: string, value: 'gk' | 'field') =>
+            const role = (personId: PersonIdType, value: 'gk' | 'field') =>
                 db
                     .update(signup)
                     .set({ role: value })

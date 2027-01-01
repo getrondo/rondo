@@ -18,10 +18,10 @@ import { TeamInputService } from './team-input.service.ts';
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
 import type { PlanInputInterface } from '../interface/plan-input.interface.ts';
 import type { TeamInputsInterface } from '../interface/team-inputs.interface.ts';
-import type { ActionSchema, DraftStateSchema } from '@rondo/contracts';
+import type { SessionIdType, PersonIdType, ActionSchema, DraftStateSchema } from '@rondo/contracts';
 
 type TeamContext = Pick<PlanInputInterface, 'communityId' | 'locale' | 'privateChatId' | 'fallback'> & {
-    readonly actorPersonId: string | null;
+    readonly actorPersonId: PersonIdType | null;
 };
 
 type ProposedTeam = (typeof ActionSchema.cases.publish_teams.Type)['teams'][number];
@@ -48,7 +48,7 @@ export class TeamService extends Context.Service<TeamService>()('@rondo/core/Tea
 
         const propose = Effect.fn('TeamService.propose')(function* (
             input: TeamContext & {
-                readonly sessionId: string;
+                readonly sessionId: SessionIdType;
                 readonly teams: readonly ProposedTeam[] | null;
                 readonly teamCount: number | null;
             }

@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { ActionSchema } from '@rondo/contracts';
+import { SessionIdSchema, VenueIdSchema, type SessionIdType, ActionSchema } from '@rondo/contracts';
 import { VenueService, refusedAsNone, type SessionViewInterface, CommunityService, SessionService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -109,11 +109,11 @@ const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 const changeOf = (
     user: MenuUserInterface,
-    sessionId: string,
+    sessionId: SessionIdType,
     tap: { readonly op: string; readonly arg: string }
 ): typeof ActionSchema.Type | null => {
     const self = String(user.tgUserId);
-    const venueId = tap.op === 'vs' ? fromShortId(tap.arg) : null;
+    const venueId = tap.op === 'vs' ? fromShortId(tap.arg, VenueIdSchema) : null;
     const changes: Readonly<Record<string, () => typeof ActionSchema.Type | null>> = {
         p: () => ({ _tag: 'announce_session', sessionId }),
         pm: () => ({ _tag: 'announce_session', sessionId, chatId: self }),
@@ -151,7 +151,7 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
         return yield* confirmTap({ user, revision: id, notify: arg === '1', messageId });
     }
 
-    const sessionId = fromShortId(id);
+    const sessionId = fromShortId(id, SessionIdSchema);
     const game = isDefined(sessionId) ? yield* sessionService.findInCommunity(user.communityId, sessionId) : Option.none();
 
     if (Option.isNone(game)) {

@@ -2,7 +2,9 @@ import { TeamDraftService } from '@rondo/core';
 import { DbService, person } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
-export const draftTeams = Effect.fn('test.draftTeams')(function* (sessionId: string) {
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
+export const draftTeams = Effect.fn('test.draftTeams')(function* (sessionId: SessionIdType) {
     const teamDraftService = yield* TeamDraftService;
     const db = yield* DbService;
     const row = yield* teamDraftService.load(sessionId).pipe(
@@ -10,7 +12,7 @@ export const draftTeams = Effect.fn('test.draftTeams')(function* (sessionId: str
         Effect.orDie
     );
     const names = yield* db.select({ id: person.id, name: person.displayName }).from(person);
-    const nameOf = (personId: string) => names.find(entry => entry.id === personId)?.name ?? personId;
+    const nameOf = (personId: PersonIdType) => names.find(entry => entry.id === personId)?.name ?? personId;
 
     return {
         row,

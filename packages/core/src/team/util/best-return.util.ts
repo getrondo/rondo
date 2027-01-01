@@ -5,11 +5,12 @@ import { moveDelta } from '../../balance/util/move-delta.util.ts';
 import { stateOf } from './state-of.util.ts';
 
 import type { SolverInputInterface } from '../../balance/interface/solver-input.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 export const bestReturn = (
     input: SolverInputInterface,
-    teams: readonly (readonly string[])[]
-): { readonly personId: string; readonly team: number } | null => {
+    teams: readonly (readonly PersonIdType[])[]
+): { readonly personId: PersonIdType; readonly team: number } | null => {
     const sizes = teams.map(members => members.length);
     const largest = sizes.indexOf(Math.max(...sizes));
     const smallest = sizes.indexOf(Math.min(...sizes));

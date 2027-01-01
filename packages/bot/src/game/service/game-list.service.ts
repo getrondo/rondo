@@ -29,7 +29,7 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { CardHeaderInterface } from '../interface/card-header.interface.ts';
 import type { CardStateInterface } from '../interface/card-state.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
+import type { SessionIdType, LocaleEnum } from '@rondo/contracts';
 
 const pastShown = 5;
 
@@ -111,7 +111,7 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
 
         const gameCardPage = Effect.fn('GameListService.gameCardPage')(function* (
             user: MenuUserInterface,
-            sessionId: string,
+            sessionId: SessionIdType,
             {
                 header = null,
                 page = 0,

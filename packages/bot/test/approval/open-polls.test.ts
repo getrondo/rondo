@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { ProposalService, PollClosureService, TelegramAccountService } from '@rondo/core';
 import { seedGame, linkGroup } from '@rondo/core/testing';
 import { DbService, telegramChat, session, telegramPoll, pendingAction, community, messageRef } from '@rondo/db';
@@ -16,6 +17,8 @@ import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const night = new Date('2026-11-28T03:00:00Z');
 
 const closeButton = '🔒 Закрити опитування';
@@ -28,12 +31,12 @@ const switchOff = Effect.fn('test.switchOff')(function* (chatId: number) {
         .where(eq(telegramChat.chatId, BigInt(chatId)));
 });
 
-const setStatus = Effect.fn('test.setStatus')(function* (sessionId: string, status: 'played' | 'cancelled') {
+const setStatus = Effect.fn('test.setStatus')(function* (sessionId: SessionIdType, status: 'played' | 'cancelled') {
     const db = yield* DbService;
     yield* db.update(session).set({ status }).where(eq(session.id, sessionId));
 });
 
-const isPollClosed = Effect.fn('test.isPollClosed')(function* (sessionId: string) {
+const isPollClosed = Effect.fn('test.isPollClosed')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
     const polls = yield* db.select().from(telegramPoll).where(eq(telegramPoll.sessionId, sessionId));
 
@@ -52,7 +55,7 @@ const record = recordingTest(() => {
         yield* approver.tap('✅ Надіслати');
         const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-        return { communityId, approver, helper, sessionId: game?.id ?? '' };
+        return { communityId, approver, helper, sessionId: requiredId(game?.id) };
     });
 
     const outdated = Effect.fn('test.outdated')(function* (slug: string, chatId: number) {

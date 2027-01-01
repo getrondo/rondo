@@ -1,11 +1,11 @@
 import { syncRoster } from './sync-roster.util.ts';
 
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
 export const syncByAdmin = (
     state: typeof DraftStateSchema.Type,
-    roster: readonly string[],
-    goalkeepers: readonly string[] | null = null
+    roster: readonly PersonIdType[],
+    goalkeepers: readonly PersonIdType[] | null = null
 ): typeof DraftStateSchema.Type => {
     const synced = syncRoster(state, roster, goalkeepers);
 

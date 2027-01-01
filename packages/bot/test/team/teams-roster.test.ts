@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService } from '@rondo/core';
 import { DbService, signup, rating, attendance, person } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
@@ -17,13 +18,15 @@ import { playerData } from '../@generic/util/player-data.util.ts';
 import { teamLabels } from '../@generic/util/team-labels.util.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
-const seats = Effect.fn('test.seats')(function* (sessionId: string) {
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
+const seats = Effect.fn('test.seats')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
 
     return yield* db.select({ status: signup.status, isGuest: signup.isGuest }).from(signup).where(eq(signup.sessionId, sessionId));
 });
 
-const statusOf = Effect.fn('test.statusOf')(function* (sessionId: string, personId: string) {
+const statusOf = Effect.fn('test.statusOf')(function* (sessionId: SessionIdType, personId: PersonIdType) {
     const db = yield* DbService;
     const rows = yield* db
         .select({ status: signup.status })
@@ -147,7 +150,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const after = yield* draftTeams(sessionId);
             yield* admin.press(buttonData(admin.screen(), '⚙️ Уровни и цвета'));
             const tiers = admin.screen();
-            const someone = after.teams[1]?.[0] ?? '';
+            const someone = requiredId(after.teams[1]?.[0]);
             yield* admin.press(buttonData(tiers, someone));
             yield* admin.press(buttonData(admin.screen(), someone));
             const cycled = admin.screen();
@@ -277,7 +280,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             yield* db
                 .update(person)
                 .set({ displayName: 'Lev Polishchuk' })
-                .where(eq(person.id, people[9] ?? ''));
+                .where(eq(person.id, requiredId(people[9])));
             const admin = conversation(recorder, adminNumbered(316));
             yield* openEditor(admin);
             yield* admin.tap('Lev P.');

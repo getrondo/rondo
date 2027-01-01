@@ -1,5 +1,6 @@
+import { EntryIdSchema, type EntryBodySchema, type PhoneSchema } from '@rondo/contracts';
+
 import type { TapInterface } from '../interface/tap.interface.ts';
-import type { EntryBodySchema, PhoneSchema } from '@rondo/contracts';
 
 export const say = (
     phone: typeof PhoneSchema.Type,
@@ -7,5 +8,5 @@ export const say = (
     bodies: readonly (typeof EntryBodySchema.Type)[]
 ): typeof PhoneSchema.Type => ({
     ...phone,
-    pending: [...phone.pending, ...bodies.map(body => ({ id: tap.newId(), happenedAt: tap.now, body }))]
+    pending: [...phone.pending, ...bodies.map(body => ({ id: EntryIdSchema.make(tap.newId()), happenedAt: tap.now, body }))]
 });

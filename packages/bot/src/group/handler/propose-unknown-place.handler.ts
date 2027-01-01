@@ -6,10 +6,12 @@ import * as Effect from 'effect/Effect';
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { ApprovalService } from '../../approval/service/approval.service.ts';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 const propose = Effect.fn('Bot.proposeVenue')(function* (
-    communityId: string,
+    communityId: CommunityIdType,
     admin: TelegramUserInterface,
-    place: { readonly sessionId: string; readonly text: string }
+    place: { readonly sessionId: SessionIdType; readonly text: string }
 ) {
     const { proposeToAdmin } = yield* ApprovalService;
     const places = yield* PlaceService;
@@ -31,9 +33,9 @@ const propose = Effect.fn('Bot.proposeVenue')(function* (
 });
 
 export const proposeUnknownPlace = (
-    communityId: string,
+    communityId: CommunityIdType,
     admin: TelegramUserInterface,
-    place: { readonly sessionId: string; readonly text: string }
+    place: { readonly sessionId: SessionIdType; readonly text: string }
 ) =>
     propose(communityId, admin, place).pipe(
         Effect.tapCause(cause => Effect.logError('assistant_place_failed', failureDetails(cause), { sessionId: place.sessionId })),

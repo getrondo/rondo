@@ -2,7 +2,18 @@ import { layer, expect } from '@effect/vitest';
 import { isNotEmptyString, isDefined } from '@rnw-community/shared';
 import { SessionService } from '@rondo/core';
 import { proposeAs, seedCommunity, seedConfig, linkGroup, teamsActionAsOwner } from '@rondo/core/testing';
-import { DbService, telegramPoll, session, signup, processedUpdate, venue, telegramAccount, membership, community } from '@rondo/db';
+import {
+    requireStored,
+    DbService,
+    telegramPoll,
+    session,
+    signup,
+    processedUpdate,
+    venue,
+    telegramAccount,
+    membership,
+    community
+} from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -92,7 +103,7 @@ const confirm = (data: string) =>
         })
     );
 
-const confirmAction = (communityId: string, action: Parameters<typeof proposeAs>[2]) =>
+const confirmAction = (communityId: Parameters<typeof proposeAs>[0], action: Parameters<typeof proposeAs>[2]) =>
     TestClock.adjust('3 seconds').pipe(
         Effect.andThen(proposeAs(communityId, BigInt(owner.id), action)),
         Effect.flatMap(actionId => confirm(`act:${actionId}:y`))
@@ -124,7 +135,7 @@ const pollIn = Effect.fn('test.pollIn')(function* (chatId: number) {
         .from(telegramPoll)
         .where(eq(telegramPoll.chatId, BigInt(chatId)));
 
-    return { pollId: row?.pollId ?? '', sessionId: row?.sessionId ?? '' };
+    return yield* requireStored(row);
 });
 
 const vote = (pollId: string, user: typeof owner, optionIds: number[]) =>
@@ -132,7 +143,11 @@ const vote = (pollId: string, user: typeof owner, optionIds: number[]) =>
         Effect.andThen(deliver(nextUpdate({ poll_answer: { poll_id: pollId, user, option_ids: optionIds, option_persistent_ids: [] } })))
     );
 
-const promoteIn = Effect.fn('test.promoteIn')(function* (chatId: number, communityId: string, venueId: string | null) {
+const promoteIn = Effect.fn('test.promoteIn')(function* (
+    chatId: number,
+    communityId: Parameters<typeof proposeAs>[0],
+    venueId: typeof session.$inferSelect.venueId
+) {
     const game = { localDate: '2026-12-04', localTime: '19:30', venueId, capacityMax: 1, title: null, announce: true };
     yield* confirmAction(communityId, { _tag: 'create_session', ...game });
     const { pollId, sessionId } = yield* pollIn(chatId);
@@ -172,20 +187,18 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
 
             yield* confirm(confirmData);
             const [created] = yield* db.select().from(session).where(eq(session.communityId, communityId));
+            const sessionId = yield* requireStored(created?.id);
             const poll = recorder.calls.find(call => call.method === 'sendPoll');
             const [stored] = yield* db
                 .select({ pollId: telegramPoll.pollId })
                 .from(telegramPoll)
-                .where(eq(telegramPoll.sessionId, created?.id ?? ''));
+                .where(eq(telegramPoll.sessionId, sessionId));
             const answer = nextUpdate({
                 poll_answer: { poll_id: stored?.pollId ?? '', user: player, option_ids: [0], option_persistent_ids: ['in'] }
             });
             yield* deliver(answer);
             yield* deliver(answer);
-            const signups = yield* db
-                .select()
-                .from(signup)
-                .where(eq(signup.sessionId, created?.id ?? ''));
+            const signups = yield* db.select().from(signup).where(eq(signup.sessionId, sessionId));
 
             expect(String(proposal?.payload.text)).toContain('➕ Нова гра: Пт 04.12 19:30, мінімум 10 місць, 14 місць');
             expect(confirmData).toMatch(/^act:[\da-f-]{36}:y$/u);
@@ -425,7 +438,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             const chat = yield* groupFixture.chatRow(chatId);
             const read = yield* db.select().from(session).where(eq(session.communityId, communityId)).orderBy(session.localDate);
             expect(callsTo(chatId).some(call => call.method === 'sendRichMessage')).toBe(false);
-            yield* confirmAction(communityId, { _tag: 'announce_session', sessionId: read[0]?.id ?? '' });
+            yield* confirmAction(communityId, { _tag: 'announce_session', sessionId: yield* requireStored(read[0]?.id) });
             const posts = callsTo(chatId);
 
             expect(chat?.topicId).toBe(null);

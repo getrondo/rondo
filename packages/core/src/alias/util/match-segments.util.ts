@@ -14,6 +14,7 @@ import type { SquadInterface } from '../interface/squad.interface.ts';
 import type { VoteMatchInterface } from '../interface/vote-match.interface.ts';
 import type { VoteRangeInterface } from '../interface/vote-range.interface.ts';
 import type { indexVotes } from './index-votes.util.ts';
+import type { AliasIdType, PersonIdType } from '@rondo/contracts';
 
 const minShare = 0.9;
 
@@ -23,18 +24,18 @@ const runCost = 1;
 
 const between = (totals: readonly number[], { start, end }: VoteRangeInterface): number => (totals[end] ?? 0) - (totals[start] ?? 0);
 
-const personsIn = (games: readonly SquadInterface[]): Set<string> => new Set(games.flatMap(({ yes }) => [...(yes ?? [])]));
+const personsIn = (games: readonly SquadInterface[]): Set<PersonIdType> => new Set(games.flatMap(({ yes }) => [...(yes ?? [])]));
 
 type VoteIndex = ReturnType<typeof indexVotes>;
 
-const judgeTimeline = (index: VoteIndex, aliasId: string, timeline: readonly AliasGameInterface[]) => {
+const judgeTimeline = (index: VoteIndex, aliasId: AliasIdType, timeline: readonly AliasGameInterface[]) => {
     const judgedGames = cumulative(timeline.map(({ yes }) => isDefined(yes)));
     const voters = [...personsIn(timeline)].map(personId => ({
         personId,
         voted: hasVoted(timeline, personId),
         yes: index.yesOf(personId)
     }));
-    const otherGames = makeCache(personId => index.evidence.gamesUnderOtherName(personId, aliasId));
+    const otherGames = makeCache((personId: PersonIdType) => index.evidence.gamesUnderOtherName(personId, aliasId));
 
     return (range: VoteRangeInterface): Option.Option<VoteMatchInterface> => {
         const segment = timeline.slice(range.start, range.end);
@@ -121,7 +122,10 @@ const withoutUnexplainedEdges = (timeline: readonly AliasGameInterface[], runs: 
         return [{ ...match, sessionIds: games.slice(first, last).map(({ sessionId }) => sessionId) }];
     });
 
-export const matchSegments = (index: VoteIndex, aliasId: string): { readonly segments: number; readonly matches: VoteMatchInterface[] } => {
+export const matchSegments = (
+    index: VoteIndex,
+    aliasId: AliasIdType
+): { readonly segments: number; readonly matches: VoteMatchInterface[] } => {
     const results = splitByGaps(index.evidence.timelines.get(aliasId) ?? []).map(period => {
         const judgeRange = judgeTimeline(index, aliasId, period);
         const certain = (range: VoteRangeInterface): VoteMatchInterface | null =>

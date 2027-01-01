@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, auditLog, lineupEntry, rating, ratingEvent, session, team } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, asc, eq } from 'drizzle-orm';
@@ -29,7 +30,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
             const resultService = yield* ResultService;
             const db = yield* DbService;
             const { communityId, sessionId, people } = yield* playedGame('draft-result', 10, 83_000);
-            yield* teamPreferenceService.setSeedRating({ communityId, personId: people[3] ?? '', tier: 'strong', actorPersonId: null });
+            yield* teamPreferenceService.setSeedRating({
+                communityId,
+                personId: requiredId(people[3]),
+                tier: 'strong',
+                actorPersonId: null
+            });
             yield* teamDraftService.open(communityId, sessionId, null);
             yield* linkGroup(communityId, { chatId: -830 });
             const input = {
@@ -104,10 +110,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                 const plan = yield* lineupPlanService.plan(input);
                 yield* lineupPublishService.publish({ ...input, version: plan.version, fingerprint: plan.fingerprint });
                 const [game] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, sessionId));
-                const absent = people[9] ?? '';
-                yield* db
-                    .insert(rating)
-                    .values({ personId: absent, activityId: game?.activityId ?? '', model: 'openskill_pl', mu: 40, sigma: 2, games: 30 });
+                const absent = requiredId(people[9]);
+                yield* db.insert(rating).values({
+                    personId: absent,
+                    activityId: requiredId(game?.activityId),
+                    model: 'openskill_pl',
+                    mu: 40,
+                    sigma: 2,
+                    games: 30
+                });
                 const evening = afterKickoff;
                 yield* resultService.record({ communityId, sessionId, winner: 1, actorPersonId: null, now: evening });
                 const [event] = yield* db

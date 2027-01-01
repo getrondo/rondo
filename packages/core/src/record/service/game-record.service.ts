@@ -1,6 +1,6 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
 import { foldRecord, standingsOf, type EntryType, type GameRulesType } from '@rondo/board';
-import { EntryBodySchema, type BoardViewSchema } from '@rondo/contracts';
+import { type EntryIdType, type SessionIdType, type PersonIdType, EntryBodySchema, type BoardViewSchema } from '@rondo/contracts';
 import { DbService, gameRules, gameEntry, person } from '@rondo/db';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -22,7 +22,7 @@ import { ResultService } from './result.service.ts';
 import type { GameViewInterface } from '../interface/game-view.interface.ts';
 
 interface NewEntry {
-    readonly id: string;
+    readonly id: EntryIdType;
     readonly happenedAt: Date;
     readonly body: typeof EntryBodySchema.Type;
 }
@@ -59,7 +59,7 @@ const officialOf = (teams: readonly { readonly ordinal: number; readonly rank: n
 // A name or team that is not part of the game makes an entry useless, whoever sends it
 const isAboutGame = (view: GameViewInterface, body: typeof EntryBodySchema.Type): boolean => {
     const isTeam = (ordinal: number) => view.teams.some(team => team.ordinal === ordinal);
-    const isPlayer = (personId: string | null) => !isDefined(personId) || view.players.some(player => player.personId === personId);
+    const isPlayer = (personId: PersonIdType | null) => !isDefined(personId) || view.players.some(player => player.personId === personId);
 
     switch (body.kind) {
         case 'winner': {
@@ -131,7 +131,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
             readonly game: Pick<GameViewInterface['game'], 'id' | 'communityId'>;
             readonly teamCount: number;
             readonly rules: GameRulesType;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
         }) {
             const values = { ...input.rules, teamCount: input.teamCount, updatedBy: input.actorPersonId };
 
@@ -141,7 +141,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
                 .onConflictDoUpdate({ target: gameRules.sessionId, set: values });
         });
 
-        const playersOf = Effect.fn('GameRecordService.playersOf')(function* (sessionId: string) {
+        const playersOf = Effect.fn('GameRecordService.playersOf')(function* (sessionId: SessionIdType) {
             const gone = yield* resultService.absentFrom(sessionId);
             const squad = (yield* squadService.forSession(sessionId)).filter(({ personId }) => !gone.has(personId));
             const roster = (yield* seatService.roster(sessionId)).filter(({ status, personId }) => status === 'in' && !gone.has(personId));
@@ -166,7 +166,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
                 );
         });
 
-        const load = Effect.fn('GameRecordService.load')(function* (sessionId: string) {
+        const load = Effect.fn('GameRecordService.load')(function* (sessionId: SessionIdType) {
             const found = yield* sessionService.get(sessionId);
 
             if (Option.isNone(found)) {
@@ -177,7 +177,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
             const stored = yield* squadService.storedTeams(sessionId);
             const rows = yield* db.select().from(gameEntry).where(eq(gameEntry.sessionId, sessionId)).orderBy(asc(gameEntry.sequence));
             const entries: EntryType[] = [];
-            const skipped: string[] = [];
+            const skipped: EntryIdType[] = [];
 
             for (const { id, personId, isAdmin, body } of rows) {
                 const decoded = decodeBody(body);
@@ -212,7 +212,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
 
         const requireRecorder = Effect.fn('GameRecordService.requireRecorder')(function* (
             view: GameViewInterface,
-            personId: string | null
+            personId: PersonIdType | null
         ) {
             return isDefined(personId) && (view.admins.has(personId) || view.players.some(player => player.personId === personId))
                 ? personId
@@ -231,8 +231,8 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
 
         // The id is made where the tap happened, so an entry that arrives twice is stored once
         const addEntries = Effect.fn('GameRecordService.addEntries')(function* (input: {
-            readonly sessionId: string;
-            readonly personId: string | null;
+            readonly sessionId: SessionIdType;
+            readonly personId: PersonIdType | null;
             readonly entries: readonly NewEntry[];
             readonly now: Date;
         }) {

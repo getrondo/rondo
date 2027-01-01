@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { DraftSchema, type AwaitingEnum } from '@rondo/contracts';
+import { type CommunityIdType, DraftSchema, type AwaitingEnum } from '@rondo/contracts';
 import { addMillis } from '@rondo/core';
 import { DbService, adminState } from '@rondo/db';
 import { and, eq, gt, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
@@ -11,7 +11,7 @@ import * as Schema from 'effect/Schema';
 
 interface DialogInput {
     readonly tgUserId: bigint;
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly messageId: number | null;
     readonly awaiting: AwaitingEnum | null;
     readonly draft: typeof DraftSchema.Type;

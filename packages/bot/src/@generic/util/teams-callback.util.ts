@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { SessionIdSchema } from '@rondo/contracts';
 
 import { fromShortId } from './from-short-id.util.ts';
 import { toShortId } from './to-short-id.util.ts';
@@ -12,7 +13,7 @@ const build = (base: TeamsBaseInterface, op: string, args: readonly (string | nu
 
 const parse = (data: string): TeamsTapInterface | null => {
     const match = tapPattern.exec(data);
-    const sessionId = fromShortId(match?.groups?.id ?? '');
+    const sessionId = fromShortId(match?.groups?.id ?? '', SessionIdSchema);
 
     if (!isDefined(match) || !isDefined(sessionId)) {
         return null;

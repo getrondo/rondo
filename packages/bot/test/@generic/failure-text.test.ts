@@ -11,7 +11,7 @@ import { MenuTestLayer } from './layer/menu-test.layer.ts';
 import { adminNumbered } from './util/admin-numbered.util.ts';
 import { conversation } from './util/conversation.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 const adminId = 3401;
 
@@ -19,7 +19,7 @@ let updateId = 880_000;
 
 const record = recordingTest(() => {
     const recorder = makeRecorder();
-    const answerTo = Effect.fn('test.answerTo')(function* (communityId: string, action: typeof ActionSchema.Type, shown?: string) {
+    const answerTo = Effect.fn('test.answerTo')(function* (communityId: CommunityIdType, action: typeof ActionSchema.Type, shown?: string) {
         const actionSummaryService = yield* ActionSummaryService;
         const proposalService = yield* ProposalService;
 

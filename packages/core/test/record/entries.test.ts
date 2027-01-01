@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { testId, requiredId } from '@rondo/contracts/testing';
 import { DbService, gameEntry } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
@@ -15,11 +16,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('game entries', it => {
             const db = yield* DbService;
             const records = yield* GameRecordService;
             const { sessionId, people } = yield* playedGame('record-entries', 1, 94_000);
-            const [personId = ''] = people;
+            const personId = requiredId(people[0]);
             const row = { sessionId, personId, isAdmin: false, happenedAt };
             const first = { kind: 'winner', team: 1 };
             const second = { kind: 'winner', team: 2 };
-            const skipped = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'] as const;
+            const skipped = [
+                testId.entry('00000000-0000-4000-8000-000000000001'),
+                testId.entry('00000000-0000-4000-8000-000000000002')
+            ] as const;
             yield* db.insert(gameEntry).values([
                 { ...row, body: first },
                 { ...row, id: skipped[0], body: { kind: 'winner', team: 'synthetic-private-value' } },

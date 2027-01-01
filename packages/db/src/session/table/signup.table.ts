@@ -14,15 +14,17 @@ import { signupStatusEnum } from '../constant/signup-status-enum.constant.ts';
 
 import { session } from './session.table.ts';
 
+import type { SignupIdType } from '@rondo/contracts';
+
 export const signup = scheduling.table(
     'signup',
     {
-        id: id(),
+        id: id().$type<SignupIdType>(),
         sessionId: requiredRef('session_id', () => session.id),
         personId: requiredRef('person_id', () => person.id, 'restrict'),
         role: enumColumn(signupRoleEnum, 'role').notNull().default('field'),
         status: enumColumn(signupStatusEnum, 'status').notNull(),
-        guestOfPersonId: ref('guest_of_person_id').references(() => person.id, { onDelete: 'set null' }),
+        guestOfPersonId: ref('guest_of_person_id', () => person.id),
         isGuest: boolean('is_guest').notNull().default(false),
         priority: enumColumn(signupPriorityEnum, 'priority').notNull().default('normal'),
         createdAt: createdAt(),

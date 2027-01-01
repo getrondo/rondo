@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { resolveLocale, type EntryBodySchema } from '@rondo/contracts';
+import { EntryIdSchema, resolveLocale, type EntryBodySchema } from '@rondo/contracts';
 import { GameRecordService, PostDeliveryService, CommunityService, TelegramAccountService, plainText } from '@rondo/core';
 import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
@@ -22,7 +22,7 @@ import type { AnswerInterface } from '../interface/answer.interface.ts';
 const notModified = /message is not modified/iu;
 
 // Telegram may deliver one tap twice, and it must stay one entry
-const entryIdOf = (queryId: string): string => uuidv5(queryId, uuidv5.URL);
+const entryIdOf = (queryId: string) => EntryIdSchema.make(uuidv5(queryId, uuidv5.URL));
 
 const writingOps = new Set(['w', 'n', 's', 'e', 'y', 'z']);
 

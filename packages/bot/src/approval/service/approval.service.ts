@@ -1,5 +1,5 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { type ActionSchema, type LocaleEnum, resolveLocale } from '@rondo/contracts';
+import { type SessionIdType, type CommunityIdType, type ActionSchema, type LocaleEnum, resolveLocale } from '@rondo/contracts';
 import {
     NoticePreviewService,
     type TelegramUserInterface,
@@ -73,7 +73,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
         const { sendProposal, sendPrivate } = yield* PrivateChatService;
         const { sendTo, tellOwners } = yield* AdminNoticeService;
 
-        const actionContextFor = Effect.fn('ApprovalService.actionContextFor')(function* (communityId: string, requester: bigint) {
+        const actionContextFor = Effect.fn('ApprovalService.actionContextFor')(function* (communityId: CommunityIdType, requester: bigint) {
             const profile = yield* communityService.profile(communityId);
 
             return {
@@ -87,7 +87,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
         }, Effect.orDie);
 
         const proposeToAdmin = Effect.fn('ApprovalService.proposeToAdmin')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             admin: TelegramUserInterface,
             requested: typeof ActionSchema.Type
         ) {
@@ -115,7 +115,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
 
         const hasOffer = Effect.fn('ApprovalService.hasOffer')(function* (
             action: typeof ActionSchema.Type,
-            sessionId: string,
+            sessionId: SessionIdType,
             tgUserId: bigint
         ) {
             const now = yield* DateTime.nowAsDate;
@@ -136,7 +136,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
         });
 
         // The gate kept the poll of a game open: the approver gets one button that closes it, and nothing more is written
-        const offerClosure = Effect.fn('ApprovalService.offerClosure')(function* (sessionId: string, deletes: boolean) {
+        const offerClosure = Effect.fn('ApprovalService.offerClosure')(function* (sessionId: SessionIdType, deletes: boolean) {
             const game = yield* sessionService.get(sessionId);
             const closes = yield* pollPostService.closureOf(sessionId);
 

@@ -1,6 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { TeamDraftService, swapPlayers } from '@rondo/core';
-import { DbService, session, attendance, signup } from '@rondo/db';
+import { requireStored, DbService, session, attendance, signup } from '@rondo/db';
 import { recordTelegram, interruptSend, refusal } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -29,7 +29,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             const admin = conversation(recorder, adminNumbered(411));
             const add = yield* pasteWithStranger(admin);
             const { row, teams } = yield* draftTeams(sessionId);
-            const [first = '', second = ''] = row.state.teams.map(members => members[0] ?? '');
+            const first = yield* requireStored(row.state.teams[0]?.[0]);
+            const second = yield* requireStored(row.state.teams[1]?.[0]);
             yield* teamDraftService.change({ sessionId, version: row.version, key: 'other', actorPersonId: null }, state =>
                 Effect.succeed(swapPlayers(state, first, second))
             );
@@ -49,7 +50,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             yield* openEditor(admin);
             yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
             yield* testClock.setNow(Date.parse('2026-11-27T21:00:00Z'));
-            const absent = people[1] ?? '';
+            const absent = yield* requireStored(people[1]);
             yield* db.insert(attendance).values({ sessionId, personId: absent, outcome: 'attended', source: 'bot' });
             const mark = Effect.gen(function* () {
                 const { row } = yield* draftTeams(sessionId);

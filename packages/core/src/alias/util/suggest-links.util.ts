@@ -5,6 +5,7 @@ import { splitByGaps } from './split-by-gaps.util.ts';
 
 import type { AliasGameInterface } from '../interface/alias-game.interface.ts';
 import type { VoteEvidenceInterface } from '../interface/vote-evidence.interface.ts';
+import type { AliasIdType, PersonIdType } from '@rondo/contracts';
 
 interface LinkedPeriod {
     readonly first: string;
@@ -12,8 +13,8 @@ interface LinkedPeriod {
 }
 
 interface LinkSuggestion {
-    readonly aliasId: string;
-    readonly personId: string;
+    readonly aliasId: AliasIdType;
+    readonly personId: PersonIdType;
     readonly games: number;
     readonly shared: number;
     readonly score: number;
@@ -29,7 +30,7 @@ const partsOf = (period: readonly AliasGameInterface[], linked: LinkedPeriod | u
     isDefined(linked) ? [period.filter(({ date }) => date < linked.first), period.filter(({ date }) => date > linked.last)] : [period];
 
 const suggestFor =
-    (evidence: VoteEvidenceInterface, aliasId: string, personId: string) =>
+    (evidence: VoteEvidenceInterface, aliasId: AliasIdType, personId: PersonIdType) =>
     (part: readonly AliasGameInterface[]): LinkSuggestion[] => {
         const judged = part.filter(({ yes }) => isDefined(yes));
         const from = part[0]?.date ?? '';
@@ -51,7 +52,7 @@ const bestOnly = (suggestions: readonly LinkSuggestion[]): LinkSuggestion[] => {
     return suggestions.filter(({ score }) => score === top);
 };
 
-export const suggestLinks = (evidence: VoteEvidenceInterface, linkedPeriods: ReadonlyMap<string, LinkedPeriod>): LinkSuggestion[] =>
+export const suggestLinks = (evidence: VoteEvidenceInterface, linkedPeriods: ReadonlyMap<PersonIdType, LinkedPeriod>): LinkSuggestion[] =>
     [...evidence.timelines]
         .flatMap(([aliasId, timeline]) =>
             splitByGaps(timeline).flatMap(period => {

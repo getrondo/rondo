@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, extraction, importedPoll, ingestRun, messageRef, signup, sourceRef } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -13,6 +14,8 @@ import { GameHistoryService } from '../../src/suggestion/service/game-history.se
 import { CoreTestLayer, linkGroup, seedCommunity, seedConfig, teamsActionAsOwner } from '../../src/testing.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const importSentAt = new Date('2026-11-16T10:00:00Z');
 const pollPostedAt = new Date('2026-12-01T10:00:00Z');
 const main = -7001;
@@ -25,7 +28,7 @@ const record = recordingTest(() => {
     return { recorder, callsTo };
 });
 
-const pollRef = (chatId: bigint, messageId: number, entityId: string) =>
+const pollRef = (chatId: bigint, messageId: number, entityId: SessionIdType) =>
     ({ chatId, messageId, entityId, purpose: 'poll', entityType: 'session' }) as const;
 
 layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', it => {
@@ -71,7 +74,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
                 .select()
                 .from(messageRef)
                 .where(eq(messageRef.chatId, BigInt(second)));
-            const sessionId = ref?.entityId ?? '';
+            const sessionId = requiredId(ref?.entityId);
             const forwarded = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: String(main) });
             const again = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: String(main) });
             const audience = yield* pollAudienceService.audience(sessionId);
@@ -209,7 +212,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
                 .insert(sourceRef)
                 .values(
                     posts.map(({ chatId }, index) => ({
-                        runId: run?.id ?? '',
+                        runId: requiredId(run?.id),
                         communityId,
                         chatId,
                         messageId: index,
@@ -220,9 +223,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
                 .returning();
             yield* db.insert(extraction).values(
                 posts.map((post, index) => ({
-                    sourceRefId: refs[index]?.id ?? '',
+                    sourceRefId: requiredId(refs[index]?.id),
                     entityType: 'scheduling.session',
-                    entityId: sessionIds[post.session] ?? ''
+                    entityId: requiredId(sessionIds[post.session])
                 }))
             );
             const chatsOf = () =>
@@ -264,8 +267,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             );
             const poll = { communityId, messageId: 1, postedAt: pollPostedAt, answers: 2 };
             yield* db.insert(importedPoll).values([
-                { ...poll, pollId: 'planned-1', sessionId: sessionIds[0] ?? '', kind: 'participation' },
-                { ...poll, pollId: 'planned-2', sessionId: sessionIds[1] ?? '', kind: 'reserve' }
+                { ...poll, pollId: 'planned-1', sessionId: requiredId(sessionIds[0]), kind: 'participation' },
+                { ...poll, pollId: 'planned-2', sessionId: requiredId(sessionIds[1]), kind: 'reserve' }
             ]);
             const planned = yield* gameHistoryService.planned(communityId, '2026-12-01');
 

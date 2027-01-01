@@ -1,9 +1,10 @@
 import type { WeightsInterface } from './weights.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 export interface SolverModelInterface {
     readonly size: number;
     readonly teamCount: number;
-    readonly ids: readonly string[];
+    readonly ids: readonly PersonIdType[];
     readonly strength: readonly number[];
     readonly variance: readonly number[];
     readonly shortScore: readonly number[];

@@ -1,1 +1,3 @@
-export const pairKey = (first: string, second: string): string => (first < second ? `${first}|${second}` : `${second}|${first}`);
+import type { PersonIdType } from '@rondo/contracts';
+export const pairKey = (first: PersonIdType, second: PersonIdType): string =>
+    first < second ? `${first}|${second}` : `${second}|${first}`;

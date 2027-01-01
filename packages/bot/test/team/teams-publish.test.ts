@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { TeamPreferenceService, SignupService, TelegramAccountService, ResultService } from '@rondo/core';
-import { DbService, teamMember, team, lineupEntry, messageRef, community, telegramAccount, person } from '@rondo/db';
+import { requireStored, DbService, teamMember, team, lineupEntry, messageRef, community, telegramAccount, person } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import { eq, and, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -20,7 +20,7 @@ import { playerData } from '../@generic/util/player-data.util.ts';
 import { teamLabels } from '../@generic/util/team-labels.util.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
-const editAndSwap = (admin: ReturnType<typeof conversation>, sessionId: string) =>
+const editAndSwap = (admin: ReturnType<typeof conversation>, sessionId: Parameters<typeof draftTeams>[0]) =>
     Effect.gen(function* () {
         const { teams } = yield* draftTeams(sessionId);
         yield* admin.press(buttonData(admin.screen(), 'Змінити склади'));
@@ -49,7 +49,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 adminId: 321,
                 players: 10
             });
-            yield* teamPreferenceService.setSeedRating({ communityId, personId: people[0] ?? '', tier: 'strong', actorPersonId: null });
+            yield* teamPreferenceService.setSeedRating({
+                communityId,
+                personId: yield* requireStored(people[0]),
+                tier: 'strong',
+                actorPersonId: null
+            });
             const admin = conversation(recorder, adminNumbered(321));
             yield* openOverview(admin);
             const overview = admin.screen();

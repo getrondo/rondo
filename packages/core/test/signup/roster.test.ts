@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { testId, requiredId } from '@rondo/contracts/testing';
 import { DbService, auditLog, signup, signupEvent, telegramAccount } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -12,11 +13,13 @@ import { SessionService } from '../../src/session/service/session.service.ts';
 import { SignupService } from '../../src/signup/service/signup.service.ts';
 import { CoreTestLayer, seedGame } from '../../src/testing.ts';
 
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
 const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax: number, players: number) {
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(slug, capacityMax);
-    const people: string[] = [];
+    const people: PersonIdType[] = [];
 
     for (let index = 0; index < players; index += 1) {
         const personId = yield* telegramAccountService.syncMember(
@@ -31,7 +34,7 @@ const gameWith = Effect.fn('test.gameWith')(function* (slug: string, capacityMax
     return { communityId, sessionId, people, change: { communityId, sessionId, actorPersonId: null } };
 });
 
-const statusOf = Effect.fn('test.statusOf')(function* (sessionId: string) {
+const statusOf = Effect.fn('test.statusOf')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
 
     return yield* db
@@ -48,11 +51,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
             const personService = yield* PersonService;
             const db = yield* DbService;
             const { communityId, sessionId, people, change } = yield* gameWith('roster-guests', 4, 2);
-            const [host = ''] = people;
+            const host = requiredId(people[0]);
             const added = yield* signupService.addGuests(change, { hostPersonId: host, count: 3, name: null });
             const named = yield* signupService.addGuests(change, { hostPersonId: null, count: 1, name: 'Friend Ivan' });
             const outsider = yield* signupService
-                .addGuests(change, { hostPersonId: '00000000-0000-7000-8000-000000000000', count: 1, name: null })
+                .addGuests(change, { hostPersonId: testId.person('00000000-0000-7000-8000-000000000000'), count: 1, name: null })
                 .pipe(Effect.exit);
             const accounts = yield* db
                 .select()
@@ -90,7 +93,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
             const player = yield* telegramAccountService.syncMember(communityId, { id: 88_001n, firstName: 'North' }, 'active');
             const joined = yield* signupService.join(change, [player]);
             expect(joined).toEqual({ joined: [], waiting: [player] });
-            yield* signupService.addGuests(change, { hostPersonId: people[0] ?? '', count: 1, name: null });
+            yield* signupService.addGuests(change, { hostPersonId: requiredId(people[0]), count: 1, name: null });
             const game = yield* sessionService.require(communityId, sessionId);
             yield* scheduleService.update({ before: game, patch: { capacityMax: null }, timezone: 'Europe/Vienna', actorPersonId: null });
             const remaining = yield* statusOf(sessionId);
@@ -103,7 +106,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
             const signupService = yield* SignupService;
             const db = yield* DbService;
             const { sessionId, people, change } = yield* gameWith('roster-remove', 3, 3);
-            const [host = '', second = '', third = ''] = people;
+            const host = requiredId(people[0]);
+            const second = requiredId(people[1]);
+            const third = requiredId(people[2]);
             const guests = yield* signupService.addGuests(change, { hostPersonId: host, count: 2, name: null });
             const alone = yield* signupService.remove(change, { personId: second, withGuests: false, isNoShow: true });
             const removed = yield* signupService.remove(change, { personId: host, withGuests: true, isNoShow: false });
@@ -111,7 +116,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('roster changes by an admin', it => {
                 .select({ toStatus: signupEvent.toStatus })
                 .from(signupEvent)
                 .innerJoin(signup, eq(signup.id, signupEvent.signupId))
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, guests[0]?.personId ?? '')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(guests[0]?.personId))));
             const audits = yield* db.select({ action: auditLog.action }).from(auditLog).where(eq(auditLog.entityId, sessionId));
             const rejoined = yield* signupService.join(change, [host, third]);
 

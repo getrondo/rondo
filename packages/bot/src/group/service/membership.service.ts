@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DraftSchema, type MembershipStatusEnum, type LocaleEnum, AwaitingEnum } from '@rondo/contracts';
+import { type CommunityIdType, DraftSchema, type MembershipStatusEnum, type LocaleEnum, AwaitingEnum } from '@rondo/contracts';
 import { GroupSettingsService, CommunityService, GroupService, TelegramAccountService } from '@rondo/core';
 import {
     type TelegramUpdateType,
@@ -112,7 +112,7 @@ export class MembershipService extends Context.Service<MembershipService>()('@ro
         });
 
         const tellLinked = Effect.fn('MembershipService.tellLinked')(function* (
-            { communityId, title }: { readonly communityId: string; readonly title: string },
+            { communityId, title }: { readonly communityId: CommunityIdType; readonly title: string },
             update: ChatMemberUpdatedType
         ) {
             const { chat, new_chat_member: member, old_chat_member: before } = update;
@@ -183,7 +183,7 @@ export class MembershipService extends Context.Service<MembershipService>()('@ro
         });
 
         const syncGroupUsers = Effect.fn('MembershipService.syncGroupUsers')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             users: readonly UserType[],
             presence: 'active' | 'left'
         ) {

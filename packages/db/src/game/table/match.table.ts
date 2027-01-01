@@ -13,12 +13,14 @@ import { play } from '../constant/play.constant.ts';
 
 import { team } from './team.table.ts';
 
+import type { MatchIdType } from '@rondo/contracts';
+
 export const match = play.table(
     'match',
     {
-        id: id(),
+        id: id().$type<MatchIdType>(),
         sessionId: requiredRef('session_id', () => session.id),
-        fieldId: ref('field_id').references(() => field.id, { onDelete: 'set null' }),
+        fieldId: ref('field_id', () => field.id),
         seq: integer('seq').notNull(),
         stage: enumColumn(matchStageEnum, 'stage').notNull().default('rotation'),
         teamAId: requiredRef('team_a_id', () => team.id),

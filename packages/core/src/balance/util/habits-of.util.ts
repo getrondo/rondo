@@ -4,6 +4,7 @@ import { pairKey } from './pair-key.util.ts';
 
 import type { HabitsInterface } from '../interface/habits.interface.ts';
 import type { LineupRowInterface } from '../interface/lineup-row.interface.ts';
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 
 const halfLifeDays = 120;
 const smoothing = 1;
@@ -17,7 +18,7 @@ interface PairTally {
 }
 
 const gamesOf = (rows: readonly LineupRowInterface[]): LineupRowInterface[][] => {
-    const byGame = new Map<string, LineupRowInterface[]>();
+    const byGame = new Map<SessionIdType, LineupRowInterface[]>();
 
     for (const row of rows) {
         byGame.set(row.game, [...(byGame.get(row.game) ?? []), row]);
@@ -26,7 +27,7 @@ const gamesOf = (rows: readonly LineupRowInterface[]): LineupRowInterface[][] =>
     return [...byGame.values()].toSorted((left, right) => (right[0]?.date ?? '').localeCompare(left[0]?.date ?? ''));
 };
 
-const recentPairs = (games: readonly LineupRowInterface[][], among: ReadonlySet<string> | null): Map<string, number> => {
+const recentPairs = (games: readonly LineupRowInterface[][], among: ReadonlySet<PersonIdType> | null): Map<string, number> => {
     const recent = new Map<string, number>();
 
     for (const [index, game] of games.slice(0, recentWeights.length).entries()) {
@@ -43,8 +44,8 @@ const recentPairs = (games: readonly LineupRowInterface[][], among: ReadonlySet<
     return recent;
 };
 
-const shortPlayers = (games: readonly LineupRowInterface[][], among: ReadonlySet<string> | null): Map<string, number> => {
-    const short = new Map<string, number>();
+const shortPlayers = (games: readonly LineupRowInterface[][], among: ReadonlySet<PersonIdType> | null): Map<PersonIdType, number> => {
+    const short = new Map<PersonIdType, number>();
 
     for (const [index, game] of games.slice(0, recentWeights.length).entries()) {
         const sizes = new Map<number, number>();
@@ -63,7 +64,11 @@ const shortPlayers = (games: readonly LineupRowInterface[][], among: ReadonlySet
     return short;
 };
 
-export const habitsOf = (rows: readonly LineupRowInterface[], today: string, among: ReadonlySet<string> | null = null): HabitsInterface => {
+export const habitsOf = (
+    rows: readonly LineupRowInterface[],
+    today: string,
+    among: ReadonlySet<PersonIdType> | null = null
+): HabitsInterface => {
     const now = Date.parse(today);
     const games = gamesOf(rows.filter(row => row.date < today && row.team > 0));
     const tallies = new Map<string, PairTally>();

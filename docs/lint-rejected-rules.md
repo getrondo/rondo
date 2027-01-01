@@ -10,6 +10,8 @@ All workspaces now use the same file layout, naming, export and import checks. T
 
 Core and DB cannot import the history importer. Bot keeps the private write gate in `packages/bot/src/@generic/service/private-chat.service.ts`. Rondo's own regexp, comment, service id, span name and guard rules cover every workspace except the vendored lint plugin, which follows its source.
 
+The id test in `packages/contracts/test/@generic/ids.test.ts` uses conditional types to check swapped ids and plain strings during normal typechecking. It needs no suppression. The contracts testing entry follows the same export rules as other package entries.
+
 ## Bun rules
 
 | Rule | Hits | Reason and scope |

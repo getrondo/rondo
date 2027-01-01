@@ -13,6 +13,7 @@ import { ChatService } from '../../chat/service/chat.service.ts';
 
 import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 const unique = (targets: readonly GroupTargetInterface[]) => [
     ...new Map(targets.map(({ chatId, topicId }): [bigint, GroupTargetInterface] => [chatId, { chatId, topicId }])).values()
@@ -23,7 +24,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
         const db = yield* DbService;
         const chatService = yield* ChatService;
 
-        const pollRefsOf = Effect.fn('PollAudienceService.pollRefsOf')(function* (sessionId: string) {
+        const pollRefsOf = Effect.fn('PollAudienceService.pollRefsOf')(function* (sessionId: SessionIdType) {
             return yield* db
                 .select({ chatId: messageRef.chatId, isPosting: telegramChat.isPosting, topicId: telegramChat.topicId })
                 .from(messageRef)
@@ -38,7 +39,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
         // Only groups still linked to the game's community and switched on, or a private chat the poll was sent to
         const writable = (rows: readonly PollRef[]) => unique(rows.filter(row => row.chatId > 0n || row.isPosting === true));
 
-        const audience = Effect.fn('PollAudienceService.audience')(function* (sessionId: string) {
+        const audience = Effect.fn('PollAudienceService.audience')(function* (sessionId: SessionIdType) {
             const rows = yield* pollRefsOf(sessionId);
             return writable(rows);
         });
@@ -46,7 +47,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
         // A game that was never posted falls back, a posted game whose chats are all gone stays silent,
         // and the admin gets what a switched off group would have got
         const noticeTargets = Effect.fn('PollAudienceService.noticeTargets')(function* (
-            sessionId: string,
+            sessionId: SessionIdType,
             fallback: readonly GroupTargetInterface[],
             admin: readonly GroupTargetInterface[]
         ) {
@@ -60,7 +61,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
         });
 
         const recordCopy = Effect.fn('PollAudienceService.recordCopy')(function* (input: {
-            readonly communityId: string;
+            readonly communityId: CommunityIdType;
             readonly pollId: string;
             readonly chatId: bigint;
             readonly messageId: number;
@@ -135,7 +136,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
             });
         });
 
-        const claimOfToken = Effect.fn('PollAudienceService.claimOfToken')(function* (sessionId: string, token: string) {
+        const claimOfToken = Effect.fn('PollAudienceService.claimOfToken')(function* (sessionId: SessionIdType, token: string) {
             const [claim] = yield* db
                 .select({ chatId: pollForward.chatId, topicId: pollForward.topicId })
                 .from(pollForward)
@@ -145,7 +146,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
             return Option.fromNullishOr(claim);
         });
 
-        const unknownForwardsOf = Effect.fn('PollAudienceService.unknownForwardsOf')(function* (sessionId: string) {
+        const unknownForwardsOf = Effect.fn('PollAudienceService.unknownForwardsOf')(function* (sessionId: SessionIdType) {
             const rows = yield* db
                 .select({ chatId: pollForward.chatId, token: pollForward.token })
                 .from(pollForward)
@@ -156,7 +157,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
         });
 
         const forward = Effect.fn('PollAudienceService.forward')(function* (
-            sessionId: string,
+            sessionId: SessionIdType,
             target: GroupTargetInterface,
             {
                 resend,

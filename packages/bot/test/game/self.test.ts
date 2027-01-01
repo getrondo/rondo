@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, signup, telegramPoll, pollVote, messageRef, auditLog, session } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -43,7 +44,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting a 
             const statuses = yield* db
                 .select({ status: signup.status })
                 .from(signup)
-                .where(eq(signup.sessionId, game?.id ?? ''));
+                .where(eq(signup.sessionId, requiredId(game?.id)));
             const promoted = recorder.calls.findLast(
                 call => call.method === 'sendMessage' && String(call.payload.text).includes('Voter 9812')
             );

@@ -4,10 +4,10 @@ import { TeamService } from '../../team/service/team.service.ts';
 
 import { groupFor } from './group-for.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { SessionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 export const teamsActionAsOwner = Effect.fn('Testing.teamsActionAsOwner')(function* (
-    { communityId, sessionId }: { readonly communityId: string; readonly sessionId: string },
+    { communityId, sessionId }: { readonly communityId: CommunityIdType; readonly sessionId: SessionIdType },
     teams: (typeof ActionSchema.cases.publish_teams.Type)['teams'] | null,
     chatId?: bigint
 ) {

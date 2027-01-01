@@ -11,12 +11,13 @@ import type { MenuButtonInterface } from '../../@generic/interface/menu-button.i
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 export const removeScreen = (
     user: MenuUserInterface,
     view: EditorViewInterface,
     ask: {
-        readonly personId: string;
+        readonly personId: PersonIdType;
         readonly guests: number;
         readonly waiting: string | null;
         readonly hasStarted: boolean;

@@ -6,8 +6,9 @@ import { onWeekdayOf } from './on-weekday-of.util.ts';
 import { rankBy } from './rank-by.util.ts';
 
 import type { PastGameInterface } from '../interface/past-game.interface.ts';
+import type { VenueIdType } from '@rondo/contracts';
 
-export const rankVenues = <Venue extends { readonly id: string; readonly name: string }>(
+export const rankVenues = <Venue extends { readonly id: VenueIdType; readonly name: string }>(
     games: readonly PastGameInterface[],
     venues: readonly Venue[],
     localDate: string
@@ -20,7 +21,7 @@ export const rankVenues = <Venue extends { readonly id: string; readonly name: s
             ...rankBy(held, localDate, game => game.venueId)
         ])
     ];
-    const position = (id: string) => (ranked.includes(id) ? ranked.indexOf(id) : ranked.length);
+    const position = (id: VenueIdType) => (ranked.includes(id) ? ranked.indexOf(id) : ranked.length);
 
     return venues.toSorted((left, right) => position(left.id) - position(right.id) || left.name.localeCompare(right.name));
 };

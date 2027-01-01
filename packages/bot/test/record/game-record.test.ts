@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { GameRecordService, PersonService, PersonMergeService, ErasureService, ResultService, TelegramAccountService } from '@rondo/core';
 import { DbService, gamePost, attendance } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
@@ -16,7 +17,9 @@ import { gameGroup } from '../@generic/util/game-group.util.ts';
 import { matchNight } from '../@generic/util/match-night.util.ts';
 import { postedNight } from '../@generic/util/posted-night.util.ts';
 
-const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: string, afterMinutes = 60) {
+import type { SessionIdType } from '@rondo/contracts';
+
+const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: SessionIdType, afterMinutes = 60) {
     const db = yield* DbService;
     const [row] = yield* db.select().from(gamePost).where(eq(gamePost.sessionId, sessionId));
 
@@ -76,7 +79,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             const intoPersonId = yield* personService.create({ communityId, displayName: 'Bruno', actorPersonId: null });
             yield* personMergeService.merge({
                 communityId,
-                fromPersonId: people[0] ?? '',
+                fromPersonId: requiredId(people[0]),
                 intoPersonId,
                 actorPersonId: null,
                 decidedBy: 513n
@@ -99,7 +102,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             yield* group.tap(playerNumbered(0), 'Мої голи');
             yield* group.tapCard(playerNumbered(0), '3');
             expect(group.post().text).toContain('Andriy 3');
-            yield* erasureService.erase({ communityId, personId: people[0] ?? '' });
+            yield* erasureService.erase({ communityId, personId: requiredId(people[0]) });
             expect(yield* repairStalePost(sessionId, 90 * 24 * 60)).toBeNull();
 
             expect(group.post().text).not.toContain('Andriy');
@@ -110,7 +113,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
             const { group, playerNumbered, people, sessionId } = yield* postedNight(recorder, 'record-absent', { adminId: 514, teams: 3 });
-            yield* db.insert(attendance).values({ sessionId, personId: people[0] ?? '', outcome: 'no_show', source: 'manual' });
+            yield* db.insert(attendance).values({ sessionId, personId: requiredId(people[0]), outcome: 'no_show', source: 'manual' });
             yield* group.tap(playerNumbered(0), 'Червоні');
 
             expect(group.post().text).toContain('Хто сьогодні переміг?');

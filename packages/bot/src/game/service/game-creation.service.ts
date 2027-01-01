@@ -12,7 +12,7 @@ import { withVenue } from '../util/with-venue.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { TypedInputInterface } from '../interface/typed-input.interface.ts';
-import type { ActionSchema, DraftSchema } from '@rondo/contracts';
+import type { PersonIdType, ActionSchema, DraftSchema } from '@rondo/contracts';
 
 const weeklyKinds = ['training'] as const;
 
@@ -96,7 +96,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
         const placeOfName = Effect.fn('GameCreationService.placeOfName')(function* (
             user: MenuUserInterface,
             name: string,
-            actorPersonId: string | null
+            actorPersonId: PersonIdType | null
         ) {
             const known = yield* venueService.findByName(user.communityId, name);
 

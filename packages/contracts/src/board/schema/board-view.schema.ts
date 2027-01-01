@@ -2,9 +2,10 @@ import * as Schema from 'effect/Schema';
 
 import { PersonIdSchema } from '../../person/schema/person.id-schema.ts';
 import { EntryBodySchema } from '../../record/schema/entry-body.schema.ts';
+import { EntryIdSchema } from '../../record/schema/entry.id-schema.ts';
 import { DrawRuleEnum } from '../../session/enum/draw-rule.enum.ts';
 
-const entry = Schema.Struct({ id: Schema.String, by: PersonIdSchema, isAdmin: Schema.Boolean, body: EntryBodySchema });
+const entry = Schema.Struct({ id: EntryIdSchema, by: PersonIdSchema, isAdmin: Schema.Boolean, body: EntryBodySchema });
 
 export const BoardViewSchema = Schema.Struct({
     title: Schema.String,

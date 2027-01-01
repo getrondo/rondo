@@ -1,11 +1,11 @@
 import { withChange } from './with-change.util.ts';
 import { without } from './without.util.ts';
 
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
 export const movePlayers = (
     state: typeof DraftStateSchema.Type,
-    personIds: readonly string[],
+    personIds: readonly PersonIdType[],
     team: number
 ): typeof DraftStateSchema.Type => {
     const teams = without(state.teams, personIds);

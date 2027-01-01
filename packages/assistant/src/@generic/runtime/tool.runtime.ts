@@ -5,7 +5,9 @@ import * as Effect from 'effect/Effect';
 import * as FiberSet from 'effect/FiberSet';
 import * as Schema from 'effect/Schema';
 
-export const toolRuntime = Effect.fn('Assistant.toolRuntime')(function* (communityId: string) {
+import type { CommunityIdType } from '@rondo/contracts';
+
+export const toolRuntime = Effect.fn('Assistant.toolRuntime')(function* (communityId: CommunityIdType) {
     const run = yield* FiberSet.makeRuntimePromise();
 
     return <Input extends Schema.Codec<unknown>, Failure>(definition: {

@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { HandSquadService, AliasService, RosterService, NicknameMaskService, erasedName } from '@rondo/core';
-import { DbService, telegramAccount, person, personAlias, aliasLink, community, session, lineupEntry } from '@rondo/db';
+import { requireStored, DbService, telegramAccount, person, personAlias, aliasLink, community, session, lineupEntry } from '@rondo/db';
 import { eq, sql, and, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as Context from 'effect/Context';
@@ -8,7 +8,10 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
+import { PrivateFileError } from '../../@generic/error/private-file.error.ts';
+
 import type { ApprovalRowInterface } from '../interface/approval-row.interface.ts';
+import type { CommunityIdType } from '@rondo/contracts';
 
 const dayOf = ({ date, chatId }: { readonly date: string; readonly chatId?: number | null | undefined }): string =>
     `${date}|${chatId ?? 'main'}`;
@@ -39,25 +42,26 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
         const nicknameMaskService = yield* NicknameMaskService;
 
         const ensurePerson = Effect.fn('ApprovalService.ensurePerson')(function* (tgUserId: bigint, nickname: string) {
-            const [account] = yield* db
+            const [returned] = yield* db
                 .insert(telegramAccount)
                 .values({ tgUserId, firstName: '' })
                 .onConflictDoUpdate({ target: telegramAccount.tgUserId, set: { tgUserId } })
                 .returning({ personId: telegramAccount.personId });
 
-            if (isDefined(account?.personId)) {
+            const account = yield* requireStored(returned);
+            if (isDefined(account.personId)) {
                 return account.personId;
             }
 
             const [created] = yield* db.insert(person).values({ displayName: nickname, source: 'import' }).returning({ id: person.id });
-            const personId = created?.id ?? '';
+            const personId = yield* requireStored(created?.id);
             yield* db.update(telegramAccount).set({ personId }).where(eq(telegramAccount.tgUserId, tgUserId));
 
             return personId;
         });
 
         const ensureAlias = Effect.fn('ApprovalService.ensureAlias')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             { aliasNorm, nickname }: ApprovalRowInterface
         ) {
             const [stored] = yield* db
@@ -66,7 +70,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                 .onConflictDoUpdate({ target: [personAlias.communityId, personAlias.aliasNorm], set: { aliasNorm } })
                 .returning({ id: personAlias.id });
 
-            return stored?.id ?? '';
+            return yield* requireStored(stored?.id);
         });
 
         const storeDays = Effect.fn('ApprovalService.storeDays')(function* (
@@ -106,7 +110,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
         });
 
         const overlapDates = Effect.fn('ApprovalService.overlapDates')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             rows: readonly ApprovalRowInterface[]
         ) {
             const other = alias(aliasLink, 'other');
@@ -136,7 +140,12 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
                 { slug },
                 Effect.gen(function* () {
                     const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
-                    const communityId = home?.id ?? '';
+                    if (!isDefined(home)) {
+                        return yield* PrivateFileError.make({
+                            reason: 'Unknown community. Check the slug in the community config or import the community first.'
+                        });
+                    }
+                    const communityId = home.id;
                     const keyOf = yield* nicknameMaskService.load(communityId);
                     const masked = rows.map(row =>
                         Option.match(keyOf(row.aliasNorm), {

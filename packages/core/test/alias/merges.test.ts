@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, homeColour, lineupEntry, person, personAlias, signup, telegramAccount } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -14,6 +15,8 @@ import { VoteService } from '../../src/signup/service/vote.service.ts';
 import { TeamPreferenceService } from '../../src/team/service/team-preference.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
+
+import type { PersonIdType } from '@rondo/contracts';
 
 const firstJoined = new Date('2026-11-01T00:00:00Z');
 const nextJoined = new Date('2026-11-02T00:00:00Z');
@@ -31,7 +34,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 .select()
                 .from(lineupEntry)
                 .where(and(eq(lineupEntry.raw, 'Гонзо'), eq(lineupEntry.sessionId, sessionId)));
-            const merge = (fromPersonId: string, intoPersonId: string) =>
+            const merge = (fromPersonId: PersonIdType, intoPersonId: PersonIdType) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId, actorPersonId: null });
 
             yield* teamPreferenceService.setHomeColour({ communityId, personId: second, colour: 'red', actorPersonId: null });
@@ -48,7 +51,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 .orderBy(homeColour.colour);
             const accounts = yield* db.select().from(telegramAccount).where(eq(telegramAccount.personId, account));
             const found = yield* personService.search(communityId, 'Tele', 10);
-            const conflict = yield* Effect.flip(merge(inGame?.personId ?? '', organizer));
+            const conflict = yield* Effect.flip(merge(requiredId(inGame?.personId), organizer));
 
             expect(colours).toEqual([
                 { personId: fourth, colour: 'blue' },
@@ -87,9 +90,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 { concurrency: 1 }
             );
             yield* db.insert(signup).values([
-                { sessionId, personId: others[0] ?? '', status: 'in' },
+                { sessionId, personId: requiredId(others[0]), status: 'in' },
                 { sessionId, personId: account, status: 'waitlisted', updatedAt: firstJoined },
-                { sessionId, personId: others[1] ?? '', status: 'waitlisted', updatedAt: nextJoined }
+                { sessionId, personId: requiredId(others[1]), status: 'waitlisted', updatedAt: nextJoined }
             ]);
             yield* db.execute(
                 `insert into comms.telegram_poll (poll_id, chat_id, message_id, session_id, options) values ('promote', -1, 1, '${sessionId}', '["in","gk","out"]')`
@@ -129,7 +132,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             yield* db.update(personAlias).set({ personId: account, resolution: 'vote' }).where(byId('гонзо'));
             yield* personMergeService.merge({
                 communityId,
-                fromPersonId: merged?.personId ?? '',
+                fromPersonId: requiredId(merged?.personId),
                 intoPersonId: account,
                 actorPersonId: null
             });
@@ -156,10 +159,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 .select()
                 .from(personAlias)
                 .where(eq(personAlias.id, aliasId('гонзо')));
-            const survivor = gonzo?.personId ?? '';
+            const survivor = requiredId(gonzo?.personId);
             yield* personMergeService.merge({
                 communityId,
-                fromPersonId: oleg?.personId ?? '',
+                fromPersonId: requiredId(oleg?.personId),
                 intoPersonId: survivor,
                 actorPersonId: null
             });

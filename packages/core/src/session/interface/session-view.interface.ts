@@ -1,14 +1,24 @@
-import type { CancelReasonEnum, SessionStatusEnum } from '@rondo/contracts';
+import type { session } from '@rondo/db';
 
-export interface SessionViewInterface {
-    readonly id: string;
-    readonly communityId: string;
+export interface SessionViewInterface extends Readonly<
+    Pick<
+        typeof session.$inferSelect,
+        | 'id'
+        | 'communityId'
+        | 'localDate'
+        | 'startsAt'
+        | 'status'
+        | 'venueId'
+        | 'fieldsPlanned'
+        | 'capacityMin'
+        | 'capacityMax'
+        | 'gkSlots'
+        | 'title'
+        | 'cancelReason'
+    >
+> {
     readonly sport: string;
-    readonly localDate: string;
     readonly localTime: string;
-    readonly startsAt: Date;
-    readonly status: `${SessionStatusEnum}`;
-    readonly venueId: string | null;
     readonly venueName: string | null;
     readonly venueShortName: string | null;
     readonly venueStation: string | null;
@@ -16,10 +26,4 @@ export interface SessionViewInterface {
     readonly venueLat: number | null;
     readonly venueLng: number | null;
     readonly venueMapUrl: string | null;
-    readonly fieldsPlanned: number | null;
-    readonly capacityMin: number | null;
-    readonly capacityMax: number | null;
-    readonly gkSlots: number;
-    readonly title: string | null;
-    readonly cancelReason: `${CancelReasonEnum}` | null;
 }

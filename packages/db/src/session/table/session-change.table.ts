@@ -15,7 +15,7 @@ export const sessionChange = scheduling.table(
         id: id(),
         sessionId: requiredRef('session_id', () => session.id),
         at: instant('at').notNull().defaultNow(),
-        actorPersonId: ref('actor_person_id').references(() => person.id, { onDelete: 'set null' }),
+        actorPersonId: ref('actor_person_id', () => person.id),
         diff: jsonb('diff').notNull(),
         notified: boolean('notified').notNull().default(false)
     },

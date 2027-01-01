@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { AliasService } from '@rondo/core';
 import {
     DbService,
@@ -31,6 +32,19 @@ import { accountPerson } from '../@generic/util/account-person.util.ts';
 
 const { linkColumns, games, ids, messages, chat, pollIdIn, snapshotOf, load, namedOn } = snapshotFixture;
 layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
+    it.effect('refuses approvals for an unknown community with a config error', () =>
+        Effect.gen(function* () {
+            const approvals = yield* ApprovalService;
+            const decidedAt = yield* DateTime.nowAsDate;
+            const error = yield* Effect.flip(approvals.loadApprovals({ slug: 'missing-community', rows: [], decidedAt }));
+
+            expect(error).toMatchObject({
+                _tag: 'PrivateFileError',
+                reason: 'Unknown community. Check the slug in the community config or import the community first.'
+            });
+        })
+    );
+
     it.effect('keeps account entries ahead of an approval for the same player', () =>
         Effect.gen(function* () {
             const aliasService = yield* AliasService;
@@ -42,14 +56,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const other = yield* accountPerson(ids.other);
             const row = {
                 communityId: first.communityId,
-                aliasId: first.alias('семен')?.id ?? '',
+                aliasId: requiredId(first.alias('семен')?.id),
                 method: 'owner_list' as const,
                 status: 'approved' as const
             };
             const left = yield* accountPerson(ids.left);
             yield* db.insert(aliasLink).values([
                 { ...row, personId: other, during: '(,)' },
-                { ...row, aliasId: first.alias('гонзо')?.id ?? '', personId: left, during: '(,)' }
+                { ...row, aliasId: requiredId(first.alias('гонзо')?.id), personId: left, during: '(,)' }
             ]);
             yield* aliasService.applyApproved(first.communityId);
             const wide = yield* namedOn(first.communityId, '2025-05-02', [other]);
@@ -72,7 +86,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const other = yield* accountPerson(ids.other);
             const row = {
                 communityId: first.communityId,
-                aliasId: first.alias('зорро')?.id ?? '',
+                aliasId: requiredId(first.alias('зорро')?.id),
                 method: 'owner_list' as const,
                 status: 'approved' as const
             };
@@ -101,7 +115,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const first = yield* load(slug);
             const striker = yield* accountPerson(ids.striker);
             const other = yield* accountPerson(ids.other);
-            const aliasId = first.alias('гонзо')?.id ?? '';
+            const aliasId = requiredId(first.alias('гонзо')?.id);
             const row = { communityId: first.communityId, aliasId, method: 'admin' as const };
             yield* db.insert(aliasLink).values([
                 { ...row, personId: striker, during: '(,)', status: 'rejected' },
@@ -187,11 +201,11 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const slug = 'beside-fc';
             yield* db.insert(community).values({ slug, name: slug });
             const [home] = yield* db.select().from(community).where(eq(community.slug, slug));
-            const communityId = home?.id ?? '';
+            const communityId = requiredId(home?.id);
             const [football] = yield* db.insert(activity).values({ communityId, sport: 'football', name: 'football' }).returning();
             const gameOn = {
                 communityId,
-                activityId: football?.id ?? '',
+                activityId: requiredId(football?.id),
                 startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-02T17:00:00Z')),
                 source: 'bot' as const
             };
@@ -207,14 +221,14 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .returning();
             const person1 = yield* db.insert(person).values({ displayName: 'Came' }).returning();
             const came = {
-                sessionId: single?.id ?? '',
-                personId: person1[0]?.id ?? '',
+                sessionId: requiredId(single?.id),
+                personId: requiredId(person1[0]?.id),
                 outcome: 'attended' as const,
                 source: 'bot' as const
             };
             yield* db.insert(attendance).values(came);
             const decidedAt = DateTime.toDate(DateTime.makeUnsafe('2026-11-24T00:00:00Z'));
-            yield* db.insert(sessionChange).values({ sessionId: botGame?.id ?? '', at: decidedAt, diff: { decision: 'cancelled' } });
+            yield* db.insert(sessionChange).values({ sessionId: requiredId(botGame?.id), at: decidedAt, diff: { decision: 'cancelled' } });
             const decisions = yield* parseGameDecisions('2025-05-03|football|played\n2025-05-04|football|played');
             const loaded = yield* gameDecisionService.loadGameDecisions({ slug, decisions, decidedAt });
             const stillThere = yield* db.select().from(attendance).where(eq(attendance.sessionId, came.sessionId));
@@ -249,7 +263,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .select()
                 .from(session)
                 .where(and(eq(session.communityId, first.communityId), eq(session.localDate, '2025-05-02')));
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             yield* db.insert(lineupEntry).values({
                 sessionId,
                 messageId: 5,
@@ -300,7 +314,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 pollId: pollIdIn('polls-home-fc', 0),
                 chatId: -1n,
                 messageId: 1,
-                sessionId: game?.id ?? '',
+                sessionId: requiredId(game?.id),
                 options: ['in', 'out']
             });
             const botPoll = yield* Effect.flip(run('polls-away-fc'));

@@ -11,6 +11,7 @@ import { recordText } from '../util/record-text.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
+import type { SessionIdType } from '@rondo/contracts';
 
 export const postScreen = Effect.fn('Bot.postScreen')(function* ({
     user,
@@ -19,7 +20,7 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* ({
     place
 }: {
     readonly user: MenuUserInterface;
-    readonly sessionId: string;
+    readonly sessionId: SessionIdType;
     readonly op: string;
     readonly place?: string | undefined;
 }) {

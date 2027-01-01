@@ -6,6 +6,7 @@ import { scoreOf } from './score-of.util.ts';
 import type { AliasGameInterface } from '../interface/alias-game.interface.ts';
 import type { PersonSetInterface } from '../interface/person-set.interface.ts';
 import type { SquadInterface } from '../interface/squad.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 const maxCandidates = 40;
 
@@ -15,8 +16,8 @@ const minSquads = 2;
 
 const minSharedPlayers = 2;
 
-const votesPerPerson = (squads: readonly SquadInterface[]): Map<string, number> => {
-    const counts = new Map<string, number>();
+const votesPerPerson = (squads: readonly SquadInterface[]): Map<PersonIdType, number> => {
+    const counts = new Map<PersonIdType, number>();
 
     for (const { yes } of squads) {
         for (const personId of yes ?? []) {
@@ -27,7 +28,7 @@ const votesPerPerson = (squads: readonly SquadInterface[]): Map<string, number> 
     return counts;
 };
 
-const combinations = (items: readonly string[], size: number): string[][] => {
+const combinations = (items: readonly PersonIdType[], size: number): PersonIdType[][] => {
     if (size === 0) {
         return [[]];
     }
@@ -67,7 +68,7 @@ const candidateCount = (size: number): number => {
 };
 
 interface RatedSet {
-    readonly personIds: readonly string[];
+    readonly personIds: readonly PersonIdType[];
     readonly score: number;
 }
 
@@ -78,7 +79,7 @@ const isSameSet = (left: RatedSet, right: RatedSet): boolean => left.personIds.e
 export const matchSet = (
     squads: readonly SquadInterface[],
     segment: readonly AliasGameInterface[],
-    isPossible: (personId: string) => boolean
+    isPossible: (personId: PersonIdType) => boolean
 ): Option.Option<PersonSetInterface> => {
     const judged = segment.filter(({ yes }) => isDefined(yes));
     const entries = judged.reduce((total, { players }) => total + players, 0);
@@ -91,7 +92,7 @@ export const matchSet = (
         .map(([personId, shared]) => ({ personId, score: scoreOf(shared, entries / size, yesTotals.get(personId) ?? 0) }))
         .toSorted((left, right) => right.score - left.score)
         .map(({ personId }) => personId);
-    const rate = (personIds: readonly string[]): RatedSet => {
+    const rate = (personIds: readonly PersonIdType[]): RatedSet => {
         const explained = judged.reduce(
             (total, { players, yes }) => total + Math.min(players, personIds.filter(personId => yes?.has(personId) === true).length),
             0

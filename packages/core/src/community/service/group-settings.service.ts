@@ -1,5 +1,5 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
-import { CommunitySettingsSchema, resolveLocale, type GroupsFileSchema } from '@rondo/contracts';
+import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, type GroupsFileSchema } from '@rondo/contracts';
 import { community, DbService, telegramChat, person, telegramAccount, pendingAction } from '@rondo/db';
 import { eq, sql, isNull, and, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -48,7 +48,7 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
         const personService = yield* PersonService;
         const accessService = yield* AccessService;
 
-        const knownChatsOf = Effect.fn('GroupSettingsService.knownChatsOf')(function* (communityId: string) {
+        const knownChatsOf = Effect.fn('GroupSettingsService.knownChatsOf')(function* (communityId: CommunityIdType) {
             const [row] = yield* db.select({ settings: community.settings }).from(community).where(eq(community.id, communityId));
 
             return isDefined(row) ? yield* chatsIn(row.settings) : [];
@@ -80,7 +80,7 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
         });
 
         // One designated account, and only while it is an admin: another account of the same person is not the approver
-        const approverOf = Effect.fn('GroupSettingsService.approverOf')(function* (communityId: string) {
+        const approverOf = Effect.fn('GroupSettingsService.approverOf')(function* (communityId: CommunityIdType) {
             const [row] = yield* db
                 .select({ tgUserId: telegramAccount.tgUserId, languageCode: telegramAccount.languageCode, name: person.displayName })
                 .from(community)
@@ -93,12 +93,12 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
                 : Option.none();
         });
 
-        const isApproverOf = Effect.fn('GroupSettingsService.isApproverOf')(function* (tgUserId: bigint, communityId: string) {
+        const isApproverOf = Effect.fn('GroupSettingsService.isApproverOf')(function* (tgUserId: bigint, communityId: CommunityIdType) {
             return yield* approverOf(communityId).pipe(Effect.map(Option.exists(approver => approver.tgUserId === tgUserId)));
         });
 
         const foreignChats = Effect.fn('GroupSettingsService.foreignChats')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             chats: readonly KnownChatType[]
         ) {
             const others = yield* db.select({ settings: community.settings }).from(community).where(ne(community.id, communityId));

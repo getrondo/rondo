@@ -2,6 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { AssistantService } from '@rondo/assistant';
 import { AssistantTestLayer } from '@rondo/assistant/testing';
 import { BoardService, BotLayer, RecordPostService } from '@rondo/bot';
+import { testId } from '@rondo/contracts/testing';
 import { ActionFailedError, TeamScheduleService } from '@rondo/core';
 import { CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { webhookSecretHeader } from '@rondo/telegram';
@@ -113,7 +114,7 @@ layer(services, { timeout: 60_000 })('HTTP routes', it => {
                 mark: 'private mark',
                 board: {
                     title: 'private title',
-                    me: 'private person',
+                    me: testId.person('private person'),
                     isAdmin: false,
                     teams: [],
                     players: [],
@@ -124,7 +125,7 @@ layer(services, { timeout: 60_000 })('HTTP routes', it => {
             const response = yield* gameRoute(postGame(JSON.stringify(boardBody)), schedule).pipe(
                 Effect.provideService(BoardService, {
                     ...board,
-                    answerBoard: () => Effect.succeed({ sessionId: 'session', answer, isChanged: false })
+                    answerBoard: () => Effect.succeed({ sessionId: testId.session('session'), answer, isChanged: false })
                 }),
                 record
             );
@@ -152,7 +153,7 @@ layer(services, { timeout: 60_000 })('HTTP routes', it => {
                 }),
                 Effect.provideService(BoardService, {
                     ...board,
-                    answerBoard: () => Effect.succeed({ sessionId: 'session', answer, isChanged: true })
+                    answerBoard: () => Effect.succeed({ sessionId: testId.session('session'), answer, isChanged: true })
                 })
             );
             expect(response.status).toBe(200);

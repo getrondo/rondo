@@ -12,6 +12,7 @@ import {
     type FieldViewInterface,
     type PairType
 } from '@rondo/board';
+import { EntryIdSchema, type BoardViewSchema, type PhoneSchema } from '@rondo/contracts';
 import { useRef, useState } from 'react';
 
 import { telegramBridge } from '../../@generic/provider/telegram-bridge.provider.ts';
@@ -29,7 +30,6 @@ import { Resting } from './resting.component.tsx';
 
 import type { BoardWordsType } from '../../@generic/type/board-words.type.ts';
 import type { PanelType } from '../type/panel.type.ts';
-import type { BoardViewSchema, PhoneSchema } from '@rondo/contracts';
 
 type Done = (typeof PhoneSchema.Type)['done'][number];
 
@@ -100,7 +100,7 @@ const useField = ({ change: update, phone, board, field }: LiveFieldProps) => {
             return;
         }
 
-        const goalId = crypto.randomUUID();
+        const goalId = EntryIdSchema.make(crypto.randomUUID());
         change(addGoal(field, side, goalId));
         telegramBridge.feel('goal');
         setPanel({ kind: 'scorer', goalId, team: teams[side], isEverybody: false });

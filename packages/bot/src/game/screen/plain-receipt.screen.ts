@@ -5,8 +5,9 @@ import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
+import type { SessionIdType } from '@rondo/contracts';
 
-export const plainReceipt = (user: MenuUserInterface, sessionId: string, key: MenuKeyType): ScreenInterface => ({
+export const plainReceipt = (user: MenuUserInterface, sessionId: SessionIdType, key: MenuKeyType): ScreenInterface => ({
     text: menuText(user.locale, key),
     keyboard: [
         [

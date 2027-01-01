@@ -9,7 +9,7 @@ import { localTimeOf } from '../../session/util/local-time-of.util.ts';
 
 import type { PastGameInterface } from '../interface/past-game.interface.ts';
 import type { PlannedGameInterface } from '../interface/planned-game.interface.ts';
-import type { VenueKindEnum } from '@rondo/contracts';
+import type { CommunityIdType, VenueKindEnum } from '@rondo/contracts';
 
 const historyLimit = 600;
 
@@ -29,7 +29,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
         const db = yield* DbService;
 
         const football = Effect.fn('GameHistoryService.football')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             since: string,
             kinds: readonly `${VenueKindEnum}`[]
         ) {
@@ -74,7 +74,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
             }));
         });
 
-        const planned = Effect.fn('GameHistoryService.planned')(function* (communityId: string, from: string) {
+        const planned = Effect.fn('GameHistoryService.planned')(function* (communityId: CommunityIdType, from: string) {
             const rows = yield* db
                 .select({
                     sessionId: session.id,
@@ -98,7 +98,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
         });
 
         const venueChoices = Effect.fn('GameHistoryService.venueChoices')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             kinds: readonly `${VenueKindEnum}`[]
         ) {
             return yield* db

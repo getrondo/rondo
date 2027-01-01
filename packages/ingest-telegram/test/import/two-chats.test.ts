@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
     sourceRef,
@@ -29,6 +30,7 @@ import { accountPerson } from '../@generic/util/account-person.util.ts';
 import { message } from '../@generic/util/message.util.ts';
 
 import type { SecondInterface } from '../@generic/interface/second.interface.ts';
+import type { SessionIdType } from '@rondo/contracts';
 import type { TelegramMessageType } from '@rondo/core';
 
 const {
@@ -111,7 +113,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const first = yield* load(slug, second);
             const again = yield* load(slug, second);
             const sameDay = first.games.filter(({ localDate }) => localDate === '2025-05-12');
-            const namesIn = (sessionId: string) => first.entries.filter(entry => entry.sessionId === sessionId).map(({ raw }) => raw);
+            const namesIn = (sessionId: SessionIdType) =>
+                first.entries.filter(entry => entry.sessionId === sessionId).map(({ raw }) => raw);
 
             expect(sameDay.map(({ startsAt }) => startsAt.toISOString()).toSorted()).toEqual([
                 '2025-05-12T17:00:00.000Z',
@@ -168,7 +171,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 .insert(session)
                 .values({
                     communityId: first.communityId,
-                    activityId: first.games[0]?.activityId ?? '',
+                    activityId: requiredId(first.games[0]?.activityId),
                     localDate: '2025-05-14',
                     startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-14T18:00:00Z')),
                     status: 'played',
@@ -177,7 +180,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 .returning();
             yield* db
                 .insert(telegramPoll)
-                .values({ pollId: `${slug}-bot`, chatId: -1n, messageId: 1, sessionId: game?.id ?? '', options: ['in', 'out'] });
+                .values({ pollId: `${slug}-bot`, chatId: -1n, messageId: 1, sessionId: requiredId(game?.id), options: ['in', 'out'] });
 
             const second: SecondInterface = { messages: [copies(51)], pollIds: new Map([[51, `${slug}-bot`]]) };
             const { games } = yield* load(slug, second, {
@@ -226,7 +229,9 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             ]);
             const ofSecond = gonzoOn(entries.filter(({ chatId }) => isDefined(chatId)));
 
-            expect(ofSecond.map(([date, by, personId]) => [date, by, nameOf.get(personId ?? '') ?? 'nobody'])).toEqual([
+            expect(
+                ofSecond.map(([date, by, personId]) => [date, by, (isDefined(personId) ? nameOf.get(personId) : null) ?? 'nobody'])
+            ).toEqual([
                 ['2024-10-02', 'guest', 'nobody'],
                 ['2025-05-07', 'alias', 'striker'],
                 ['2025-05-14', 'guest', 'nobody'],
@@ -251,7 +256,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 .where(and(eq(personAlias.communityId, first.communityId), eq(personAlias.aliasNorm, 'гонзо')));
             yield* db.insert(aliasLink).values({
                 communityId: first.communityId,
-                aliasId: alias?.id ?? '',
+                aliasId: requiredId(alias?.id),
                 personId: striker,
                 during: '[2025-05-14,2025-05-15)',
                 method: 'admin',
@@ -342,7 +347,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             yield* db
                 .update(lineupEntry)
                 .set({ personId: striker, resolvedBy: 'manual', raw: 'Нет в посте' })
-                .where(and(eq(lineupEntry.sessionId, target?.sessionId ?? ''), eq(lineupEntry.raw, 'Марк')));
+                .where(and(eq(lineupEntry.sessionId, requiredId(target?.sessionId)), eq(lineupEntry.raw, 'Марк')));
             const { entries } = yield* load(slug, wednesdayPosts(slug));
 
             expect(entries.filter(({ resolvedBy }) => resolvedBy === 'manual')).toMatchObject([
@@ -365,7 +370,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 messageId: 2,
                 purpose: 'lineup',
                 entityType: 'session',
-                entityId: live?.id ?? ''
+                entityId: requiredId(live?.id)
             });
             const main = postsOn(mondays, 'Олег, Павел');
             const { entries } = yield* load(slug, wednesdayPosts(slug, 'Олег, Павел'), { main });

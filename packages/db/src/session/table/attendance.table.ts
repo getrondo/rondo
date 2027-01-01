@@ -17,7 +17,7 @@ export const attendance = scheduling.table(
         personId: requiredRef('person_id', () => person.id, 'restrict'),
         outcome: enumColumn(attendanceOutcomeEnum, 'outcome').notNull(),
         lateMinutes: smallint('late_minutes'),
-        recordedBy: ref('recorded_by').references(() => person.id, { onDelete: 'set null' }),
+        recordedBy: ref('recorded_by', () => person.id),
         source: enumColumn(recordSourceEnum, 'source').notNull().default('bot')
     },
     t => [primaryKey({ columns: [t.sessionId, t.personId] }), index('attendance_person_idx').on(t.personId)]

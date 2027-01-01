@@ -1,4 +1,4 @@
-import { isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
     TeamScheduleService,
     formatSessionLabel,
@@ -18,13 +18,15 @@ import { TeamPublishService } from '../service/team-publish.service.ts';
 import { TeamViewService } from '../service/team-view.service.ts';
 import { teamsText } from '../util/teams-text.util.ts';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 const hourMinutes = 60;
 
 const hourMs = hourMinutes * 60_000;
 
 interface Game {
-    readonly id: string;
-    readonly communityId: string;
+    readonly id: SessionIdType;
+    readonly communityId: CommunityIdType;
     readonly startsAt: Date;
 }
 
@@ -50,7 +52,17 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
         return 'skipped';
     }
 
-    const inputs = yield* teamInputService.load(game.communityId, game.id);
+    const inputs = yield* teamInputService
+        .load(game.communityId, game.id)
+        .pipe(
+            Effect.catchTag('ActionFailedError', error =>
+                error.failure.code === 'session_not_found' ? Effect.succeed(null) : Effect.fail(error)
+            )
+        );
+    if (!isDefined(inputs)) {
+        return 'skipped';
+    }
+
     const admins = yield* adminUsers(game.communityId, now);
 
     if (!isNotEmptyArray(admins)) {

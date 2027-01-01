@@ -23,12 +23,11 @@ import { quotedTitles } from '../../@generic/util/quoted-titles.util.ts';
 import { ApprovalService } from '../../approval/service/approval.service.ts';
 import { confirmationScreen } from '../screen/confirmation.screen.ts';
 import { pollHtml } from '../util/poll-html.util.ts';
-import { sessionOf } from '../util/session-of.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { GameTargetInterface } from '../interface/game-target.interface.ts';
-import type { ActionSchema } from '@rondo/contracts';
+import type { SessionIdType, ActionSchema } from '@rondo/contracts';
 
 export class GamePreviewService extends Context.Service<GamePreviewService>()('@rondo/bot/GamePreviewService', {
     make: Effect.gen(function* () {
@@ -139,7 +138,7 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
         const targetOfAction = Effect.fn('GamePreviewService.targetOfAction')(function* (
             user: MenuUserInterface,
             action: typeof ActionSchema.Type,
-            sessionId: string
+            sessionId: SessionIdType
         ) {
             const chats = yield* communityService.postingChatsOf(user.communityId);
 
@@ -196,15 +195,16 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
         const confirmScreen = Effect.fn('GamePreviewService.confirmScreen')(function* ({
             user,
             action,
+            sessionId,
             revision,
             notice
         }: {
             readonly user: MenuUserInterface;
             readonly action: typeof ActionSchema.Type;
+            readonly sessionId: SessionIdType;
             readonly revision: number;
             readonly notice: string | null;
         }) {
-            const sessionId = sessionOf(action);
             const game = yield* sessionService.require(user.communityId, sessionId);
             const target = yield* targetOfAction(user, action, sessionId);
             const outlook = yield* pollPostService.closureOutlook('closes' in action ? (action.closes ?? null) : null);

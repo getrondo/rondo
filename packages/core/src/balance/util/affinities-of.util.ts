@@ -5,7 +5,7 @@ import { newestFirst } from './newest-first.util.ts';
 
 import type { AffinityInterface } from '../interface/affinity.interface.ts';
 import type { ColouredRowInterface } from '../interface/coloured-row.interface.ts';
-import type { BadgeColourEnum } from '@rondo/contracts';
+import type { PersonIdType, BadgeColourEnum } from '@rondo/contracts';
 
 const recentSquads = 20;
 const smoothing = 1;
@@ -31,8 +31,8 @@ const affinityOf = (colours: readonly `${BadgeColourEnum}`[], fixed: `${BadgeCol
 
 export const affinitiesOf = (
     rows: readonly ColouredRowInterface[],
-    players: ReadonlyMap<string, `${BadgeColourEnum}` | null>
-): Map<string, AffinityInterface> => {
+    players: ReadonlyMap<PersonIdType, `${BadgeColourEnum}` | null>
+): Map<PersonIdType, AffinityInterface> => {
     const recent = newestFirst(rows);
 
     return new Map(

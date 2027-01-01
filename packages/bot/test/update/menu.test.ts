@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { SessionIdSchema } from '@rondo/contracts';
 import { DbService, adminState, roleGrant } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
@@ -20,8 +21,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
             const id = '019ab2c3-4d5e-7f60-8a9b-0c1d2e3f4a5b';
 
             expect(toShortId(id)).toHaveLength(22);
-            expect(fromShortId(toShortId(id))).toBe(id);
-            expect(fromShortId('not-an-id')).toBeNull();
+            expect(fromShortId(toShortId(id), SessionIdSchema)).toBe(id);
+            expect(fromShortId('not-an-id', SessionIdSchema)).toBeNull();
         })
     );
 

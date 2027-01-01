@@ -22,7 +22,7 @@ export const booking = venueSchema.table(
         status: enumColumn(bookingStatusEnum, 'status').notNull().default('held'),
         costCents: integer('cost_cents'),
         cancelDeadline: instant('cancel_deadline'),
-        bookedByPersonId: ref('booked_by_person_id').references(() => person.id, { onDelete: 'set null' }),
+        bookedByPersonId: ref('booked_by_person_id', () => person.id),
         externalRef: text('external_ref'),
         createdAt: createdAt()
     },

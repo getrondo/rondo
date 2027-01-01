@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { CommunitySettingsSchema, resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, CommunitySettingsSchema, resolveLocale } from '@rondo/contracts';
 import { community, DbService, telegramChat } from '@rondo/db';
 import { eq, asc, inArray, and } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -18,7 +18,7 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const profile = Effect.fn('CommunityService.profile')(function* (communityId: string) {
+        const profile = Effect.fn('CommunityService.profile')(function* (communityId: CommunityIdType) {
             const [row] = yield* db.select().from(community).where(eq(community.id, communityId));
 
             if (!isDefined(row)) {
@@ -40,7 +40,7 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
             } satisfies CommunityProfileInterface);
         });
 
-        const groupLocaleOf = Effect.fn('CommunityService.groupLocaleOf')(function* (communityId: string) {
+        const groupLocaleOf = Effect.fn('CommunityService.groupLocaleOf')(function* (communityId: CommunityIdType) {
             return yield* profile(communityId).pipe(
                 Effect.map(Option.match({ onNone: () => resolveLocale(null), onSome: ({ locale }) => locale }))
             );
@@ -61,7 +61,7 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
         });
 
         // Linked groups, and whether the bot may write there
-        const linkedChatsOf = Effect.fn('CommunityService.linkedChatsOf')(function* (communityId: string) {
+        const linkedChatsOf = Effect.fn('CommunityService.linkedChatsOf')(function* (communityId: CommunityIdType) {
             return yield* db
                 .select({
                     chatId: telegramChat.chatId,
@@ -76,12 +76,12 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
                 .orderBy(asc(telegramChat.purpose), asc(telegramChat.createdAt), asc(telegramChat.chatId));
         });
 
-        const postingChatsOf = Effect.fn('CommunityService.postingChatsOf')(function* (communityId: string) {
+        const postingChatsOf = Effect.fn('CommunityService.postingChatsOf')(function* (communityId: CommunityIdType) {
             return yield* linkedChatsOf(communityId).pipe(Effect.map(chats => chats.filter(({ isPosting }) => isPosting)));
         });
 
         // The group of an action that names none: the main one, and never a stand-in for it
-        const mainGroupOf = Effect.fn('CommunityService.mainGroupOf')(function* (communityId: string) {
+        const mainGroupOf = Effect.fn('CommunityService.mainGroupOf')(function* (communityId: CommunityIdType) {
             return yield* postingChatsOf(communityId).pipe(
                 Effect.map(chats => Option.fromNullishOr(chats.find(({ purpose }) => purpose === 'main'))),
                 Effect.map(Option.map(({ chatId, topicId }): GroupTargetInterface => ({ chatId, topicId })))

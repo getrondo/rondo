@@ -13,7 +13,7 @@ export const pollVote = comms.table(
         tgUserId: bigint('tg_user_id', { mode: 'bigint' })
             .notNull()
             .references(() => telegramAccount.tgUserId, { onDelete: 'cascade' }),
-        sessionId: ref('session_id').references(() => session.id, { onDelete: 'set null' }),
+        sessionId: ref('session_id', () => session.id),
         choice: text('choice').notNull(),
         votedAt: instant('voted_at')
     },

@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, auditLog, session, signup, team, teamColor, teamDraft, teamMember } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -19,21 +20,21 @@ import { CoreTestLayer, teamsActionAsOwner } from '../../src/testing.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
 
-const pastGame = Effect.fn('test.pastGame')(function* (sessionId: string, localDate: string) {
+const pastGame = Effect.fn('test.pastGame')(function* (sessionId: typeof session.$inferSelect.id, localDate: string) {
     const db = yield* DbService;
     const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
     const [past] = yield* db
         .insert(session)
         .values({
-            communityId: game?.communityId ?? '',
-            activityId: game?.activityId ?? '',
+            communityId: requiredId(game?.communityId),
+            activityId: requiredId(game?.activityId),
             localDate,
             startsAt: DateTime.toDate(DateTime.makeUnsafe(`${localDate}T18:00:00Z`)),
             status: 'played'
         })
         .returning({ id: session.id });
 
-    return past?.id ?? '';
+    return requiredId(past?.id);
 });
 
 layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
@@ -56,7 +57,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
                     .returning({ id: team.id });
                 yield* db
                     .insert(teamMember)
-                    .values(members.map(personId => ({ teamId: row?.id ?? '', sessionId, personId, isGk: personId === people[5] })));
+                    .values(members.map(personId => ({ teamId: requiredId(row?.id), sessionId, personId, isGk: personId === people[5] })));
             }
 
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
@@ -102,18 +103,19 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
                         .returning({ id: team.id });
                     yield* db.insert(teamMember).values(
                         people.slice(0, 8).map((personId, index) => ({
-                            teamId: teams[index % 2]?.id ?? '',
+                            teamId: requiredId(teams[index % 2]?.id),
                             sessionId: past,
                             personId
                         }))
                     );
                 }
 
-                const fixed = people[2] ?? '';
+                const fixed = requiredId(people[2]);
                 yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'blue', actorPersonId: null });
                 yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'green', actorPersonId: null });
                 const { row, inputs } = yield* teamDraftService.open(communityId, sessionId, null);
-                const teamOf = (personId: string | undefined) => row.state.teams.findIndex(members => members.includes(personId ?? ''));
+                const teamOf = (personId: typeof teamMember.$inferSelect.personId | undefined) =>
+                    row.state.teams.findIndex(members => members.includes(requiredId(personId)));
                 const late = yield* telegramAccountService.syncMember(communityId, { id: 90_599n, firstName: 'Late' }, 'active');
                 yield* db.insert(signup).values({ sessionId, personId: late, status: 'in' });
                 yield* teamPreferenceService.setHomeColour({ communityId, personId: late, colour: 'green', actorPersonId: null });
@@ -121,11 +123,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
                 const placed = rebalanced(reopened.inputs, reopened.row.state);
                 yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'red', actorPersonId: null });
                 const refixed = yield* teamInputService.load(communityId, sessionId);
-                const colourIn = (state: typeof row.state, personId: string) =>
+                const colourIn = (state: typeof row.state, personId: typeof teamMember.$inferSelect.personId) =>
                     state.colours[state.teams.findIndex(members => members.includes(personId))];
                 const picked = nextVariant(refixed, setColour(row.state, 0, 'green'));
                 const undone = nextVariant(refixed, undo(setColour(row.state, 0, 'green')));
-                const locked = nextVariant(refixed, toggleLock(row.state, people[0] ?? ''));
+                const locked = nextVariant(refixed, toggleLock(row.state, requiredId(people[0])));
                 yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: null, actorPersonId: null });
                 const automatic = yield* teamInputService.load(communityId, sessionId);
                 const [audit] = yield* db
@@ -150,7 +152,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
                 expect(placed.teams[1]).toContain(late);
                 expect(picked.colours).toEqual(['green', 'red']);
                 expect([picked, undone].map(state => colourIn(state, fixed))).toEqual(['red', 'red']);
-                expect(locked.teams.findIndex(members => members.includes(people[0] ?? ''))).toBe(teamOf(people[0]));
+                expect(locked.teams.findIndex(members => members.includes(requiredId(people[0])))).toBe(teamOf(people[0]));
                 expect(automatic.affinities.get(fixed)).toMatchObject({ home: 'red', fixed: null });
                 expect(audit?.diff).toBeNull();
             })
@@ -176,11 +178,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('team colours', it => {
                         .insert(team)
                         .values({ sessionId: past, ordinal: position + 1, colorId: colour?.id })
                         .returning({ id: team.id });
-                    yield* db.insert(teamMember).values({ teamId: worn?.id ?? '', sessionId: past, personId: people[position] ?? '' });
+                    yield* db
+                        .insert(teamMember)
+                        .values({ teamId: requiredId(worn?.id), sessionId: past, personId: requiredId(people[position]) });
                 }
             }
 
-            const fixed = people[9] ?? '';
+            const fixed = requiredId(people[9]);
             yield* teamPreferenceService.setHomeColour({ communityId, personId: fixed, colour: 'yellow', actorPersonId: null });
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
             const action = yield* teamsActionAsOwner({ communityId, sessionId }, null, -907n);

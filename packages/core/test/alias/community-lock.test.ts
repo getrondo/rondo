@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, lineupEntry } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
@@ -78,7 +79,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
                 .select()
                 .from(lineupEntry)
                 .where(and(eq(lineupEntry.aliasId, aliasId('олег')), eq(lineupEntry.sessionId, sessionId)));
-            const entryTarget = { communityId, entryId: entry?.id ?? '', actorPersonId: null };
+            const entryTarget = { communityId, entryId: requiredId(entry?.id), actorPersonId: null };
             const other = yield* telegramAccountService.syncMember(communityId, { id: 249n, firstName: 'Second' }, 'active');
             const target = yield* sessionService.require(communityId, sessionId);
             const firstStatements = [

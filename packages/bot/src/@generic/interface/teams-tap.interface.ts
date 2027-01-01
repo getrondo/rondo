@@ -1,7 +1,5 @@
-export interface TeamsTapInterface {
-    readonly sessionId: string;
-    readonly version: number;
-    readonly page: number;
+import type { TeamsBaseInterface } from './teams-base.interface.ts';
+export interface TeamsTapInterface extends TeamsBaseInterface {
     readonly op: string;
     readonly args: readonly string[];
 }

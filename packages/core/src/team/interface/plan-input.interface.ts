@@ -1,12 +1,12 @@
 import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
 import type { DraftRowInterface } from './draft-row.interface.ts';
 import type { TeamInputsInterface } from './team-inputs.interface.ts';
-import type { DraftStateSchema, LocaleEnum } from '@rondo/contracts';
+import type { SessionIdType, CommunityIdType, DraftStateSchema, LocaleEnum } from '@rondo/contracts';
 import type * as Option from 'effect/Option';
 
 export interface PlanInputInterface {
-    readonly communityId: string;
-    readonly sessionId: string;
+    readonly communityId: CommunityIdType;
+    readonly sessionId: SessionIdType;
     readonly locale: `${LocaleEnum}`;
     readonly privateChatId: number | null;
     readonly fallback: Option.Option<GroupTargetInterface>;

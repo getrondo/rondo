@@ -1,3 +1,4 @@
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, messageRef } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,7 +24,7 @@ export const listGame = Effect.fn('Test.listGame')(function* (recorder: Telegram
     yield* admin.type(String(places));
     yield* admin.tap('✅ Надіслати');
     const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
-    const sessionId = game?.id ?? '';
+    const sessionId = requiredId(game?.id);
     const refs = yield* db.select().from(messageRef).where(eq(messageRef.entityId, sessionId));
     const pollId = recorded.lastPollId(recorder, chatId);
     const vote = (

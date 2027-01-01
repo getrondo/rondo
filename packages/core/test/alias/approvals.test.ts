@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, aliasLink, lineupEntry, personAlias } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
@@ -10,6 +11,8 @@ import { PersonMergeService } from '../../src/person/service/person-merge.servic
 import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
 import { CoreTestLayer, seedConfig } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
+
+import type { AliasIdType, PersonIdType } from '@rondo/contracts';
 
 const nextLineupAt = new Date('2026-05-11T15:00:00Z');
 const linkColumns = {
@@ -30,7 +33,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
             const { communityId, account, aliasId, sessionId } = yield* seedAliases('decide-fc', 270n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const second = yield* telegramAccountService.syncMember(communityId, { id: 279n, firstName: 'Second' }, 'active');
             const gonzo = { communityId, aliasId: aliasId('гонзо'), actorPersonId: account };
-            const linksOf = (id: string) => db.select(linkColumns).from(aliasLink).where(eq(aliasLink.aliasId, id));
+            const linksOf = (id: AliasIdType) => db.select(linkColumns).from(aliasLink).where(eq(aliasLink.aliasId, id));
             yield* aliasLinkService.linkAlias({ ...gonzo, personId: account });
             const approved = yield* linksOf(gonzo.aliasId);
             const relinked = yield* Effect.flip(aliasLinkService.linkAlias({ ...gonzo, personId: second }));
@@ -82,7 +85,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                 { ...row, personId: second, during: '[2025-03-01,2025-12-01)' },
                 { ...row, personId: third, during: '[2025-03-01,2025-04-01)', status: 'rejected' }
             ]);
-            const merge = (fromPersonId: string) =>
+            const merge = (fromPersonId: PersonIdType) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
             yield* merge(second);
             const moved = yield* db.select(linkColumns).from(aliasLink).where(eq(aliasLink.personId, account));
@@ -184,7 +187,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                     .from(personAlias)
                     .where(eq(personAlias.id, aliasId(norm)));
 
-                return alias?.personId ?? '';
+                return requiredId(alias?.personId);
             });
             yield* db.insert(aliasLink).values({
                 communityId,
@@ -194,7 +197,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias approvals', it => {
                 method: 'admin',
                 status: 'rejected'
             });
-            const merge = (fromPersonId: string) =>
+            const merge = (fromPersonId: PersonIdType) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId: account, actorPersonId: null });
             const approvedPerson = yield* personOf('гонзо');
             yield* merge(approvedPerson);

@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, rating, signup } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -53,7 +54,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             const venueId = venueIdByName.get('Park Field') ?? null;
             yield* venueService.update({
                 communityId,
-                venueId: venueId ?? '',
+                venueId: requiredId(venueId),
                 patch: { address: 'Main Street 1', lat: 48.2, lng: 16.4 },
                 actorPersonId: null
             });
@@ -131,7 +132,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             const target = Option.getOrThrow(yield* sessionService.get(sessionId));
             yield* noticeService.notifyPromoted({
                 target,
-                promoted: [{ personId: players[0] ?? '', displayName: 'Name1', tgUserId: 7001n }],
+                promoted: [{ personId: requiredId(players[0]), displayName: 'Name1', tgUserId: 7001n }],
                 group,
                 locale: 'uk'
             });

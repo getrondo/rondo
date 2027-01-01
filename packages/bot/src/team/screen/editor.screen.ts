@@ -18,7 +18,7 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { TeamsBaseInterface } from '../../@generic/interface/teams-base.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
+import type { PersonIdType, LocaleEnum } from '@rondo/contracts';
 
 const pageSize = 2;
 
@@ -31,7 +31,7 @@ const playerButton = ({
     readonly view: EditorViewInterface;
     readonly base: TeamsBaseInterface;
     readonly labels: ReadonlyMap<string, string>;
-    readonly personId: string;
+    readonly personId: PersonIdType;
 }): MenuButtonInterface => {
     const index = playersOf(view.row.state).indexOf(personId);
     const marks = [view.row.state.locks.includes(personId) ? '🔒' : '', view.row.state.keepers.includes(personId) ? '🧤' : ''].join('');
@@ -69,14 +69,17 @@ const playerRows = (view: EditorViewInterface, base: TeamsBaseInterface, labels:
     );
 };
 
-const fixedColourName = (locale: `${LocaleEnum}`, view: EditorViewInterface, personId: string): string | null => {
+const fixedColourName = (locale: `${LocaleEnum}`, view: EditorViewInterface, personId: PersonIdType): string | null => {
     const badge = badgeOfColour(view.inputs.affinities.get(personId)?.fixed);
 
     return isDefined(badge) ? teamName(locale, badge.badge, 0) : null;
 };
 
 const selectedRows = (user: MenuUserInterface, view: EditorViewInterface, base: TeamsBaseInterface): MenuButtonInterface[][] => {
-    const selected = view.selected ?? '';
+    const { selected } = view;
+    if (!isDefined(selected)) {
+        return [];
+    }
     const index = playersOf(view.row.state).indexOf(selected);
     const button = (
         key: Parameters<typeof teamsText>[1],
@@ -207,8 +210,9 @@ const towardsTeam = (locale: `${LocaleEnum}`, badge: string): string => `➡️ 
 
 const titleRow = (user: MenuUserInterface, view: EditorViewInterface, base: TeamsBaseInterface): MenuButtonInterface[] => {
     const { teams } = view.row.state;
-    const selectedTeam = isDefined(view.selected) ? teams.findIndex(members => members.includes(view.selected ?? '')) : -1;
-    const selectedIndex = playersOf(view.row.state).indexOf(view.selected ?? '');
+    const { selected } = view;
+    const selectedTeam = isDefined(selected) ? teams.findIndex(members => members.includes(selected)) : -1;
+    const selectedIndex = isDefined(view.selected) ? playersOf(view.row.state).indexOf(view.selected) : -1;
 
     return visibleTeams(view).map(team => {
         const title = `${badgeAt(view, team)} ${teamAt(user.locale, view, team)} · ${teams[team]?.length ?? 0}`;

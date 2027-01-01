@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { ActionSchema } from '@rondo/contracts';
+import { type SessionIdType, ActionSchema } from '@rondo/contracts';
 import { isNoticeAction, PollAudienceService } from '@rondo/core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -59,8 +59,8 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
         const { showScreen } = yield* PrivateChatService;
         const { showConfirm } = yield* GameEditService;
 
-        const forwardForRetry = Effect.fn('GameActionService.forwardForRetry')(function* (sessionId: string, arg: string) {
-            const token = fromShortId(arg);
+        const forwardForRetry = Effect.fn('GameActionService.forwardForRetry')(function* (sessionId: SessionIdType, arg: string) {
+            const token = fromShortId(arg, Schema.String);
             if (!isDefined(token)) {
                 return Option.none();
             }
@@ -87,7 +87,11 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 readonly summary?: string | null;
             }
         ) {
-            const target = yield* targetOfAction(user, action, sessionOf(action));
+            const sessionId = sessionOf(action);
+            if (!isDefined(sessionId)) {
+                return yield* replyStale(user, tap.messageId, tap.revision);
+            }
+            const target = yield* targetOfAction(user, action, sessionId);
             const outcome = yield* runConfirmed(user, action, {
                 summary: tap.summary ?? null,
                 target: { where: target.where, isPrivate: target.me }
@@ -98,7 +102,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                     yield* rememberDone(
                         user,
                         { messageId: tap.messageId, expected: tap.expected },
-                        { sessionId: sessionOf(action), created: false, self: isToMe(user, action), revision: tap.revision }
+                        { sessionId, created: false, self: isToMe(user, action), revision: tap.revision }
                     );
                 }
 
@@ -106,20 +110,20 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                     user,
                     messageId: tap.messageId,
                     shown: afterDone(user, action, {
-                        sessionId: sessionOf(action),
+                        sessionId,
                         self: isToMe(user, action),
                         messageId: tap.messageId,
                         target,
                         note: outcome.note
                     }),
-                    fallback: plainReceipt(user, sessionOf(action), 'changedDone')
+                    fallback: plainReceipt(user, sessionId, 'changedDone')
                 });
 
                 return Option.none<string>();
             }
 
             if (outcome._tag === 'asked') {
-                const card = yield* gameCardPage(user, sessionOf(action), { header: { text: outcome.text, saysPoll: false } });
+                const card = yield* gameCardPage(user, sessionId, { header: { text: outcome.text, saysPoll: false } });
                 yield* showScreen(user.chatId, tap.messageId, { ...card, keyboard: [...outcome.rows, ...card.keyboard] });
 
                 return Option.none<string>();
@@ -142,7 +146,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
 
             const unknownForward = action._tag === 'forward_poll' && outcome.failure.code === 'forward_uncertain';
             const retry = action._tag === 'announce_session' && outcome.uncertain ? { retry: retryOf(user, action) } : {};
-            const card = yield* gameCardPage(user, sessionOf(action), {
+            const card = yield* gameCardPage(user, sessionId, {
                 header: unknownForward ? null : { text: outcome.text, saysPoll: false, ...retry }
             });
             yield* showScreen(user.chatId, tap.messageId, card);

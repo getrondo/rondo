@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, lineupDelivery, person, session, teamDraft, teamMember, telegramChat } from '@rondo/db';
+import { requireStored, DbService, lineupDelivery, person, session, teamDraft, teamMember, telegramChat } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,7 +23,7 @@ import { twoGroupGame } from '../@generic/util/two-group-game.util.ts';
 const epoch = new Date(0);
 const freshClaim = new Date(61_000);
 
-const statusesOf = Effect.fn('test.statusesOf')(function* (game: { readonly sessionId: string }) {
+const statusesOf = Effect.fn('test.statusesOf')(function* (game: Pick<typeof lineupDelivery.$inferSelect, 'sessionId'>) {
     const db = yield* DbService;
     const rows = yield* db
         .select({ chatId: lineupDelivery.chatId, status: lineupDelivery.status })
@@ -79,7 +79,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team delivery', it => {
             );
             const edited = yield* publishPlanned(game);
             blocked.set(-7201, refusal('editMessageText', 'Bad Request: message can not be edited'));
-            const [first0 = '', first1 = ''] = recoloured.row.state.teams.map(members => members[0] ?? '');
+            const first0 = yield* requireStored(recoloured.row.state.teams[0]?.[0]);
+            const first1 = yield* requireStored(recoloured.row.state.teams[1]?.[0]);
             yield* teamDraftService.change(
                 { sessionId: game.sessionId, version: recoloured.row.version, key: 'w', actorPersonId: null },
                 state => Effect.succeed(swapPlayers(state, first0, first1))

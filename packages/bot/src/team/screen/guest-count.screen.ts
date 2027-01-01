@@ -16,9 +16,7 @@ export const guestCountScreen = (user: MenuUserInterface, view: EditorViewInterf
     const hostId = playersOf(view.row.state)[Number(host)];
 
     return {
-        text: [teamHeader(user, view), teamsText(user.locale, 'guestCount', { name: escapeHtml(playerName(view, hostId ?? '')) })].join(
-            '\n'
-        ),
+        text: [teamHeader(user, view), teamsText(user.locale, 'guestCount', { name: escapeHtml(playerName(view, hostId)) })].join('\n'),
         keyboard: [
             [1, 2, 3].map(count => ({ text: `+${count}`, callback_data: teamsCallback.build(baseOf(view), 'P', [host, count]) })),
             editorBackRow(user, view)

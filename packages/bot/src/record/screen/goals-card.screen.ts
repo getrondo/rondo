@@ -12,6 +12,7 @@ import { withdrawRow } from '../util/withdraw-row.util.ts';
 
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { CardUserInterface } from '../interface/card-user.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 // More goals in one evening are rare
 const mostAtFirst = 10;
@@ -19,7 +20,7 @@ const mostAtFirst = 10;
 export const goalsCard = (
     view: GameViewInterface,
     { locale, personId }: CardUserInterface,
-    { playerId, isMany }: { readonly playerId: string; readonly isMany?: boolean }
+    { playerId, isMany }: { readonly playerId: PersonIdType; readonly isMany?: boolean }
 ): ScreenInterface => {
     const isOwn = playerId === personId;
     const goals = view.record.totals.get(playerId) ?? null;

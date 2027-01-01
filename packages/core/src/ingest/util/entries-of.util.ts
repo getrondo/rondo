@@ -11,6 +11,7 @@ import type { ResolvedMemberInterface } from '../../alias/interface/resolved-mem
 import type { EntryRowType } from '../../lineup/type/entry-row.type.ts';
 import type { LineupFactInterface } from '../../message/interface/lineup-fact.interface.ts';
 import type { LineupMemberInterface } from '../../message/interface/lineup-member.interface.ts';
+import type { PersonIdType, SessionIdType } from '@rondo/contracts';
 
 type Player = Pick<ResolvedMemberInterface, 'personId' | 'aliasId'>;
 
@@ -69,14 +70,14 @@ export const entriesOf = ({
     directory,
     manual
 }: {
-    readonly sessionId: string;
+    readonly sessionId: SessionIdType;
     readonly lineup: LineupFactInterface;
     readonly directory: DirectoryInterface;
     readonly manual: readonly EntryRowType[];
 }): EntryRowType[] => {
     const members = lineup.teams.flatMap(team => team.members);
     const listedAlone = new Set(members.filter(({ guests }) => guests === 0).map(({ aliasNorm }) => aliasNorm));
-    const placed = new Set<string>();
+    const placed = new Set<PersonIdType>();
 
     const resolve = (member: LineupMemberInterface): Option.Option<ResolvedMemberInterface> =>
         resolveAccount(member, lineup.authorId, directory).pipe(Option.orElse(() => resolveAlias(member.aliasNorm, directory)));

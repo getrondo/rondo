@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    addMillis,
     separateGamesMinutes,
     zonedToInstant,
     type DirectoryInterface,
@@ -11,8 +12,9 @@ import {
     entriesOf,
     insertMany
 } from '@rondo/core';
-import { DbService, session, lineupEntry } from '@rondo/db';
+import { requireStored, DbService, session, lineupEntry } from '@rondo/db';
 import { sql, inArray } from 'drizzle-orm';
+import * as Arr from 'effect/Array';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -32,6 +34,7 @@ import type { SessionContextInterface } from '../interface/session-context.inter
 import type { SessionLineupInterface } from '../interface/session-lineup.interface.ts';
 import type { LiveMessagesType } from '../type/live-messages.type.ts';
 
+type SessionId = SessionLineupInterface['sessionId'];
 type Existing = Effect.Success<ReturnType<SessionRepository['Service']['existingSessions']>>;
 
 const startOf = (planned: Pick<PlannedSessionInterface, 'localDate' | 'localTime'>, timeZone: string): Date => {
@@ -63,10 +66,12 @@ const matchPlannedSessions = (
         key: `${item.localDate}|${reference.activityIdBySport.get(item.sport)}`,
         ...matchOf(item, config)
     }));
-    const used = new Set<string>();
-    const take = <Row extends { readonly id: string }>(candidates: readonly (Row | null | undefined)[]): Row | null => {
+    const used = new Set<SessionId>();
+    const take = <Row extends { readonly id: SessionId }>(candidates: readonly (Row | null | undefined)[]): Row | null => {
         const free = candidates.find(row => isDefined(row) && !used.has(row.id)) ?? null;
-        used.add(free?.id ?? '');
+        if (isDefined(free)) {
+            used.add(free.id);
+        }
 
         return free;
     };
@@ -89,12 +94,12 @@ const matchPlannedSessions = (
 
 const unassignedTeam = 0;
 
-const gameKey = ({ startsAt, activityId }: { readonly startsAt: Date; readonly activityId: string }): string =>
+const gameKey = ({ startsAt, activityId }: Pick<typeof session.$inferSelect, 'startsAt' | 'activityId'>): string =>
     `${startsAt.getTime()}|${activityId}`;
 
 const guestRequestEntries = ({ plan }: LoadContextInterface, directory: DirectoryInterface, games: readonly SessionLineupInterface[]) => {
     const gameByPoll = new Map(games.flatMap(game => game.pollMessageIds.map(messageId => [messageId, game] as const)));
-    const positions = new Map<string, number>();
+    const positions = new Map<SessionId, number>();
     const entries: EntryRowType[] = [];
     let unassigned = 0;
 
@@ -142,12 +147,13 @@ export class SessionImportService extends Context.Service<SessionImportService>(
             const existing = yield* sessionRepository.existingSessions(context, live);
             const liveSessionIds = new Set(live.map(({ sessionId }) => sessionId));
             const matched = matchPlannedSessions(context, reference, existing);
-            const planned = plan.sessions.map((item, index) => {
+            const planned = [];
+            for (const [index, item] of plan.sessions.entries()) {
                 const startsAt = startOf(item, config.timeZone);
-                const activityId = reference.activityIdBySport.get(item.sport) ?? '';
+                const activityId = yield* requireStored(reference.activityIdBySport.get(item.sport));
                 const found = matched[index];
 
-                return {
+                planned.push({
                     keep: isDefined(found) && (found.source !== 'import' || liveSessionIds.has(found.id) || existing.edited.has(found.id)),
                     row: {
                         id: found?.id,
@@ -156,7 +162,7 @@ export class SessionImportService extends Context.Service<SessionImportService>(
                         venueId: lookupId(reference.venueIdByKey, item.venueKey) ?? null,
                         localDate: item.localDate,
                         startsAt,
-                        endsAt: new Date(startsAt.getTime() + gameDurationMinutes * 60_000),
+                        endsAt: addMillis(startsAt, gameDurationMinutes * 60_000),
                         status: item.status,
                         capacityMax: item.capacityMax,
                         fieldsPlanned: item.fieldsPlanned,
@@ -167,9 +173,9 @@ export class SessionImportService extends Context.Service<SessionImportService>(
                         source: 'import' as const,
                         confidence: item.confidence
                     }
-                };
-            });
-            const idByKey = new Map<string, string>();
+                });
+            }
+            const idByKey = new Map<string, SessionId>();
 
             for (const batch of chunks(planned.filter(({ keep }) => !keep))) {
                 const rows = yield* db
@@ -200,7 +206,10 @@ export class SessionImportService extends Context.Service<SessionImportService>(
                 }
             }
 
-            const sessionIds = planned.map(({ row }) => row.id ?? idByKey.get(gameKey(row)) ?? '');
+            const sessionIds = yield* Effect.all(
+                Array.from(planned, ({ row }) => requireStored(row.id ?? idByKey.get(gameKey(row)))),
+                { concurrency: 1 }
+            );
 
             return { sessionIds, ambiguousDates: existing.ambiguousDates };
         });
@@ -275,8 +284,11 @@ export class SessionImportService extends Context.Service<SessionImportService>(
             const otherLineups = new Set(stored.map(({ sessionId }) => sessionId));
             const { sessionIds, ambiguousDates } = yield* upsertSessionRows(context, reference, live);
 
-            const planned = context.plan.sessions
-                .map(({ lineup, pollMessageIds }, index) => ({ sessionId: sessionIds[index] ?? '', lineup, pollMessageIds }))
+            const planned = Arr.zipWith(context.plan.sessions, sessionIds, ({ lineup, pollMessageIds }, sessionId) => ({
+                sessionId,
+                lineup,
+                pollMessageIds
+            }))
                 .filter(({ sessionId, lineup }) => !storedLineups.has(sessionId) && (isDefined(lineup) || !liveLineups.has(sessionId)))
                 .filter(({ sessionId, lineup }) => !otherLineups.has(sessionId) || (isDefined(lineup) && isMainPost(lineup.messageId)));
             const manual = yield* sessionRepository.manualLineups(context.communityId);

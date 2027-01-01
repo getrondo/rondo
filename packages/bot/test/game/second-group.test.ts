@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, session, ingestRun, sourceRef, importedPoll, lineupEntry } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -10,6 +11,8 @@ import { groupFixture } from '../@generic/constant/group-fixture.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
+
+import type { CommunityIdType } from '@rondo/contracts';
 
 const moved = -1_000_029_002;
 
@@ -48,7 +51,7 @@ const seedMatchChat = Effect.fn('test.seedMatchChat')(function* (slug: string, c
     return communityId;
 });
 
-const newGames = Effect.fn('test.newGames')(function* (communityId: string) {
+const newGames = Effect.fn('test.newGames')(function* (communityId: CommunityIdType) {
     const db = yield* DbService;
     const games = yield* db
         .select({ date: session.localDate })
@@ -89,13 +92,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a second g
             const db = yield* DbService;
             const communityId = yield* seedMatchChat('second-move', -29_002);
             const [game] = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, communityId)).limit(1);
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             const [run] = yield* db
                 .insert(ingestRun)
                 .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
                 .returning();
             const at = new Date('2026-11-01T08:00:00Z');
-            const ofRun = { runId: run?.id ?? '', communityId, chatId: -29_002, sentAt: at };
+            const ofRun = { runId: requiredId(run?.id), communityId, chatId: -29_002, sentAt: at };
             yield* db.insert(sourceRef).values([
                 { ...ofRun, messageId: 1, kind: 'poll' },
                 { ...ofRun, messageId: 2, kind: 'poll' },

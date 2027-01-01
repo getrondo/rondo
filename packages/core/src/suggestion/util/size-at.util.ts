@@ -6,8 +6,9 @@ import { onWeekdayOf } from './on-weekday-of.util.ts';
 
 import type { GameSizeInterface } from '../interface/game-size.interface.ts';
 import type { PastGameInterface } from '../interface/past-game.interface.ts';
+import type { VenueIdType } from '@rondo/contracts';
 
-export const sizeAt = (games: readonly PastGameInterface[], venueId: string | null, localDate: string): GameSizeInterface => {
+export const sizeAt = (games: readonly PastGameInterface[], venueId: VenueIdType | null, localDate: string): GameSizeInterface => {
     const held = heldGames(games);
     const scopes = [held.filter(game => game.venueId === venueId), onWeekdayOf(held, localDate), held];
     const pick = (valueOf: (game: PastGameInterface) => number | null) =>

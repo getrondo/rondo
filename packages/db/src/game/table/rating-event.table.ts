@@ -20,13 +20,13 @@ export const ratingEvent = playPrivate.table(
         personId: requiredRef('person_id', () => person.id),
         activityId: requiredRef('activity_id', () => activity.id),
         model: enumColumn(ratingModelEnum, 'model').notNull(),
-        matchId: ref('match_id').references(() => match.id, { onDelete: 'set null' }),
+        matchId: ref('match_id', () => match.id),
         muBefore: doublePrecision('mu_before').notNull(),
         muAfter: doublePrecision('mu_after').notNull(),
         sigmaBefore: doublePrecision('sigma_before').notNull(),
         sigmaAfter: doublePrecision('sigma_after').notNull(),
         at: instant('at').notNull().defaultNow(),
-        sessionId: ref('session_id').references(() => session.id, { onDelete: 'set null' })
+        sessionId: ref('session_id', () => session.id)
     },
     t => [index('rating_event_person_idx').on(t.personId, t.at)]
 );

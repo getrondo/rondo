@@ -19,7 +19,7 @@ export const signupEvent = scheduling.table(
         at: instant('at').notNull().defaultNow(),
         fromStatus: enumColumn(signupStatusEnum, 'from_status'),
         toStatus: enumColumn(signupStatusEnum, 'to_status').notNull(),
-        actorPersonId: ref('actor_person_id').references(() => person.id, { onDelete: 'set null' }),
+        actorPersonId: ref('actor_person_id', () => person.id),
         late: boolean('late').notNull().default(false)
     },
     t => [index('signup_event_signup_idx').on(t.signupId, t.at)]

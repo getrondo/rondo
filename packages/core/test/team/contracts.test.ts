@@ -1,5 +1,6 @@
 import { expect, it } from '@effect/vitest';
 import { BadgeColourEnum, DraftStateSchema, PasteSchema } from '@rondo/contracts';
+import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
@@ -11,7 +12,7 @@ import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 
 it.effect('retains the editor history and drafts saved before manual keeper edits', () =>
     Effect.gen(function* () {
-        const original = {
+        const original = yield* Schema.decodeEffect(DraftStateSchema)({
             teams: [['a'], ['b']],
             colours: ['red', 'blue'],
             locks: [],
@@ -24,8 +25,8 @@ it.effect('retains the editor history and drafts saved before manual keeper edit
             joined: [],
             left: [],
             lastTap: null
-        };
-        const edited = withChange(toggleKeeper(original, 'a'), { pending: ['c'] });
+        });
+        const edited = withChange(toggleKeeper(original, testId.person('a')), { pending: [testId.person('c')] });
         for (const draft of [original, edited]) {
             const result = yield* exchangeFixture(DraftStateSchema, draft);
             expect(result.value).toStrictEqual(draft);
@@ -44,7 +45,7 @@ it.effect('retains an unresolved guest and the candidate list in pasted teams', 
         const member = {
             name: 'A',
             personId: null,
-            candidates: [{ personId: 'p', label: 'P' }],
+            candidates: [{ personId: testId.person('p'), label: 'P' }],
             guests: 1,
             hostName: null,
             isGk: false,

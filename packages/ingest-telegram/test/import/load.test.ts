@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
     extraction,
@@ -30,6 +31,8 @@ import { testConfig } from '../@generic/constant/test-config.constant.ts';
 import { ImportTestLayer } from '../@generic/layer/import-test.layer.ts';
 import { message } from '../@generic/util/message.util.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 const messages = [
     message(1, '2025-05-04T18:00:00Z', {
         text: undefined,
@@ -47,12 +50,12 @@ const loadedCommunity = Effect.fn('test.loadedCommunity')(function* (slug: strin
     const db = yield* DbService;
     const [row] = yield* db.select().from(community).where(eq(community.slug, slug));
 
-    return row?.id ?? '';
+    return requiredId(row?.id);
 });
 
 const total = (rows: readonly { value: number }[]) => rows[0]?.value ?? 0;
 
-const countsOf = Effect.fn('test.countsOf')(function* (communityId: string) {
+const countsOf = Effect.fn('test.countsOf')(function* (communityId: CommunityIdType) {
     const db = yield* DbService;
 
     const sessionsRows = yield* db.select({ value: count() }).from(session).where(eq(session.communityId, communityId));
@@ -141,7 +144,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
             yield* importService.loadPlan(config, plan, { fileSha256: 'sha', allowRemoval: true });
             const communityId = yield* loadedCommunity(config.slug);
             const [curated] = yield* db.insert(person).values({ displayName: 'Curated', source: 'manual' }).returning({ id: person.id });
-            const curatedId = curated?.id ?? '';
+            const curatedId = requiredId(curated?.id);
             yield* db
                 .update(personAlias)
                 .set({ resolution: 'confirmed', personId: curatedId })
@@ -154,7 +157,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading an import plan', it => {
             const [activityRow] = yield* db.select().from(activity).where(eq(activity.communityId, communityId));
             yield* db.insert(session).values({
                 communityId,
-                activityId: activityRow?.id ?? '',
+                activityId: requiredId(activityRow?.id),
                 localDate: '2025-07-01',
                 startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-07-01T17:00:00Z')),
                 source: 'bot'

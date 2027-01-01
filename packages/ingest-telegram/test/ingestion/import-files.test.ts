@@ -1,6 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { CoreTestLayer } from '@rondo/core/testing';
 import { DbService, community, sourceRef } from '@rondo/db';
 import { eq, and } from 'drizzle-orm';
@@ -117,7 +118,7 @@ layer(Layer.merge(IngestionLayer, OperatorFileService.layer).pipe(Layer.provideM
             const refs = yield* db
                 .select({ sentAt: sourceRef.sentAt })
                 .from(sourceRef)
-                .where(and(eq(sourceRef.communityId, home?.id ?? ''), eq(sourceRef.chatId, chatId)));
+                .where(and(eq(sourceRef.communityId, requiredId(home?.id)), eq(sourceRef.chatId, chatId)));
 
             const review = yield* fs.readFileString(`${root}/review`);
             expect(review).toBe(`${chatId}|8|2025-05-10\n`);

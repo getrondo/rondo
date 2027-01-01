@@ -1,6 +1,6 @@
 import { isNotEmptyArray, isNotEmptyString, isDefined, isEmptyArray } from '@rnw-community/shared';
-import { resolveLocale, type MembershipStatusEnum } from '@rondo/contracts';
-import { DbService, telegramAccount, person, membership } from '@rondo/db';
+import { type CommunityIdType, type PersonIdType, resolveLocale, type MembershipStatusEnum } from '@rondo/contracts';
+import { requireStored, DbService, telegramAccount, person, membership } from '@rondo/db';
 import { inArray, sql, eq, ne, and, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -50,7 +50,7 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
                     }
 
                     yield* releaseUsernames(isNotEmptyString(user.username) ? [user.username] : []);
-                    const [account] = yield* transaction
+                    const [returned] = yield* transaction
                         .insert(telegramAccount)
                         .values({
                             tgUserId: user.id,
@@ -71,7 +71,8 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
                         })
                         .returning({ personId: telegramAccount.personId });
 
-                    if (isDefined(account?.personId)) {
+                    const account = yield* requireStored(returned);
+                    if (isDefined(account.personId)) {
                         if (isDefined(before)) {
                             const previousName = [before.firstName, before.lastName].filter(part => isNotEmptyString(part)).join(' ');
                             const renamed = yield* transaction
@@ -97,7 +98,7 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
                         .insert(person)
                         .values({ displayName: displayNameOf(user), locale: resolveLocale(user.languageCode), source: 'bot' })
                         .returning({ id: person.id });
-                    const personId = created?.id ?? '';
+                    const personId = yield* requireStored(created?.id);
                     yield* transaction.update(telegramAccount).set({ personId }).where(eq(telegramAccount.tgUserId, user.id));
 
                     return personId;
@@ -105,14 +106,17 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
             );
         });
 
-        const ensureMembership = Effect.fn('TelegramAccountService.ensureMembership')(function* (communityId: string, personId: string) {
+        const ensureMembership = Effect.fn('TelegramAccountService.ensureMembership')(function* (
+            communityId: CommunityIdType,
+            personId: PersonIdType
+        ) {
             const joinedAt = yield* DateTime.nowAsDate;
 
             yield* db.insert(membership).values({ communityId, personId, joinedAt }).onConflictDoNothing();
         });
 
         const syncMember = Effect.fn('TelegramAccountService.syncMember')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             user: TelegramUserInterface,
             presence: `${MembershipStatusEnum}`
         ) {
@@ -143,7 +147,7 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
 
         const namesOf = Effect.fn('TelegramAccountService.namesOf')(function* (tgUserIds: readonly bigint[]) {
             if (isEmptyArray(tgUserIds)) {
-                return new Map<string, string>();
+                return new Map<PersonIdType, string>();
             }
 
             const rows = yield* db

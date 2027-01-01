@@ -18,9 +18,9 @@ import { SessionService } from '../../session/service/session.service.ts';
 import { TeamPreferenceService } from './team-preference.service.ts';
 
 import type { ColouredRowInterface } from '../../balance/interface/coloured-row.interface.ts';
-import type { SolverPlayerInterface } from '../../balance/interface/solver-player.interface.ts';
 import type { TeamInputsInterface } from '../interface/team-inputs.interface.ts';
 import type { TeamMemberInterface } from '../interface/team-member.interface.ts';
+import type { ActivityIdType, SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 export class TeamInputService extends Context.Service<TeamInputService>()('@rondo/core/TeamInputService', {
     make: Effect.gen(function* () {
@@ -30,7 +30,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
         const sessionService = yield* SessionService;
         const teamPreferenceService = yield* TeamPreferenceService;
 
-        const membersOf = Effect.fn('TeamInputService.membersOf')(function* (sessionId: string, activityId: string) {
+        const membersOf = Effect.fn('TeamInputService.membersOf')(function* (sessionId: SessionIdType, activityId: ActivityIdType) {
             const account = primaryAccount(db, sessionId);
             const rows = yield* db
                 .select({
@@ -71,7 +71,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
             return { members, seats: new Map(rows.map(row => [row.personId, row.role])), strengthOf, hasLevels };
         });
 
-        const historyRows = Effect.fn('TeamInputService.historyRows')(function* (communityId: string, before: string) {
+        const historyRows = Effect.fn('TeamInputService.historyRows')(function* (communityId: CommunityIdType, before: string) {
             const rows = yield* db
                 .select({
                     game: teamMember.sessionId,
@@ -96,10 +96,9 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
             }));
         });
 
-        const load = Effect.fn('TeamInputService.load')(function* (communityId: string, sessionId: string) {
+        const load = Effect.fn('TeamInputService.load')(function* (communityId: CommunityIdType, sessionId: SessionIdType) {
             const game = yield* sessionService.require(communityId, sessionId);
-            const [activity] = yield* db.select({ activityId: session.activityId }).from(session).where(eq(session.id, sessionId));
-            const activityId = activity?.activityId ?? '';
+            const activityId = yield* sessionService.requireActivityId(communityId, sessionId);
             const { members, seats, strengthOf, hasLevels } = yield* membersOf(sessionId, activityId);
             const ids = members.map(member => member.personId);
             const among = new Set(ids);
@@ -113,7 +112,7 @@ export class TeamInputService extends Context.Service<TeamInputService>()('@rond
                 : [];
             const history = yield* historyRows(communityId, game.localDate);
             const { habits, recent, short } = habitsOf(history, game.localDate, among);
-            const players = members.map((member): SolverPlayerInterface => {
+            const players = members.map(member => {
                 const { mu, sigma } = strengthOf(member.personId);
                 const positions = profiles.find(row => row.personId === member.personId)?.positions ?? [];
 

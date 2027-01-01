@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { ActionSchema, ClockTimeSchema, VenueDetailsSchema, VenueIdSchema } from '@rondo/contracts';
+import { type SessionIdType, ActionSchema, ClockTimeSchema, VenueDetailsSchema, VenueIdSchema } from '@rondo/contracts';
 import {
     ActionSummaryService,
     GameHistoryService,
@@ -99,7 +99,7 @@ export class ToolProposalService extends Context.Service<ToolProposalService>()(
 
         const proposeTeams = Effect.fn('ToolProposalService.proposeTeams')(function* (
             scope: ToolScopeInterface,
-            input: { readonly sessionId: string; readonly teamCount: number }
+            input: { readonly sessionId: SessionIdType; readonly teamCount: number }
         ) {
             yield* sessionService.require(scope.communityId, input.sessionId);
             const action = yield* teamService.propose({

@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, messageRef, pendingAction, session, signup, team, teamMember, telegramPoll } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -18,12 +19,12 @@ import { TeamService } from '../../src/team/service/team.service.ts';
 import { CoreTestLayer, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { PersonIdType, ActionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 const epoch = new Date(0);
 const expiredAt = new Date(-66_000);
 const admin = 42n;
-const gameOf = (communityId: string) => ({
+const gameOf = (communityId: CommunityIdType) => ({
     communityId,
     timezone: 'Europe/Vienna',
     localDate: '2026-12-05',
@@ -51,7 +52,7 @@ const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId:
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* linkGroup(communityId, { chatId });
     const group = { chatId: BigInt(chatId), topicId: null };
-    const decide = (actionId: string) =>
+    const decide = (actionId: ActionIdType) =>
         decisionService.decide({
             actionId,
             tgUserId: admin,
@@ -81,7 +82,7 @@ const publishing = Effect.fn('test.publishing')(function* (slug: string, chatId:
 
 const reasonIn = (value: unknown): string => (Predicate.hasProperty(value, 'failure') ? JSON.stringify(value.failure) : '');
 
-const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: string) {
+const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: CommunityIdType) {
     const db = yield* DbService;
 
     return yield* db.select().from(session).where(eq(session.communityId, communityId));
@@ -370,7 +371,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
                 { concurrency: 1 }
             );
             yield* db.insert(signup).values(players.map(personId => ({ sessionId, personId, status: 'in' as const })));
-            const teamsOf = (order: readonly string[]) =>
+            const teamsOf = (order: readonly PersonIdType[]) =>
                 teamService.propose({
                     communityId,
                     sessionId,
@@ -394,7 +395,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             const sends = countOfCalls('sendMessage');
             const originalTeams = yield* teamsOf(players);
             yield* confirm(originalTeams);
-            const swapped = [players[2] ?? '', players[1] ?? '', players[0] ?? '', players[3] ?? ''];
+            const swapped = [requiredId(players[2]), requiredId(players[1]), requiredId(players[0]), requiredId(players[3])];
             const changedTeams = yield* teamsOf(swapped);
             const edited = yield* confirm(changedTeams);
             const afterEdit = yield* membersOf();
@@ -422,7 +423,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('publishing a poll', it => {
             const [poll] = yield* db
                 .select()
                 .from(telegramPoll)
-                .where(eq(telegramPoll.sessionId, game?.id ?? ''));
+                .where(eq(telegramPoll.sessionId, requiredId(game?.id)));
 
             expect(outcome._tag).toBe('done');
             expect(status).toBe('confirmed');

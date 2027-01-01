@@ -1,4 +1,5 @@
 export { DbService } from './@generic/service/db.service.ts';
+export { requireStored } from './@generic/util/require-stored.util.ts';
 export type { DatabaseType } from './@generic/type/database.type.ts';
 export { auditLog } from './audit/table/audit-log.table.ts';
 export { adminState } from './chat/table/admin-state.table.ts';

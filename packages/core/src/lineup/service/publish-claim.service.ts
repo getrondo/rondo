@@ -9,11 +9,13 @@ import * as Layer from 'effect/Layer';
 import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { publishBusyMs } from '../constant/publish-busy-ms.constant.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 export class PublishClaimService extends Context.Service<PublishClaimService>()('@rondo/core/PublishClaimService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const claim = Effect.fn('PublishClaimService.claim')(function* (sessionId: string, now: Date) {
+        const claim = Effect.fn('PublishClaimService.claim')(function* (sessionId: SessionIdType, now: Date) {
             const [claimed] = yield* db
                 .update(teamDraft)
                 .set({ publishToken: sql`gen_random_uuid()`, publishAt: now })
@@ -28,7 +30,7 @@ export class PublishClaimService extends Context.Service<PublishClaimService>()(
             return claimed?.token ?? null;
         });
 
-        const isPublishing = Effect.fn('PublishClaimService.isPublishing')(function* (sessionId: string) {
+        const isPublishing = Effect.fn('PublishClaimService.isPublishing')(function* (sessionId: SessionIdType) {
             const now = yield* DateTime.nowAsDate;
             const [busy] = yield* db
                 .select({ sessionId: teamDraft.sessionId })

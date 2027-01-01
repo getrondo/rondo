@@ -21,6 +21,7 @@ import { TeamInputService } from './team-input.service.ts';
 
 import type { LineupPlanInterface } from '../interface/lineup-plan.interface.ts';
 import type { PlanInputInterface } from '../interface/plan-input.interface.ts';
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 type Delivery = LineupPlanInterface['deliveries'][number];
 
@@ -80,8 +81,8 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
         const teamInputService = yield* TeamInputService;
 
         const audienceForTeams = Effect.fn('LineupPlanService.audienceForTeams')(function* (
-            communityId: string,
-            sessionId: string,
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
             { fallback, privateChatId }: Pick<PlanInputInterface, 'fallback' | 'privateChatId'>
         ) {
             // The chats of the imported polls decide: the groups the bot has, else the admin, never the main group

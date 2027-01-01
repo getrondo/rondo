@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type LocaleEnum, DrawRuleEnum } from '@rondo/contracts';
+import { type SessionIdType, type LocaleEnum, DrawRuleEnum } from '@rondo/contracts';
 import { GameRecordService, TelegramAccountService, SessionService, chunks, countOf } from '@rondo/core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -24,7 +24,7 @@ const minuteSteps = [5, 6, 7, 8, 10, 12, 15];
 
 const goalSteps = [1, 2, 3, 5, null];
 
-const settingsRow = (user: MenuUserInterface, sessionId: string, hasStarted: boolean): ScreenInterface['keyboard'][number] => [
+const settingsRow = (user: MenuUserInterface, sessionId: SessionIdType, hasStarted: boolean): ScreenInterface['keyboard'][number] => [
     ...(hasStarted
         ? [
               {
@@ -123,7 +123,7 @@ export class RecordMenuService extends Context.Service<RecordMenuService>()('@ro
 
         const recordRows = Effect.fn('RecordMenuService.recordRows')(function* (
             user: MenuUserInterface,
-            sessionId: string,
+            sessionId: SessionIdType,
             hasStarted: boolean
         ) {
             const page = yield* boardPageOf(sessionId);
@@ -137,7 +137,7 @@ export class RecordMenuService extends Context.Service<RecordMenuService>()('@ro
 
         const rulesScreen = Effect.fn('RecordMenuService.rulesScreen')(function* (
             user: MenuUserInterface,
-            sessionId: string,
+            sessionId: SessionIdType,
             [kind, index]: readonly string[]
         ) {
             yield* sessionService.require(user.communityId, sessionId);

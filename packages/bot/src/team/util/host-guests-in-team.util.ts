@@ -1,8 +1,12 @@
 import { type TeamInputsInterface, teamIndexOf } from '@rondo/core';
 
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
-export const hostGuestsInTeam = (state: typeof DraftStateSchema.Type, inputs: TeamInputsInterface, hostId: string): string[] => {
+export const hostGuestsInTeam = (
+    state: typeof DraftStateSchema.Type,
+    inputs: TeamInputsInterface,
+    hostId: PersonIdType
+): PersonIdType[] => {
     const team = teamIndexOf(state, hostId);
 
     return inputs.members

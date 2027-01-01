@@ -1,8 +1,8 @@
-import type { CommunitySettingsSchema, LocaleEnum } from '@rondo/contracts';
+import type { CommunityIdType, CommunitySettingsSchema, LocaleEnum } from '@rondo/contracts';
 import type * as Option from 'effect/Option';
 
 export interface CommunityProfileInterface {
-    readonly id: string;
+    readonly id: CommunityIdType;
     readonly slug: string;
     readonly name: string;
     readonly timezone: string;

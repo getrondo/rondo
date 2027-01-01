@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -21,11 +22,11 @@ import type { BoardViewSchema, DrawRuleEnum, PhoneSchema } from '@rondo/contract
 
 const boardWith = (teams: number, rules: Partial<(typeof BoardViewSchema.Type)['rules']> = {}): typeof BoardViewSchema.Type => ({
     title: 'Fri 19:00',
-    me: 'p11',
+    me: testId.person('p11'),
     isAdmin: false,
     teams: Array.from({ length: teams }, (_, index) => ({ ordinal: index + 1, badge: '⚽', name: `Team ${index + 1}` })),
     players: Array.from({ length: teams * 2 }, (_, index) => ({
-        personId: `p${Math.floor(index / 2) + 1}${(index % 2) + 1}`,
+        personId: testId.person(`p${Math.floor(index / 2) + 1}${(index % 2) + 1}`),
         name: `P${index}`,
         team: Math.floor(index / 2) + 1
     })),
@@ -47,7 +48,7 @@ const tapAt = (() => {
 })();
 
 const goal = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, side: 0 | 1) =>
-    addGoal(1, side, tapAt().newId())(phone, board, tapAt());
+    addGoal(1, side, testId.entry(tapAt().newId()))(phone, board, tapAt());
 const end = (phone: typeof PhoneSchema.Type, board: typeof BoardViewSchema.Type, leaves?: number) =>
     endMatch(1, leaves)(phone, board, tapAt());
 
@@ -99,16 +100,16 @@ describe('the live board on one phone', () => {
         Effect.sync(() => {
             const board = boardWith(2);
             const goalless = endMatch(1)(toggleClock(1)(emptyPhone, board, tapAt(0)), board, tapAt());
-            const goalId = 'named';
+            const goalId = testId.entry('named');
             const phone = addGoal(1, 0, goalId)(goalless, board, tapAt());
-            const credited = creditGoal(phone, tapAt(), { goalId, scorerId: 'p11', assistId: 'p12' });
+            const credited = creditGoal(phone, tapAt(), { goalId, scorerId: testId.person('p11'), assistId: testId.person('p12') });
             const record = recordOf(board, credited.pending);
 
             expect(record.matches.map(({ score }) => score)).toStrictEqual([
                 [0, 0],
                 [1, 0]
             ]);
-            expect(record.totals.get('p11')).toBe(1);
+            expect(record.totals.get(testId.person('p11'))).toBe(1);
         })
     );
 
@@ -121,11 +122,11 @@ describe('the live board on one phone', () => {
             for (let round = 0; round < 3; round += 1) {
                 for (const field of [1, 2] as const) {
                     pairs.push(fieldView(phone, board, field).teams);
-                    phone = endMatch(field)(addGoal(field, 0, tapAt().newId())(phone, board, tapAt()), board, tapAt());
+                    phone = endMatch(field)(addGoal(field, 0, testId.entry(tapAt().newId()))(phone, board, tapAt()), board, tapAt());
                 }
             }
 
-            const undone = undoLast(addGoal(2, 1, tapAt().newId())(phone, board, tapAt()), tapAt(), 1);
+            const undone = undoLast(addGoal(2, 1, testId.entry(tapAt().newId()))(phone, board, tapAt()), tapAt(), 1);
             expect(fieldView(undone, board, 2).score).toStrictEqual([0, 1]);
             expect(new Set(pairs.map(pair => pair.join('-')))).toStrictEqual(new Set(['1-2', '3-4', '1-3', '2-4', '1-4', '2-3']));
         })
@@ -134,7 +135,7 @@ describe('the live board on one phone', () => {
     it.effect('never proposes a team that still plays on the other pitch', () =>
         Effect.sync(() => {
             const board = boardWith(4, { fieldCount: 2 });
-            const ended = end(addGoal(2, 0, tapAt().newId())(goal(emptyPhone, board, 0), board, tapAt()), board);
+            const ended = end(addGoal(2, 0, testId.entry(tapAt().newId()))(goal(emptyPhone, board, 0), board, tapAt()), board);
             const both = endMatch(2)(ended, board, tapAt());
 
             expect(fieldView(ended, board, 1)).toMatchObject({ teams: [1, 2], busy: [3, 4] });
@@ -163,7 +164,7 @@ describe('the live board on one phone', () => {
         Effect.sync(() => {
             const board = boardWith(3);
             const other = end(goal(emptyPhone, board, 0), board);
-            const entries = other.pending.map(({ id, body }) => ({ id, body, by: 'p21', isAdmin: false }));
+            const entries = other.pending.map(({ id, body }) => ({ id, body, by: testId.person('p21'), isAdmin: false }));
             const running = { ...toggleClock(1)(emptyPhone, board, tapAt(1000)), board };
             const received = receive(running, [], { mark: 'new', board: { ...board, entries } });
 
@@ -175,7 +176,12 @@ describe('the live board on one phone', () => {
 
             const open = { ...goal(running, board, 0), board };
             const missed = [
-                { id: 'x', by: 'p21', isAdmin: false, body: { kind: 'score', matchId: 'm0', teams: [1, 2], goals: [1, 1], field: 1 } }
+                {
+                    id: testId.entry('x'),
+                    by: testId.person('p21'),
+                    isAdmin: false,
+                    body: { kind: 'score', matchId: testId.match('m0'), teams: [1, 2], goals: [1, 1], field: 1 }
+                }
             ] as const;
             expect(receive(open, [], { mark: 'more', board: { ...board, entries: missed } }).fields).toStrictEqual(open.fields);
 
@@ -187,8 +193,8 @@ describe('the live board on one phone', () => {
     it.effect('orders offline goals before a later undo from storage and keeps simultaneous taps in order', () =>
         Effect.sync(() => {
             const board = boardWith(2);
-            const first = addGoal(1, 0, 'first')({ ...emptyPhone, board, mark: 'here' }, board, tapAt(10));
-            const both = addGoal(1, 1, 'second')(first, board, tapAt(10));
+            const first = addGoal(1, 0, testId.entry('first'))({ ...emptyPhone, board, mark: 'here' }, board, tapAt(10));
+            const both = addGoal(1, 1, testId.entry('second'))(first, board, tapAt(10));
             const undone = undoLast(both, tapAt(20), 1);
             const stored = { ...emptyPhone, board: { ...board, title: 'Other' }, mark: 'there', pending: undone.pending.slice(2) };
             const merged = mergePhone(both, stored, new Set());

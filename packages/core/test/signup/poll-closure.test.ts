@@ -14,16 +14,16 @@ import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { ActionIdType, SessionIdType, ActionSchema } from '@rondo/contracts';
 
-const cancel = (id: string): typeof ActionSchema.Type => ({
+const cancel = (id: SessionIdType): typeof ActionSchema.Type => ({
     _tag: 'cancel_session',
     sessionId: id,
     reason: 'weather',
     notify: false
 });
 
-const summaryOf = (actionId: string) => actionRow(actionId).pipe(Effect.map(row => row?.summary));
+const summaryOf = (actionId: ActionIdType) => actionRow(actionId).pipe(Effect.map(row => row?.summary));
 
 layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
     it.effect('needs the approver when a copy is in a linked group, and the nightly job needs that stored', () =>
@@ -154,14 +154,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('closing a poll', it => {
 
 const epoch = new Date(0);
 
-const copyIn = Effect.fn('test.copyIn')(function* (sessionId: string, chatId: number) {
+const copyIn = Effect.fn('test.copyIn')(function* (sessionId: SessionIdType, chatId: number) {
     const db = yield* DbService;
     yield* db
         .insert(messageRef)
         .values({ chatId: BigInt(chatId), messageId: 900, purpose: 'poll', entityType: 'session', entityId: sessionId });
 });
 
-const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: string) {
+const gameStatus = Effect.fn('test.gameStatus')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
     const [row] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
 

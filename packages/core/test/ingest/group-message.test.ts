@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, attendance, messageRef, personAlias, session, teamMember } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -50,7 +51,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('live group listener', it => {
             const members = yield* db
                 .select()
                 .from(teamMember)
-                .where(eq(teamMember.sessionId, played?.id ?? ''));
+                .where(eq(teamMember.sessionId, requiredId(played?.id)));
             const selfMember = members.find(member => member.personId === organizerPersonId);
             const aliases = yield* db.select().from(personAlias).where(eq(personAlias.communityId, communityId));
 
@@ -73,7 +74,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('live group listener', it => {
             const stillPlayed = yield* db
                 .select()
                 .from(attendance)
-                .where(eq(attendance.sessionId, played?.id ?? ''));
+                .where(eq(attendance.sessionId, requiredId(played?.id)));
 
             expect(poll).toMatchObject({ poll: true, lineup: false });
             expect(lineup).toMatchObject({ lineup: true });

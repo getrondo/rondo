@@ -10,6 +10,7 @@ import { playedOutcomes } from '../constant/played-outcomes.constant.ts';
 import { ParticipationService } from './participation.service.ts';
 
 import type { DateRangeInterface } from '../interface/date-range.interface.ts';
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const playedGames = (db: DatabaseType) =>
     db
@@ -23,7 +24,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
         const db = yield* DbService;
         const participationService = yield* ParticipationService;
 
-        const coverage = Effect.fn('StatisticService.coverage')(function* (communityId: string, range?: DateRangeInterface) {
+        const coverage = Effect.fn('StatisticService.coverage')(function* (communityId: CommunityIdType, range?: DateRangeInterface) {
             const [row] = yield* db
                 .select({
                     playedGames: count(),
@@ -43,7 +44,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
         });
 
         const inactivePlayers = Effect.fn('StatisticService.inactivePlayers')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             input: { readonly notSince: string; readonly minGames: number; readonly limit: number }
         ) {
             const lastPlayed = max(session.localDate);
@@ -56,7 +57,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
                 .limit(input.limit);
         });
 
-        const venueUsage = Effect.fn('StatisticService.venueUsage')(function* (communityId: string, range: DateRangeInterface) {
+        const venueUsage = Effect.fn('StatisticService.venueUsage')(function* (communityId: CommunityIdType, range: DateRangeInterface) {
             return yield* db
                 .select({
                     venue: sql<string>`coalesce(${venue.name}, '—')`,
@@ -71,7 +72,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
                 .orderBy(desc(count()));
         });
 
-        const summary = Effect.fn('StatisticService.summary')(function* (communityId: string, range: DateRangeInterface) {
+        const summary = Effect.fn('StatisticService.summary')(function* (communityId: CommunityIdType, range: DateRangeInterface) {
             const [sessions] = yield* db
                 .select({
                     sessions: count(),
@@ -110,7 +111,7 @@ export class StatisticService extends Context.Service<StatisticService>()('@rond
             return { ...sessions, ...players, ...entries };
         });
 
-        const playerHistory = Effect.fn('StatisticService.playerHistory')(function* (communityId: string, personId: string) {
+        const playerHistory = Effect.fn('StatisticService.playerHistory')(function* (communityId: CommunityIdType, personId: PersonIdType) {
             const [known] = yield* db.select({ name: person.displayName }).from(person).where(eq(person.id, personId));
             const aliases = yield* db
                 .select({ alias: personAlias.alias, occurrences: personAlias.occurrences })

@@ -1,6 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { SessionService } from '@rondo/core';
-import { DbService, team, session, telegramPoll, rating, adminState, teamMember } from '@rondo/db';
+import { requireStored, DbService, team, session, telegramPoll, rating, adminState, teamMember } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -235,11 +235,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             const [moved] = yield* db
                 .select()
                 .from(teamMember)
-                .where(eq(teamMember.teamId, teams[0]?.id ?? ''));
+                .where(eq(teamMember.teamId, yield* requireStored(teams[0]?.id)));
             yield* db
                 .update(teamMember)
-                .set({ teamId: teams[1]?.id ?? '' })
-                .where(eq(teamMember.personId, moved?.personId ?? ''));
+                .set({ teamId: yield* requireStored(teams[1]?.id) })
+                .where(eq(teamMember.personId, yield* requireStored(moved?.personId)));
             yield* admin.press(buttonData(card, '🔴 Червоні'));
             const stale = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(team.ordinal);
             yield* admin.press(buttonData(admin.screen(), '🔴 Червоні'));

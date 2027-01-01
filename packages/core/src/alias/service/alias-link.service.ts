@@ -1,9 +1,11 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, lineupEntry, personAlias, session, person } from '@rondo/db';
+import { PersonIdSchema, type LineupEntryIdType, type AliasIdType, type CommunityIdType, type PersonIdType } from '@rondo/contracts';
+import { requireStored, DbService, lineupEntry, personAlias, session, person } from '@rondo/db';
 import { and, asc, eq, sql, ne, desc, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
@@ -20,16 +22,18 @@ import type { AliasType } from '../../person/type/alias.type.ts';
 type LineupEntry = typeof lineupEntry.$inferSelect;
 
 interface AliasTarget {
-    readonly communityId: string;
-    readonly aliasId: string;
-    readonly actorPersonId: string | null;
+    readonly communityId: CommunityIdType;
+    readonly aliasId: AliasIdType;
+    readonly actorPersonId: PersonIdType | null;
 }
 
 interface EntryTarget {
-    readonly communityId: string;
-    readonly entryId: string;
-    readonly actorPersonId: string | null;
+    readonly communityId: CommunityIdType;
+    readonly entryId: LineupEntryIdType;
+    readonly actorPersonId: PersonIdType | null;
 }
+
+const decodeCandidates = Schema.decodeUnknownSync(Schema.Array(PersonIdSchema));
 
 export class AliasLinkService extends Context.Service<AliasLinkService>()('@rondo/core/AliasLinkService', {
     make: Effect.gen(function* () {
@@ -46,13 +50,13 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             }
 
             const [created] = yield* db.insert(person).values({ displayName: alias.alias, source: 'import' }).returning({ id: person.id });
-            const guestPersonId = created?.id ?? '';
+            const guestPersonId = yield* requireStored(created?.id);
             yield* db.update(personAlias).set({ guestPersonId }).where(eq(personAlias.id, alias.id));
 
             return guestPersonId;
         });
 
-        const requireAlias = Effect.fn('AliasLinkService.requireAlias')(function* (communityId: string, aliasId: string) {
+        const requireAlias = Effect.fn('AliasLinkService.requireAlias')(function* (communityId: CommunityIdType, aliasId: AliasIdType) {
             const [alias] = yield* db
                 .select()
                 .from(personAlias)
@@ -61,7 +65,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             return isDefined(alias) ? alias : yield* ActionFailedError.make({ failure: { code: 'nickname_not_found' } });
         });
 
-        const requirePerson = Effect.fn('AliasLinkService.requirePerson')(function* (communityId: string, personId: string) {
+        const requirePerson = Effect.fn('AliasLinkService.requirePerson')(function* (communityId: CommunityIdType, personId: PersonIdType) {
             if (!(yield* personService.belongTo(communityId, [personId]))) {
                 return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
             }
@@ -69,7 +73,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             return personId;
         });
 
-        const linkAlias = Effect.fn('AliasLinkService.linkAlias')(function* (input: AliasTarget & { readonly personId: string }) {
+        const linkAlias = Effect.fn('AliasLinkService.linkAlias')(function* (input: AliasTarget & { readonly personId: PersonIdType }) {
             return yield* db.withCommunityLock(
                 { id: input.communityId },
                 Effect.gen(function* () {
@@ -167,7 +171,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             return isDefined(found) ? found : yield* ActionFailedError.make({ failure: { code: 'entry_not_found' } });
         });
 
-        const isInLineup = Effect.fn('AliasLinkService.isInLineup')(function* (entry: LineupEntry, personId: string) {
+        const isInLineup = Effect.fn('AliasLinkService.isInLineup')(function* (entry: LineupEntry, personId: PersonIdType) {
             const rows = yield* db
                 .select({ id: lineupEntry.id })
                 .from(lineupEntry)
@@ -180,7 +184,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             target: EntryTarget,
             entry: LineupEntry,
             change: {
-                readonly personId: string | null;
+                readonly personId: PersonIdType | null;
                 readonly resolvedBy: LineupEntry['resolvedBy'];
                 readonly action: 'entry.link' | 'entry.unlink';
             }
@@ -202,7 +206,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             return entry.id;
         });
 
-        const linkEntry = Effect.fn('AliasLinkService.linkEntry')(function* (input: EntryTarget & { readonly personId: string }) {
+        const linkEntry = Effect.fn('AliasLinkService.linkEntry')(function* (input: EntryTarget & { readonly personId: PersonIdType }) {
             return yield* db.withCommunityLock(
                 { id: input.communityId },
                 Effect.gen(function* () {
@@ -244,7 +248,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
             );
         });
 
-        const reviewEntries = Effect.fn('AliasLinkService.reviewEntries')(function* (communityId: string, limit: number) {
+        const reviewEntries = Effect.fn('AliasLinkService.reviewEntries')(function* (communityId: CommunityIdType, limit: number) {
             const vote = latestVotes(db);
             const unlisted = sql`not exists (
         select 1 from play.lineup_entry listed where listed.session_id = ${lineupEntry.sessionId} and listed.person_id = ${vote.personId}
@@ -261,9 +265,10 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                     shared: sql<boolean>`coalesce(${personAlias.kind} = 'placeholder', false)`,
                     occurrences: personAlias.occurrences,
                     isTeamUndecided: lineupEntry.isTeamUndecided,
-                    candidatePersonIds: sql<
-                        string[]
-                    >`coalesce(array_agg(${vote.personId}::text) filter (where ${vote.personId} is not null and ${unlisted}), '{}')`
+                    candidatePersonIds:
+                        sql`coalesce(array_agg(${vote.personId}::text) filter (where ${vote.personId} is not null and ${unlisted}), '{}')`.mapWith(
+                            decodeCandidates
+                        )
                 })
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))

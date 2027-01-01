@@ -1,5 +1,7 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService, TeamDraftService, swapPlayers, TeamScheduleService } from '@rondo/core';
+import { seedGame } from '@rondo/core/testing';
 import { DbService, signup, session } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -11,9 +13,11 @@ import { TeamNoticeService } from '../../src/team/service/team-notice.service.ts
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
-const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: string, sessionId: string, id: number) {
+const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: CommunityIdType, sessionId: SessionIdType, id: number) {
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
     const personId = yield* telegramAccountService.syncMember(communityId, { id: BigInt(id), firstName: `Late${id}` }, 'active');
@@ -23,6 +27,18 @@ const lateJoiner = Effect.fn('test.lateJoiner')(function* (communityId: string, 
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('when the team proposal and notes go out', it => {
+    it.effect('skips a due proposal for a game deleted after it was listed', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { communityId, sessionId } = yield* seedGame('proposal-deleted');
+            yield* db.delete(session).where(eq(session.id, sessionId));
+
+            const outcome = yield* proposeTeamsFor({ id: sessionId, communityId, startsAt: at('18:00') }, at('17:00'));
+            expect(outcome).toBe('skipped');
+            expect(recorder.calls).toHaveLength(0);
+        })
+    );
+
     it.effect('judges the hourly check by its full hour, so a late run does not propose an hour early', () =>
         recordTelegram(function* () {
             const db = yield* DbService;
@@ -74,7 +90,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('when the t
             const rebuilt = yield* teamDraftService.load(untouched.sessionId);
             const touched = yield* teamsGame('teams-due-touched', { groupChatId: -3504, adminId: 354, players: 10 });
             const { row } = yield* teamDraftService.open(touched.communityId, touched.sessionId, null);
-            const [first = '', second = ''] = [row.state.teams[0]?.[0], row.state.teams[1]?.[0]];
+            const first = requiredId(row.state.teams[0]?.[0]);
+            const second = requiredId(row.state.teams[1]?.[0]);
             yield* teamDraftService.change({ sessionId: touched.sessionId, version: row.version, key: 'w', actorPersonId: null }, state =>
                 Effect.succeed(swapPlayers(state, first, second))
             );

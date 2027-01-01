@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId, testId } from '@rondo/contracts/testing';
 import { DbService, attendance, pendingAction, person, session, signup } from '@rondo/db';
 import { interruptSend, recordTelegram } from '@rondo/telegram/testing';
 import { and, eq, sql } from 'drizzle-orm';
@@ -16,11 +17,11 @@ import { SessionService } from '../../src/session/service/session.service.ts';
 import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts';
 import { CoreTestLayer, linkGroup, seedCommunity, seedConfig, seedGame } from '../../src/testing.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { ActionIdType, SessionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 const admin = 42n;
 
-const contextFor = (chatId: bigint | null) => (communityId: string) =>
+const contextFor = (chatId: bigint | null) => (communityId: CommunityIdType) =>
     Effect.succeed({
         communityId,
         timezone: 'Europe/Vienna',
@@ -79,15 +80,17 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const sessionService = yield* SessionService;
 
             const { communityId } = yield* seedCommunity(seedConfig('query-failure'));
-            const missing = '00000000-0000-7000-8000-000000000000';
-            const plan = (sessionId: string) =>
+            const missing = testId.session('00000000-0000-7000-8000-000000000000');
+            const plan = (sessionId: SessionIdType) =>
                 lineupPlanService.plan({ sessionId, communityId, locale: 'uk', privateChatId: null, fallback: Option.none() });
             const noSession = yield* Effect.flip(sessionService.require(communityId, missing));
             expect(noSession).toMatchObject({ failure: { code: 'session_not_found' } });
             const noTeams = yield* Effect.flip(plan(missing));
             expect(noTeams).toMatchObject({ failure: { code: 'no_teams' } });
-            expect((yield* Effect.flip(sessionService.require(communityId, 'bad-id')))._tag).toBe('EffectDrizzleQueryError');
-            expect((yield* Effect.flip(plan('bad-id')))._tag).toBe('EffectDrizzleQueryError');
+            expect((yield* Effect.flip(sessionService.require(communityId, testId.session('bad-id'))))._tag).toBe(
+                'EffectDrizzleQueryError'
+            );
+            expect((yield* Effect.flip(plan(testId.session('bad-id'))))._tag).toBe('EffectDrizzleQueryError');
         })
     );
 
@@ -99,7 +102,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('kickoff-failure'));
             yield* linkGroup(communityId, { chatId: -2003 });
-            const action: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId: 'bad-id', chatId: '-2003' };
+            const action: typeof ActionSchema.Type = {
+                _tag: 'announce_session',
+                sessionId: testId.session('bad-id'),
+                chatId: '-2003'
+            };
             const actionId = yield* proposalService.propose({ communityId, tgUserId: 55n, action, summary: 'kickoff' });
             const decide = (tgUserId: bigint) => decisionService.decide({ actionId, tgUserId, confirm: true, context: contextFor(-2003n) });
             expect((yield* Effect.flip(decide(55n)))._tag).toBe('EffectDrizzleQueryError');
@@ -118,7 +125,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('preview-failure');
             yield* linkGroup(communityId, { chatId: -2001 });
-            const action: typeof ActionSchema.Type = { _tag: 'update_session', sessionId, notify: true, venueId: 'bad-id' };
+            const action: typeof ActionSchema.Type = {
+                _tag: 'update_session',
+                sessionId,
+                notify: true,
+                venueId: testId.venue('bad-id')
+            };
             const actionId = yield* proposalService.propose({ communityId, tgUserId: admin, action, summary: 'preview' });
             yield* db.update(pendingAction).set({ approverTgUserId: admin }).where(eq(pendingAction.id, actionId));
             const error = yield* Effect.flip(
@@ -174,8 +186,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                         yield* db.execute(sql`alter function identity.merge_person(uuid, uuid) rename to unavailable`);
                         return yield* personMergeService.merge({
                             communityId,
-                            fromPersonId: first?.id ?? '',
-                            intoPersonId: second?.id ?? '',
+                            fromPersonId: requiredId(first?.id),
+                            intoPersonId: requiredId(second?.id),
                             actorPersonId: null
                         });
                     })
@@ -245,7 +257,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 { actionId: create, code: 'no_group' }
             ]);
             const sessions = yield* db.select().from(session).where(eq(session.communityId, communityId));
-            const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId: '00000000-0000-7000-8000-000000000000' };
+            const announce: typeof ActionSchema.Type = {
+                _tag: 'announce_session',
+                sessionId: testId.session('00000000-0000-7000-8000-000000000000')
+            };
             const failing = yield* proposalService.propose({ communityId, tgUserId: admin, action: announce, summary: 'announce' });
             const stale = yield* proposalService.propose({
                 communityId,
@@ -296,10 +311,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 expiresAt: new Date('2036-01-01T00:00:00Z')
             };
             const ids = (yield* db.insert(pendingAction).values([row, row]).returning({ id: pendingAction.id })).map(({ id }) => id);
-            const [confirmId = '', rejectId = ''] = ids;
+            const confirmId = requiredId(ids[0]);
+            const rejectId = requiredId(ids[1]);
             const logs: unknown[] = [];
             const logger = Logger.make(({ message }) => logs.push(message));
-            const decide = (actionId: string, confirm: boolean) =>
+            const decide = (actionId: ActionIdType, confirm: boolean) =>
                 decisionService
                     .decide({ actionId, tgUserId: admin, confirm, context: contextFor(null) })
                     .pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
@@ -332,8 +348,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 .insert(person)
                 .values([{ displayName: 'Ваня' }, { displayName: 'Іван Петренко' }])
                 .returning({ id: person.id });
-            const nicknameId = nickname?.id ?? '';
-            const fullNameId = fullName?.id ?? '';
+            const nicknameId = requiredId(nickname?.id);
+            const fullNameId = requiredId(fullName?.id);
             const sessionIds = yield* Effect.all(
                 Array.from(['2026-11-01', '2026-11-02'], localDate =>
                     sessionService.create({
@@ -350,9 +366,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 { concurrency: 1 }
             );
             yield* db.insert(attendance).values([
-                { sessionId: sessionIds[0] ?? '', personId: nicknameId, outcome: 'attended' },
-                { sessionId: sessionIds[1] ?? '', personId: nicknameId, outcome: 'attended' },
-                { sessionId: sessionIds[1] ?? '', personId: fullNameId, outcome: 'attended' }
+                { sessionId: requiredId(sessionIds[0]), personId: nicknameId, outcome: 'attended' },
+                { sessionId: requiredId(sessionIds[1]), personId: nicknameId, outcome: 'attended' },
+                { sessionId: requiredId(sessionIds[1]), personId: fullNameId, outcome: 'attended' }
             ]);
 
             const merge = personMergeService.merge({
@@ -363,7 +379,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             });
             const refused = yield* Effect.flip(merge);
             const untouched = yield* db.select().from(attendance).where(eq(attendance.personId, nicknameId));
-            yield* db.delete(attendance).where(and(eq(attendance.personId, fullNameId), eq(attendance.sessionId, sessionIds[1] ?? '')));
+            yield* db
+                .delete(attendance)
+                .where(and(eq(attendance.personId, fullNameId), eq(attendance.sessionId, requiredId(sessionIds[1]))));
             yield* merge;
             const games = yield* db.select().from(attendance).where(eq(attendance.personId, fullNameId));
             const [tombstone] = yield* db.select().from(person).where(eq(person.id, nicknameId));
@@ -384,7 +402,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             const db = yield* DbService;
             const own = yield* seedCommunity(seedConfig('scope-own-fc'));
             const foreign = yield* seedCommunity(seedConfig('scope-foreign-fc'));
-            const game = (communityId: string) =>
+            const game = (communityId: CommunityIdType) =>
                 sessionService.create({
                     communityId,
                     timezone: 'Europe/Vienna',
@@ -397,7 +415,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 });
             const ownId = yield* game(own.communityId);
             const foreignId = yield* game(foreign.communityId);
-            const decide = Effect.fn('test.decide')(function* (sessionId: string, tgUserId: bigint) {
+            const decide = Effect.fn('test.decide')(function* (sessionId: SessionIdType, tgUserId: bigint) {
                 const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
                 const actionId = yield* proposalService.propose({ communityId: own.communityId, tgUserId, action, summary: 'cancel' });
 
@@ -440,7 +458,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
             yield* db.insert(signup).values(people.map(({ id }) => ({ sessionId, personId: id, status: 'in' as const })));
             const [from, into] = people;
             const error = yield* Effect.flip(
-                personMergeService.merge({ communityId, fromPersonId: from?.id ?? '', intoPersonId: into?.id ?? '', actorPersonId: null })
+                personMergeService.merge({
+                    communityId,
+                    fromPersonId: requiredId(from?.id),
+                    intoPersonId: requiredId(into?.id),
+                    actorPersonId: null
+                })
             );
 
             expect(error._tag).toBe('ActionFailedError');

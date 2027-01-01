@@ -16,7 +16,7 @@ export const telegramChat = org.table(
     {
         chatId: bigint('chat_id', { mode: 'bigint' }).primaryKey(),
         communityId: requiredRef('community_id', () => community.id),
-        activityId: ref('activity_id').references(() => activity.id, { onDelete: 'set null' }),
+        activityId: ref('activity_id', () => activity.id),
         kind: enumColumn(chatKindEnum, 'kind').notNull(),
         purpose: enumColumn(chatPurposeEnum, 'purpose').notNull().default('main'),
         title: text('title').notNull(),

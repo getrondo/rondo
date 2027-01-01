@@ -53,7 +53,7 @@ const screens = Schema.Union([
         flow: Schema.Literal('teams'),
         sessionId: SessionIdSchema,
         step: Schema.Literals(['editor', 'guest']),
-        host: Schema.NullOr(PersonIdSchema),
+        host: Schema.NullOr(Schema.Union([Schema.Literal('n'), PersonIdSchema])),
         paste: Schema.Unknown
     })
 ]).pipe(Schema.toTaggedUnion('flow'));

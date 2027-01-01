@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { TeamPreferenceService } from '@rondo/core';
 import { DbService, session, team } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -26,7 +27,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const admin = conversation(recorder, adminNumbered(301));
             yield* openEditor(admin);
             const start = yield* draftTeams(sessionId);
-            const [first = '', second = ''] = [start.teams[0]?.[2], start.teams[1]?.[2]];
+            const first = requiredId(start.teams[0]?.[2]);
+            const second = requiredId(start.teams[1]?.[2]);
             yield* admin.press(playerData(admin.screen(), first));
             const selected = admin.screen();
             yield* admin.press(playerData(admin.screen(), second));
@@ -37,7 +39,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             yield* admin.press(playerData(admin.screen(), second));
             yield* admin.press(buttonData(admin.screen(), '✖️ Скасувати вибір'));
             const deselected = admin.screen();
-            const locked = swapped.teams[0]?.[0] ?? '';
+            const locked = requiredId(swapped.teams[0]?.[0]);
             yield* admin.press(playerData(admin.screen(), locked));
             yield* admin.press(buttonData(admin.screen(), '🔒 Не чіпати'));
             const lockedScreen = admin.screen();
@@ -45,7 +47,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const shuffled = yield* draftTeams(sessionId);
             yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати останнє'));
             const undone = yield* draftTeams(sessionId);
-            const keeper = undone.teams[1]?.[3] ?? '';
+            const keeper = requiredId(undone.teams[1]?.[3]);
             yield* admin.press(playerData(admin.screen(), keeper));
             yield* admin.press(buttonData(admin.screen(), '🧤 Воротар'));
             const marked = admin.screen();
@@ -190,7 +192,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             yield* openEditor(admin);
             yield* openEditor(other);
             const start = yield* draftTeams(sessionId);
-            const mover = start.teams[0]?.[1] ?? '';
+            const mover = requiredId(start.teams[0]?.[1]);
             yield* admin.press(playerData(admin.screen(), mover));
             const moveTap = titleData(admin.screen(), 1);
             yield* admin.press(moveTap);
@@ -198,7 +200,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const uneven = admin.screen();
             yield* admin.press(moveTap);
             const twice = yield* draftTeams(sessionId);
-            yield* other.press(playerData(other.screen(), start.teams[1]?.[0] ?? ''));
+            yield* other.press(playerData(other.screen(), requiredId(start.teams[1]?.[0])));
             const told = other.screen();
             const toasts = recorder.calls
                 .filter(call => call.method === 'answerCallbackQuery')
@@ -222,7 +224,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             recordTelegram(function* ({ recorder }) {
                 const teamPreferenceService = yield* TeamPreferenceService;
                 const db = yield* DbService;
-                const withTeams = Effect.fn('test.withTeams')(function* (communityId: string, games: number) {
+                const withTeams = Effect.fn('test.withTeams')(function* (
+                    communityId: typeof session.$inferSelect.communityId,
+                    games: number
+                ) {
                     const played = yield* db
                         .select({ id: session.id })
                         .from(session)
@@ -241,7 +246,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
                 yield* withTeams(levelled.communityId, 3);
                 yield* teamPreferenceService.setSeedRating({
                     communityId: levelled.communityId,
-                    personId: levelled.people[0] ?? '',
+                    personId: requiredId(levelled.people[0]),
                     tier: 'strong',
                     actorPersonId: null
                 });
@@ -275,7 +280,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team edito
             const { row, teams } = yield* draftTeams(sessionId);
             const keeperTeams = row.state.keepers.map(personId => row.state.teams.findIndex(members => members.includes(personId)));
             const moving =
-                teams[keeperTeams[1] ?? 0]?.[row.state.teams[keeperTeams[1] ?? 0]?.indexOf(row.state.keepers[1] ?? '') ?? 0] ?? '';
+                teams[keeperTeams[1] ?? 0]?.[row.state.teams[keeperTeams[1] ?? 0]?.indexOf(requiredId(row.state.keepers[1])) ?? 0] ?? '';
             yield* admin.press(playerData(admin.screen(), moving));
             yield* admin.press(titleData(admin.screen(), keeperTeams[0] ?? 0));
 

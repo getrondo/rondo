@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 import { handleUpdate } from '../../../src/update/handler/handle-update.handler.ts';
 
 import type { KnownChatType } from '../type/known-chat.type.ts';
+import type { CommunityIdType } from '@rondo/contracts';
 
 const groupOf = (id: number, title = 'Games') => ({ id, type: 'supergroup' as const, title });
 
@@ -19,7 +20,7 @@ const knownChat = (chatId: number, change: Partial<KnownChatType> = {}): KnownCh
 
 // The organizer opened the bot before, so they can be asked
 const seedGroups = Effect.fn('test.seedGroups')(function* (
-    community: { readonly communityId: string; readonly slug: string },
+    community: { readonly communityId: CommunityIdType; readonly slug: string },
     approverId: number,
     chats: readonly KnownChatType[]
 ) {

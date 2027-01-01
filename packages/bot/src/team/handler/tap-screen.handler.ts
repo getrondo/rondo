@@ -78,7 +78,7 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
             return colourScreen(user, view, Math.min(Number(tap.args[0]), view.row.state.teams.length - 1));
         }
         case 'z': {
-            return playerColourScreen(user, view, selected ?? '');
+            return playerColourScreen(user, view, selected);
         }
         case 'g': {
             return namePrompt(user, view);
@@ -95,6 +95,9 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
             return joinersScreen(user, view, candidates);
         }
         case 'r': {
+            if (!isDefined(selected)) {
+                return editorScreen(user, view);
+            }
             const taken = yield* seatService.taken(view.row.sessionId);
             const limit = view.inputs.game.capacityMax;
             const isKeeper = view.inputs.members.some(member => member.personId === selected && member.isGk);
@@ -102,14 +105,11 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
             const isFreed = isDefined(limit) && !isKeeper && taken - 1 < limit;
 
             return removeScreen(user, view, {
-                personId: selected ?? '',
-                guests: (yield* signupService.guestsOf(view.row.sessionId, selected ?? '')).length,
+                personId: selected,
+                guests: (yield* signupService.guestsOf(view.row.sessionId, selected)).length,
                 waiting: isFreed ? (view.waiting[0] ?? null) : null,
                 hasStarted: user.now.getTime() >= view.inputs.game.startsAt.getTime(),
-                noShow:
-                    view.inputs.game.status === 'played'
-                        ? (yield* signupService.markedNoShows(view.row.sessionId)).has(selected ?? '')
-                        : null
+                noShow: view.inputs.game.status === 'played' ? (yield* signupService.markedNoShows(view.row.sessionId)).has(selected) : null
             });
         }
         case 'O': {

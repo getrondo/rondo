@@ -13,7 +13,7 @@ import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
+import type { CommunityIdType, LocaleEnum } from '@rondo/contracts';
 
 const dayMs = 24 * 60 * 60_000;
 const noticesPerDay = 3;
@@ -119,7 +119,7 @@ export class AdminNoticeService extends Context.Service<AdminNoticeService>()('@
         const tellNoApprover = DateTime.nowAsDate.pipe(Effect.flatMap(now => notifyOwnersOfFailure('ownerNoApprover', 1, now)));
 
         // Nobody else can answer for a group, so the owners learn when the approver does not hear it
-        const tellApprover = Effect.fn('AdminNoticeService.tellApprover')(function* (communityId: string, screenIn: ScreenIn) {
+        const tellApprover = Effect.fn('AdminNoticeService.tellApprover')(function* (communityId: CommunityIdType, screenIn: ScreenIn) {
             const approver = yield* groupSettingsService.approverOf(communityId);
             const isHeard = Option.isSome(approver) && (yield* sendTo(approver.value.tgUserId, approver.value.locale, screenIn));
 

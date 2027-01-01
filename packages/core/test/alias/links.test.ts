@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, attendance, auditLog, lineupEntry, person, personAlias, pollVote, session } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -15,20 +16,22 @@ import { StatisticService } from '../../src/statistic/service/statistic.service.
 import { CoreTestLayer, seedConfig } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
 
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
+
 const nextLineupAt = new Date('2026-05-11T15:00:00Z');
 const firstVote = new Date('2026-05-01T00:00:00Z');
 const laterVote = new Date('2026-05-02T10:00:00Z');
 const earlierVote = new Date('2026-05-01T10:00:00Z');
 const range = { from: '2026-01-01', to: '2026-12-31' };
 
-const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: string) {
+const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: CommunityIdType) {
     const participationService = yield* ParticipationService;
 
     const leaders = yield* participationService.topPlayers(communityId, range, { by: 'attendance', limit: 50 });
     return Object.fromEntries(leaders.map(({ name, games }) => [name, games]));
 });
 
-const recordedOf = Effect.fn('test.recordedOf')(function* (communityId: string, personId: string) {
+const recordedOf = Effect.fn('test.recordedOf')(function* (communityId: CommunityIdType, personId: PersonIdType) {
     const participationService = yield* ParticipationService;
 
     const { total } = yield* participationService.statistics(communityId, personId);
@@ -36,7 +39,7 @@ const recordedOf = Effect.fn('test.recordedOf')(function* (communityId: string, 
     return { games: total.games.attendanceRecorded };
 });
 
-const nameOf = Effect.fn('test.nameOf')(function* (personId: string) {
+const nameOf = Effect.fn('test.nameOf')(function* (personId: PersonIdType) {
     const db = yield* DbService;
     const [row] = yield* db.select({ name: person.displayName }).from(person).where(eq(person.id, personId));
 
@@ -81,7 +84,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             const aliasLinkService = yield* AliasLinkService;
 
             const { communityId, account, aliasId, organizer } = yield* seedAliases('refuse-fc', 110n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const link = (norm: string, personId: string) =>
+            const link = (norm: string, personId: PersonIdType) =>
                 aliasLinkService.linkAlias({ communityId, aliasId: aliasId(norm), personId, actorPersonId: null });
 
             yield* link('гонзо', account);
@@ -132,9 +135,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             );
             const review = yield* aliasLinkService.reviewEntries(communityId, 20);
             const [offered, twin] = review.filter(entry => entry.shared && entry.sessionId === sessionId);
-            const target = { communityId, entryId: offered?.entryId ?? '', actorPersonId: null };
+            const target = { communityId, entryId: requiredId(offered?.entryId), actorPersonId: null };
             yield* aliasLinkService.linkEntry({ ...target, personId: account });
-            const sameGame = yield* Effect.flip(aliasLinkService.linkEntry({ ...target, entryId: twin?.entryId ?? '', personId: account }));
+            const sameGame = yield* Effect.flip(
+                aliasLinkService.linkEntry({ ...target, entryId: requiredId(twin?.entryId), personId: account })
+            );
             const linked = yield* recordedOf(communityId, account);
             yield* aliasLinkService.unlinkEntry(target);
             const unlinked = yield* recordedOf(communityId, account);
@@ -168,7 +173,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             );
             const ofAlias = and(eq(lineupEntry.aliasId, aliasId('гонзо')), eq(lineupEntry.sessionId, sessionId));
             const [entry] = yield* db.update(lineupEntry).set({ personId: account, resolvedBy }).where(ofAlias).returning();
-            yield* aliasLinkService.unlinkEntry({ communityId, entryId: entry?.id ?? '', actorPersonId: null });
+            yield* aliasLinkService.unlinkEntry({ communityId, entryId: requiredId(entry?.id), actorPersonId: null });
             const [undone] = yield* db.select().from(lineupEntry).where(ofAlias);
 
             expect(undone?.resolvedBy).toBe('manual');
@@ -202,11 +207,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             const [orphan] = yield* db.insert(person).values({ displayName: 'Сирота', source: 'import' }).returning({ id: person.id });
             const name = { communityId, personId: orphan?.id, guestPersonId: orphan?.id, alias: 'Сирота', aliasNorm: 'сирота' };
             const [nickname] = yield* db.insert(personAlias).values(name).returning({ id: personAlias.id });
-            yield* db.delete(personAlias).where(eq(personAlias.id, nickname?.id ?? ''));
+            yield* db.delete(personAlias).where(eq(personAlias.id, requiredId(nickname?.id)));
             const [stored] = yield* db
                 .select()
                 .from(person)
-                .where(eq(person.id, orphan?.id ?? ''));
+                .where(eq(person.id, requiredId(orphan?.id)));
 
             expect(stored?.displayName).toBe('Сирота');
             const orphans = yield* personService.search(communityId, 'Сирота', 10);
@@ -231,7 +236,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             yield* aliasLinkService.linkAlias({ ...target, personId: account });
             yield* personMergeService.merge({
                 communityId,
-                fromPersonId: before?.guestPersonId ?? '',
+                fromPersonId: requiredId(before?.guestPersonId),
                 intoPersonId: account,
                 actorPersonId: null
             });
@@ -253,8 +258,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             const db = yield* DbService;
             const { communityId, account } = yield* seedAliases('gone-alias-fc', 250n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const [unused] = yield* db.insert(personAlias).values({ communityId, alias: 'Лишний', aliasNorm: 'лишний' }).returning();
-            const link = aliasLinkService.linkAlias({ communityId, aliasId: unused?.id ?? '', personId: account, actorPersonId: null });
-            yield* db.delete(personAlias).where(eq(personAlias.id, unused?.id ?? ''));
+            const link = aliasLinkService.linkAlias({
+                communityId,
+                aliasId: requiredId(unused?.id),
+                personId: account,
+                actorPersonId: null
+            });
+            yield* db.delete(personAlias).where(eq(personAlias.id, requiredId(unused?.id)));
             const refused = yield* Effect.flip(link);
 
             expect(refused._tag).toBe('ActionFailedError');

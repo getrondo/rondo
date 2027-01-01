@@ -1,11 +1,8 @@
 import type { DraftStateSchema } from '@rondo/contracts';
 
-export const initialState = (input: {
-    readonly variants: (typeof DraftStateSchema.Type)['variants'];
-    readonly reasons: readonly string[];
-    readonly colours: readonly string[];
-    readonly keepers: readonly string[];
-}): typeof DraftStateSchema.Type => ({
+export const initialState = (
+    input: Pick<typeof DraftStateSchema.Type, 'variants' | 'reasons' | 'colours' | 'keepers'>
+): typeof DraftStateSchema.Type => ({
     teams: input.variants[0] ?? [],
     colours: input.colours,
     locks: [],

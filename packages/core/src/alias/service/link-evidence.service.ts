@@ -24,16 +24,17 @@ import type { EvidenceEntryInterface } from '../interface/evidence-entry.interfa
 import type { LinkDecisionsInterface } from '../interface/link-decisions.interface.ts';
 import type { LinkEvidenceInterface } from '../interface/link-evidence.interface.ts';
 import type { SquadInterface } from '../interface/squad.interface.ts';
+import type { AliasIdType, SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const timelinesOf = (
     entries: readonly EvidenceEntryInterface[],
-    squadById: ReadonlyMap<string, SquadInterface>
-): Map<string, AliasGameInterface[]> => {
-    const players = new Map<string, Map<string, number>>();
+    squadById: ReadonlyMap<SessionIdType, SquadInterface>
+): Map<AliasIdType, AliasGameInterface[]> => {
+    const players = new Map<AliasIdType, Map<SessionIdType, number>>();
 
     for (const { aliasId, sessionId, resolvedBy } of entries) {
         if (isDefined(aliasId) && resolvedBy !== 'manual') {
-            const games = players.get(aliasId) ?? new Map<string, number>();
+            const games = players.get(aliasId) ?? new Map<SessionIdType, number>();
             games.set(sessionId, (games.get(sessionId) ?? 0) + 1);
             players.set(aliasId, games);
         }
@@ -55,7 +56,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const load = Effect.fn('LinkEvidenceService.load')(function* (communityId: string, isMainOnly = false) {
+        const load = Effect.fn('LinkEvidenceService.load')(function* (communityId: CommunityIdType, isMainOnly = false) {
             const otherChatPoll = db
                 .select({ pollId: telegramPoll.pollId })
                 .from(telegramPoll)
@@ -107,14 +108,17 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                     )
                 )
                 .orderBy(asc(session.localDate), asc(lineupEntry.sessionId), asc(lineupEntry.teamOrdinal), asc(lineupEntry.position));
-            const yesBySession = new Map<string, Set<string>>();
+            const yesBySession = new Map<SessionIdType, Set<PersonIdType>>();
 
             for (const { choice, sessionId, personId } of votes) {
-                const yes = yesBySession.get(sessionId ?? '') ?? new Set();
-                yesBySession.set(sessionId ?? '', choice === 'yes' && isDefined(personId) ? yes.add(personId) : yes);
+                if (!isDefined(sessionId)) {
+                    continue;
+                }
+                const yes = yesBySession.get(sessionId) ?? new Set();
+                yesBySession.set(sessionId, choice === 'yes' && isDefined(personId) ? yes.add(personId) : yes);
             }
 
-            const squadById = new Map<string, SquadInterface>(
+            const squadById = new Map<SessionIdType, SquadInterface>(
                 entries.map(({ sessionId, date }) => [sessionId, { sessionId, date, yes: yesBySession.get(sessionId) ?? null }])
             );
 
@@ -132,7 +136,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
             } satisfies LinkEvidenceInterface;
         });
 
-        const openAliases = Effect.fn('LinkEvidenceService.openAliases')(function* (communityId: string) {
+        const openAliases = Effect.fn('LinkEvidenceService.openAliases')(function* (communityId: CommunityIdType) {
             const open = yield* db
                 .select()
                 .from(personAlias)
@@ -141,7 +145,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
             return new Map(open.map(alias => [alias.id, alias]));
         });
 
-        const decisions = Effect.fn('LinkEvidenceService.decisions')(function* (communityId: string) {
+        const decisions = Effect.fn('LinkEvidenceService.decisions')(function* (communityId: CommunityIdType) {
             const rejections = yield* db
                 .selectDistinct({ aliasId: aliasLink.aliasId, personId: aliasLink.personId, sessionId: lineupEntry.sessionId })
                 .from(aliasLink)
@@ -160,7 +164,7 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
                 .innerJoin(personAlias, eq(personAlias.id, aliasLink.aliasId))
                 .where(and(eq(aliasLink.communityId, communityId), eq(aliasLink.status, 'approved'), eq(personAlias.kind, 'nickname')));
             const rejected = new Set(rejections.map(row => `${row.aliasId}|${row.personId}|${row.sessionId}`));
-            const nicknames = new Map<string, Set<string>>();
+            const nicknames = new Map<PersonIdType, Set<AliasIdType>>();
 
             for (const { aliasId, personId } of approvals) {
                 nicknames.set(personId, (nicknames.get(personId) ?? new Set()).add(aliasId));
@@ -173,10 +177,10 @@ export class LinkEvidenceService extends Context.Service<LinkEvidenceService>()(
             } satisfies LinkDecisionsInterface;
         });
 
-        const suggest = Effect.fn('LinkEvidenceService.suggest')(function* (communityId: string, limit: number) {
+        const suggest = Effect.fn('LinkEvidenceService.suggest')(function* (communityId: CommunityIdType, limit: number) {
             const evidence = yield* load(communityId);
             const open = yield* openAliases(communityId);
-            const periods = new Map<string, { first: string; last: string }>();
+            const periods = new Map<PersonIdType, { first: string; last: string }>();
 
             for (const { personId, resolvedBy, date } of evidence.entries) {
                 if (isDefined(personId) && resolvedBy !== 'guest') {

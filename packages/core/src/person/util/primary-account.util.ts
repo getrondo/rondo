@@ -1,7 +1,9 @@
 import { telegramAccount, type DatabaseType } from '@rondo/db';
 import { desc, sql } from 'drizzle-orm';
 
-export const primaryAccount = (db: DatabaseType, sessionId: string) => {
+import type { SessionIdType } from '@rondo/contracts';
+
+export const primaryAccount = (db: DatabaseType, sessionId: SessionIdType) => {
     const isKnown = sql`exists (
         select 1 from identity.telegram_author author join scheduling.session game on game.community_id = author.community_id
         where game.id = ${sessionId}::uuid and author.tg_user_id = ${telegramAccount.tgUserId})`;

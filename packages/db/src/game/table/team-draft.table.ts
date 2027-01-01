@@ -10,9 +10,7 @@ import { session } from '../../session/table/session.table.ts';
 import { play } from '../constant/play.constant.ts';
 
 export const teamDraft = play.table('team_draft', {
-    sessionId: ref('session_id')
-        .primaryKey()
-        .references(() => session.id, { onDelete: 'cascade' }),
+    sessionId: requiredRef('session_id', () => session.id).primaryKey(),
     communityId: requiredRef('community_id', () => community.id),
     version: integer('version').notNull().default(1),
     state: jsonb('state').notNull(),
@@ -22,6 +20,6 @@ export const teamDraft = play.table('team_draft', {
     publishedAt: instant('published_at'),
     publishToken: uuid('publish_token'),
     publishAt: instant('publish_at'),
-    updatedBy: ref('updated_by').references(() => person.id, { onDelete: 'set null' }),
+    updatedBy: ref('updated_by', () => person.id),
     updatedAt: updatedAt()
 });

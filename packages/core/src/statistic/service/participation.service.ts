@@ -10,6 +10,7 @@ import { summarize } from '../util/summarize.util.ts';
 
 import type { DateRangeInterface } from '../interface/date-range.interface.ts';
 import type { RankingType } from '../type/ranking.type.ts';
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const yearOf = (date: string): string => date.slice(0, 4);
 
@@ -18,7 +19,7 @@ export class ParticipationService extends Context.Service<ParticipationService>(
         const db = yield* DbService;
         const participationRepository = yield* ParticipationRepository;
 
-        const statistics = Effect.fn('ParticipationService.statistics')(function* (communityId: string, personId: string) {
+        const statistics = Effect.fn('ParticipationService.statistics')(function* (communityId: CommunityIdType, personId: PersonIdType) {
             const polls = yield* participationRepository.pollsFor(communityId, personId);
             const games = yield* participationRepository.gamesFor(communityId, personId, polls);
 
@@ -41,7 +42,7 @@ export class ParticipationService extends Context.Service<ParticipationService>(
         });
 
         const topPlayers = Effect.fn('ParticipationService.topPlayers')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             range: DateRangeInterface,
             { by = 'participation', limit }: { readonly by?: RankingType; readonly limit: number }
         ) {

@@ -6,7 +6,9 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
-type Community = { readonly id: string } | { readonly slug: string };
+import type { CommunityIdType } from '@rondo/contracts';
+
+type Community = { readonly id: CommunityIdType } | { readonly slug: string };
 
 export class DbService extends Context.Service<DbService>()('@rondo/db/DbService', {
     make: Effect.gen(function* () {

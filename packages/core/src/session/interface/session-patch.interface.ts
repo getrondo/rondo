@@ -1,9 +1,10 @@
 import type { SessionViewInterface } from './session-view.interface.ts';
+import type { VenueIdType } from '@rondo/contracts';
 
 export interface SessionPatchInterface {
     readonly localDate?: string | undefined;
     readonly localTime?: string | undefined;
-    readonly venueId?: string | null | undefined;
+    readonly venueId?: VenueIdType | null | undefined;
     readonly capacityMin?: number | undefined;
     readonly capacityMax?: number | null | undefined;
     readonly fieldsPlanned?: number | null | undefined;

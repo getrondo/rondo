@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 
 import { CalendarDateSchema } from '../../@generic/schema/calendar-date.schema.ts';
 import { ClockTimeSchema } from '../../@generic/schema/clock-time.schema.ts';
+import { AliasIdSchema } from '../../person/schema/alias.id-schema.ts';
 import { PersonIdSchema } from '../../person/schema/person.id-schema.ts';
 import { CancelReasonEnum } from '../../session/enum/cancel-reason.enum.ts';
 import { SessionIdSchema } from '../../session/schema/session.id-schema.ts';
@@ -103,9 +104,9 @@ export const ActionSchema = Schema.TaggedUnion({
 
     merge_people: { fromPersonId: PersonIdSchema, intoPersonId: PersonIdSchema },
 
-    link_alias: { aliasId: Schema.String, personId: PersonIdSchema },
+    link_alias: { aliasId: AliasIdSchema, personId: PersonIdSchema },
 
-    unlink_alias: { aliasId: Schema.String },
+    unlink_alias: { aliasId: AliasIdSchema },
 
     rename_person: { personId: PersonIdSchema, displayName: Schema.String },
 

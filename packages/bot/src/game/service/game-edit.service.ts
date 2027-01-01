@@ -1,3 +1,4 @@
+import { isDefined } from '@rnw-community/shared';
 import { ActionSchema, type DraftSchema } from '@rondo/contracts';
 import { ActionSummaryService, TelegramAccountService, type SessionViewInterface } from '@rondo/core';
 import * as Context from 'effect/Context';
@@ -73,6 +74,10 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
             readonly notice?: string | null;
         }) {
             const action = yield* withPreview(user, proposed);
+            const sessionId = sessionOf(action);
+            if (!isDefined(sessionId)) {
+                return;
+            }
             const encoded = yield* encodeAction(action).pipe(Effect.orDie);
             const summary =
                 action._tag === 'announce_session' ? yield* actionSummaryService.describe(action, user.locale, user.communityId) : null;
@@ -80,7 +85,7 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
                 flow: 'game',
                 view: 'confirm',
                 page: 0,
-                sessionId: sessionOf(action),
+                sessionId,
                 action: encoded,
                 summary
             };
@@ -90,7 +95,7 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
                 return;
             }
 
-            const screen = yield* confirmScreen({ user, action, revision: saved.value.revision, notice });
+            const screen = yield* confirmScreen({ user, action, sessionId, revision: saved.value.revision, notice });
             const shownId = yield* showScreen(user.chatId, at.messageId, screen);
             yield* placeScreen(user, { ...at, revision: saved.value.revision }, shownId);
             yield* showPoll(user.tgUserId, action);

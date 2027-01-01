@@ -3,13 +3,13 @@ import { isDefined } from '@rnw-community/shared';
 import { playersOf } from './players-of.util.ts';
 import { without } from './without.util.ts';
 
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
 // With the votes' goalkeepers given, keepers follow them, except players the admin set by hand
 export const syncRoster = (
     state: typeof DraftStateSchema.Type,
-    roster: readonly string[],
-    goalkeepers: readonly string[] | null = null
+    roster: readonly PersonIdType[],
+    goalkeepers: readonly PersonIdType[] | null = null
 ): typeof DraftStateSchema.Type => {
     const placed = playersOf(state);
     const left = placed.filter(personId => !roster.includes(personId));

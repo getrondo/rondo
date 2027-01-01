@@ -1,8 +1,8 @@
 import { isDefined } from '@rnw-community/shared';
 
-import type { PasteSchema } from '@rondo/contracts';
+import type { PersonIdType, PasteSchema } from '@rondo/contracts';
 
-export const choose = (paste: typeof PasteSchema.Type, index: number, personId: string | null): typeof PasteSchema.Type => {
+export const choose = (paste: typeof PasteSchema.Type, index: number, personId: PersonIdType | null): typeof PasteSchema.Type => {
     let position = -1;
 
     return {

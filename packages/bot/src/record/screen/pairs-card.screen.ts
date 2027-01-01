@@ -11,13 +11,14 @@ import { scoreLabel } from '../util/score-label.util.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { CardUserInterface } from '../interface/card-user.interface.ts';
 import type { PairType } from '@rondo/board';
+import type { MatchIdType } from '@rondo/contracts';
 
 const matchesListed = 8;
 
 export const pairsCard = (
     view: GameViewInterface,
     { locale }: CardUserInterface,
-    { matchId, addedId = null, note = '' }: { readonly matchId: string; readonly addedId?: string | null; readonly note?: string }
+    { matchId, addedId = null, note = '' }: { readonly matchId: MatchIdType; readonly addedId?: MatchIdType | null; readonly note?: string }
 ): ScreenInterface => {
     const added = view.record.matches.find(({ id }) => id === addedId);
     const ordinals = view.teams.map(({ ordinal }) => ordinal);

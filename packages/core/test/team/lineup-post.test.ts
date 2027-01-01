@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { testId } from '@rondo/contracts/testing';
 
 import { extractLineup } from '../../src/message/util/extract-lineup.util.ts';
 import { makeVenueMatcher } from '../../src/message/util/make-venue-matcher.util.ts';
@@ -11,7 +12,7 @@ import type { PostMemberInterface } from '../../src/team/interface/post-member.i
 import type { PostTeamInterface } from '../../src/team/interface/post-team.interface.ts';
 
 const member = (personId: string, extra: Partial<PostMemberInterface> = {}): PostMemberInterface => ({
-    personId,
+    personId: testId.person(personId),
     name: personId,
     tgUserId: null,
     username: null,
@@ -26,8 +27,8 @@ const teams: [PostTeamInterface, PostTeamInterface, PostTeamInterface] = [
         badge: '🔴',
         members: [
             member('Andriy', { tgUserId: 501n, username: 'andriy_k' }),
-            member('Andriy +1', { isGuest: true, hostId: 'Andriy' }),
-            member('Andriy +2', { isGuest: true, hostId: 'Andriy' }),
+            member('Andriy +1', { isGuest: true, hostId: testId.person('Andriy') }),
+            member('Andriy +2', { isGuest: true, hostId: testId.person('Andriy') }),
             member('Bohdan', { isGk: true, tgUserId: 502n })
         ]
     },
@@ -36,7 +37,7 @@ const teams: [PostTeamInterface, PostTeamInterface, PostTeamInterface] = [
         members: [
             member('Vasyl & <Co>', { tgUserId: 503n }),
             member('Hryhoriy'),
-            member('Andriy +3', { isGuest: true, hostId: 'Andriy' }),
+            member('Andriy +3', { isGuest: true, hostId: testId.person('Andriy') }),
             member('Dmytro')
         ]
     },
@@ -154,14 +155,14 @@ describe('the posted line-up', () => {
 
     it('shows what changed between two line-ups', () => {
         const before = [
-            { personId: 'a', name: 'A', badge: '🔴', team: 1 },
-            { personId: 'b', name: 'B', badge: '🔵', team: 2 },
-            { personId: 'c', name: 'C', badge: '🔵', team: 2 }
+            { personId: testId.person('a'), name: 'A', badge: '🔴', team: 1 },
+            { personId: testId.person('b'), name: 'B', badge: '🔵', team: 2 },
+            { personId: testId.person('c'), name: 'C', badge: '🔵', team: 2 }
         ];
         const after = [
-            { personId: 'a', name: 'A', badge: '🔵', team: 2 },
-            { personId: 'b', name: 'B', badge: '🔵', team: 2 },
-            { personId: 'd', name: 'D', badge: '🔴', team: 1 }
+            { personId: testId.person('a'), name: 'A', badge: '🔵', team: 2 },
+            { personId: testId.person('b'), name: 'B', badge: '🔵', team: 2 },
+            { personId: testId.person('d'), name: 'D', badge: '🔴', team: 1 }
         ];
 
         expect(lineupDiff(before, after, 'uk')).toEqual(['A → 🔵 Сині', '+ D → 🔴 Червоні', '− C']);

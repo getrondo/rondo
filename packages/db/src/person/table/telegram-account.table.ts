@@ -11,7 +11,7 @@ export const telegramAccount = identity.table(
     'telegram_account',
     {
         tgUserId: bigint('tg_user_id', { mode: 'bigint' }).primaryKey(),
-        personId: ref('person_id').references(() => person.id, { onDelete: 'set null' }),
+        personId: ref('person_id', () => person.id),
         username: text('username'),
         firstName: text('first_name').notNull(),
         lastName: text('last_name'),

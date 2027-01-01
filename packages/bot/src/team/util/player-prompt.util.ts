@@ -5,10 +5,11 @@ import { baseOf } from './base-of.util.ts';
 import { playerName } from './player-name.util.ts';
 
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 const labelLimit = 12;
 
-export const playerPrompt = (view: EditorViewInterface, personId: string) => {
+export const playerPrompt = (view: EditorViewInterface, personId: PersonIdType) => {
     const name = playerName(view, personId);
     return {
         base: baseOf(view),

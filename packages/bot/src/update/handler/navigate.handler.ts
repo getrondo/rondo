@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { SessionIdSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -59,7 +60,7 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
     }
 
     if (screen === 'g') {
-        const sessionId = fromShortId(id);
+        const sessionId = fromShortId(id, SessionIdSchema);
 
         if (!isDefined(sessionId)) {
             return Option.some(menuText(user.locale, 'stale'));
@@ -77,7 +78,7 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
     }
 
     if (['rp', 'rs', 'rt', 'rr'].includes(screen)) {
-        const sessionId = fromShortId(id);
+        const sessionId = fromShortId(id, SessionIdSchema);
 
         if (!isDefined(sessionId)) {
             return Option.some(menuText(user.locale, 'stale'));

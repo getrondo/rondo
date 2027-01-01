@@ -9,6 +9,7 @@ import { hasYes } from '../util/has-yes.util.ts';
 
 import type { PersonGameInterface } from '../interface/person-game.interface.ts';
 import type { PersonPollInterface } from '../interface/person-poll.interface.ts';
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const voteOf = (polls: readonly PersonPollInterface[]): PersonGameInterface['vote'] => {
     if (hasYes({ polls })) {
@@ -26,7 +27,7 @@ export class ParticipationRepository extends Context.Service<ParticipationReposi
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const pollsFor = Effect.fn('ParticipationRepository.pollsFor')(function* (communityId: string, personId: string) {
+        const pollsFor = Effect.fn('ParticipationRepository.pollsFor')(function* (communityId: CommunityIdType, personId: PersonIdType) {
             return yield* db
                 .selectDistinctOn([pollVote.pollId], {
                     pollId: pollVote.pollId,
@@ -34,7 +35,9 @@ export class ParticipationRepository extends Context.Service<ParticipationReposi
                     kind: sql<PersonPollInterface['kind']>`coalesce(${importedPoll.kind}, 'participation')`,
                     answers: sql<number>`coalesce(${importedPoll.answers}, jsonb_array_length(${telegramPoll.options}))::int`,
                     choice: pollVote.choice,
-                    sessionId: sql<string | null>`coalesce(${importedPoll.sessionId}, ${telegramPoll.sessionId})`,
+                    sessionId: sql<string | null>`coalesce(${importedPoll.sessionId}, ${telegramPoll.sessionId})`.mapWith(
+                        importedPoll.sessionId
+                    ),
                     postedOn: sql<string>`coalesce(${importedPoll.postedAt}, ${telegramPoll.createdAt})::date::text`
                 })
                 .from(pollVote)
@@ -52,8 +55,8 @@ export class ParticipationRepository extends Context.Service<ParticipationReposi
         });
 
         const gamesFor = Effect.fn('ParticipationRepository.gamesFor')(function* (
-            communityId: string,
-            personId: string,
+            communityId: CommunityIdType,
+            personId: PersonIdType,
             polls: readonly PersonPollInterface[]
         ) {
             const votedIn = polls.flatMap(({ sessionId }) => (isDefined(sessionId) ? [sessionId] : []));

@@ -8,12 +8,16 @@ import type { RecordedGoalInterface } from '../interface/recorded-goal.interface
 import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
 import type { WaitingInterface } from '../interface/waiting.interface.ts';
 import type { EntryType } from '../type/entry.type.ts';
-import type { FieldType } from '../type/field.type.ts';
 import type { PairType } from '../type/pair.type.ts';
-import type { EntryBodySchema } from '@rondo/contracts';
+import type { MatchIdType, EntryIdType, PersonIdType, EntryBodySchema } from '@rondo/contracts';
+
+type TargetId = typeof EntryBodySchema.cases.remove.fields.targetId.Type;
+
+// The wire format lets a removal name either a goal or a match
+const targetOf = <Value>(rows: ReadonlyMap<TargetId, Value>, id: TargetId) => rows.get(id);
 
 interface Said {
-    readonly by: string;
+    readonly by: PersonIdType;
     readonly value: string;
     readonly body: typeof EntryBodySchema.Type;
 }
@@ -21,13 +25,13 @@ interface Said {
 interface Fold {
     readonly teams: readonly number[];
     readonly owned: Map<string, Said>;
-    readonly removed: Set<string>;
+    readonly removed: Set<TargetId>;
     // Late goals the players did not accept, so the score never had them
-    readonly declined: Set<string>;
+    readonly declined: Set<TargetId>;
     // Goals the board knew of a player when somebody said the total
-    readonly liveThen: Map<string, number>;
-    readonly goals: Map<string, { readonly matchId: string; readonly by: string; readonly side: 0 | 1 }>;
-    readonly matches: Map<string, { readonly by: string; readonly teams: PairType; readonly field: FieldType }>;
+    readonly liveThen: Map<PersonIdType, number>;
+    readonly goals: Map<EntryIdType, Pick<RecordedGoalInterface, 'by' | 'side'> & { readonly matchId: MatchIdType }>;
+    readonly matches: Map<MatchIdType, Pick<RecordedMatchInterface, 'by' | 'teams' | 'field'>>;
     waiting: (WaitingInterface & { readonly key: string; readonly value: string })[];
 }
 
@@ -105,13 +109,13 @@ const matchesOf = (fold: Fold): RecordedMatchInterface[] =>
     });
 
 // Who did all of it. Nobody owns what several people made
-const onlyOne = (people: readonly string[]): string | null => (new Set(people).size === 1 ? (people[0] ?? null) : null);
+const onlyOne = (people: readonly PersonIdType[]): PersonIdType | null => (new Set(people).size === 1 ? (people[0] ?? null) : null);
 
-const liveGoalsOf = (matches: readonly RecordedMatchInterface[], playerId: string): number =>
+const liveGoalsOf = (matches: readonly RecordedMatchInterface[], playerId: PersonIdType): number =>
     matches.flatMap(({ goals }) => goals).filter(({ scorerId }) => scorerId === playerId).length;
 
 // Whoever says a total has seen the goals of the board. A phone can deliver more of them later, and then the higher number counts
-const totalOf = (fold: Fold, matches: readonly RecordedMatchInterface[], playerId: string): number | null => {
+const totalOf = (fold: Fold, matches: readonly RecordedMatchInterface[], playerId: PersonIdType): number | null => {
     const said = fold.owned.get(`total:${playerId}`);
     const live = liveGoalsOf(matches, playerId);
 
@@ -127,7 +131,7 @@ const currentOf = (
     fold: Fold,
     key: string,
     body: typeof EntryBodySchema.Type
-): { readonly by: string | null; readonly value: string } | null => {
+): { readonly by: PersonIdType | null; readonly value: string } | null => {
     const said = fold.owned.get(key);
 
     if (body.kind === 'total') {
@@ -157,7 +161,7 @@ const currentOf = (
         const ended = fold.owned.get(`score:${body.targetId}`)?.by;
         const makers = isDefined(match) ? [match.by, ...match.goals.map(goal => goal.by), ...(isDefined(ended) ? [ended] : [])] : [];
 
-        return { by: fold.goals.get(body.targetId)?.by ?? onlyOne(makers), value: 'kept' };
+        return { by: targetOf(fold.goals, body.targetId)?.by ?? onlyOne(makers), value: 'kept' };
     }
 
     return null;
@@ -169,7 +173,10 @@ const isAboutSomething = (fold: Fold, body: typeof EntryBodySchema.Type): boolea
     }
 
     if (body.kind === 'remove') {
-        return !fold.removed.has(body.targetId) && (fold.goals.has(body.targetId) || fold.matches.has(body.targetId));
+        return (
+            !fold.removed.has(body.targetId) &&
+            (isDefined(targetOf(fold.goals, body.targetId)) || isDefined(targetOf(fold.matches, body.targetId)))
+        );
     }
 
     return (body.kind !== 'leaves' && body.kind !== 'reopen') || fold.matches.has(body.matchId);
@@ -195,8 +202,12 @@ const settle = (fold: Fold, key: string, said: Said) => {
 };
 
 // The match ended before this goal arrived or was taken back, so the change asks for another score
-const lateScoreOf = (fold: Fold, { id, by, isAdmin, body }: EntryType, goalId: string): EntryType | null => {
-    const { matchId, side } = fold.goals.get(goalId) ?? { matchId: '', side: 0 };
+const lateScoreOf = (fold: Fold, { id, by, isAdmin, body }: EntryType, goalId: TargetId): EntryType | null => {
+    const goal = targetOf(fold.goals, goalId);
+    if (!isDefined(goal)) {
+        return null;
+    }
+    const { matchId, side } = goal;
     const key = `score:${matchId}`;
     const match = fold.matches.get(matchId);
     const ended = scoreOf(fold.owned.get(key)?.body);
@@ -262,7 +273,7 @@ const read = (fold: Fold, entry: EntryType) => {
     } else if (isSame || mayDecide(current, entry) || isDefined(agreed)) {
         settle(fold, key, { by: agreed?.by ?? by, value, body });
 
-        const isCounted = body.kind === 'remove' && fold.goals.has(body.targetId) && !fold.declined.has(body.targetId);
+        const isCounted = body.kind === 'remove' && isDefined(targetOf(fold.goals, body.targetId)) && !fold.declined.has(body.targetId);
         const late = isCounted ? lateScoreOf(fold, entry, body.targetId) : null;
 
         if (isDefined(late)) {
@@ -287,7 +298,7 @@ export const foldRecord = (entries: readonly EntryType[], teams: readonly number
         matches: new Map(),
         waiting: []
     };
-    const seen = new Set<string>();
+    const seen = new Set<EntryIdType>();
 
     for (const entry of entries) {
         if (!seen.has(entry.id)) {

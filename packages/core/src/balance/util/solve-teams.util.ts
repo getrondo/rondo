@@ -18,6 +18,7 @@ import type { SolverModelInterface } from '../interface/solver-model.interface.t
 import type { SolverStateInterface } from '../interface/solver-state.interface.ts';
 import type { WeightsInterface } from '../interface/weights.interface.ts';
 import type { ProposalReasonType } from '../type/proposal-reason.type.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 interface Plan {
     readonly reason: ProposalReasonType;
@@ -39,7 +40,7 @@ const randomFrom = (seed: number): (() => number) => {
     };
 };
 
-const seedOf = (ids: readonly string[]): number =>
+const seedOf = (ids: readonly PersonIdType[]): number =>
     Array.from(ids.join('|'), character => character.codePointAt(0) ?? 0).reduce((hash, code) => (hash * 31 + code) % modulus, 7);
 
 const capacities = (model: SolverModelInterface): number[] => {

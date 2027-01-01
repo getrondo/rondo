@@ -10,11 +10,13 @@ import { community } from '../../community/table/community.table.ts';
 import { venue } from '../../venue/table/venue.table.ts';
 import { scheduling } from '../constant/scheduling.constant.ts';
 
+import type { SeriesIdType } from '@rondo/contracts';
+
 export const series = scheduling.table('series', {
-    id: id(),
+    id: id().$type<SeriesIdType>(),
     communityId: requiredRef('community_id', () => community.id),
     activityId: requiredRef('activity_id', () => activity.id),
-    venueId: ref('venue_id').references(() => venue.id, { onDelete: 'set null' }),
+    venueId: ref('venue_id', () => venue.id),
     name: text('name').notNull(),
     rrule: text('rrule').notNull(),
     localStart: time('local_start').notNull(),

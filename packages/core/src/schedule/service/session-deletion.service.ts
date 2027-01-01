@@ -32,6 +32,7 @@ import { isSettledPoll } from '../../post/util/is-settled-poll.util.ts';
 import { PlayerListService } from '../../signup/service/player-list.service.ts';
 
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
+import type { SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const refusedDelete = ActionFailedError.make({ failure: { code: 'not_deletable' } });
 
@@ -46,7 +47,10 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
         const gamePostService = yield* GamePostService;
         const auditService = yield* AuditService;
 
-        const hasOnlyAdminVotes = Effect.fn('SessionDeletionService.hasOnlyAdminVotes')(function* (communityId: string, sessionId: string) {
+        const hasOnlyAdminVotes = Effect.fn('SessionDeletionService.hasOnlyAdminVotes')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType
+        ) {
             const admins = yield* accessService.adminPersonIds(communityId);
             const signed = yield* db
                 .select({ personId: signup.personId, guestOf: signup.guestOfPersonId })
@@ -69,8 +73,8 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
         });
 
         const isDeletableGame = Effect.fn('SessionDeletionService.isDeletableGame')(function* (
-            communityId: string,
-            sessionId: string,
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
             today: string
         ) {
             const [row] = yield* db
@@ -103,8 +107,8 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
         });
 
         const isDeletable = Effect.fn('SessionDeletionService.isDeletable')(function* (
-            communityId: string,
-            sessionId: string,
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
             today: string
         ) {
             const polls = yield* db
@@ -154,7 +158,7 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
             return stopped > (stored?.count ?? 0) ? ('unseen' as const) : ('counted' as const);
         });
 
-        const lockList = Effect.fn('SessionDeletionService.lockList')(function* (sessionId: string) {
+        const lockList = Effect.fn('SessionDeletionService.lockList')(function* (sessionId: SessionIdType) {
             const now = yield* DateTime.nowAsDate;
             const [list] = yield* db
                 .select()
@@ -172,7 +176,7 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
         });
 
         // Nothing can edit the list once the game is gone, so the game stays until Telegram took the last edit
-        const retireList = Effect.fn('SessionDeletionService.retireList')(function* (sessionId: string) {
+        const retireList = Effect.fn('SessionDeletionService.retireList')(function* (sessionId: SessionIdType) {
             const list = yield* lockList(sessionId);
             if (!isDefined(list?.chatId) || !isDefined(list.messageId)) {
                 return;
@@ -205,10 +209,10 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
         });
 
         const deleteGame = Effect.fn('SessionDeletionService.deleteGame')(function* (input: {
-            readonly communityId: string;
-            readonly sessionId: string;
+            readonly communityId: CommunityIdType;
+            readonly sessionId: SessionIdType;
             readonly today: string;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
             readonly approval: ApprovalType;
         }) {
             // Outside the transaction: the list may already say cancelled when the game has to stay

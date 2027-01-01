@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
     lineupEntry,
@@ -34,7 +35,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const slug = 'published-fc';
             const first = yield* load(slug);
             const published = first.entries.find(({ localDate }) => localDate === '2025-05-03')?.entry;
-            const sessionId = published?.sessionId ?? '';
+            const sessionId = requiredId(published?.sessionId);
             yield* db.delete(lineupEntry).where(eq(lineupEntry.sessionId, sessionId));
             yield* db.update(teamMember).set({ assignedBy: 'balancer' }).where(eq(teamMember.sessionId, sessionId));
             const before = yield* db.select().from(teamMember).where(eq(teamMember.sessionId, sessionId));
@@ -61,7 +62,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const slug = 'balanced-fc';
             const first = yield* load(slug);
             const linked = first.entries.find(({ entry, localDate }) => entry.resolvedBy === 'vote' && localDate === '2025-05-05')?.entry;
-            const sessionId = linked?.sessionId ?? '';
+            const sessionId = requiredId(linked?.sessionId);
             const striker = yield* accountPerson(ids.striker);
             const other = yield* accountPerson(ids.other);
             yield* db.delete(team).where(eq(team.sessionId, sessionId));
@@ -71,7 +72,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .returning({ id: team.id });
             yield* db.insert(teamMember).values(
                 [other, striker].map((personId, index) => ({
-                    teamId: teams[index]?.id ?? '',
+                    teamId: requiredId(teams[index]?.id),
                     sessionId,
                     personId,
                     assignedBy: 'balancer' as const
@@ -113,12 +114,12 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 db
                     .select(linkColumns)
                     .from(aliasLink)
-                    .where(eq(aliasLink.aliasId, alias?.id ?? ''));
+                    .where(eq(aliasLink.aliasId, requiredId(alias?.id)));
             const auto = yield* linksOf();
             yield* db.insert(aliasLink).values([
                 {
                     communityId: first.communityId,
-                    aliasId: alias?.id ?? '',
+                    aliasId: requiredId(alias?.id),
                     personId: other,
                     during: '[2025-05-01,2025-05-03)',
                     method: 'owner_list',
@@ -131,10 +132,10 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                     .filter(({ entry }) => entry.aliasId === alias?.id && !entry.isGuest)
                     .map(({ entry, localDate }) => [localDate, entry.personId]);
             const kept = yield* linksOf();
-            yield* db.delete(aliasLink).where(eq(aliasLink.aliasId, alias?.id ?? ''));
+            yield* db.delete(aliasLink).where(eq(aliasLink.aliasId, requiredId(alias?.id)));
             yield* db.insert(aliasLink).values({
                 communityId: first.communityId,
-                aliasId: alias?.id ?? '',
+                aliasId: requiredId(alias?.id),
                 personId: striker,
                 during: '(,)',
                 method: 'admin',
@@ -225,7 +226,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const rows = yield* parseApprovals(`Зорро|${ids.other}|12|2025-05-02`, testConfig);
             yield* approvalService.loadApprovals({ slug, rows, decidedAt: DateTime.toDate(DateTime.makeUnsafe('2026-11-24T00:00:00Z')) });
             const game = first.entries.find(({ localDate }) => localDate === '2025-05-02');
-            const ofGame = { sessionId: game?.entry.sessionId ?? '' };
+            const ofGame = { sessionId: requiredId(game?.entry.sessionId) };
             const teams = yield* db.select().from(teamMember).where(eq(teamMember.sessionId, ofGame.sessionId));
             const played = yield* db.select().from(attendance).where(eq(attendance.sessionId, ofGame.sessionId));
 
@@ -284,7 +285,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const first = yield* load(slug);
             const few = messages.slice(0, 4);
             const refused = yield* Effect.flip(load(slug, few, false));
-            const kept = first.entries.find(({ localDate }) => localDate === '2025-05-07')?.entry.sessionId ?? '';
+            const kept = requiredId(first.entries.find(({ localDate }) => localDate === '2025-05-07')?.entry.sessionId);
             yield* db.update(teamMember).set({ assignedBy: 'balancer' }).where(eq(teamMember.sessionId, kept));
             yield* load(slug, few, true);
             const left = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, first.communityId));

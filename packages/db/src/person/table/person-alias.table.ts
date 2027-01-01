@@ -1,4 +1,4 @@
-import { text, integer, numeric, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { uuid, text, integer, numeric, uniqueIndex, index } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
 import { enumColumn } from '../../@generic/util/enum-column.util.ts';
@@ -11,13 +11,15 @@ import { identity } from '../constant/identity.constant.ts';
 
 import { person } from './person.table.ts';
 
+import type { CommunityIdType, AliasIdType } from '@rondo/contracts';
+
 export const personAlias = identity.table(
     'person_alias',
     {
-        id: id(),
-        communityId: ref('community_id').notNull(),
-        personId: ref('person_id').references(() => person.id, { onDelete: 'set null' }),
-        guestPersonId: ref('guest_person_id').references(() => person.id, { onDelete: 'set null' }),
+        id: id().$type<AliasIdType>(),
+        communityId: uuid('community_id').$type<CommunityIdType>().notNull(),
+        personId: ref('person_id', () => person.id),
+        guestPersonId: ref('guest_person_id', () => person.id),
         alias: text('alias').notNull(),
         aliasNorm: text('alias_norm').notNull(),
         kind: enumColumn(aliasKindEnum, 'kind').notNull().default('nickname'),

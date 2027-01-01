@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, session, venue } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -29,7 +30,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('venue changes', it => {
             const pin = { communityId, actorPersonId, title: 'Donau  Platz', address: 'Uferweg 1', lat: 48.2, lng: 16.4 };
             const pinned = yield* venueService.learnPin(pin);
             const same = yield* venueService.learnPin({ ...pin, title: 'donau  platz', address: 'Uferweg 2', lat: 1 });
-            const parkId = venueIdByName.get('Park Field') ?? '';
+            const parkId = requiredId(venueIdByName.get('Park Field'));
             yield* venueService.update({ communityId, actorPersonId, venueId: parkId, patch: { name: 'City Park', alias: 'Grün' } });
             const duplicate = yield* Effect.flip(venueService.create({ communityId, actorPersonId, name: 'PARK FIELD' }));
             const poll = (messageId: number, question: string) =>

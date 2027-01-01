@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { ActionSchema, type ActionFailureSchema, type LocaleEnum } from '@rondo/contracts';
+import { SessionIdSchema, type ActionIdType, ActionSchema, type ActionFailureSchema, type LocaleEnum } from '@rondo/contracts';
 import { addMillis, ActionSummaryService, causeCodes, DecisionService, ProposalService } from '@rondo/core';
 import { DbService, pendingAction } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
@@ -23,7 +23,7 @@ import type { ApprovalRequestType } from '../type/approval-request.type.ts';
 import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
 
 const proposalTextLifetimeMs = 30 * 24 * 60 * 60_000;
-const hasSession = Schema.is(Schema.Struct({ sessionId: Schema.String }));
+const hasSession = Schema.is(Schema.Struct({ sessionId: SessionIdSchema }));
 const decodeAction = Schema.decodeUnknownOption(ActionSchema);
 
 export class DecisionOutcomeService extends Context.Service<DecisionOutcomeService>()('@rondo/bot/DecisionOutcomeService', {
@@ -74,7 +74,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
 
         const noteOutcome = Effect.fn('DecisionOutcomeService.noteOutcome')(function* (
             outcome: DecisionOutcomeType,
-            { actionId, decidedBy, isEdited }: { readonly actionId: string; readonly decidedBy: bigint; readonly isEdited: boolean }
+            { actionId, decidedBy, isEdited }: { readonly actionId: ActionIdType; readonly decidedBy: bigint; readonly isEdited: boolean }
         ) {
             const [row] = yield* db
                 .select({ payload: pendingAction.payload, approver: pendingAction.approverTgUserId, result: pendingAction.result })

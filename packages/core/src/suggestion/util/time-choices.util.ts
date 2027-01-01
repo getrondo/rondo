@@ -1,6 +1,7 @@
 import { rankTimes } from './rank-times.util.ts';
 
 import type { PastGameInterface } from '../interface/past-game.interface.ts';
+import type { VenueIdType } from '@rondo/contracts';
 
 const shiftTime = (localTime: string, minutes: number): string => {
     const [hours = 0, rest = 0] = localTime.split(':').map(Number);
@@ -11,7 +12,7 @@ const shiftTime = (localTime: string, minutes: number): string => {
 
 export const timeChoices = (
     games: readonly PastGameInterface[],
-    venueId: string | null,
+    venueId: VenueIdType | null,
     { localDate, current }: { readonly localDate: string; readonly current: string }
 ): string[] =>
     [

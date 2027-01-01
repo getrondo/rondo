@@ -1,7 +1,8 @@
+import type { EntryIdType, PersonIdType } from '@rondo/contracts';
 export interface RecordedGoalInterface {
-    readonly id: string;
-    readonly by: string;
+    readonly id: EntryIdType;
+    readonly by: PersonIdType;
     readonly side: 0 | 1;
-    readonly scorerId: string | null;
-    readonly assistId: string | null;
+    readonly scorerId: PersonIdType | null;
+    readonly assistId: PersonIdType | null;
 }
