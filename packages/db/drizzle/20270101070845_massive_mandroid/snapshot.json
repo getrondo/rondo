@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6ebce692-151f-48ea-b487-22df4d7dd51e",
+  "prevIds": [
+    "f9cba64e-01b7-4e3b-b984-11a1c0d72f73"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "comms",
+        "processed_update",
+        "guest_session_id"
+      ],
+      "writes": [
+        "s|col|comms.processed_update.guest_session_id",
+        "n|col|comms.processed_update.guest_session_id",
+        "e|col|comms.processed_update.guest_session_id"
+      ],
+      "reads": [
+        "n|tbl|comms.processed_update",
+        "n|sch|comms"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "processed_update",
+        "name": "guest_session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

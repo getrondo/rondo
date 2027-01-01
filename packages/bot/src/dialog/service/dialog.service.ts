@@ -2,7 +2,7 @@ import { isDefined } from '@rnw-community/shared';
 import { type CommunityIdType, DraftSchema, type AwaitingEnum } from '@rondo/contracts';
 import { addMillis } from '@rondo/core';
 import { DbService, adminState } from '@rondo/db';
-import { and, eq, gt, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -68,11 +68,11 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
         const write = (input: DialogInput, expected: number | null) =>
             isDefined(expected) ? replace(input, expected) : save(input).pipe(Effect.asSome);
 
-        const read = Effect.fn('DialogService.read')(function* (tgUserId: bigint, scope: SQL | undefined, purpose: 'screen' | 'stale') {
+        const load = Effect.fn('DialogService.load')(function* (tgUserId: bigint, now: Date, purpose: 'screen' | 'stale' = 'screen') {
             const [row] = yield* db
                 .select()
                 .from(adminState)
-                .where(and(eq(adminState.tgUserId, tgUserId), scope));
+                .where(and(eq(adminState.tgUserId, tgUserId), gt(adminState.expiresAt, now)));
 
             if (purpose === 'screen' && isDefined(row) && !isDraft(row.draft)) {
                 yield* Effect.logWarning('dialog_draft_invalid', { communityId: row.communityId, revision: row.revision });
@@ -80,22 +80,6 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
 
             return Option.fromNullishOr(row);
         });
-
-        const load = (tgUserId: bigint, now: Date, purpose: 'screen' | 'stale' = 'screen') =>
-            read(tgUserId, gt(adminState.expiresAt, now), purpose);
-
-        // Only the private message that consumed the input can recover its reply after a refusal
-        const loadInput = ({ tgUserId, communityId, now }: Pick<DialogInput, 'tgUserId' | 'communityId' | 'now'>, messageId: number) => {
-            const waiting = and(gt(adminState.expiresAt, now), isNotNull(adminState.awaiting));
-            const consumed = and(
-                eq(adminState.communityId, communityId),
-                eq(adminState.messageId, messageId),
-                eq(adminState.expiresAt, gone),
-                isNull(adminState.awaiting)
-            );
-
-            return read(tgUserId, or(waiting, consumed), 'screen');
-        };
 
         const takeAwaiting = Effect.fn('DialogService.takeAwaiting')(function* (tgUserId: bigint, revision: number, now: Date) {
             const live = yield* load(tgUserId, now);
@@ -115,12 +99,11 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
 
         const consume = Effect.fn('DialogService.consume')(function* (
             { tgUserId, now }: Pick<DialogInput, 'tgUserId' | 'now'>,
-            revision: number,
-            inputMessageId?: number
+            revision: number
         ) {
             const [row] = yield* db
                 .update(adminState)
-                .set({ awaiting: null, expiresAt: gone, revision: nextRevision, messageId: inputMessageId })
+                .set({ awaiting: null, expiresAt: gone, revision: nextRevision })
                 .where(and(eq(adminState.tgUserId, tgUserId), eq(adminState.revision, revision), gt(adminState.expiresAt, now)))
                 .returning();
 
@@ -149,7 +132,7 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
                 .where(and(eq(adminState.tgUserId, tgUserId), ...onMessage));
         });
 
-        return { write, load, loadInput, takeAwaiting, consume, moveMessage, clear };
+        return { write, load, takeAwaiting, consume, moveMessage, clear };
     })
 }) {
     static readonly layer = Layer.effect(DialogService, DialogService.make);
