@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.1](https://github.com/getrondo/rondo/compare/v1.2.0...v1.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **bot:** read a typed message once ([#194](https://github.com/getrondo/rondo/issues/194)) ([c0f1a3a](https://github.com/getrondo/rondo/commit/c0f1a3a993d575bed69d8528a4b96d487093e20c))
+* keep the final score on the board ([#193](https://github.com/getrondo/rondo/issues/193)) ([963f205](https://github.com/getrondo/rondo/commit/963f20534a8a26d434211521fe935522b1147394))
+* **web-app:** publish rondo.im as the canonical address ([#198](https://github.com/getrondo/rondo/issues/198)) ([07de971](https://github.com/getrondo/rondo/commit/07de97117aa5248b058d3cca206765ba8949bb1a))
+
 ## [1.2.0](https://github.com/getrondo/rondo/compare/v1.1.2...v1.2.0) (2027-01-01)
 
 
