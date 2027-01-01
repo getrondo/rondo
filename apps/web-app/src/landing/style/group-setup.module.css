@@ -1,0 +1,99 @@
+.start ol {
+    padding-left: 1.5em;
+    margin: 24px 0 0;
+    max-width: 48ch;
+}
+.start li {
+    padding-left: 8px;
+    margin-top: 12px;
+}
+.start li::marker {
+    color: var(--gold);
+    font-weight: 750;
+}
+.start,
+.answers {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    align-items: center;
+    gap: 6vw;
+    padding: clamp(60px, 8vw, 140px) var(--pad);
+}
+.start {
+    background: #301f35;
+}
+.start img {
+    display: block;
+    width: min(100%, 480px);
+    height: auto;
+    justify-self: center;
+    mask-image: radial-gradient(ellipse, #000 57%, transparent 71%);
+}
+.start a {
+    margin-top: 32px;
+}
+.answers {
+    background: var(--cream);
+    color: var(--ink);
+    align-items: start;
+}
+.answers h2,
+.start h2 {
+    margin: 0;
+}
+.answers details {
+    border-block-start: 1px solid #21162545;
+}
+.answers details:last-child {
+    border-block-end: 1px solid #21162545;
+}
+.answers details p {
+    color: #553f4a;
+    margin: 0 0 24px;
+    font-size: 18px;
+    max-width: 52ch;
+}
+.answers summary {
+    list-style: none;
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: clamp(19px, 1.6vw, 26px);
+    font-weight: 680;
+    cursor: pointer;
+    padding: 22px 10px;
+    margin-inline: -10px;
+    letter-spacing: -0.03em;
+}
+.answers summary:focus-visible {
+    outline-offset: -3px;
+}
+.answers details summary:hover {
+    color: #8d4748;
+}
+.answers summary::-webkit-details-marker {
+    display: none;
+}
+.answers summary::after {
+    content: '+';
+    font:
+        400 28px/1 var(--numbers),
+        sans-serif;
+}
+.answers details[open] summary::after {
+    content: '−';
+}
+@media (max-width: 800px) {
+    .start,
+    .answers {
+        grid-template-columns: 1fr;
+    }
+    .start {
+        padding-top: 32px;
+        gap: 12px;
+    }
+    .start img {
+        max-width: 200px;
+    }
+}
