@@ -1,8 +1,11 @@
-import { isDefined, isEmptyString } from '@rnw-community/shared';
-import { escapeHtml } from '@rondo/telegram';
+import { isDefined, isEmptyString, isNotEmptyString } from '@rnw-community/shared';
+import { escapeHtml, mentionHtml } from '@rondo/telegram';
 
 import { cancelReasonText } from '../../@generic/util/cancel-reason-text.util.ts';
+import { fitHtml } from '../../@generic/util/fit-html.util.ts';
+import { fitNames } from '../../@generic/util/fit-names.util.ts';
 import { formatSessionLabel } from '../../@generic/util/format-session-label.util.ts';
+import { plainText } from '../../@generic/util/plain-text.util.ts';
 import { text } from '../../@generic/util/text.util.ts';
 import { minimumOf } from '../../session/util/minimum-of.util.ts';
 import { addressHtml } from '../../signup/util/address-html.util.ts';
@@ -28,12 +31,11 @@ type SessionNotice = {
     | { readonly target: SessionViewInterface; readonly reason: CancelReasonEnum }
 );
 
-export const sessionNoticeHtml = (input: SessionNotice, mentions: string): string => {
+const noticeBody = (input: SessionNotice): string => {
     if ('target' in input) {
         return [
             `<b>${text(input.locale, 'cancelled')}: ${escapeHtml(formatSessionLabel(input.locale, input.target))}</b>`,
-            `${text(input.locale, 'reason')}: ${escapeHtml(cancelReasonText(input.locale, input.reason))}`,
-            ...(isEmptyString(mentions) ? [] : [mentions])
+            `${text(input.locale, 'reason')}: ${escapeHtml(cancelReasonText(input.locale, input.reason))}`
         ].join('\n');
     }
 
@@ -52,7 +54,27 @@ export const sessionNoticeHtml = (input: SessionNotice, mentions: string): strin
             String(minimumOf(after.capacityMin, after.capacityMax, after.fieldsPlanned))
         ]),
         ...changeLine(locale, { icon: '👥', word: 'placesWord' }, [String(before.capacityMax ?? '♾'), String(after.capacityMax ?? '♾')]),
-        ...(isEmptyString(address) ? [] : [address]),
-        ...(isEmptyString(mentions) ? [] : [mentions])
+        ...(isEmptyString(address) ? [] : [address])
     ].join('\n');
+};
+
+export const sessionNoticeHtml = (
+    input: SessionNotice | { readonly locale: LocaleEnum; readonly promotion: SessionViewInterface; readonly expanded: boolean },
+    rows: readonly { readonly tgUserId: bigint | null; readonly displayName: string }[]
+): string => {
+    const { locale } = input;
+    const names = (limit: number) =>
+        fitNames(rows, limit, row =>
+            isDefined(row.tgUserId) ? mentionHtml(row.tgUserId, row.displayName) : escapeHtml(row.displayName)
+        ).join(', ');
+    if ('promotion' in input) {
+        const reason = input.expanded ? 'added' : 'promoted';
+        const key = rows.length === 1 ? reason : (`${reason}Many` as const);
+        const game = fitHtml(escapeHtml(formatSessionLabel(locale, input.promotion)), 500);
+        return `🎉 ${names(3000)}, ${text(locale, key)} ${game}`;
+    }
+    // Leave room for the audience and closure notes on the approval screen
+    const body = fitHtml(noticeBody(input), 3000);
+    const mentions = names(3200 - plainText(body).length);
+    return isNotEmptyString(mentions) ? `${body}\n${mentions}` : body;
 };

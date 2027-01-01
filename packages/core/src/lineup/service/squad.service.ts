@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type SessionIdType, type PersonIdType, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
-import { DbService, person, team, teamColor, teamMember, lineupEntry, signup, telegramAccount, telegramPoll } from '@rondo/db';
+import { DbService, person, team, teamColor, teamMember, lineupEntry, signup, telegramAccount, sentPoll, telegramPoll } from '@rondo/db';
 import { asc, eq, and, gt, sql, max, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -120,7 +120,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
             const polls = yield* db
                 .select({ pollId: telegramPoll.pollId })
                 .from(telegramPoll)
-                .where(eq(telegramPoll.sessionId, sessionId))
+                .where(and(eq(telegramPoll.sessionId, sessionId), sentPoll))
                 .limit(1);
             const signed = yield* db
                 .select({ personId: signup.personId, status: signup.status })

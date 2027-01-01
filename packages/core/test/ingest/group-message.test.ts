@@ -2,9 +2,9 @@ import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, attendance, messageRef, personAlias, session, teamMember } from '@rondo/db';
+import { DbService, attendance, messageRef, personAlias, session, teamMember, telegramAuthor } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
 
@@ -42,12 +42,20 @@ layer(CoreTestLayer, { timeout: 60_000 })('live group listener', it => {
                 sentAt: new Date('2026-05-03T18:00:00Z'),
                 poll: { question: 'Понедельник, 4 мая, 19.00 North. 18 чел', answers: ['+', '-'] }
             });
-            const lineup = yield* ingestService.groupMessage(communityId, config, {
+            const storeLineup = ingestService.groupMessage(communityId, config, {
                 ...base,
                 messageId: 2,
                 sentAt: new Date('2026-05-04T15:00:00Z'),
                 text: 'Составы на сегодня, North:\n🟢Я, Иван, Пётр вратарь\n🔵Олег, Семён, Павел'
             });
+            yield* db.execute(sql`alter table play.lineup_entry add constraint reject_lineup check (false) not valid`);
+            yield* storeLineup.pipe(
+                Effect.flip,
+                Effect.ensuring(db.execute(sql`alter table play.lineup_entry drop constraint reject_lineup`).pipe(Effect.orDie))
+            );
+            const lineup = yield* storeLineup;
+            const authors = yield* db.select().from(telegramAuthor).where(eq(telegramAuthor.communityId, communityId));
+            expect(authors).toMatchObject([{ messageCount: 2 }]);
             const [played] = yield* db.select().from(session).where(eq(session.communityId, communityId));
             const members = yield* db
                 .select()

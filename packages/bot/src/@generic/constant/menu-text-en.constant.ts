@@ -90,6 +90,7 @@ export const menuTextEn = {
     whereAsk: '📤 Where should I send the poll?',
     lateToday: 'It’s too late for the usual times today.',
     retryMenu: 'Couldn’t finish that. Try again.',
+    reasonLockTimeout: 'Another change is in progress. Try again in a few seconds.',
     reasonOther: 'Something went wrong. Nothing sent. Try again.',
     startHello: 'Hi {name}! Let’s set up a game. I’ll show you the poll first and wait for your ✅ before sending.',
     selfLine: '👤 The poll will appear here for you to forward to the group.',

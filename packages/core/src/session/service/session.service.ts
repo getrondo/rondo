@@ -29,7 +29,6 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
-import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { closedStatuses } from '../constant/closed-statuses.constant.ts';
@@ -37,6 +36,7 @@ import { gameDurationMinutes } from '../constant/game-duration-minutes.constant.
 import { gameTimes } from '../util/game-times.util.ts';
 import { instantOf } from '../util/instant-of.util.ts';
 import { localTimeOf } from '../util/local-time-of.util.ts';
+import { untouchedSession } from '../util/untouched-session.util.ts';
 
 import { GameRulesService } from './game-rules.service.ts';
 
@@ -74,7 +74,7 @@ type SessionRow = { readonly timezone: string } & Omit<SessionViewInterface, 'lo
 const toView = ({ timezone, ...row }: SessionRow): SessionViewInterface => ({
     ...row,
     localTime: localTimeOf(row.startsAt, timezone),
-    endTime: localTimeOf(row.endsAt ?? addMillis(row.startsAt, gameDurationMinutes * 60_000), timezone)
+    endTime: localTimeOf(gameTimes.endsAt(row), timezone)
 });
 
 const baseQuery = (db: DatabaseType) =>
@@ -229,6 +229,8 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
             work => db.transaction(() => work)
         );
 
+        const undoCreation = (sessionId: SessionIdType, version: string) => db.delete(session).where(untouchedSession(sessionId, version));
+
         const cancel = Effect.fn('SessionService.cancel')(function* (
             target: SessionViewInterface,
             reason: CancelReasonEnum,
@@ -272,7 +274,19 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                 .orderBy(asc(session.localDate));
         });
 
-        return { get, findInCommunity, require, requireActivityId, list, footballActivity, findSameGame, create, cancel, toReview };
+        return {
+            get,
+            findInCommunity,
+            require,
+            requireActivityId,
+            list,
+            footballActivity,
+            findSameGame,
+            create,
+            undoCreation,
+            cancel,
+            toReview
+        };
     })
 }) {
     static readonly layer = Layer.effect(SessionService, SessionService.make);

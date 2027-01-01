@@ -17,7 +17,7 @@ import { LineupPublishService } from '../../src/team/service/lineup-publish.serv
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
 
-const firstStatementOf = Effect.fn('test.firstStatementOf')(function* <Value, Failure, Requirements>(
+const firstQueriesOf = Effect.fn('test.firstQueriesOf')(function* <Value, Failure, Requirements>(
     effect: Effect.Effect<Value, Failure, Requirements>
 ) {
     const statements: string[] = [];
@@ -38,7 +38,7 @@ const firstStatementOf = Effect.fn('test.firstStatementOf')(function* <Value, Fa
     });
     yield* effect.pipe(Effect.withTracer(tracer));
 
-    return statements[0] ?? '';
+    return statements.slice(0, 2);
 });
 
 const underLockGuard = <Value, Failure, Requirements>(slug: string, table: SQL, effect: Effect.Effect<Value, Failure, Requirements>) =>
@@ -88,14 +88,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
             );
             const target = yield* sessionService.require(communityId, sessionId);
             const firstStatements = [
-                yield* firstStatementOf(aliasLinkService.linkAlias({ ...alias, personId: account })),
-                yield* firstStatementOf(aliasLinkService.unlinkAlias(alias)),
-                yield* firstStatementOf(aliasLinkService.linkEntry({ ...entryTarget, personId: account })),
-                yield* firstStatementOf(aliasLinkService.unlinkEntry(entryTarget)),
-                yield* firstStatementOf(
+                yield* firstQueriesOf(aliasLinkService.linkAlias({ ...alias, personId: account })),
+                yield* firstQueriesOf(aliasLinkService.unlinkAlias(alias)),
+                yield* firstQueriesOf(aliasLinkService.linkEntry({ ...entryTarget, personId: account })),
+                yield* firstQueriesOf(aliasLinkService.unlinkEntry(entryTarget)),
+                yield* firstQueriesOf(
                     personMergeService.merge({ communityId, fromPersonId: other, intoPersonId: account, actorPersonId: null })
                 ),
-                yield* firstStatementOf(
+                yield* firstQueriesOf(
                     lineupPublishService
                         .publish({
                             communityId: target.communityId,
@@ -112,7 +112,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias community lock', it => {
                 )
             ];
 
-            expect(firstStatements.filter(statement => !statement.includes('pg_advisory_xact_lock'))).toEqual([]);
+            for (const [timeout, lock] of firstStatements) {
+                expect(timeout).toBe("set local lock_timeout = '2s'");
+                expect(lock).toContain('pg_advisory_xact_lock');
+            }
         })
     );
 

@@ -26,6 +26,7 @@ const keys: Readonly<Record<(typeof ActionFailureSchema.Type)['code'], MenuKeyTy
     group_off: 'reasonGroupOff',
     host_not_playing: 'reasonHostNotPlaying',
     lineup_changed: 'reasonChanged',
+    lock_timeout: 'reasonLockTimeout',
     message_gone: 'reasonMessageGone',
     name_empty: 'reasonNameEmpty',
     nickname_not_found: 'reasonNicknameNotFound',

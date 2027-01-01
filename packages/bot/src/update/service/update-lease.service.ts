@@ -1,8 +1,8 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { addMillis, requestLeaseMs } from '@rondo/core';
-import { DbService, processedUpdate } from '@rondo/db';
+import { addMillis, blocked, requestLeaseMs } from '@rondo/core';
+import { DbService, processedUpdate, telegramPoll } from '@rondo/db';
 import { TelegramApiError, TelegramService } from '@rondo/telegram';
-import { sql, isNull, lt, lte, and, eq, gt } from 'drizzle-orm';
+import { sql, isNull, lt, lte, and, eq, gt, notExists } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -20,8 +20,21 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const claimUpdate = Effect.fn('UpdateLeaseService.claimUpdate')(function* (updateId: number) {
+        const claimUpdate = Effect.fn('UpdateLeaseService.claimUpdate')(function* (updateId: number, pollId: string | null) {
             const at = yield* DateTime.nowAsDate;
+            // A poll answer has no chat id. Let Telegram redeliver it without spending a lease attempt
+            // while a send awaits its receipt, for up to 65 seconds per reservation
+            if (isDefined(pollId)) {
+                const known = db.select({ id: telegramPoll.pollId }).from(telegramPoll).where(eq(telegramPoll.pollId, pollId));
+                const [sending] = yield* db
+                    .select({ id: telegramPoll.pollId })
+                    .from(telegramPoll)
+                    .where(and(notExists(known), eq(telegramPoll.messageId, 0), gt(telegramPoll.createdAt, addMillis(at, -requestLeaseMs))))
+                    .limit(1);
+                if (isDefined(sending)) {
+                    return yield* UpdateInProgressError.make({ updateId });
+                }
+            }
             const [claimed] = yield* db
                 .insert(processedUpdate)
                 .values({ updateId, at })
@@ -92,7 +105,14 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                     Effect.onExit(exit =>
                         Effect.gen(function* () {
                             const now = yield* DateTime.nowAsDate;
-                            const change = Exit.isSuccess(exit) || mayHaveSent ? { doneAt: now } : { at: addMillis(now, -requestLeaseMs) };
+                            const refund = Exit.isFailure(exit) && blocked(Cause.squash(exit.cause));
+                            const change =
+                                Exit.isSuccess(exit) || mayHaveSent
+                                    ? { doneAt: now }
+                                    : {
+                                          at: addMillis(now, -requestLeaseMs),
+                                          ...(refund ? { attempts: sql`${processedUpdate.attempts} - 1` } : {})
+                                      };
                             yield* db.update(processedUpdate).set(change).where(eq(processedUpdate.updateId, updateId));
                         })
                     )

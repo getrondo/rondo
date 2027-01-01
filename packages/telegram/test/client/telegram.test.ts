@@ -5,7 +5,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { maxWaitInTransaction, TelegramService, type CallOptionsInterface } from '../../src/index.ts';
+import { pollWait, TelegramService, type CallOptionsInterface } from '../../src/index.ts';
 import { makeRecorder, recordingTest, recordTelegram, refusal } from '../../src/testing.ts';
 
 const failWith = (error: Error) =>
@@ -148,13 +148,13 @@ describe('telegram rate limit', () => {
                 expect(bestEffort).toEqual({ isSent: false, tries: 1 });
             }
 
-            const overBudget = yield* sendAfter([limited(4)], '10 seconds', { method: 'sendPoll', options: maxWaitInTransaction });
+            const overBudget = yield* sendAfter([limited(4)], '10 seconds', { method: 'sendPoll', options: pollWait });
             expect(overBudget).toEqual({ isSent: false, tries: 1 });
-            const withinBudget = yield* sendAfter([limited(3)], '10 seconds', { method: 'sendPoll', options: maxWaitInTransaction });
+            const withinBudget = yield* sendAfter([limited(3)], '10 seconds', { method: 'sendPoll', options: pollWait });
             expect(withinBudget.isSent).toBe(true);
             const exhausted = yield* sendAfter([limited(2), limited(2)], '10 seconds', {
                 method: 'sendPoll',
-                options: maxWaitInTransaction
+                options: pollWait
             });
             expect(exhausted).toEqual({
                 isSent: false,

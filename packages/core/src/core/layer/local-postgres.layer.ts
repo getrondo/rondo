@@ -1,7 +1,6 @@
 // Test files run in parallel against one database, so its migrations take turns
 import { DbService } from '@rondo/db';
 import { runMigrations } from '@rondo/db/migration';
-import { sql } from 'drizzle-orm';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -13,9 +12,9 @@ import { CoreLayer } from './core.layer.ts';
 const migrateInTurn = Effect.gen(function* () {
     const db = yield* DbService;
 
-    yield* db.transaction(() =>
+    yield* db.$client.withTransaction(
         Effect.gen(function* () {
-            yield* db.execute(sql`select pg_advisory_xact_lock(hashtext('rondo test migrations'))`);
+            yield* db.$client`select pg_advisory_xact_lock(hashtext('rondo test migrations'))`;
             yield* runMigrations();
         })
     );

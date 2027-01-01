@@ -1,5 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, telegramPoll, pollForward, messageRef, telegramChat, MessagePurposeEnum } from '@rondo/db';
+import { DbService, sentPoll, telegramPoll, pollForward, messageRef, telegramChat, MessagePurposeEnum } from '@rondo/db';
 import { and, eq, isNull, sql, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -14,16 +14,6 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const hasOpenPoll = Effect.fn('PollPostService.hasOpenPoll')(function* (sessionId: SessionIdType) {
-            const rows = yield* db
-                .select({ pollId: telegramPoll.pollId })
-                .from(telegramPoll)
-                .where(and(eq(telegramPoll.sessionId, sessionId), isNull(telegramPoll.closedAt)))
-                .limit(1);
-
-            return isNotEmptyArray(rows);
-        });
-
         // Groups the poll of a game is in: the original, recorded copies and forwards that may have arrived
         const chatsOf = Effect.fn('PollPostService.chatsOf')(function* (sessionId: SessionIdType) {
             const copies = yield* db
@@ -34,7 +24,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
                 .select({ chatId: telegramPoll.chatId, forwardedTo: pollForward.chatId })
                 .from(telegramPoll)
                 .leftJoin(pollForward, eq(pollForward.pollId, telegramPoll.pollId))
-                .where(eq(telegramPoll.sessionId, sessionId));
+                .where(and(eq(telegramPoll.sessionId, sessionId), sentPoll));
             const chatIds = [
                 ...copies.map(({ chatId }) => chatId),
                 ...polls.flatMap(({ chatId, forwardedTo }) => [chatId, forwardedTo ?? chatId])
@@ -47,10 +37,12 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
             const [poll] = yield* db
                 .select()
                 .from(telegramPoll)
-                .where(and(eq(telegramPoll.sessionId, sessionId), isNull(telegramPoll.closedAt)));
+                .where(and(eq(telegramPoll.sessionId, sessionId), sentPoll, isNull(telegramPoll.closedAt)));
 
             return Option.fromNullishOr(poll);
         });
+
+        const hasOpenPoll = (sessionId: SessionIdType) => openOf(sessionId).pipe(Effect.map(Option.isSome));
 
         const closureOf = Effect.fn('PollPostService.closureOf')(function* (sessionId: SessionIdType) {
             const poll = yield* openOf(sessionId);

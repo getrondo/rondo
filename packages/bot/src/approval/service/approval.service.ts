@@ -15,6 +15,7 @@ import {
     type ActionContextInterface,
     ActionFailedError,
     failureOf,
+    fitHtml,
     instantOf,
     addDays,
     formatSessionLabel
@@ -42,9 +43,6 @@ import type { SessionIdType, CommunityIdType, ActionSchema, LocaleEnum } from '@
 
 const offerMs = 30 * 24 * 60 * 60_000;
 
-// Telegram refuses a message over 4096 characters, and the words around the summary need the rest
-const summaryLimit = 3500;
-
 const yesLabel = ({ action, approver, groups }: ApprovalRequestType): string => {
     const isQuiet = action._tag === 'delete_session' || action._tag === 'close_poll' || ('notify' in action && !action.notify);
     const where = fitLabel(
@@ -70,7 +68,7 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
         const groupSettingsService = yield* GroupSettingsService;
         const sessionService = yield* SessionService;
         const noticePreviewService = yield* NoticePreviewService;
-        const { sendProposal, sendPrivate } = yield* PrivateChatService;
+        const { sendProposal, sendPrivate, proposalText } = yield* PrivateChatService;
         const { sendTo, tellOwners } = yield* AdminNoticeService;
 
         const actionContextFor = Effect.fn('ApprovalService.actionContextFor')(function* (communityId: CommunityIdType, requester: bigint) {
@@ -220,15 +218,17 @@ export class ApprovalService extends Context.Service<ApprovalService>()('@rondo/
 
             yield* sendPrivate(
                 Number(approver.tgUserId),
-                [
-                    menuText(locale, 'requestTitle', {
-                        name: escapeHtml(names.get(String(requestedBy)) ?? ''),
-                        where: escapeHtml(quotedTitles(groups, locale))
-                    }),
-                    '',
-                    `<blockquote>${escapeHtml(summary.length > summaryLimit ? `${summary.slice(0, summaryLimit)}…` : summary)}</blockquote>`,
-                    menuText(locale, 'requestNothing')
-                ].join('\n'),
+                fitHtml(
+                    [
+                        menuText(locale, 'requestTitle', {
+                            name: escapeHtml(names.get(String(requestedBy)) ?? ''),
+                            where: escapeHtml(quotedTitles(groups, locale))
+                        }),
+                        '',
+                        `<blockquote>${escapeHtml(proposalText(summary))}</blockquote>`,
+                        menuText(locale, 'requestNothing')
+                    ].join('\n')
+                ),
                 {
                     parse_mode: 'HTML',
                     link_preview_options: { is_disabled: true },

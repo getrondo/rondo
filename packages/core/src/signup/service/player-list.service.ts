@@ -13,7 +13,7 @@ import { formatSessionLabel } from '../../@generic/util/format-session-label.uti
 import { PostDeliveryService } from '../../chat/service/post-delivery.service.ts';
 import { CommunityService } from '../../community/service/community.service.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
-import { ChangedLists } from '../../post/constant/changed-lists.constant.ts';
+import { GamePostService } from '../../post/service/game-post.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { listHeadline } from '../util/list-headline.util.ts';
 import { queueOf } from '../util/queue-of.util.ts';
@@ -25,6 +25,7 @@ const safeName = (name: string) => escapeHtml(name.replaceAll('@', '＠').replac
 
 export class PlayerListService extends Context.Service<PlayerListService>()('@rondo/core/PlayerListService', {
     make: Effect.gen(function* () {
+        const gamePostService = yield* GamePostService;
         const seatService = yield* SeatService;
         const squadService = yield* SquadService;
         const communityService = yield* CommunityService;
@@ -98,13 +99,36 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             return { communityId, content: { html, keyboard: [] }, refreshAt: isRecruiting ? game.startsAt : null };
         });
 
-        const { publishPost, refreshPost } = postDeliveryService.posts(GamePostKindEnum.LIST, render);
+        const { publishPost, refreshPost: edit } = postDeliveryService.posts(GamePostKindEnum.LIST, render);
+
+        const refreshPost = Effect.fn('PlayerListService.refreshPost')(function* (sessionId: SessionIdType, deadline?: Date) {
+            const edited = yield* edit(sessionId, deadline);
+            if (isDefined(edited)) {
+                return;
+            }
+            const now = yield* DateTime.nowAsDate;
+            if (isDefined(deadline) && now >= deadline) {
+                return;
+            }
+            // Only the original poll authorisation covers the missing list. ChatService checks it again.
+            const approved = yield* gamePostService.firstListApproval(sessionId, now);
+            if (isDefined(approved)) {
+                yield* publishPost({
+                    sessionId,
+                    now,
+                    target: { chatId: approved.chatId, topicId: approved.topicId },
+                    approval: { _tag: 'approver', tgUserId: approved.approver ?? approved.requester }
+                }).pipe(
+                    Effect.catchTag('TelegramApiError', error => Effect.logWarning('list_retry_failed', causeCodes(error), { sessionId }))
+                );
+            }
+        });
 
         const collect = Effect.fn('PlayerListService.collect')(function* <Value, Failure, Requirements>(
             effect: Effect.Effect<Value, Failure, Requirements>
         ) {
             const lists = new Set<SessionIdType>();
-            const value = yield* effect.pipe(Effect.provideService(ChangedLists, lists));
+            const value = yield* effect.pipe(Effect.provideService(GamePostService.changedLists, lists));
 
             return { value, lists };
         });

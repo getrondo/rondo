@@ -1,6 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 
 import { addMillis } from '../../@generic/util/add-millis.util.ts';
+import { gameDurationMinutes } from '../constant/game-duration-minutes.constant.ts';
 
 import { durationOf } from './duration-of.util.ts';
 import { instantOf } from './instant-of.util.ts';
@@ -35,4 +36,7 @@ const change = (game: SessionViewInterface, patch: SessionPatchInterface, timezo
     return isDefined(patch.duration) ? { endsAt: addMillis(game.startsAt, patch.duration * 60_000) } : {};
 };
 
-export const gameTimes = { create, change };
+const endsAt = (game: Pick<SessionViewInterface, 'endsAt' | 'startsAt'>) =>
+    game.endsAt ?? addMillis(game.startsAt, gameDurationMinutes * 60_000);
+
+export const gameTimes = { create, change, endsAt };

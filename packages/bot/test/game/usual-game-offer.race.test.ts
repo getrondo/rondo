@@ -61,8 +61,11 @@ layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('usual gam
             yield* Fiber.join(sending);
             const restored = admin.screen();
             expect(admin.labels().flat()).toContain('Більше не пропонувати');
+            // The Friday poll is still sending, so the manual draft starts with the next free slot
+            expect(manual.text).toContain('Понеділок, 30 листопада');
+            expect(manual.text).toContain('18 місць');
             yield* admin.tapOn(manual, '+1');
-            expect(admin.screen().text).toContain('23 місця');
+            expect(admin.screen().text).toContain('19 місць');
             recorder.failures.delete('sendPoll');
             yield* admin.tapOn(restored, '✅ Надіслати');
             expect(polls()).toHaveLength(2);

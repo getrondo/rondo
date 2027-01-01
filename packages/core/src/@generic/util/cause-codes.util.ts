@@ -7,14 +7,7 @@ import * as Schema from 'effect/Schema';
 
 import { ActionFailedError } from '../error/action-failed.error.ts';
 
-const isSqlFailure = Schema.is(
-    Schema.TaggedStruct('SqlError', {
-        reason: Schema.Struct({
-            _tag: Schema.String,
-            cause: Schema.Struct({ code: Schema.String.check(Schema.isPattern(/^[A-Z\d]{5}$/u)) })
-        })
-    })
-);
+import { sqlReason } from './sql-reason.util.ts';
 
 const codeOf = (failure: unknown): string => {
     if (Schema.is(ActionFailedError)(failure)) {
@@ -26,11 +19,10 @@ const codeOf = (failure: unknown): string => {
     }
 
     if (Predicate.hasProperty(failure, '_tag') && Predicate.isString(failure._tag)) {
-        // Drizzle wraps the driver failure in an Effect cause
         const cause = Predicate.hasProperty(failure, 'cause') ? failure.cause : null;
-        const sql = Cause.isCause(cause) ? Cause.squash(cause) : failure;
-        if (isSqlFailure(sql)) {
-            return `${failure._tag} ${sql.reason._tag} ${sql.reason.cause.code}`;
+        const reason = sqlReason(failure);
+        if (isDefined(reason)) {
+            return `${failure._tag} ${reason._tag} ${reason.cause.code}`;
         }
 
         return isError(cause) ? `${failure._tag} ${cause.name}` : failure._tag;

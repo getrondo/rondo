@@ -120,6 +120,7 @@ const failures = [
             'group_off',
             'host_not_playing',
             'lineup_changed',
+            'lock_timeout',
             'message_gone',
             'name_empty',
             'nickname_not_found',

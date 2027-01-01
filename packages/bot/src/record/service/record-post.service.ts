@@ -8,13 +8,14 @@ import {
     SquadService,
     SessionService,
     refusedAsNone,
+    GamePostService,
     GameRecordService,
     PlayerListService,
     gameDurationMinutes,
     addMillis
 } from '@rondo/core';
-import { DbService, gamePost, telegramChat, session, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
-import { sql, and, eq, isNotNull, or, isNull, lte, inArray, gt } from 'drizzle-orm';
+import { DbService, gamePost, session, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
+import { sql, and, eq, isNull, lte, inArray, gt } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -30,6 +31,7 @@ const askForMs = 18 * 60 * 60_000;
 
 export class RecordPostService extends Context.Service<RecordPostService>()('@rondo/bot/RecordPostService', {
     make: Effect.gen(function* () {
+        const posts = yield* GamePostService;
         const postDeliveryService = yield* PostDeliveryService;
         const pollAudienceService = yield* PollAudienceService;
         const communityService = yield* CommunityService;
@@ -97,22 +99,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
 
         // Repairs a post whose last edit did not reach Telegram
         const repairPosts = Effect.fn('RecordPostService.repairPosts')(function* (now: Date) {
-            const outdated = yield* db
-                .select({ sessionId: gamePost.sessionId, kind: gamePost.kind })
-                .from(gamePost)
-                // A group that is switched off waits until it is on again
-                .innerJoin(telegramChat, and(eq(telegramChat.chatId, gamePost.chatId), eq(telegramChat.isPosting, true)))
-                // However old the game is, because an erased player may stand on any post
-                .where(
-                    and(
-                        eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
-                        isNotNull(gamePost.messageId),
-                        or(isNull(gamePost.shown), lte(gamePost.refreshAt, now))
-                    )
-                )
-                .orderBy(gamePost.updatedAt)
-                .limit(20);
-
+            const outdated = yield* posts.dueForRepair(now);
             const startedAt = yield* DateTime.nowAsDate;
             const deadline = addMillis(startedAt, 20_000);
             yield* Effect.all(

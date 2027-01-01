@@ -4,14 +4,14 @@ import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 
 import { requestLeaseMs } from '../../@generic/constant/request-lease-ms.constant.ts';
 import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
 import { digestOf } from '../../@generic/util/digest-of.util.ts';
-import { ChangedLists } from '../../post/constant/changed-lists.constant.ts';
+import { GamePostService } from '../../post/service/game-post.service.ts';
+import { firstListDue } from '../../post/util/first-list-due.util.ts';
 import { postStateOf } from '../util/post-state-of.util.ts';
 
 import { ChatService } from './chat.service.ts';
@@ -30,11 +30,6 @@ interface Rendered {
 
 const postKey = (sessionId: SessionIdType, kind: GamePostKindEnum) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
 
-const mostEdits = 10;
-
-// Somebody may wait for the answer to a tap
-const refreshMs = 10_000;
-
 const notModified = /message is not modified/iu;
 
 const notFound = /message to edit not found/iu;
@@ -43,7 +38,7 @@ interface Publication {
     readonly sessionId: SessionIdType;
     readonly target: GroupTargetInterface;
     readonly approval: ApprovalType;
-    readonly isAgain: boolean;
+    readonly isAgain?: boolean;
     readonly now: Date;
 }
 
@@ -129,14 +124,14 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                     .returning();
 
                 if (!isDefined(row?.chatId) || !isDefined(row.messageId)) {
-                    return false;
+                    return null;
                 }
 
                 const release = db
                     .update(gamePost)
                     .set({ editingAt: null })
                     .where(and(key, eq(gamePost.editingAt, now)));
-                yield* Effect.addFinalizer(exit => (Exit.isFailure(exit) ? release.pipe(Effect.asVoid, Effect.orDie) : Effect.void));
+                yield* Effect.addFinalizer(exit => (exit._tag === 'Failure' ? release.pipe(Effect.asVoid, Effect.orDie) : Effect.void));
                 const wait = Math.max(0, (row.nextEditAt?.getTime() ?? 0) - now.getTime());
                 if (addMillis(now, wait) > deadline) {
                     yield* release;
@@ -174,9 +169,9 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
 
             const refreshPost = Effect.fn('PostDeliveryService.refreshPost')(function* (sessionId: SessionIdType, deadline?: Date) {
                 const now = yield* DateTime.nowAsDate;
-                yield* editOnce(sessionId, deadline ?? addMillis(now, refreshMs)).pipe(
+                return yield* editOnce(sessionId, deadline ?? addMillis(now, 10_000)).pipe(
                     Effect.scoped,
-                    Effect.repeat({ while: isStale => isStale, times: mostEdits })
+                    Effect.repeat({ while: isStale => isStale === true, times: 10 })
                 );
             });
 
@@ -186,25 +181,29 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                 if (
                     state === LineupDeliveryStatusEnum.SENT ||
                     state === 'busy' ||
-                    (state === LineupDeliveryStatusEnum.UNCERTAIN && !isAgain) ||
-                    (kind === GamePostKindEnum.LIST && isDefined(row))
+                    (state === LineupDeliveryStatusEnum.UNCERTAIN && isAgain !== true)
                 ) {
                     return { state, isClaimed: false };
                 }
                 const claim = {
                     status: LineupDeliveryStatusEnum.CLAIMED,
+                    editingAt: null,
                     chatId: target.chatId,
                     topicId: target.topicId,
                     messageId: null,
                     shown: null,
                     updatedAt: now
                 };
-                yield* db
+                const [claimed] = yield* db
                     .insert(gamePost)
                     .values({ ...claim, sessionId, kind })
-                    .onConflictDoUpdate({ target: [gamePost.sessionId, gamePost.kind], set: claim });
-
-                return { state, isClaimed: true };
+                    .onConflictDoUpdate({
+                        target: [gamePost.sessionId, gamePost.kind],
+                        set: claim,
+                        ...(kind === GamePostKindEnum.LIST ? { setWhere: firstListDue(now) } : {})
+                    })
+                    .returning({ id: gamePost.sessionId });
+                return { state, isClaimed: isDefined(claimed) };
             });
 
             const publishPost = Effect.fn('PostDeliveryService.publishPost')(function* (input: Publication) {
@@ -216,11 +215,15 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                 }
 
                 const key = postKey(sessionId, kind);
-                const saveFailure = (status: LineupDeliveryStatusEnum.UNCERTAIN | LineupDeliveryStatusEnum.REFUSED) =>
-                    db
-                        .update(gamePost)
-                        .set({ status })
-                        .where(and(key, isNull(gamePost.messageId)));
+                const saveFailure = (status: LineupDeliveryStatusEnum.UNCERTAIN | LineupDeliveryStatusEnum.REFUSED, wait = 0) =>
+                    DateTime.nowAsDate.pipe(
+                        Effect.flatMap(at =>
+                            db
+                                .update(gamePost)
+                                .set({ status, nextEditAt: wait > 0 ? addMillis(at, wait * 1000) : null })
+                                .where(and(key, isNull(gamePost.messageId)))
+                        )
+                    );
                 const outcome = yield* chatService
                     .write({
                         target,
@@ -258,7 +261,9 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                                       Effect.andThen(rowOf(sessionId, kind)),
                                       Effect.map(row => postStateOf(row, now))
                                   )
-                                : saveFailure(LineupDeliveryStatusEnum.REFUSED).pipe(Effect.andThen(Effect.fail(error)))
+                                : saveFailure(LineupDeliveryStatusEnum.REFUSED, error.retryAfterSeconds ?? 0).pipe(
+                                      Effect.andThen(Effect.fail(error))
+                                  )
                         ),
                         Effect.tapErrorTag('ActionFailedError', () => saveFailure(LineupDeliveryStatusEnum.REFUSED)),
                         Effect.onInterrupt(() => saveFailure(LineupDeliveryStatusEnum.UNCERTAIN).pipe(Effect.orDie))
@@ -275,7 +280,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                     )
                 );
                 if (outcome === LineupDeliveryStatusEnum.SENT && !(yield* confirm)) {
-                    const lists = yield* ChangedLists;
+                    const lists = yield* GamePostService.changedLists;
                     // The approver's tap does not wait for a burst of votes
                     yield* kind === GamePostKindEnum.LIST && isDefined(lists)
                         ? Effect.sync(() => lists.add(sessionId))

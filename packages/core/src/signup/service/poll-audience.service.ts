@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, messageRef, session, telegramChat, pollForward, telegramPoll, MessagePurposeEnum } from '@rondo/db';
+import { DbService, messageRef, session, telegramChat, pollForward, sentPoll, telegramPoll, MessagePurposeEnum } from '@rondo/db';
 import { and, eq, isNull, asc, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -10,6 +10,7 @@ import * as Option from 'effect/Option';
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
 import { ChatService } from '../../chat/service/chat.service.ts';
+import { PollPostService } from '../../post/service/poll-post.service.ts';
 
 import type { GroupTargetInterface } from '../../@generic/interface/group-target.interface.ts';
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
@@ -23,6 +24,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
     make: Effect.gen(function* () {
         const db = yield* DbService;
         const chatService = yield* ChatService;
+        const polls = yield* PollPostService;
 
         const pollRefsOf = Effect.fn('PollAudienceService.pollRefsOf')(function* (sessionId: SessionIdType) {
             return yield* db
@@ -151,7 +153,7 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
                 .select({ chatId: pollForward.chatId, token: pollForward.token })
                 .from(pollForward)
                 .innerJoin(telegramPoll, eq(telegramPoll.pollId, pollForward.pollId))
-                .where(and(eq(telegramPoll.sessionId, sessionId), isNull(telegramPoll.closedAt), isNull(pollForward.messageId)));
+                .where(and(eq(telegramPoll.sessionId, sessionId), sentPoll, isNull(telegramPoll.closedAt), isNull(pollForward.messageId)));
 
             return rows;
         });
@@ -165,14 +167,11 @@ export class PollAudienceService extends Context.Service<PollAudienceService>()(
                 approval
             }: { readonly resend: string | null; readonly pollId?: string | undefined; readonly approval: ApprovalType }
         ) {
-            const [poll] = yield* db
-                .select()
-                .from(telegramPoll)
-                .where(and(eq(telegramPoll.sessionId, sessionId), isNull(telegramPoll.closedAt)));
-
-            if (!isDefined(poll)) {
+            const open = yield* polls.openOf(sessionId);
+            if (Option.isNone(open)) {
                 return yield* ActionFailedError.make({ failure: { code: 'no_open_poll' } });
             }
+            const poll = open.value;
 
             // The previewed poll goes out, never another one that took its place
             if (isDefined(pollId) && poll.pollId !== pollId) {
