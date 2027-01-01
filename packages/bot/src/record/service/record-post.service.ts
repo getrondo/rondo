@@ -1,5 +1,12 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type SessionIdType, type CommunityIdType, SessionStatusEnum } from '@rondo/contracts';
+import {
+    type SessionIdType,
+    type CommunityIdType,
+    SessionStatusEnum,
+    AliasResolutionEnum,
+    RecordSourceEnum,
+    resolveLocale
+} from '@rondo/contracts';
 import {
     PostDeliveryService,
     PollAudienceService,
@@ -10,12 +17,24 @@ import {
     refusedAsNone,
     GamePostService,
     GameRecordService,
+    digestOf,
+    type SessionViewInterface,
     PlayerListService,
     gameDurationMinutes,
     addMillis
 } from '@rondo/core';
-import { DbService, gamePost, session, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
-import { sql, and, eq, isNull, lte, inArray, gt } from 'drizzle-orm';
+import {
+    AttendanceOutcomeEnum,
+    community,
+    DbService,
+    EntryResolutionEnum,
+    gamePost,
+    person,
+    session,
+    GamePostKindEnum,
+    LineupDeliveryStatusEnum
+} from '@rondo/db';
+import { sql, and, eq, isNull, lte, inArray, gt, or, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -26,8 +45,21 @@ import { failureDetails } from '../../@generic/util/failure-details.util.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
 import { postScreenIn } from '../screen/post-screen-in.screen.ts';
 import { recordPost } from '../screen/record-post.screen.ts';
+import { memoryLine } from '../util/memory-line.util.ts';
 
 const askForMs = 18 * 60 * 60_000;
+
+// A manual decision resolves that appearance even if the same nickname is still open elsewhere
+const knownPlayers = sql`(${session.source} <> ${RecordSourceEnum.IMPORT} or not exists (
+    select 1 from play.lineup_entry e left join identity.person_alias a on a.id = e.alias_id
+    where e.session_id = ${session.id} and not e.is_guest and (e.person_id is null or (
+        e.resolved_by <> ${EntryResolutionEnum.MANUAL} and (
+            (e.resolved_by = ${EntryResolutionEnum.ALIAS} and e.alias_id is null) or
+            (e.alias_id is not null and (a.community_id <> ${session.communityId} or
+                a.resolution not in (${AliasResolutionEnum.CONFIRMED}, ${AliasResolutionEnum.VOTE})))
+        )
+    ))
+))`;
 
 export class RecordPostService extends Context.Service<RecordPostService>()('@rondo/bot/RecordPostService', {
     make: Effect.gen(function* () {
@@ -64,6 +96,80 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             return isDefined(target) ? target : yield* ActionFailedError.make({ failure: { code: 'no_group' } });
         });
 
+        const nearest = Effect.fn('RecordPostService.nearest')(function* (game: SessionViewInterface, choice?: string) {
+            const now = yield* DateTime.nowAsDate;
+            const month = sql<string>`${community.id}::text || '/' || to_char(${now.toISOString()}::timestamptz at time zone ${community.timezone}, 'YYYY-MM')`;
+            // Postgres clamps 29 February to the last day of the previous February
+            const anniversary = sql`(${game.localDate}::date - interval '1 year')::date`;
+            const candidate = and(
+                eq(session.communityId, community.id),
+                eq(session.status, SessionStatusEnum.PLAYED),
+                isNull(session.reviewReason),
+                sql`${session.localDate} between ${anniversary} - 7 and ${anniversary} + 7`,
+                sql`${session.activityId} = (select activity_id from scheduling.session where id = ${game.id}::uuid)`,
+                sql`(exists (select 1 from play.game_entry where session_id = ${session.id})
+                    or exists (select 1 from play.team where session_id = ${session.id} and rank = 1))`,
+                knownPlayers
+            );
+            // Keep the month even if the last eligible result disappeared since preview
+            const rows = yield* db
+                .select({ id: session.id, month, locale: community.defaultLocale })
+                .from(community)
+                .leftJoin(session, choice === '-' ? sql`false` : candidate)
+                .where(
+                    and(
+                        eq(community.id, game.communityId),
+                        sql`not exists (select 1 from ${gamePost} where ${gamePost.memoryMonth} = ${month})`
+                    )
+                )
+                .orderBy(sql`abs(${session.localDate} - ${anniversary})`, session.localDate, session.startsAt, session.id);
+
+            const [free] = rows;
+            if (!isDefined(free)) {
+                return null;
+            }
+            const omitted = { month: free.month, line: null };
+            for (const { id } of rows) {
+                if (!isDefined(id)) {
+                    return omitted;
+                }
+                const view = yield* gameRecordService.load(id).pipe(Effect.catchTag('ActionFailedError', () => Effect.succeed(null)));
+                if (!isDefined(view)) {
+                    continue;
+                }
+                const line = memoryLine(resolveLocale(free.locale), view);
+                if (!isDefined(line)) {
+                    continue;
+                }
+                // A late joiner may appear only in the score sheet. Totals include every credited scorer
+                const assists = view.record.matches.flatMap(match => match.goals.map(goal => goal.assistId)).filter(isDefined);
+                const ids = [...view.players.map(player => player.personId), ...view.record.totals.keys(), ...assists];
+                const participants = sql`${person.id} in (
+                    select unnest(${sql.param(ids)}::uuid[])
+                    union all select person_id from play.team_member where session_id = ${id}::uuid
+                    union all select person_id from play.lineup_entry where session_id = ${id}::uuid
+                    union all select person_id from scheduling.attendance where session_id = ${id}::uuid
+                        and outcome in (${AttendanceOutcomeEnum.ATTENDED}, ${AttendanceOutcomeEnum.LATE}, ${AttendanceOutcomeEnum.LEFT_EARLY})
+                )`;
+                const blocked = yield* db.$count(
+                    person,
+                    and(participants, or(eq(person.allowMemories, false), isNotNull(person.anonymizedAt)))
+                );
+                if (blocked === 0) {
+                    const token = digestOf([game.id, id, line]);
+
+                    return isDefined(choice) && choice !== token ? omitted : { month: free.month, line, token };
+                }
+            }
+
+            return omitted;
+        });
+
+        const previewMemory = (game: SessionViewInterface) =>
+            nearest(game).pipe(
+                Effect.catchCause(cause => Effect.logWarning('memory_lookup_failed', failureDetails(cause)).pipe(Effect.as(null)))
+            );
+
         const offerPost = Effect.fn('RecordPostService.offerPost')(function* (game: {
             readonly id: SessionIdType;
             readonly communityId: CommunityIdType;
@@ -78,8 +184,9 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
 
             if (isNotEmptyArray(asked)) {
                 const shown = yield* sessionService.require(game.communityId, game.id);
+                const memory = yield* previewMemory(shown);
                 yield* tellApprover(game.communityId, locale =>
-                    postScreenIn({ user: { locale }, game: shown, target: target.value, state: 'none' })
+                    postScreenIn({ user: { locale }, game: shown, target: target.value, state: 'none', memory })
                 );
             }
         });
@@ -145,7 +252,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             );
         });
 
-        return { postTargetOf, renderRecord, refreshPost, repairPosts, offerPosts };
+        return { postTargetOf, previewMemory, nearest, renderRecord, refreshPost, repairPosts, offerPosts };
     })
 }) {
     static readonly layer = Layer.effect(RecordPostService, RecordPostService.make);

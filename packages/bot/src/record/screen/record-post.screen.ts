@@ -11,6 +11,7 @@ import { fieldPrefix } from '../util/field-prefix.util.ts';
 import { nameOf } from '../util/name-of.util.ts';
 import { recordText } from '../util/record-text.util.ts';
 import { scoreLabel } from '../util/score-label.util.ts';
+import { singleScore } from '../util/single-score.util.ts';
 import { teamLabel } from '../util/team-label.util.ts';
 
 import type { LocaleEnum } from '@rondo/contracts';
@@ -54,27 +55,22 @@ const scorersLine = (locale: LocaleEnum, view: GameViewInterface): string => {
 };
 
 const resultLines = (locale: LocaleEnum, view: GameViewInterface, finished: boolean): string[] => {
-    const { matches } = view.record;
     const winner = winnerOf(view);
     if (view.teams.length < 2) {
         return [];
     }
-    if (view.teams.length === 2 && matches.length === 1) {
-        const [match] = matches;
-        if (isDefined(match?.score)) {
-            const first = match.score[1] > match.score[0] ? 1 : 0;
-            const second = first === 1 ? 0 : 1;
-            const left = teamLabel(locale, view, match.teams[first]);
-            const right = teamLabel(locale, view, match.teams[second]);
-            const mark = match.score[0] === match.score[1] ? '🤝' : '🏆';
-            const score = `${left} <b>${match.score[first]}:${match.score[second]}</b> ${right}`;
-            return [finished ? `${mark} ${score}` : score];
-        }
+    const match = view.teams.length === 2 ? singleScore(view.record) : null;
+    if (isDefined(match)) {
+        const left = teamLabel(locale, view, match.left);
+        const right = teamLabel(locale, view, match.right);
+        const mark = match.draw ? '🤝' : '🏆';
+        const score = `${left} <b>${match.score}</b> ${right}`;
+
+        return [finished ? `${mark} ${score}` : score];
     }
     if (!tableDecides(view.standings)) {
-        const question = view.teams.length > 2 ? 'best' : 'whoWon';
         if (!isDefined(winner)) {
-            return [recordText(locale, question)];
+            return [];
         }
         const label = teamLabel(locale, view, winner);
         return [finished && winner !== 0 ? `🏆 <b>${label}</b>` : label];
@@ -89,25 +85,6 @@ const resultLines = (locale: LocaleEnum, view: GameViewInterface, finished: bool
     const leaders = view.standings.filter(row => compareRows(first, row) === 0);
     const teams = leaders.map(row => badgeOf(view, row.team)).join(' ');
     return [leaders.length === 1 ? `🏆 <b>${teamLabel(locale, view, first.team)}</b>` : recordText(locale, 'tie', { teams })];
-};
-
-const postHtml = (locale: LocaleEnum, view: GameViewInterface, finished: boolean): string => {
-    const scorers = scorersLine(locale, view);
-    const lines = [
-        `<b>⚽ ${escapeHtml(formatSessionLabel(locale, view.game))}</b>`,
-        ...resultLines(locale, view, finished),
-        ...(isNotEmptyString(scorers) ? [`${recordText(locale, 'scorers')}: ${scorers}`] : [])
-    ];
-    const waiting = view.record.waiting.map(change => escapeHtml(changeText(locale, view, change)));
-
-    return [
-        `<p>${lines.join('<br>')}</p>`,
-        ...((view.teams.length > 2 || view.record.matches.length > 1) && isNotEmptyArray(view.record.matches)
-            ? [tableHtml(locale, view), matchesHtml(locale, view)]
-            : []),
-        ...(isNotEmptyArray(waiting) ? [`<p>${waiting.slice(0, 5).join('<br>')}</p>`] : []),
-        ...(isNotEmptyArray(view.entries) ? [] : [`<p><i>${recordText(locale, 'hint')}</i></p>`])
-    ].join('');
 };
 
 const reviewLabel = (locale: LocaleEnum, view: GameViewInterface): string => {
@@ -160,7 +137,30 @@ const postKeyboard = (locale: LocaleEnum, view: GameViewInterface): ChatButtonTy
     return keyboard;
 };
 
-export const recordPost = (locale: LocaleEnum, view: GameViewInterface, finished: boolean) => ({
-    html: postHtml(locale, view, finished),
-    keyboard: postKeyboard(locale, view)
-});
+export const recordPost = (locale: LocaleEnum, view: GameViewInterface, finished: boolean) => (memory: string | null) => {
+    const question =
+        view.teams.length >= 2 && !tableDecides(view.standings) && !isDefined(winnerOf(view))
+            ? [recordText(locale, view.teams.length > 2 ? 'best' : 'whoWon')]
+            : [];
+    const scorers = scorersLine(locale, view);
+    const lines = [
+        `<b>⚽ ${escapeHtml(formatSessionLabel(locale, view.game))}</b>`,
+        ...resultLines(locale, view, finished),
+        ...(isDefined(memory) ? [] : question),
+        ...(isNotEmptyString(scorers) ? [`${recordText(locale, 'scorers')}: ${scorers}`] : [])
+    ];
+    const waiting = view.record.waiting.map(change => escapeHtml(changeText(locale, view, change)));
+
+    const html = [
+        `<p>${lines.join('<br>')}</p>`,
+        ...(isDefined(memory) ? [`<blockquote>${escapeHtml(memory)}</blockquote>`] : []),
+        ...((view.teams.length > 2 || view.record.matches.length > 1) && isNotEmptyArray(view.record.matches)
+            ? [tableHtml(locale, view), matchesHtml(locale, view)]
+            : []),
+        ...(isNotEmptyArray(waiting) ? [`<p>${waiting.slice(0, 5).join('<br>')}</p>`] : []),
+        ...(isDefined(memory) ? question.map(text => `<p>${text}</p>`) : []),
+        ...(isDefined(memory) || isNotEmptyArray(view.entries) ? [] : [`<p><i>${recordText(locale, 'hint')}</i></p>`])
+    ].join('');
+
+    return { html, keyboard: postKeyboard(locale, view) };
+};

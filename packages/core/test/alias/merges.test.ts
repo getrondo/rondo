@@ -54,7 +54,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 colour: BadgeColourEnum.GREEN,
                 actorPersonId: null
             });
+            yield* telegramAccountService.setMemories(139n, false);
             yield* merge(second, account);
+            const [merged] = yield* db.select().from(person).where(eq(person.id, account));
+            expect(merged?.allowMemories).toBe(false);
             const third = yield* telegramAccountService.syncMember(
                 communityId,
                 { id: 138n, firstName: 'Third' },

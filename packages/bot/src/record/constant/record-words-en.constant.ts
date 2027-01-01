@@ -71,8 +71,12 @@ export const recordWordsEn = {
     saysRemove: 'remove entry',
     postShort: '📣 Group post',
     post: '📣 Post for “{where}”',
+    yearAgo: 'A year ago',
+    withMemory: '✅ Send with last year’s result',
+    withoutMemory: '✅ Send without it',
+    memoryOmitted: '✅ Sent to “{where}” without last year’s result.',
     postAsk:
-        '<b>⚽ {game}</b>\nPost in “{where}” so players can record the winner and goals? I’ll update the post without sending new messages.',
+        '<b>⚽ {game}</b>\nSend to “{where}” so players can record the winner and goals? I’ll update the post without sending new messages.',
     postSend: '✅ Send to “{where}”',
     postBusy: '⏳ Sending to “{where}”…',
     postCheck: '🔄 Check',

@@ -1,4 +1,4 @@
-import { bigint, text, primaryKey } from 'drizzle-orm/pg-core';
+import { bigint, text, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
 
 import { instant } from '../../@generic/util/instant.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
@@ -19,10 +19,12 @@ export const gamePost = play.table(
         messageId: bigint('message_id', { mode: 'number' }),
         status: lineupDeliveryStatusEnum('status'),
         shown: text('shown'),
+        memory: text('memory'),
+        memoryMonth: text('memory_month'),
         editingAt: instant('editing_at'),
         nextEditAt: instant('next_edit_at'),
         refreshAt: instant('refresh_at'),
         updatedAt: updatedAt()
     },
-    t => [primaryKey({ columns: [t.sessionId, t.kind] })]
+    t => [primaryKey({ columns: [t.sessionId, t.kind] }), uniqueIndex('game_post_memory_month_uq').on(t.memoryMonth)]
 );

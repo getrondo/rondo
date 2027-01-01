@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { SessionService, SignupPreferenceService, SignupNoticeService } from '@rondo/core';
+import { SessionService, SignupPreferenceService, SignupNoticeService, TelegramAccountService } from '@rondo/core';
 import { TelegramService } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -32,8 +32,13 @@ export const handleSignupTap = Effect.fn('Bot.handleSignupTap')(function* (
         telegram
             .call('answerCallbackQuery', api => api.answerCallbackQuery(queryId, isDefined(message) ? { text: message } : {}))
             .pipe(Effect.ignore);
-    if (tap.op === 'preference' || tap.op === 'open') {
-        if (tap.op === 'preference') {
+    if (tap.op === 'preference' || tap.op === 'open' || tap.op === 'memories') {
+        if (tap.op === 'memories') {
+            if (!(yield* (yield* TelegramAccountService).setMemories(tgUserId, tap.enabled))) {
+                return yield* answer(menuText(locale, 'revoked'));
+            }
+            yield* answer(menuText(locale, tap.enabled ? 'memoriesOn' : 'memoriesOff'));
+        } else if (tap.op === 'preference') {
             if (!(yield* preferences.set(tgUserId, tap))) {
                 return yield* answer(menuText(locale, 'revoked'));
             }

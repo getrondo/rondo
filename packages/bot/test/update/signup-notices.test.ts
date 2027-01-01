@@ -76,6 +76,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('private si
             expect(player.labels().flat()).toContain(`⬜ ${friday}`);
             yield* player.tap('Інша група');
             expect(player.labels().flat()).toContain(`✅ ${friday}`);
+            yield* player.tap('✅ Згадувати мої ігри');
+            expect(player.labels().flat()).toContain(`✅ ${friday}`);
+            yield* player.tap('Інша група');
+            expect(player.labels().flat()).toContain('⬜ Згадувати мої ігри');
             expect(player.labels().at(-1)).toEqual(['🌐 Мова']);
             const firstGame = yield* nextPoll(first, 8411, 1);
             yield* (yield* SignupDeliveryService).enroll(firstGame);
@@ -386,6 +390,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('private si
             expect(admin.labels().at(-1)).toEqual(['👤 Для мене', '🌐 Мова']);
             yield* admin.tap('Для мене');
             expect(admin.screen().text).not.toContain('Привіт');
+            yield* admin.tap('✅ Згадувати мої ігри');
+            expect(admin.labels().flat()).toContain('⬜ Згадувати мої ігри');
+            expect(recorder.calls.findLast(item => item.method === 'answerCallbackQuery')?.payload.text).toContain('У всіх групах');
             yield* admin.tap(friday);
             expect(admin.labels().flat()).toContain(`✅ ${friday}`);
             expect(recorder.calls.findLast(item => item.method === 'answerCallbackQuery')?.payload.text).toContain('Два пропуски');

@@ -71,6 +71,10 @@ export const recordWordsUk = {
     saysRemove: 'прибрати запис',
     postShort: '📣 Допис',
     post: '📣 Допис для групи «{where}»',
+    yearAgo: 'Рік тому',
+    withMemory: '✅ Надіслати зі спогадом',
+    withoutMemory: '✅ Без спогаду',
+    memoryOmitted: '✅ Допис у групі «{where}», без спогаду.',
     postAsk:
         '<b>⚽ {game}</b>\nНадіслати в «{where}» допис, де гравці відмітять переможця й голи? Допис оновлюватиметься без нових повідомлень.',
     postSend: '✅ Надіслати в «{where}»',

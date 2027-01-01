@@ -20,13 +20,15 @@ export const memberScreen = (locale: LocaleEnum, group: Choices, admin = false) 
     if (!isDefined(group)) {
         return { text: admin ? menuText(locale, 'revoked') : text(locale, 'notAdmin'), keyboard: [[bottom]] };
     }
-    const { name, communityId, switches, others } = group;
-    const rows = switches.map(({ day, enabled }) => [
+    const { name, communityId, switches, allowMemories, others } = group;
+    const toggle = (day: number | 'memories', enabled: boolean) => [
         {
-            text: `${enabled ? '✅' : '⬜'} ${signupLabel(locale, day).label}`,
+            text: `${enabled ? '✅' : '⬜'} ${day === 'memories' ? menuText(locale, day) : signupLabel(locale, day).label}`,
             callback_data: signupCallback.preference(communityId, day, enabled ? 'off' : 'on')
         }
-    ]);
+    ];
+    const rows = switches.map(({ day, enabled }) => toggle(day, enabled));
+    rows.push(toggle('memories', allowMemories));
     const links = others.map(item => [
         {
             text: fitLabel(`⚽ ${menuText(locale, 'signupOther')}: ${item.name}`, buttonBudget(1)),

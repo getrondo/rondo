@@ -71,8 +71,12 @@ export const recordWordsDe = {
     saysRemove: 'Eintrag löschen',
     postShort: '📣 Beitrag',
     post: '📣 Beitrag für „{where}“',
+    yearAgo: 'Vor einem Jahr',
+    withMemory: '✅ Mit Rückblick senden',
+    withoutMemory: '✅ Ohne Rückblick',
+    memoryOmitted: '✅ Ohne Rückblick an „{where}“ gesendet.',
     postAsk:
-        '<b>⚽ {game}</b>\nIn „{where}“ posten, damit alle den Sieger und ihre Tore eintragen können? Ich aktualisiere den Beitrag ohne neue Nachrichten.',
+        '<b>⚽ {game}</b>\nAn „{where}“ senden, damit alle den Sieger und ihre Tore eintragen können? Ich aktualisiere den Beitrag ohne neue Nachrichten.',
     postSend: '✅ An „{where}“ senden',
     postBusy: '⏳ Sende an „{where}“…',
     postCheck: '🔄 Prüfen',
