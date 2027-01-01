@@ -1,9 +1,14 @@
+import { landing } from '../landing/constant/landing.constant.ts';
+
 import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: 'Rondo',
-        short_name: 'Rondo',
+        name: `${landing.name} | Футбол у Telegram`,
+        description: landing.metadata.description,
+        lang: 'uk',
+        categories: ['sports', 'social'],
+        short_name: landing.name,
         start_url: '/',
         display: 'standalone',
         background_color: '#211625',

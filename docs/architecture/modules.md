@@ -218,12 +218,13 @@ Each callback family (`m`, `n`, `c`, `g`, `r`, `t`, `act`) has one codec in `@ge
 | Module | Responsibility | May import |
 | --- | --- | --- |
 | `@generic` | words, launch bridge, clock text, styles | — |
+| `landing` | public home page, pocket pitch and discovery metadata | — |
 | `team` | team colours and marks | `@generic` |
 | `match` | pitch, live field, clock, signal | `team` |
 | `record` | the table of the evening | `team` |
 | `board` | board page and offline store | `match`, `record`, `team` |
 | `server` (root) | runtime, routes, secret check | `@rondo/{assistant,bot,core,db,telegram}` |
 
-`src/app` keeps the thin Next.js routes. A page imports `board`, a route imports `server`. `LiveField` gets `store.change` as a prop, so `match` does not import `board`. Client modules import only `@rondo/board` and `@rondo/contracts`.
+`src/app` keeps the thin Next.js routes. The home page and discovery routes import `landing`, the game page imports `board` and API routes import `server`. `LiveField` gets `store.change` as a prop, so `match` does not import `board`. Client modules import only `@rondo/board` and `@rondo/contracts`.
 
 The import budget of the page is proven once in step 12: the client build contains no Postgres, grammY or Node code.

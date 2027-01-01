@@ -1,6 +1,8 @@
+import { landing } from '../landing/constant/landing.constant.ts';
+
 import type { ReactNode } from 'react';
 
-export const metadata = { metadataBase: new URL('https://rondo-alpha.vercel.app'), title: 'Rondo', description: 'Football community bot' };
+export const metadata = { metadataBase: new URL(landing.url), title: landing.name, description: 'Football community bot' };
 
 export default function RootLayout({ children }: { readonly children: ReactNode }) {
     return (
