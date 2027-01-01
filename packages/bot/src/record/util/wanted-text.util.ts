@@ -17,8 +17,11 @@ export const wantedText = (locale: LocaleEnum, view: GameViewInterface, body: ty
         case 'total': {
             return `${body.goals} ⚽ ${nameOf(view, body.playerId)}`;
         }
+        case 'outcome': {
+            return scoreLabel(locale, view, { teams: body.teams, score: null, winner: body.winner });
+        }
         case 'score': {
-            return scoreLabel(view, { teams: body.teams, score: body.goals });
+            return scoreLabel(locale, view, { teams: body.teams, score: body.goals });
         }
         case 'credit': {
             return `⚽ ${isDefined(body.scorerId) ? nameOf(view, body.scorerId) : '…'}`;
@@ -27,7 +30,7 @@ export const wantedText = (locale: LocaleEnum, view: GameViewInterface, body: ty
             const index = view.record.matches.findIndex(({ id }) => id === body.targetId);
             const match = view.record.matches[index];
 
-            return `🗑 ${isDefined(match) ? `${index + 1}. ${scoreLabel(view, match)}` : recordText(locale, 'saysRemove')}`;
+            return `🗑 ${isDefined(match) ? `${index + 1}. ${scoreLabel(locale, view, match)}` : recordText(locale, 'saysRemove')}`;
         }
         case 'leaves': {
             return `👋 ${teamLabel(locale, view, body.team)}`;
@@ -35,7 +38,7 @@ export const wantedText = (locale: LocaleEnum, view: GameViewInterface, body: ty
         case 'reopen': {
             const match = view.record.matches.find(({ id }) => id === body.matchId);
 
-            return `▶️ ${isDefined(match) ? scoreLabel(view, match) : '…'}`;
+            return `▶️ ${isDefined(match) ? scoreLabel(locale, view, match) : '…'}`;
         }
         case 'decline':
         case 'goal': {

@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type SessionViewInterface, type PollPostService, formatSessionLabel, minimumOf, promotionText } from '@rondo/core';
+import { toShortId, type SessionViewInterface, type PollPostService, formatSessionLabel, minimumOf, promotionText } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
@@ -8,7 +8,6 @@ import { gameCallback } from '../../@generic/util/game-callback.util.ts';
 import { labelWidth } from '../../@generic/util/label-width.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 
 import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';

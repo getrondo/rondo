@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { type SessionIdType, ActionSchema } from '@rondo/contracts';
-import { isNoticeAction, PollAudienceService } from '@rondo/core';
+import { canChangeFields, isNoticeAction, PollAudienceService, SessionService } from '@rondo/core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -50,6 +50,7 @@ const retryOf = (user: MenuUserInterface, action: typeof ActionSchema.cases.anno
 export class GameActionService extends Context.Service<GameActionService>()('@rondo/bot/GameActionService', {
     make: Effect.gen(function* () {
         const pollAudienceService = yield* PollAudienceService;
+        const sessionService = yield* SessionService;
         const dialogService = yield* DialogService;
         const { withPreview, targetOfAction } = yield* GamePreviewService;
 
@@ -179,6 +180,13 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
 
             const expected = state.value.revision;
             const action = decoded.value;
+
+            if (action._tag === 'update_session' && 'fieldsPlanned' in action) {
+                const game = yield* sessionService.findInCommunity(user.communityId, action.sessionId);
+                if (!Option.exists(game, current => canChangeFields(current, user.now))) {
+                    return yield* replyStale(user, messageId, revision);
+                }
+            }
 
             if (String(expected) !== revision) {
                 yield* showConfirm({ user, proposed: action, at: { messageId, expected } });

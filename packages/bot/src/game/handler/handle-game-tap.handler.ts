@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { SessionIdSchema, VenueIdSchema, type SessionIdType, ActionSchema } from '@rondo/contracts';
-import { VenueService, refusedAsNone, type SessionViewInterface, CommunityService, SessionService } from '@rondo/core';
+import { canChangeFields, VenueService, refusedAsNone, type SessionViewInterface, CommunityService, SessionService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -14,7 +14,6 @@ import { GameActionService } from '../service/game-action.service.ts';
 import { GameCreationService } from '../service/game-creation.service.ts';
 import { GameDraftService } from '../service/game-draft.service.ts';
 import { GameEditService } from '../service/game-edit.service.ts';
-import { canChangeFields } from '../util/can-change-fields.util.ts';
 import { retryLabel } from '../util/retry-label.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';

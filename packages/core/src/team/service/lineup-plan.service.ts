@@ -10,6 +10,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
+import { boardLinkOf } from '../../@generic/util/board-link-of.util.ts';
 import { CommunityService } from '../../community/service/community.service.ts';
 import { publishBusyMs } from '../../lineup/constant/publish-busy-ms.constant.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
@@ -21,9 +22,10 @@ import { TeamInputService } from './team-input.service.ts';
 
 import type { LineupPlanInterface } from '../interface/lineup-plan.interface.ts';
 import type { PlanInputInterface } from '../interface/plan-input.interface.ts';
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 type Delivery = LineupPlanInterface['deliveries'][number];
+
+const boardLabels = { uk: '📱 Табло наживо', ru: '📱 Табло вживую' };
 
 const isDueBy = ({
     stored,
@@ -65,7 +67,12 @@ const fingerprintOf = (deliveries: readonly Delivery[], clearsResult: boolean): 
         .update(
             JSON.stringify([
                 clearsResult,
-                deliveries.map(entry => [String(entry.chatId), entry.topicId, entry.isDue ? entry.html : [entry.stored, entry.token]])
+                deliveries.map(entry => [
+                    String(entry.chatId),
+                    entry.topicId,
+                    entry.isDue ? entry.html : [entry.stored, entry.token],
+                    ...(entry.isDue && isDefined(entry.link) ? [entry.link] : [])
+                ])
             ])
         )
         .digest('base64url')
@@ -80,11 +87,12 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
         const teamDraftService = yield* TeamDraftService;
         const teamInputService = yield* TeamInputService;
 
-        const audienceForTeams = Effect.fn('LineupPlanService.audienceForTeams')(function* (
-            communityId: CommunityIdType,
-            sessionId: SessionIdType,
-            { fallback, privateChatId }: Pick<PlanInputInterface, 'fallback' | 'privateChatId'>
-        ) {
+        const audienceForTeams = Effect.fn('LineupPlanService.audienceForTeams')(function* ({
+            communityId,
+            sessionId,
+            fallback,
+            privateChatId
+        }: PlanInputInterface) {
             // The chats of the imported polls decide: the groups the bot has, else the admin, never the main group
             const imported = yield* db
                 .select({ chatId: importedPoll.chatId })
@@ -130,7 +138,7 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                 previous,
                 locale: input.locale
             });
-            const audience = yield* audienceForTeams(input.communityId, input.sessionId, input);
+            const audience = yield* audienceForTeams(input);
             const stored = yield* db.select().from(lineupDelivery).where(eq(lineupDelivery.sessionId, input.sessionId));
             const results = yield* db
                 .select({ at: ratingEvent.at })
@@ -138,6 +146,7 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                 .where(eq(ratingEvent.sessionId, input.sessionId))
                 .limit(1);
             const clean = post(false);
+            const url = yield* boardLinkOf(input.sessionId);
             const isUpdate = stored.some(entry => entry.status === LineupDeliveryStatusEnum.SENT);
             // The admin gets the line-up to forward when the poll went to them or no group of the bot can get it
             const isToAdmin = audience.isPrivate || isEmptyArray(audience.groups);
@@ -164,6 +173,7 @@ export class LineupPlanService extends Context.Service<LineupPlanService>()('@ro
                     chatId: target.chatId,
                     topicId: target.topicId,
                     title: target.title,
+                    ...(!isPrivate && isDefined(url) ? { link: { text: boardLabels[input.locale], url } } : {}),
                     html: isPrivate && isUpdate && isDue ? post(true) : clean,
                     text: clean,
                     messageId: isPrivate || !isSameTopic || input.asNewMessage === true ? null : (found?.messageId ?? null),

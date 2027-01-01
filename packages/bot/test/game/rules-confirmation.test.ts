@@ -165,6 +165,32 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('rules conf
         })
     );
 
+    it.effect('rejects a pitch change confirmed after kickoff even when the question opened before it', () =>
+        recordTelegram(function* ({ recorder }) {
+            const sessions = yield* SessionService;
+            const db = yield* DbService;
+            const { admin, sessionId, communityId, vote } = yield* listGame(recorder, 7839, 22);
+            yield* db.update(session).set({ customCapacity: false, capacityMin: 10 }).where(eq(session.id, sessionId));
+            for (let index = 1; index <= 10; index += 1) {
+                yield* vote(index, `P${index}`);
+            }
+            const game = yield* sessions.require(communityId, sessionId);
+            const kickoff = game.startsAt.getTime();
+            yield* testClock.setNow(kickoff - 60_000);
+            yield* admin.tap('2 поля');
+            expect(admin.screen().text).toContain('Бракуватиме 10.');
+
+            yield* testClock.setNow(kickoff + 60_000);
+            yield* admin.tap('Так, 2 поля');
+            expect(recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text).toBe('Екран застарів');
+            expect(yield* sessions.require(communityId, sessionId)).toMatchObject({
+                fieldsPlanned: game.fieldsPlanned,
+                capacityMin: 10,
+                capacityMax: 22
+            });
+        })
+    );
+
     it.effect('keeps a second admin’s manual limit before a pitch tap and during confirmation', () =>
         recordTelegram(function* ({ recorder }) {
             const sessions = yield* SessionService;

@@ -1,4 +1,4 @@
-import { isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { standingsOf, newestFirst, recordOf } from '@rondo/board';
 
 import styles from '../../@generic/style/board.module.css';
@@ -30,6 +30,8 @@ export const RecordTable = ({ board, pending, words }: RecordTableProps) => {
         ended
     );
 
+    const showGoals = rows[0]?.hasAllScores === true;
+
     return (
         <section className={styles.record}>
             <table>
@@ -37,7 +39,7 @@ export const RecordTable = ({ board, pending, words }: RecordTableProps) => {
                     <tr>
                         <th scope="col">{words('table')}</th>
                         <th scope="col">{words('played')}</th>
-                        <th scope="col">{words('balance')}</th>
+                        {showGoals ? <th scope="col">{words('balance')}</th> : null}
                         <th scope="col">{words('points')}</th>
                     </tr>
                 </thead>
@@ -48,9 +50,7 @@ export const RecordTable = ({ board, pending, words }: RecordTableProps) => {
                                 <TeamDisc board={board} team={team} /> {teamOf(board, team).name}
                             </th>
                             <td>{played}</td>
-                            <td>
-                                {scored}:{missed}
-                            </td>
+                            {showGoals ? <td>{played > 0 ? `${scored}:${missed}` : '–'}</td> : null}
                             <td>
                                 <b>{points}</b>
                             </td>
@@ -60,9 +60,17 @@ export const RecordTable = ({ board, pending, words }: RecordTableProps) => {
             </table>
             <h2>{words('matches')}</h2>
             <ol>
-                {newestFirst(ended).map(({ id, teams, score }) => (
+                {newestFirst(ended).map(({ id, teams, score, winner }) => (
                     <li key={id}>
-                        <MatchMark board={board} teams={teams} score={score} />
+                        {isDefined(score) ? (
+                            <MatchMark board={board} teams={teams} score={score} />
+                        ) : (
+                            <span>
+                                <TeamDisc board={board} team={winner === teams[1] ? teams[1] : teams[0]} isAlone />{' '}
+                                {words(winner === 0 ? 'draw' : 'won')}{' '}
+                                <TeamDisc board={board} team={winner === teams[1] ? teams[0] : teams[1]} isAlone />
+                            </span>
+                        )}
                     </li>
                 ))}
             </ol>

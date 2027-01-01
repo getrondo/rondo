@@ -10,7 +10,10 @@ import type { FieldActionType } from '../type/field-action.type.ts';
 export const addGoal =
     (field: FieldType, side: 0 | 1, goalId: EntryIdType): FieldActionType =>
     (phone, board, tap) => {
-        const { match, teams } = fieldView(phone, board, field);
+        const { waiting, match, teams } = fieldView(phone, board, field);
+        if (waiting) {
+            return phone;
+        }
         const body: typeof EntryBodySchema.Type = {
             kind: 'goal',
             matchId: match?.id ?? MatchIdSchema.make(tap.newId()),

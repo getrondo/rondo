@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { SessionIdSchema } from '@rondo/contracts';
+import { toShortId } from '@rondo/core';
 import { DbService, adminState, roleGrant } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
@@ -7,7 +8,6 @@ import * as Effect from 'effect/Effect';
 import * as Logger from 'effect/Logger';
 
 import { fromShortId } from '../../src/@generic/util/from-short-id.util.ts';
-import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
 import { TeamEntryService } from '../../src/team/service/team-entry.service.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';

@@ -287,7 +287,9 @@ it.effect('posts to the contract endpoint and remembers a delivered batch when s
         });
         storage.full = true;
         yield* Effect.promise(store.sync);
-        expect(bodies).toStrictEqual([JSON.stringify({ initData: '', gameId: 'open', mark: null, entries: [tap] })]);
+        expect(bodies).toStrictEqual([
+            JSON.stringify({ initData: '', gameId: 'open', mark: null, supportsOutcomes: true, entries: [tap] })
+        ]);
         expect(requests).toStrictEqual([`${BoardEndpoint.method} ${BoardEndpoint.path}`]);
         expect(store.read()).toMatchObject({ isKept: false, phone: { pending: [] } });
         storage.full = false;
@@ -381,7 +383,7 @@ it.effect.each([200, 409])('retries the same taps quietly after a broken %i resp
         yield* Effect.promise(store.sync);
         expect(store.read()).toMatchObject({ problem: null, isOffline: true, phone: unsent });
         expect(values.get(own)).toBe(JSON.stringify(unsent));
-        const batch = JSON.stringify({ initData: '', gameId: 'open', mark: null, entries: [tap] });
+        const batch = JSON.stringify({ initData: '', gameId: 'open', mark: null, supportsOutcomes: true, entries: [tap] });
         expect(bodies).toStrictEqual([batch]);
         yield* Effect.promise(store.sync);
         expect(bodies).toStrictEqual([batch, batch]);

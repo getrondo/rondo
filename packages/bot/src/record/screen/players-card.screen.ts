@@ -1,10 +1,9 @@
 import { isDefined, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { type GameViewInterface, chunks } from '@rondo/core';
+import { toShortId, type GameViewInterface, chunks } from '@rondo/core';
 
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { recordCallback } from '../../@generic/util/record-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { badgeOf } from '../util/badge-of.util.ts';
 import { cardButton } from '../util/card-button.util.ts';
 import { recordText } from '../util/record-text.util.ts';
@@ -40,7 +39,7 @@ export const playersCard = (view: GameViewInterface, { locale, personId }: CardU
                 2
             ),
             ...(isNotEmptyArray(turns) ? [turns] : []),
-            [cardButton(view, locale, ['back', 'g']), cardButton(view, locale, ['ready', 'x'])]
+            [cardButton(view, locale, ['back', 'g']), cardButton(view, locale, ['close', 'x'])]
         ]
     };
 };

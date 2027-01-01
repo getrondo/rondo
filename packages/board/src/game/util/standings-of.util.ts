@@ -1,33 +1,38 @@
+import { isDefined } from '@rnw-community/shared';
+
 import { compareRows } from './compare-rows.util.ts';
+import { winnerOfMatch } from './winner-of-match.util.ts';
 
-import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
 import type { TeamRowInterface } from '../interface/team-row.interface.ts';
+import type { RecordedMatchType } from '../type/recorded-match.type.ts';
 
-const pointsFor = { win: 3, draw: 1, loss: 0 } as const;
+export const standingsOf = (teams: readonly number[], matches: readonly RecordedMatchType[]): readonly TeamRowInterface[] => {
+    const hasAllScores = matches.every(match => isDefined(match.score));
 
-const resultOf = (own: number, other: number): keyof typeof pointsFor => {
-    if (own === other) {
-        return 'draw';
-    }
-
-    return own > other ? 'win' : 'loss';
-};
-
-export const standingsOf = (teams: readonly number[], matches: readonly RecordedMatchInterface[]): readonly TeamRowInterface[] =>
-    teams
+    return teams
         .map(team => {
-            const own = matches.flatMap(({ teams: pair, score }) => {
-                const side = pair.indexOf(team);
+            const own = matches.flatMap(match => {
+                const side = match.teams.indexOf(team);
 
-                return side === -1 ? [] : [{ scored: score[side === 0 ? 0 : 1], missed: score[side === 0 ? 1 : 0] }];
+                if (side === -1) {
+                    return [];
+                }
+                const winner = winnerOfMatch(match);
+                const points = winner === 0 ? 1 : Number(winner === team) * 3;
+                const scored = match.score?.[side] ?? 0;
+                const missed = match.score?.[1 - side] ?? 0;
+
+                return [{ scored, missed, points }];
             });
 
             return {
                 team,
                 played: own.length,
-                points: own.reduce((sum, { scored, missed }) => sum + pointsFor[resultOf(scored, missed)], 0),
+                hasAllScores,
+                points: own.reduce((sum, { points }) => sum + points, 0),
                 scored: own.reduce((sum, { scored }) => sum + scored, 0),
                 missed: own.reduce((sum, { missed }) => sum + missed, 0)
             };
         })
-        .toSorted((left, right) => compareRows(left, right) || left.team - right.team);
+        .toSorted(compareRows);
+};

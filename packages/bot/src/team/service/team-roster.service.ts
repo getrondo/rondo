@@ -8,6 +8,7 @@ import {
     type DraftStateSchema
 } from '@rondo/contracts';
 import {
+    toShortId,
     TelegramAccountService,
     type TeamInputsInterface,
     movePlayers,
@@ -37,7 +38,6 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
 import { fullAsk } from '../screen/full-ask.screen.ts';
 import { joinersScreen } from '../screen/joiners.screen.ts';

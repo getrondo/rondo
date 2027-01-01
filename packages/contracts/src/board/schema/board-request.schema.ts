@@ -14,5 +14,6 @@ export const BoardRequestSchema = Schema.Struct({
     initData: Schema.String.check(Schema.isMaxLength(8192)),
     gameId: Schema.String.check(Schema.isMaxLength(64)),
     mark: Schema.NullOr(Schema.String),
+    supportsOutcomes: Schema.optionalKey(Schema.Boolean),
     entries: Schema.Array(tap).check(Schema.isMaxLength(mostEntriesAtOnce))
 });

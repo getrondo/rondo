@@ -15,8 +15,10 @@ tap must never be lost or counted twice.
 |---|---|
 | Stored form | `play.game_entry` only grows. Every tap is one entry with an id made on the device that recorded it, so sending it again changes nothing. The record is computed from the entries by one pure function (`fold-record.ts`), which the server, the bot and the phone share |
 | Correction | A player changes their own entry at once. A change to an entry of somebody else is an objection until another player agrees. Its author can take it back and any player can decline it. An admin's change counts at once |
-| Winner | Points decide (3 for a win, 1 for a draw). A tap on a team corrects it under the rule above |
-| Where | One post in the group that edits itself, sent after one approval. Private steps are cards only the player sees. The live board is an optional Mini App |
+| Winner | With three or more teams, a best-team vote applies until every team has played, when the table decides. For two teams, a score decides the winner in either entry order. Correcting a score follows the same agreement rule |
+| Matches | A score and a winner-only outcome are alternative claims about the same match. Both award 3 points for a win and 1 for a draw. Goal difference and goals scored break ties only when every match has a score. Otherwise equal points keep the original team order. Phones opt in to outcomes so older readers can still load the game |
+| Private cards | A result button identifies the position on its field. The server checks it again under the community lock before appending. A stale tap refreshes the card |
+| Where | One post in the group that edits itself, sent after one approval. Private steps are cards only the player sees. When the Mini App is configured, the group’s teams post opens the live board. Match cards also link to it during the game |
 | Network | The board writes to the phone first and shows the result at once. Waiting taps leave in one request when there is a network. The server answers with the entries the phone does not have |
 | Clock and limits | The board signals the time and the goal limit and never ends a match itself |
 | Rules | `play.game_rules` per game: minutes, goal limit, draw and win rules. Defaults prefer the same venue and a start within an hour, then the venue, then the community. Two teams play the full booking without a goal limit unless configured separately. The session owns the booking and planned pitches |
@@ -47,5 +49,5 @@ look for players. Deleting a game first marks its list as cancelled.
 - `happened_at` keeps the time on the phone. Nothing reads it yet, but an evening delivered later cannot recover it.
 - An entry is never edited, except that a merge of two people puts the remaining one into its body; a wrong one is answered with another entry. Old entries keep their meaning, so a change of
   the kinds or of the fold has to read every earlier form.
-- `play.match` stays without a writer. Ratings read only the result an admin recorded (`team.rank`), which also wins
-  over the record on the post; taps of players never change a rating.
+- `play.match` stays without a writer. Ratings read only the result an admin recorded (`team.rank`). Taps of players never change a rating.
+  The group post shows the recorded score when present and never places a conflicting winner beside it.

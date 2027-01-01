@@ -1,8 +1,8 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { SessionIdSchema } from '@rondo/contracts';
+import { toShortId } from '@rondo/core';
 
 import { fromShortId } from './from-short-id.util.ts';
-import { toShortId } from './to-short-id.util.ts';
 
 import type { TeamsBaseInterface } from '../interface/teams-base.interface.ts';
 import type { TeamsTapInterface } from '../interface/teams-tap.interface.ts';

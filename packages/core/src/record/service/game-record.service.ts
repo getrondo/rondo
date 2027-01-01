@@ -71,6 +71,9 @@ const isAboutGame = (view: GameViewInterface, body: typeof EntryBodySchema.Type)
         case 'credit': {
             return isPlayer(body.scorerId) && isPlayer(body.assistId) && (!isDefined(body.assistId) || body.assistId !== body.scorerId);
         }
+        case 'outcome': {
+            return (body.winner === 0 || body.teams.includes(body.winner)) && body.teams[0] !== body.teams[1] && body.teams.every(isTeam);
+        }
         case 'goal':
         case 'score': {
             return body.teams[0] !== body.teams[1] && body.teams.every(team => isTeam(team));
@@ -155,13 +158,14 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
 
             const admins = yield* accessService.adminPersonIds(game.communityId);
             const teams = stored.map(({ ordinal }) => ordinal);
-            const record = foldRecord(entries, teams);
+            const rules = yield* rulesOf(game, teams.length);
+            const record = foldRecord(entries, teams, rules.fieldCount);
             const view: GameViewInterface = {
                 game,
                 teams: stored.map(({ ordinal, badge }) => ({ ordinal, badge })),
                 players: yield* playersOf(sessionId),
                 admins,
-                rules: yield* rulesOf(game, teams.length),
+                rules,
                 entries,
                 record,
                 standings: standingsOf(teams, record.matches),
@@ -199,6 +203,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
             readonly sessionId: SessionIdType;
             readonly personId: PersonIdType | null;
             readonly entries: readonly NewEntry[];
+            readonly isCurrent?: (view: GameViewInterface) => boolean;
             readonly now: Date;
         }) {
             const found = yield* sessionService.get(input.sessionId);
@@ -213,6 +218,10 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
                     const view = yield* load(input.sessionId);
                     const personId = yield* requireRecorder(view, input.personId);
                     yield* requireOpen(view, input.now);
+                    // Recheck the position under the same lock as the insert. Two cards can show the same match
+                    if (isDefined(input.isCurrent) && !input.isCurrent(view)) {
+                        return view;
+                    }
                     const known = new Set(view.entries.map(({ id }) => id));
                     const accepted = input.entries.filter(({ id, body }) => !known.has(id) && isAboutGame(view, body));
 

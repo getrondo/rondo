@@ -1,6 +1,7 @@
 import { isNotEmptyArray, isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { CancelReasonEnum } from '@rondo/contracts';
 import {
+    toShortId,
     type SessionViewInterface,
     timeChoices,
     dayChoices,
@@ -20,7 +21,6 @@ import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { gameCallback } from '../../@generic/util/game-callback.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { navRow } from '../util/nav-row.util.ts';
 import { venuePage } from '../util/venue-page.util.ts';
 

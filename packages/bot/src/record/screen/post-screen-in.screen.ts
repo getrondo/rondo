@@ -1,10 +1,9 @@
-import { type SessionViewInterface, type PostStateType, formatSessionLabel } from '@rondo/core';
+import { toShortId, type SessionViewInterface, type PostStateType, formatSessionLabel } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { backRow } from '../util/back-row.util.ts';
 import { placeOf } from '../util/place-of.util.ts';
 import { recordText } from '../util/record-text.util.ts';

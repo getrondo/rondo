@@ -13,7 +13,7 @@ const decodeRefusal = Schema.decodeUnknownEffect(Schema.fromJsonString(BoardRefu
 const failed = () => RefusedError.make({ code: 'failed' });
 
 export const postBoard = Effect.fn('Web.postBoard')(function* (request: typeof BoardRequestSchema.Type) {
-    const body = yield* encodeRequest(request).pipe(Effect.mapError(failed));
+    const body = yield* encodeRequest({ ...request, supportsOutcomes: true }).pipe(Effect.mapError(failed));
     const response = yield* HttpClient.post(`${window.location.origin}/api/game`, { body });
 
     // A broken stream is still a network failure. Only a complete reply can fail validation.

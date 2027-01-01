@@ -1,6 +1,6 @@
-import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
+import type { RecordCardInterface } from './record-card.interface.ts';
 
 export interface AnswerInterface {
-    readonly screen?: ScreenInterface | 'close';
+    readonly screen?: RecordCardInterface | 'close';
     readonly toast?: string;
 }

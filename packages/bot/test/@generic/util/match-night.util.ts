@@ -12,7 +12,8 @@ const colours = [
     { name: 'blue', emoji: '🔵' },
     { name: 'green', emoji: '🟢' },
     { name: 'yellow', emoji: '🟡' },
-    { name: 'white', emoji: '⚪' }
+    { name: 'white', emoji: '⚪' },
+    { name: 'orange', emoji: '🟠' }
 ];
 
 // A game that has started with its teams posted: four players each, the first of every team in goal

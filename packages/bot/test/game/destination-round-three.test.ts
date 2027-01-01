@@ -1,9 +1,9 @@
 import { layer, expect } from '@effect/vitest';
+import { toShortId } from '@rondo/core';
 import { DbService, telegramChat } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 
-import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
 import { recorded } from '../@generic/constant/recorded.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';

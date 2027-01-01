@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { layer, expect, it } from '@effect/vitest';
 import { SessionIdSchema, GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
+import { boardLinkOf } from '@rondo/core';
 import { CoreTestLayer } from '@rondo/core/testing';
 import { verifyInitData } from '@rondo/telegram';
 import * as ConfigProvider from 'effect/ConfigProvider';
@@ -26,7 +27,7 @@ const now = new Date(1000);
 layer(BoardService.layer.pipe(Layer.provide(CoreTestLayer), Layer.merge(launch)), { timeout: 60_000 })('board links', suite => {
     suite.effect('keeps the query parameter and opaque short id of both launch links', () =>
         Effect.gen(function* () {
-            const { boardPageOf, boardLinkOf } = yield* BoardService;
+            const { boardPageOf } = yield* BoardService;
 
             const id = testId.session('00000000-0000-4000-8000-000000000001');
             const page = yield* boardPageOf(id);

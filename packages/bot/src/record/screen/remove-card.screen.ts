@@ -1,8 +1,7 @@
 import { newestFirst } from '@rondo/board';
-import { type GameViewInterface, chunks } from '@rondo/core';
+import { toShortId, type GameViewInterface, chunks } from '@rondo/core';
 
 import { recordCallback } from '../../@generic/util/record-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { cardButton } from '../util/card-button.util.ts';
 import { recordText } from '../util/record-text.util.ts';
 import { scoreLabel } from '../util/score-label.util.ts';
@@ -20,7 +19,7 @@ export const removeCard = (view: GameViewInterface, { locale }: CardUserInterfac
             newestFirst(view.record.matches.map((match, index) => ({ match, number: index + 1 })))
                 .slice(0, matchesRemovable)
                 .map(({ match, number }) => ({
-                    text: `${number}. ${scoreLabel(view, match)}`,
+                    text: `${number}. ${scoreLabel(locale, view, match)}`,
                     callback_data: recordCallback.build(view.game.id, 'e', toShortId(match.id))
                 })),
             2

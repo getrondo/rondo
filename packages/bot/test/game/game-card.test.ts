@@ -1,14 +1,13 @@
 import { layer, expect } from '@effect/vitest';
 import { type SessionIdType, type CommunityIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
-import { VenueService, TeamPreferenceService, TelegramAccountService } from '@rondo/core';
+import { toShortId, VenueService, TeamPreferenceService, TelegramAccountService } from '@rondo/core';
 import { DbService, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
 import { PrivateChatService } from '../../src/@generic/service/private-chat.service.ts';
-import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
 import { handleGameTap } from '../../src/game/handler/handle-game-tap.handler.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
