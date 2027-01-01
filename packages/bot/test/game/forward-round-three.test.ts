@@ -21,7 +21,6 @@ const record = recordingTest(() => {
             yield* admin.tap('✅ Надіслати');
             yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('📣 Надіслати ще в «Second»');
             recorder.failures.set('forwardMessage', new Error('socket hang up'));
             yield* admin.tap('✅ Надіслати в «Second»');
@@ -39,7 +38,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('forwards a
             recorder.failures.delete('forwardMessage');
             const unknown = admin.screen();
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             const card = admin.screen();
             const afterUnknown = recorded.forwardsTo(recorder, -24_002).length;
             yield* admin.tap('✅ Немає, надіслати в «Second»');
@@ -99,7 +97,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('forwards a
                 }
             });
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             const card = admin.screen();
 
             expect(card.text).not.toContain('Не знаю');
@@ -113,7 +110,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('forwards a
             recorder.failures.delete('forwardMessage');
             yield* linkGroup(admin.communityId, { chatId: -24_032, title: 'Second', topicId: 5, purpose: ChatPurposeEnum.OTHER });
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('✅ Немає, надіслати в «Second»');
             const fresh = admin.screen();
             const afterMove = recorded.forwardsTo(recorder, -24_032).length;

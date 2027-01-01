@@ -1,6 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import {
     PersonIdSchema,
+    RecordSourceEnum,
     SessionStatusEnum,
     SignupRoleEnum,
     SignupStatusEnum,
@@ -8,8 +9,18 @@ import {
     type CommunityIdType,
     type PersonIdType
 } from '@rondo/contracts';
-import { DbService, person, session, signup, signupEvent, GamePostKindEnum } from '@rondo/db';
-import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import {
+    DbService,
+    requireStored,
+    attendance,
+    AttendanceOutcomeEnum,
+    person,
+    session,
+    signup,
+    signupEvent,
+    GamePostKindEnum
+} from '@rondo/db';
+import { and, asc, count, eq, ne, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -21,8 +32,11 @@ import { SquadService } from '../../lineup/service/squad.service.ts';
 import { primaryAccount } from '../../person/util/primary-account.util.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { isClosed } from '../../session/util/is-closed.util.ts';
+import { signupVersion } from '../constant/signup-version.constant.ts';
+import { queueOf } from '../util/queue-of.util.ts';
 
 import type { PromotedPlayerInterface } from '../interface/promoted-player.interface.ts';
+import type { RosterChangeInterface } from '../interface/roster-change.interface.ts';
 
 const CandidatesSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ person_id: PersonIdSchema, display_name: Schema.String })) });
 
@@ -123,14 +137,68 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             return Option.fromNullishOr(row).pipe(Option.filter(({ status }) => !isClosed(status)));
         });
 
+        const setStatus = Effect.fn('SeatService.setStatus')(function* (
+            change: Pick<RosterChangeInterface, 'sessionId' | 'actorPersonId'> & { readonly role?: SignupRoleEnum },
+            personId: PersonIdType,
+            status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED
+        ) {
+            const [previous] = yield* db
+                .select({ role: signup.role, status: signup.status, version: signupVersion })
+                .from(signup)
+                .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, personId)));
+
+            // Keep the queue order on repeated yes votes. Another no still supersedes a manual change.
+            const squad = !isDefined(previous) && status === SignupStatusEnum.OUT ? yield* squadService.unsigned(change.sessionId) : [];
+            const role = change.role ?? previous?.role ?? squad.find(member => member.personId === personId)?.role ?? SignupRoleEnum.FIELD;
+            if (previous?.status === SignupStatusEnum.WAITLISTED && status === SignupStatusEnum.WAITLISTED && previous.role === role) {
+                return previous.version;
+            }
+
+            const [stored] = yield* db
+                .insert(signup)
+                .values({ sessionId: change.sessionId, personId, status, role })
+                .onConflictDoUpdate({ target: [signup.sessionId, signup.personId], set: { status, role } })
+                .returning({ id: signup.id, version: signupVersion });
+            const { id: signupId, version } = yield* requireStored(stored);
+
+            if (previous?.status !== status) {
+                yield* db.insert(signupEvent).values({
+                    signupId,
+                    fromStatus: previous?.status ?? null,
+                    toStatus: status,
+                    actorPersonId: change.actorPersonId
+                });
+            }
+            return version;
+        });
+
+        const clearNoShows = Effect.fn('SeatService.clearNoShows')(function* (
+            sessionId: SessionIdType,
+            personIds: readonly PersonIdType[]
+        ) {
+            yield* db
+                .delete(attendance)
+                .where(
+                    and(
+                        eq(attendance.sessionId, sessionId),
+                        inArray(attendance.personId, [...personIds]),
+                        eq(attendance.outcome, AttendanceOutcomeEnum.NO_SHOW),
+                        eq(attendance.source, RecordSourceEnum.MANUAL)
+                    )
+                );
+        });
+
         const roster = Effect.fn('SeatService.roster')(function* (sessionId: SessionIdType) {
             const host = alias(person, 'host');
+            const account = primaryAccount(db, sessionId);
 
             return yield* db
                 .select({
                     personId: signup.personId,
                     hostName: host.displayName,
+                    tgUserId: account.tgUserId,
                     updatedAt: signup.updatedAt,
+                    version: signupVersion,
                     displayName: person.displayName,
                     role: signup.role,
                     status: signup.status,
@@ -139,9 +207,21 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
                 })
                 .from(signup)
                 .innerJoin(person, eq(person.id, signup.personId))
+                .leftJoin(account, eq(account.personId, signup.personId))
                 .leftJoin(host, eq(host.id, signup.guestOfPersonId))
                 .where(eq(signup.sessionId, sessionId))
                 .orderBy(asc(signup.createdAt), asc(signup.id));
+        });
+
+        const players = Effect.fn('SeatService.players')(function* (sessionId: SessionIdType, absent?: ReadonlySet<PersonIdType>) {
+            const rows = yield* roster(sessionId);
+            const squad = yield* squadService.unsigned(sessionId, rows);
+            const seated = [...rows.filter(entry => entry.status === SignupStatusEnum.IN), ...squad].filter(
+                entry => !absent?.has(entry.personId)
+            );
+            const signed = seated.filter(entry => entry.role === SignupRoleEnum.FIELD);
+            const keepers = seated.filter(entry => entry.role === SignupRoleEnum.GK);
+            return { rows, signed, keepers, waiting: queueOf(rows) };
         });
 
         const joinCandidates = Effect.fn('SeatService.joinCandidates')(function* (
@@ -172,7 +252,7 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             return rows.map(row => ({ personId: row.person_id, displayName: row.display_name }));
         });
 
-        return { taken, promotions, fill, lockSession, roster, joinCandidates };
+        return { players, setStatus, clearNoShows, taken, promotions, fill, lockSession, roster, joinCandidates };
     })
 }) {
     static readonly layer = Layer.effect(SeatService, SeatService.make);

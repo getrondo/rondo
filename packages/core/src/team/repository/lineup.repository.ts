@@ -153,10 +153,7 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
             const [own] = yield* db.select({ sessionId: teamDraft.sessionId }).from(teamDraft).where(ownPublish(sessionId, token));
             return isDefined(own);
         });
-        const markPublished = Effect.fn('LineupRepository.markPublished')(function* (sessionId: SessionIdType, now: Date) {
-            yield* db.update(teamDraft).set({ publishedAt: now }).where(eq(teamDraft.sessionId, sessionId));
-        });
-        return { ownsPublish, markPublished, interrupt, storeSquad, claimDelivery, releasePublish };
+        return { ownsPublish, interrupt, storeSquad, claimDelivery, releasePublish };
     })
 }) {
     static readonly layer = Layer.effect(LineupRepository, LineupRepository.make);

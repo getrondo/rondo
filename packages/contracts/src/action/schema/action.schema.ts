@@ -56,6 +56,8 @@ export const ActionSchema = Schema.TaggedUnion({
     },
 
     update_session: {
+        reminder: Schema.optional(Schema.Boolean),
+        newVenueName: Schema.optional(Schema.String),
         promotion: Schema.optional(
             Schema.Struct({
                 players: Schema.Array(Schema.Struct({ personId: PersonIdSchema, displayName: Schema.String })),

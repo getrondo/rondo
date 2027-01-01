@@ -16,7 +16,6 @@ import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizz
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Predicate from 'effect/Predicate';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { causeCodes } from '../../@generic/util/cause-codes.util.ts';
@@ -28,6 +27,7 @@ import { GameRulesService } from '../../session/service/game-rules.service.ts';
 import { changedCapacity } from '../../session/util/changed-capacity.util.ts';
 import { gameTimes } from '../../session/util/game-times.util.ts';
 import { SeatService } from '../../signup/service/seat.service.ts';
+import { VenueService } from '../../venue/service/venue.service.ts';
 
 import type { SessionPatchInterface } from '../../session/interface/session-patch.interface.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
@@ -60,6 +60,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
         const squadService = yield* SquadService;
         const publishClaimService = yield* PublishClaimService;
         const seatService = yield* SeatService;
+        const venues = yield* VenueService;
         const db = yield* DbService;
         const gamePostService = yield* GamePostService;
         const auditService = yield* AuditService;
@@ -92,7 +93,10 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                         .for('update');
                     const lockedGame = { ...before, ...current };
                     yield* requireChangeable(lockedGame, patch);
-                    const changed = isDefined(patch.capacityMin) || Predicate.isNotUndefined(patch.capacityMax);
+                    const venueId = isDefined(patch.newVenueName)
+                        ? yield* venues.placeOfName(before.communityId, patch.newVenueName, actorPersonId)
+                        : patch.venueId;
+                    const changed = isDefined(patch.capacityMin) || 'capacityMax' in patch;
                     const capacity = changedCapacity(lockedGame, patch);
                     if (isDefined(patch.seen?.occupied) && patch.seen.occupied !== (yield* seatService.taken(before.id))) {
                         return yield* ActionFailedError.make({ failure: { code: 'preview_changed' } });
@@ -101,12 +105,12 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
                         .update(session)
                         .set({
                             ...gameTimes.change(lockedGame, patch, timezone),
-                            ...(Predicate.isNotUndefined(patch.venueId) ? { venueId: patch.venueId } : {}),
+                            venueId,
                             ...(changed ? capacity : {}),
                             ...(changed && (patch.customCapacity === true || !isDefined(patch.fieldsPlanned))
                                 ? { customCapacity: true }
                                 : {}),
-                            ...(Predicate.isNotUndefined(patch.fieldsPlanned) ? { fieldsPlanned: patch.fieldsPlanned } : {})
+                            fieldsPlanned: patch.fieldsPlanned
                         })
                         .where(eq(session.id, before.id));
                     const shortened = isDefined(patch.duration)

@@ -191,6 +191,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
                 .join({ communityId, sessionId: other, actorPersonId: null }, [guestId])
                 .pipe(Effect.flip);
             const again = yield* signupService.join(change, [guestId, host]);
+            yield* signupService.remove(change, { personId: guestId, withGuests: false, isNoShow: true });
+            expect(yield* signupService.join(change, [guestId])).toEqual({ joined: [guestId], waiting: [] });
             const attended = yield* attendedAfterFinishing(sessionId);
 
             expect(found).toEqual([]);

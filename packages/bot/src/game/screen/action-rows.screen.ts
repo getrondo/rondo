@@ -69,13 +69,6 @@ export const actionRows = (
         }
     ]);
     return [
-        ...postRows,
-        ...resend,
-        ...unknownRows,
-        ...openRows,
-        [button('time', 't'), button('day', 'dd')],
-        [button('place', 'v'), button('size', 'z')],
-        ...state.recording,
         ...(state.signed >= 2 || state.hasTeams
             ? [
                   [
@@ -88,7 +81,14 @@ export const actionRows = (
                   ]
               ]
             : []),
-        [button('cancelGame', 'x')],
-        ...(state.canDelete ? [[button('deleteGame', 'd')]] : [])
+        ...postRows,
+        ...resend,
+        ...unknownRows,
+        ...openRows,
+        [button('time', 't'), button('day', 'dd')],
+        [button('place', 'v'), button('size', 'z')],
+        ...state.recording,
+        ...(state.canDelete ? [[button('deleteGame', 'd')]] : []),
+        [button('cancelGame', 'x')]
     ];
 };

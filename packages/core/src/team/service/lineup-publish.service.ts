@@ -70,6 +70,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
         const startPublish = Effect.fn('LineupPublishService.startPublish')(function* (
             input: PlanInputInterface & { readonly version: number; readonly fingerprint: string }
         ) {
+            yield* teamDraftService.lockedVersion(input.sessionId);
             const plan = yield* lineupPlanService.plan(input);
             const now = yield* DateTime.nowAsDate;
 
@@ -131,7 +132,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
             }
 
             yield* lineupRepository.storeSquad(input.communityId, input.sessionId, plan.teams);
-            yield* lineupRepository.markPublished(input.sessionId, now);
+            yield* teamDraftService.protectRoster(input.sessionId, now);
             yield* auditService.record({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
@@ -166,6 +167,9 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
                             lineupRepository.interrupt(input.sessionId, claims.slice(delivered.length)).pipe(Effect.orDie)
                         )
                     );
+                if (outcome.status === LineupDeliveryStatusEnum.UNCERTAIN && outcome.chatId < 0n) {
+                    yield* db.withCommunityLock({ id: input.communityId }, teamDraftService.protectRoster(input.sessionId));
+                }
                 delivered.push(outcome);
             }
 

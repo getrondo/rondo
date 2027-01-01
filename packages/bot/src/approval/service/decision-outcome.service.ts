@@ -22,6 +22,11 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ApprovalRequestType } from '../type/approval-request.type.ts';
 import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
 
+const waitingFor = (locale: LocaleEnum, actionId: ActionIdType, name: string) => ({
+    text: menuText(locale, 'asked', { name: escapeHtml(name) }),
+    rows: [[{ text: menuText(locale, 'withdraw'), callback_data: actionCallback.build(actionId, 'n') }]]
+});
+
 const proposalTextLifetimeMs = 30 * 24 * 60 * 60_000;
 const hasSession = Schema.is(Schema.Struct({ sessionId: SessionIdSchema }));
 
@@ -31,7 +36,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
         const decisionService = yield* DecisionService;
         const proposalService = yield* ProposalService;
         const db = yield* DbService;
-        const { offerClosure, actionContextFor, sendRequest } = yield* ApprovalService;
+        const { openOffer, offerClosure, actionContextFor, sendRequest } = yield* ApprovalService;
         const { tellNoApprover, tellRequester } = yield* AdminNoticeService;
 
         const tellTaken = Effect.gen(function* () {
@@ -158,9 +163,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                     return { text: menuText(locale, delivery === 'sent' ? 'requestRefreshed' : 'uncertainPlain'), rows: [] };
                 }
 
-                const withdraw = { text: menuText(locale, 'withdraw'), callback_data: actionCallback.build(request.actionId, 'n') };
-
-                return { text: menuText(locale, 'asked', { name: escapeHtml(request.approver.name) }), rows: [[withdraw]] };
+                return waitingFor(locale, request.actionId, request.approver.name);
             }
 
             const failure = yield* decisionService.closeUnheard(request.actionId, delivery);
@@ -174,16 +177,24 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
         const runConfirmed = Effect.fn('DecisionOutcomeService.runConfirmed')(function* (
             user: MenuUserInterface,
             action: typeof ActionSchema.Type,
-            context: { readonly summary: string | null; readonly target: FailureTargetInterface }
+            context: { readonly summary: string | null; readonly target: FailureTargetInterface; readonly approver?: string }
         ) {
             const summary = context.summary ?? (yield* actionSummaryService.describe(action, user.locale, user.communityId));
-            const actionId = yield* proposalService.propose({
-                communityId: user.communityId,
-                tgUserId: user.tgUserId,
-                action,
-                summary,
-                now: user.now
-            });
+            const { communityId, tgUserId, now } = user;
+            const create = proposalService
+                .propose({ communityId, tgUserId, action, summary, now })
+                .pipe(Effect.map(actionId => ({ actionId, reused: false })));
+            const { actionId, reused } = yield* action._tag === 'publish_teams'
+                ? db.withCommunityLock(
+                      { id: communityId },
+                      openOffer(action, action.sessionId, tgUserId).pipe(
+                          Effect.flatMap(id => (isDefined(id) ? Effect.succeed({ actionId: id, reused: true }) : create))
+                      )
+                  )
+                : create;
+            if (reused) {
+                return { _tag: 'asked', ...waitingFor(user.locale, actionId, context.approver ?? '') } as const;
+            }
             const outcome = yield* decisionService.decide({
                 actionId,
                 tgUserId: user.tgUserId,

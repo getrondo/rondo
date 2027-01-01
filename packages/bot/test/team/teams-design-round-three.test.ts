@@ -23,7 +23,7 @@ const swapFirstTwo = (admin: ReturnType<typeof conversation>, sessionId: Session
         yield* admin.press(buttonData(admin.screen(), '✏️ Змінити склади'));
         yield* admin.press(playerData(admin.screen(), teams[0]?.[1] ?? ''));
         yield* admin.press(playerData(admin.screen(), teams[1]?.[1] ?? ''));
-        yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
+        yield* admin.press(buttonData(admin.screen(), '⬅️ Назад'));
     });
 
 const record = recordingTest(() => {
@@ -40,8 +40,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             const admin = conversation(recorder, adminNumbered(391));
             yield* openEditor(admin);
             yield* admin.press(playerData(admin.screen(), 'Lev'));
-            yield* admin.press(buttonData(admin.screen(), '➕ Гість від Lev'));
-            yield* admin.tap('+2');
+            yield* admin.press(buttonData(admin.screen(), '➕ Lev'));
+            yield* admin.tap('⏳ Додати в чергу');
+            yield* admin.tap('Lev');
+            yield* admin.tap('➕ Lev');
             yield* admin.press(buttonData(admin.screen(), '⏳ Додати в чергу'));
             yield* admin.type('Bohdan +1');
 
@@ -170,15 +172,25 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             yield* teamsGame('design-levels', { groupChatId: -3908, adminId: 398, players: 8 });
             const admin = conversation(recorder, adminNumbered(398));
             yield* openEditor(admin);
-            yield* admin.press(buttonData(admin.screen(), '⚙️ Рівні та кольори'));
+            yield* admin.press(buttonData(admin.screen(), '⚙️ Сила, кольори, команди'));
             const unset = teamLabels(admin.screen()).flat();
-            yield* admin.press(buttonData(admin.screen(), 'Bohdan'));
+            const first = buttonData(admin.screen(), 'Bohdan');
+            yield* admin.press(first);
+            expect(admin.taps()).toBe(6);
             const set = teamLabels(admin.screen()).flat();
+            yield* admin.tap('Andriy');
+            expect(admin.taps()).toBe(7);
+            expect(admin.labels().flat()).toContain('💪 Andriy');
+            yield* admin.press(first);
+            expect(admin.labels().flat()).toContain('💪 Bohdan');
+            yield* admin.tap('💪 Bohdan');
+            yield* admin.tap('🌱 Bohdan');
+            expect(admin.labels().flat()).toContain('🙂 Bohdan');
             yield* admin.press(buttonData(admin.screen(), '⬅️ До складів'));
 
             expect(unset).toContain('Bohdan');
             expect(unset.some(label => label.startsWith('·'))).toBe(false);
-            expect(set).toContain('🙂 Bohdan');
+            expect(set).toContain('💪 Bohdan');
             expect(admin.screen().text).toMatch(/⚖️ (Сили рівні|Сили майже рівні|Одна команда сильніша)\./u);
             expect(admin.screen().text).not.toMatch(/[▰▱]|\d%/u);
         })
@@ -196,7 +208,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             );
             const admin = conversation(recorder, adminNumbered(399));
             yield* openEditor(admin);
-            yield* admin.press(buttonData(admin.screen(), '➕ Хтось прийшов'));
+            yield* admin.press(buttonData(admin.screen(), 'Хтось прийшов'));
 
             expect(teamLabels(admin.screen())).toContainEqual(['Volodymyr Kostenko-Zarichnyi']);
         })
@@ -229,9 +241,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             const admin = conversation(recorder, adminNumbered(401));
             yield* openEditor(admin);
             yield* admin.press(playerData(admin.screen(), 'Bohdan'));
-            yield* admin.press(buttonData(admin.screen(), '🚫 Не грає'));
+            yield* admin.press(buttonData(admin.screen(), '🗑 Зняти з гри'));
 
-            expect(teamLabels(admin.screen())).toEqual([['🚫 Не прийшов на гру'], ['🗑 Відмовився заздалегідь'], ['⬅️ До складів']]);
+            expect(teamLabels(admin.screen())).toEqual([['🗑 Відмовився заздалегідь'], ['⬅️ До складів']]);
         })
     );
 });

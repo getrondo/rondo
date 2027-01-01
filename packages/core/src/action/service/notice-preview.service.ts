@@ -3,16 +3,18 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 
+import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { PollPostService } from '../../post/service/poll-post.service.ts';
 import { NoticeService } from '../../schedule/service/notice.service.ts';
 import { GameRulesService } from '../../session/service/game-rules.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { changedCapacity } from '../../session/util/changed-capacity.util.ts';
+import { isClosed } from '../../session/util/is-closed.util.ts';
 import { PollAudienceService } from '../../signup/service/poll-audience.service.ts';
 import { SeatService } from '../../signup/service/seat.service.ts';
 import { isNoticeAction } from '../type-guard/is-notice-action.type-guard.ts';
+import { isMinimumNotice } from '../util/is-minimum-notice.util.ts';
 
 import { ActionSummaryService } from './action-summary.service.ts';
 
@@ -50,11 +52,15 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
             game: SessionViewInterface,
             action: typeof ActionSchema.cases.update_session.Type
         ) {
-            const display = isDefined(action.venueId) ? yield* actionSummaryService.displayOfVenue(action.venueId, game.communityId) : {};
+            const display =
+                isDefined(action.venueId) || isDefined(action.newVenueName)
+                    ? yield* actionSummaryService.displayOfVenue(action.venueId, game.communityId)
+                    : {};
 
             return {
                 ...game,
                 ...display,
+                ...(isDefined(action.newVenueName) ? { venueName: action.newVenueName } : {}),
                 localDate: action.localDate ?? game.localDate,
                 localTime: action.localTime ?? game.localTime,
                 ...changedCapacity(game, action),
@@ -84,6 +90,12 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
 
             switch (action._tag) {
                 case 'update_session': {
+                    if (isMinimumNotice(action)) {
+                        if (isClosed(game.status)) {
+                            return yield* ActionFailedError.make({ failure: { code: 'game_over' } });
+                        }
+                        return yield* noticeService.sessionHtml({ target: game, locale, minimum: true });
+                    }
                     return yield* noticeService.sessionHtml({ before: game, after: yield* afterChange(game, action), locale });
                 }
                 case 'cancel_session': {
@@ -110,7 +122,7 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
         ) {
             if (
                 action._tag !== 'update_session' ||
-                (!isDefined(action.fieldsPlanned) && !isDefined(action.capacityMin) && Predicate.isUndefined(action.capacityMax))
+                (!isDefined(action.fieldsPlanned) && !isDefined(action.capacityMin) && !('capacityMax' in action))
             ) {
                 return action;
             }
@@ -119,7 +131,7 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
             const { capacityMax, capacityMin } = automatic
                 ? yield* rules.capacityForUpdate(game, action, context.timezone)
                 : changedCapacity(game, action);
-            const asked = Predicate.isUndefined(action.capacityMax) ? game.capacityMax : action.capacityMax;
+            const asked = 'capacityMax' in action ? action.capacityMax : game.capacityMax;
 
             const { waiting, occupied } = yield* seats.promotions(game.id, capacityMax);
             const losesMinimum =

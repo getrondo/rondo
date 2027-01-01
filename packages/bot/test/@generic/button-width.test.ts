@@ -59,9 +59,11 @@ const steps: readonly Step[] = [
     ['op', 'xr'],
     ['op', 'g'],
     ['op', 'z'],
+    ['op', 'zi'],
+    ['op', 'zm'],
     ['op', 'g'],
     ['type', '/games'],
-    ['op', 'gl'],
+    ['op', 'ga'],
     ['type', '/newgame'],
     ['op', 'ok'],
     ['op', 'd'],
@@ -268,6 +270,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('button wid
                 }
             }
 
+            const actions = recorder.calls.flatMap(call => recorded.keyboardOf(call.payload.reply_markup).flat());
+            expect(actions.filter(button => button.callback_data?.startsWith('c:zm:'))).toHaveLength(3);
             expect(recorder.calls.filter(call => isDefined(call.payload.reply_markup)).length).toBeGreaterThan(60);
             expect(overflowing()).toEqual([]);
         })

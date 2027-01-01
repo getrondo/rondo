@@ -49,7 +49,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting a 
                 call => call.method === 'sendMessage' && String(call.payload.text).includes('Voter 9812')
             );
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('✖️ Скасувати гру');
             yield* admin.tap('Погода');
             yield* admin.tap('✅ Скасувати й надіслати мені');
@@ -116,7 +115,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting a 
             yield* admin.tap('✅ Надіслати опитування мені');
             yield* vote(pollIdTo(1104), 9821, [0]);
             yield* admin.type('/games');
-            yield* admin.tap('Пн 30.11 18:30');
             const voted = admin.screen();
 
             expect(card.buttons.flat().map(button => button.text)).toContain('🗑 Видалити гру');

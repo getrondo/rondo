@@ -1,33 +1,19 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import {
-    PersonIdSchema,
-    SessionStatusEnum,
-    SignupStatusEnum,
-    type SessionIdType,
-    type PersonIdType,
-    type DraftStateSchema
-} from '@rondo/contracts';
+import { PersonIdSchema, SessionStatusEnum, type SessionIdType, type PersonIdType, type DraftStateSchema } from '@rondo/contracts';
 import {
     toShortId,
     TelegramAccountService,
     type TeamInputsInterface,
     movePlayers,
     teamIndexOf,
-    swapPlayers,
     TeamInputService,
     syncByAdmin,
     goalkeepersOf,
     SignupService,
     playersOf,
     rebalanced,
-    toggleLock,
-    toggleKeeper,
     undo,
-    shuffled,
-    nextVariant,
-    freshState,
-    badges,
-    setColour,
+    withChange,
     TeamDraftService,
     LineupPasteService,
     SeatService
@@ -41,7 +27,8 @@ import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
 import { fullAsk } from '../screen/full-ask.screen.ts';
 import { joinersScreen } from '../screen/joiners.screen.ts';
-import { hostGuestsInTeam } from '../util/host-guests-in-team.util.ts';
+import { editTeams } from '../util/edit-teams.util.ts';
+import { placeGuests } from '../util/place-guests.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
 
 import { TeamViewService } from './team-view.service.ts';
@@ -55,18 +42,6 @@ interface ChangeContext {
     readonly inputs: TeamInputsInterface;
     readonly actorPersonId: PersonIdType | null;
 }
-
-const swapOrPlace = (state: typeof DraftStateSchema.Type, first: PersonIdType, second: PersonIdType): typeof DraftStateSchema.Type => {
-    if (state.pending.includes(first) && state.pending.includes(second)) {
-        return state;
-    }
-
-    if (state.pending.includes(first)) {
-        return movePlayers(state, [first], teamIndexOf(state, second));
-    }
-
-    return state.pending.includes(second) ? movePlayers(state, [second], teamIndexOf(state, first)) : swapPlayers(state, first, second);
-};
 
 const rosterChange = (context: ChangeContext) => ({
     communityId: context.user.communityId,
@@ -89,17 +64,35 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
             state: typeof DraftStateSchema.Type,
             place: (synced: typeof DraftStateSchema.Type, inputs: TeamInputsInterface) => typeof DraftStateSchema.Type
         ) {
-            return yield* teamInputService.load(context.user.communityId, context.tap.sessionId).pipe(
-                Effect.map(inputs => ({
-                    ...place(
-                        syncByAdmin(
-                            state,
-                            inputs.members.map(member => member.personId),
-                            goalkeepersOf(inputs)
-                        ),
-                        inputs
-                    )
-                }))
+            const inputs = yield* teamInputService.load(context.user.communityId, context.tap.sessionId);
+            const synced = syncByAdmin(
+                state,
+                inputs.members.map(member => member.personId),
+                goalkeepersOf(inputs)
+            );
+            return place(synced, inputs);
+        });
+
+        const undoChange = Effect.fn('TeamRosterService.undoChange')(function* (
+            context: ChangeContext,
+            state: typeof DraftStateSchema.Type
+        ) {
+            const previous = undo(state);
+            const inverse = state.history[0]?.roster;
+            if (inverse?._tag === 'attendance') {
+                yield* signupService.toggleNoShow(rosterChange(context), inverse.personId);
+                return previous;
+            }
+            if (isDefined(inverse)) {
+                yield* signupService.undoRoster(rosterChange(context), { ...inverse, kind: inverse._tag });
+                return yield* afterRoster(context, previous, (synced, inputs) => {
+                    const restored = isNotEmptyArray(synced.pending) ? rebalanced(inputs, synced) : synced;
+                    return { ...restored, history: previous.history };
+                });
+            }
+            return syncByAdmin(
+                previous,
+                context.inputs.members.map(member => member.personId)
             );
         });
 
@@ -112,6 +105,9 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
             const first = players[Number(tap.args[0])];
 
             switch (tap.op) {
+                case 'u': {
+                    return yield* undoChange(context, state);
+                }
                 case 'P': {
                     const host = first ?? null;
                     const added = yield* signupService.addGuests(rosterChange(context), {
@@ -120,16 +116,7 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                         name: null,
                         isOverLimit: tap.args[2] === '1'
                     });
-                    const seated = added.filter(guest => guest.status === SignupStatusEnum.IN).map(guest => guest.personId);
-
-                    return yield* afterRoster(context, state, synced => {
-                        const sizes = synced.teams.map(members => members.length);
-                        const hostTeam = isDefined(host) ? teamIndexOf(synced, host) : -1;
-
-                        return isNotEmptyArray(seated)
-                            ? movePlayers(synced, seated, hostTeam >= 0 ? hostTeam : sizes.indexOf(Math.min(...sizes)))
-                            : synced;
-                    });
+                    return yield* afterRoster(context, state, synced => placeGuests(state, synced, { added, host }));
                 }
                 case 'R':
                 case 'o': {
@@ -139,10 +126,12 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                     if (tap.op === 'o' && context.inputs.game.status === SessionStatusEnum.PLAYED) {
                         yield* signupService.toggleNoShow(rosterChange(context), first);
 
-                        // A new draft records this tap even though only attendance changed
-                        return { ...state };
+                        return withChange(state, { roster: { _tag: 'attendance', personId: first } });
                     }
 
+                    if (tap.op === 'o' && context.user.now < context.inputs.game.startsAt) {
+                        return state;
+                    }
                     const team = teamIndexOf(state, first);
                     const removed = yield* signupService.remove(rosterChange(context), {
                         personId: first,
@@ -151,9 +140,18 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                     });
                     const promoted = removed.promoted.map(entry => entry.personId);
 
-                    return yield* afterRoster(context, state, (synced, inputs) =>
+                    const placed = yield* afterRoster(context, state, (synced, inputs) =>
                         isNotEmptyArray(promoted) && team >= 0 ? movePlayers(synced, promoted, team) : rebalanced(inputs, synced)
                     );
+                    return tap.op === 'o'
+                        ? {
+                              ...placed,
+                              left: state.left,
+                              history: withChange(state, {
+                                  roster: { _tag: 'no_show', personId: first, promoted: promoted[0], version: removed.version }
+                              }).history
+                          }
+                        : placed;
                 }
                 case 'J': {
                     const personId = fromShortId(tap.args[0] ?? '', PersonIdSchema);
@@ -167,65 +165,6 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
             }
         });
 
-        const transformOf = (context: ChangeContext, state: typeof DraftStateSchema.Type) => {
-            const { tap, inputs } = context;
-            const players = playersOf(state);
-            const at = (position: number) => players[Number(tap.args[position])];
-            const first = at(0);
-            const second = at(1);
-            const number = (position: number) => Number(tap.args[position]);
-            const roster = inputs.members.map(member => member.personId);
-
-            switch (tap.op) {
-                case 'w': {
-                    return Effect.succeed(isDefined(first) && isDefined(second) ? swapOrPlace(state, first, second) : state);
-                }
-                case 'm': {
-                    if (!isDefined(first)) {
-                        return Effect.succeed(state);
-                    }
-                    const guests = tap.args[2] === '1' ? hostGuestsInTeam(state, inputs, first) : [];
-
-                    return Effect.succeed(movePlayers(state, [first, ...guests], number(1)));
-                }
-                case 'l': {
-                    return Effect.succeed(isDefined(first) ? toggleLock(state, first) : state);
-                }
-                case 'k': {
-                    return Effect.succeed(isDefined(first) ? toggleKeeper(state, first) : state);
-                }
-                case 'u': {
-                    return Effect.succeed(syncByAdmin(undo(state), roster));
-                }
-                case 'h': {
-                    return Effect.succeed(shuffled(inputs, state));
-                }
-                case 'V': {
-                    const next = syncByAdmin(nextVariant(inputs, state), roster);
-
-                    return Effect.succeed(isNotEmptyArray(next.pending) ? rebalanced(inputs, next) : next);
-                }
-                case 'b':
-                case 'A': {
-                    return Effect.succeed(rebalanced(inputs, state));
-                }
-                case 'f': {
-                    return Effect.succeed(freshState(inputs, state.teams.length, state));
-                }
-                case 'n': {
-                    return Effect.succeed(freshState(inputs, Math.max(2, Math.min(6, number(0))), state));
-                }
-                case 'C': {
-                    const badge = badges[number(1)];
-
-                    return Effect.succeed(isDefined(badge) ? setColour(state, number(0), badge.colour) : state);
-                }
-                default: {
-                    return rosterTransform(context, state);
-                }
-            }
-        };
-
         const applyChange = Effect.fn('TeamRosterService.applyChange')(function* (context: ChangeContext) {
             return yield* teamDraftService.change(
                 {
@@ -234,7 +173,10 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                     key: `${context.user.tgUserId}:${context.tap.op}:${context.tap.args.join(':')}`,
                     actorPersonId: context.actorPersonId
                 },
-                state => transformOf(context, state)
+                state => {
+                    const edited = editTeams(state, context.inputs, context.tap);
+                    return isDefined(edited) ? Effect.succeed(edited) : rosterTransform(context, state);
+                }
             );
         });
 

@@ -1,5 +1,13 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { toShortId, type SessionViewInterface, type PollPostService, formatSessionLabel, minimumOf, promotionText } from '@rondo/core';
+import {
+    toShortId,
+    isMinimumNotice,
+    type SessionViewInterface,
+    type PollPostService,
+    formatSessionLabel,
+    minimumOf,
+    promotionText
+} from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { buttonBudget } from '../../@generic/util/button-budget.util.ts';
@@ -17,7 +25,8 @@ import type { GameTargetInterface } from '../interface/game-target.interface.ts'
 import type { ActionSchema } from '@rondo/contracts';
 import type * as Effect from 'effect/Effect';
 
-const isOptional = (action: typeof ActionSchema.Type) => action._tag === 'update_session' || action._tag === 'cancel_session';
+const isOptional = (action: typeof ActionSchema.Type) =>
+    (action._tag === 'update_session' && !isMinimumNotice(action)) || action._tag === 'cancel_session';
 
 const seesText = (user: MenuUserInterface, action: typeof ActionSchema.Type, target: GameTargetInterface): string => {
     if (target.silent) {
@@ -33,6 +42,9 @@ const seesText = (user: MenuUserInterface, action: typeof ActionSchema.Type, tar
 };
 
 const loudChoices = (action: typeof ActionSchema.Type, silent: boolean): readonly boolean[] => {
+    if (isMinimumNotice(action) && silent) {
+        return [];
+    }
     if (!isOptional(action)) {
         return [true];
     }
@@ -67,7 +79,7 @@ const okLabel = ({
             return menuText(user.locale, meKey);
         }
 
-        const listed = toKey === 'notifyTo' || toKey === 'cancelTo' ? target.reached : null;
+        const listed = toKey === 'notifyTo' || toKey === 'cancelTo' || toKey === 'sendToList' ? target.reached : null;
         const key = isDefined(listed) && (toKey === 'notifyTo' || toKey === 'cancelTo') ? (`${toKey}List` as const) : toKey;
         const named = isDefined(listed) ? listed.told : where;
         const room = full - labelWidth(menuText(user.locale, key, { where: '' }));
@@ -75,6 +87,9 @@ const okLabel = ({
         return menuText(user.locale, key, { where: fitLabel(named, room) });
     };
 
+    if (isMinimumNotice(action)) {
+        return pick('sendToList', 'sendMeShort', 'notifyNo');
+    }
     if (action._tag === 'update_session') {
         return pick('notifyTo', 'notifyMe', 'notifyNo');
     }

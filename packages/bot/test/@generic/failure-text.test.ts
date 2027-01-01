@@ -79,7 +79,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('failures o
             yield* admin.type('14');
             yield* admin.tap('✅ Надіслати');
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('🕖 Час');
             yield* admin.tap('19:30');
             recorder.failures.set('sendMessage', new Error('socket hang up'));

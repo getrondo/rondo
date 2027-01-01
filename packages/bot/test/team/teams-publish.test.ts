@@ -37,7 +37,7 @@ const editAndSwap = (admin: ReturnType<typeof conversation>, sessionId: Paramete
         yield* admin.press(buttonData(admin.screen(), 'Змінити склади'));
         yield* admin.press(playerData(admin.screen(), teams[0]?.[1] ?? ''));
         yield* admin.press(playerData(admin.screen(), teams[1]?.[1] ?? ''));
-        yield* admin.press(buttonData(admin.screen(), 'Готово'));
+        yield* admin.press(buttonData(admin.screen(), '⬅️ Назад'));
     });
 
 const record = recordingTest(() => {
@@ -70,6 +70,48 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
         )
     );
 
+    it.effect('swaps and sends from the proposal in four taps, with one delivery even on a double tap', () =>
+        record(function* ({ recorder, sentTo }) {
+            const { sessionId } = yield* teamsGame('swap-send', { groupChatId: -3291, adminId: 3291, players: 12 });
+            const admin = conversation(recorder, 3291);
+            yield* openOverview(admin);
+            const start = admin.taps();
+            const { teams } = yield* draftTeams(sessionId);
+            const first = yield* requireStored(teams[0]?.[0]);
+            const second = yield* requireStored(teams[1]?.[0]);
+            yield* admin.tap('✏️ Змінити склади');
+            yield* admin.tap(first);
+            yield* admin.tap(second);
+            expect(sentTo(-3291)).toEqual([]);
+            const editor = admin.screen();
+            yield* admin.tap('✅ Надіслати в «Games»');
+            expect(admin.taps() - start).toBe(4);
+            yield* admin.tapOn(editor, '✅ Надіслати в «Games»');
+            expect(sentTo(-3291)).toHaveLength(1);
+            const [red, blue] = String(sentTo(-3291)[0]?.payload.text).split('🔵');
+            expect(red).toContain(second);
+            expect(blue).toContain(first);
+        })
+    );
+
+    it.effect('changes the number of teams and sends in seven taps', () =>
+        record(function* ({ recorder, sentTo }) {
+            const { sessionId } = yield* teamsGame('count-send', { groupChatId: -3292, adminId: 3292, players: 12 });
+            const admin = conversation(recorder, 3292);
+            yield* openOverview(admin);
+            yield* admin.tap('✏️ Змінити склади');
+            yield* admin.tap('⚙️ Сила, кольори, команди');
+            yield* admin.tap('3 команди');
+            expect(admin.screen().text).toContain('Тепер 3 команди');
+            expect(sentTo(-3292)).toEqual([]);
+            yield* admin.tap('✅ Надіслати 3 команди в «Games»');
+            expect(admin.taps()).toBe(7);
+            expect((yield* draftTeams(sessionId)).teams).toHaveLength(3);
+            expect(sentTo(-3292)).toHaveLength(1);
+            expect(sentTo(-3292)[0]?.payload.text).toContain('🟢');
+        })
+    );
+
     it.effect('posts to the group after a preview, then edits the same message with the diff shown first, and never posts twice', () =>
         record(function* ({ recorder, sentTo }) {
             const teamPreferenceService = yield* TeamPreferenceService;
@@ -88,7 +130,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             const admin = conversation(recorder, 321);
             yield* openOverview(admin);
             const overview = admin.screen();
+            const start = admin.taps();
             yield* admin.press(buttonData(overview, '✅ Надіслати в «Games»'));
+            expect(admin.taps() - start).toBe(1);
             const posted = sentTo(-3201);
             const done = admin.screen();
             yield* editAndSwap(admin, sessionId);
@@ -102,7 +146,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             const refused = admin.screen();
             const members = yield* db.select().from(teamMember).where(eq(teamMember.sessionId, sessionId));
 
-            expect(overview.text.split('\n')).toContain('Поки нічого не надіслано.');
+            expect(overview.text.split('\n')).toContain('Ще не надіслано в «Games».');
             expect(overview.text).toMatch(/^<b>Склади: Пт 27\.11 19:00 · North Arena<\/b>\n\n🔴 <b>Червоні · 5<\/b>\n/u);
             expect(posted).toHaveLength(1);
             expect(String(posted[0]?.payload.text)).toMatch(
@@ -248,7 +292,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             yield* openOverview(admin);
             yield* admin.tap('Змінити склади');
             yield* admin.type('Andriy +1');
-            yield* admin.press(buttonData(admin.screen(), 'Готово'));
+            yield* admin.press(buttonData(admin.screen(), '⬅️ Назад'));
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
             const post = String(sentTo(-3203).at(-1)?.payload.text);
 
@@ -368,7 +412,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             recorder.failures.delete('sendMessage');
 
             expect(admin.screen().text).toContain('⚠️ Не знаю, чи дійшли склади в «Games».');
-            expect(admin.screen().text).not.toContain('Поки нічого не надіслано.');
+            expect(admin.screen().text).not.toContain('Ще не надіслано в «Games».');
         })
     );
 

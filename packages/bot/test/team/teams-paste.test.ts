@@ -35,13 +35,24 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             yield* admin.type('🔴 Andriy, Bohdan, Vasyl, Hryhoriy\n🔵 Andriy, Dmytro, Yevhen, Zakhar, Ivan');
             const pasted = admin.screen();
             const { teams } = yield* draftTeams(sessionId);
-            yield* admin.press(buttonData(pasted, '👌 Готово'));
+            yield* admin.press(buttonData(pasted, '⬅️ Назад'));
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
 
             expect(pasted.text).toContain('«Andriy» двічі у списку — лишив у 🔴.');
             expect(teams.flat().filter(name => name === 'Andriy')).toHaveLength(1);
             expect(teams[0]).toContain('Andriy');
             expect(postsTo(-3301)).toHaveLength(1);
+        })
+    );
+
+    it.effect('offers no partial undo for several guests in a paste', () =>
+        record(function* ({ recorder }) {
+            const { sessionId } = yield* teamsGame('teams-paste-many', { groupChatId: -3933, adminId: 3933, players: 8 });
+            const admin = conversation(recorder, 3933);
+            yield* openEditor(admin);
+            yield* admin.type('🔴 Andriy +1, Bohdan, Vasyl, Hryhoriy\n🔵 Dmytro +1, Yevhen, Zakhar, Ivan');
+            expect(yield* guestSignups(sessionId)).toHaveLength(2);
+            expect(admin.labels().flat()).not.toContain('↩️ Скасувати');
         })
     );
 
@@ -105,6 +116,29 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
         })
     );
 
+    it.effect('stops waiting for a guest name when the admin changes language', () =>
+        record(function* ({ recorder }) {
+            for (const id of [3876, 3877]) {
+                const { sessionId } = yield* teamsGame(`teams-guest-language-${id}`, { groupChatId: -id, adminId: id, players: 8 });
+                const admin = conversation(recorder, id);
+                yield* admin.type('/start');
+                const start = admin.screen();
+                yield* openEditor(admin);
+                yield* admin.tap('Хтось прийшов');
+                yield* admin.tap('✍️ Інший');
+                if (id === 3876) {
+                    yield* admin.type('/language');
+                    yield* admin.tap('English');
+                } else {
+                    yield* admin.tapOn(start, '🌐 Мова');
+                }
+                yield* admin.type('Who is playing?');
+                expect(yield* guestSignups(sessionId)).toEqual([]);
+                expect((yield* draftTeams(sessionId)).teams.flat()).toHaveLength(8);
+            }
+        })
+    );
+
     it.effect('gives a typed guest the host that was tapped even when the list of players changed in between', () =>
         record(function* ({ recorder }) {
             const db = yield* DbService;
@@ -112,7 +146,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             const admin = conversation(recorder, adminNumbered(335));
             yield* openEditor(admin);
             yield* admin.tap('Lev');
-            yield* admin.tap('➕ Гість від Lev');
+            yield* admin.tap('✍️ Імʼя гостя');
+            expect(admin.screen().text).toContain('Як звати гостя? Його запрошує Lev.');
             yield* db
                 .update(signup)
                 .set({ status: SignupStatusEnum.OUT })
@@ -134,8 +169,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             const admin = conversation(recorder, adminNumbered(336));
             yield* openEditor(admin);
             yield* admin.tap('Lev');
-            yield* admin.tap('➕ Гість від Lev');
-            yield* admin.tap('+1');
+            yield* admin.tap('➕ Lev');
             const place = admin.screen();
             const button = buttonData(place, '⏳ Додати в чергу');
             yield* admin.press(button);
@@ -146,6 +180,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.isGuest, true)));
 
             expect(guests.map(guest => guest.status)).toEqual(['waitlisted']);
+            yield* admin.tap('↩️ Скасувати');
+            expect(admin.screen().text).toContain('↩️ Lev +1 більше не в списку');
+            expect(admin.screen().text).not.toContain('⏳ У черзі');
+            const [after] = yield* db
+                .select()
+                .from(signup)
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.isGuest, true)));
+            expect(after?.status).toBe(SignupStatusEnum.OUT);
         })
     );
 
@@ -173,12 +215,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             );
             yield* db.insert(signup).values({ sessionId, personId: comer, status: SignupStatusEnum.IN });
             yield* openEditor(admin);
-            yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати останнє'));
+            yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати'));
             const undone = yield* draftTeams(sessionId);
             const locked = requiredId(undone.teams[1]?.[0]);
             yield* admin.press(playerData(admin.screen(), locked));
             yield* admin.press(buttonData(admin.screen(), '🔒 Не чіпати'));
-            yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
+            yield* admin.press(buttonData(admin.screen(), '⬅️ Назад'));
             const variants = [];
 
             for (let turn = 0; turn < 2; turn += 1) {
@@ -233,6 +275,23 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             const placed = row.state.teams.flat();
 
             expect(placed).toHaveLength(new Set(placed).size);
+        })
+    );
+
+    it.effect('undo withdraws the guest added by name in a pasted lineup', () =>
+        record(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { sessionId } = yield* teamsGame('teams-paste-undo', { groupChatId: -3960, adminId: 3960, players: 10 });
+            const admin = conversation(recorder, 3960);
+            yield* admin.press(yield* pasteWithStranger(admin));
+            expect((yield* draftTeams(sessionId)).teams.flat()).toContain('Stranger');
+            yield* admin.tap('↩️ Скасувати');
+            expect((yield* draftTeams(sessionId)).teams.flat()).not.toContain('Stranger');
+            const [after] = yield* db
+                .select()
+                .from(signup)
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.isGuest, true)));
+            expect(after?.status).toBe(SignupStatusEnum.OUT);
         })
     );
 

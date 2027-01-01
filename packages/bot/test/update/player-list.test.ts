@@ -30,7 +30,6 @@ import { playerData } from '../@generic/util/player-data.util.ts';
 const openCard = Effect.fn('Test.openCard')(function* (admin: ReturnType<typeof conversation>) {
     yield* testClock.advanceNow(3000);
     yield* admin.type('/games');
-    yield* admin.tap('Пт 27.11 19:00');
 });
 
 const removeGame = Effect.fn('Test.removeGame')(function* (admin: ReturnType<typeof conversation>) {
@@ -94,7 +93,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* admin.tap('✅ Надіслати');
             yield* admin.tap('👥 Ліміт');
             yield* raiseMinimum();
-            expect(admin.screen().text).toContain('Граємо від: 9 → 10');
+            expect(admin.screen().text).toContain('Мінімум: 9 → 10');
             expect(admin.screen().text).toContain('Місць: 9 → 10');
             yield* admin.tap('Змінити без повідомлення');
             yield* testClock.advanceNow(3000);
@@ -283,13 +282,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* admin.tap('🗑 Разом з гостями');
             expect(group.post().text).not.toContain('Fox');
             yield* testClock.advanceNow(3000);
-            yield* admin.tap('➕ Хтось прийшов');
+            yield* admin.tap('Хтось прийшов');
             yield* admin.tap('Fox');
             expect(group.post().text).toContain('Fox');
             yield* testClock.setNow(testClock.kickOff);
             yield* openEditor(admin);
             yield* admin.press(playerData(admin.screen(), 'Owl'));
-            yield* admin.tap('🚫 Не грає');
             yield* admin.tap('🚫 Не прийшов');
             expect(group.post().text).not.toContain('Owl');
             expect(group.posts()).toBe(1);
@@ -455,7 +453,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* vote(2, 'B', { optionIds: [] });
             yield* vote(2, 'B');
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             expect(group.post().text).toContain('Черга: C, B');
             expect(admin.screen().text).toContain('C, B');
         })

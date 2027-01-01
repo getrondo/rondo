@@ -58,7 +58,20 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
         const { rememberDone, showAfterSuccess, afterDone, replyStale } = yield* ReceiptService;
         const { gameCardPage } = yield* GameListService;
         const { showScreen } = yield* PrivateChatService;
-        const { showConfirm } = yield* GameEditService;
+        const { showConfirm, showGameList } = yield* GameEditService;
+
+        const showMinimum = Effect.fn('GameActionService.showMinimum')(function* (
+            user: MenuUserInterface,
+            sessionId: SessionIdType,
+            messageId: number
+        ) {
+            const game = yield* sessionService.require(user.communityId, sessionId);
+            yield* showGameList({
+                user,
+                game,
+                list: { view: 'size', page: 0, notice: 'minimumSaved', at: { messageId, expected: null } }
+            });
+        });
 
         const forwardForRetry = Effect.fn('GameActionService.forwardForRetry')(function* (sessionId: SessionIdType, arg: string) {
             const token = fromShortId(arg, Schema.String);
@@ -86,6 +99,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 readonly revision: string;
                 readonly expected: number | null;
                 readonly summary?: string | null;
+                readonly after?: 'minimum';
             }
         ) {
             const sessionId = sessionOf(action);
@@ -110,14 +124,17 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 yield* showAfterSuccess({
                     user,
                     messageId: tap.messageId,
-                    shown: afterDone(user, action, {
-                        sessionId,
-                        self: isToMe(user, action),
-                        messageId: tap.messageId,
-                        target,
-                        promotionSent: outcome.promotionSent,
-                        note: outcome.note
-                    }),
+                    shown:
+                        tap.after === 'minimum'
+                            ? showMinimum(user, sessionId, tap.messageId)
+                            : afterDone(user, action, {
+                                  sessionId,
+                                  self: isToMe(user, action),
+                                  messageId: tap.messageId,
+                                  target,
+                                  promotionSent: outcome.promotionSent,
+                                  note: outcome.note
+                              }),
                     fallback: plainReceipt(user, sessionId, 'changedDone')
                 });
 

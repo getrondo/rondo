@@ -1,23 +1,24 @@
 import { isNotEmptyString, isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type PersonIdType, LocaleEnum } from '@rondo/contracts';
-import { playersOf, badgeOfColour, teamName, solverInputFor, formatSessionLabel, balanceOf, bestReturn } from '@rondo/core';
+import { isClosed, playersOf, solverInputFor, formatSessionLabel, balanceOf, bestReturn } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
 import { badgeAt } from '../util/badge-at.util.ts';
+import { baseOf } from '../util/base-of.util.ts';
 import { buttonNames } from '../util/button-names.util.ts';
 import { fitRows } from '../util/fit-rows.util.ts';
-import { initialsOf } from '../util/initials-of.util.ts';
 import { playerName } from '../util/player-name.util.ts';
+import { selectedRows } from '../util/selected-rows.util.ts';
+import { sendRows } from '../util/send-rows.util.ts';
 import { stackRows } from '../util/stack-rows.util.ts';
 import { statusLines } from '../util/status-lines.util.ts';
 import { teamAt } from '../util/team-at.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
+import { titleRow } from '../util/title-row.util.ts';
 
 import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
-import type { TeamsBaseInterface } from '../../@generic/interface/teams-base.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 
 const pageSize = 2;
@@ -29,15 +30,14 @@ const playerButton = ({
     personId
 }: {
     readonly view: EditorViewInterface;
-    readonly base: TeamsBaseInterface;
-    readonly labels: ReadonlyMap<string, string>;
+    readonly base: Parameters<typeof teamsCallback.build>[0];
+    readonly labels: ReturnType<typeof buttonNames>;
     readonly personId: PersonIdType;
 }): MenuButtonInterface => {
     const index = playersOf(view.row.state).indexOf(personId);
     const marks = [view.row.state.locks.includes(personId) ? '🔒' : '', view.row.state.keepers.includes(personId) ? '🧤' : ''].join('');
-    const name = labels.get(playerName(view, personId)) ?? playerName(view, personId);
     const isSelected = view.selected === personId;
-    const text = `${isSelected ? '▶ ' : ''}${marks}${isNotEmptyString(marks) ? ' ' : ''}${name}`;
+    const text = labels(playerName(view, personId), `${isSelected ? '▶ ' : ''}${marks}${isNotEmptyString(marks) ? ' ' : ''}`);
 
     if (isSelected) {
         return { text, callback_data: teamsCallback.build(base, 'd') };
@@ -54,7 +54,11 @@ const playerButton = ({
 const visibleTeams = (view: EditorViewInterface): number[] =>
     view.row.state.teams.map((_members, team) => team).slice(view.page * pageSize, view.page * pageSize + pageSize);
 
-const playerRows = (view: EditorViewInterface, base: TeamsBaseInterface, labels: ReadonlyMap<string, string>): MenuButtonInterface[][] => {
+const playerRows = (
+    view: EditorViewInterface,
+    base: Parameters<typeof teamsCallback.build>[0],
+    labels: ReturnType<typeof buttonNames>
+): MenuButtonInterface[][] => {
     const shown = visibleTeams(view).map(team => view.row.state.teams[team] ?? []);
     const depth = Math.max(0, ...shown.map(members => members.length));
 
@@ -69,40 +73,6 @@ const playerRows = (view: EditorViewInterface, base: TeamsBaseInterface, labels:
     );
 };
 
-const fixedColourName = (locale: LocaleEnum, view: EditorViewInterface, personId: PersonIdType): string | null => {
-    const badge = badgeOfColour(view.inputs.affinities.get(personId)?.fixed);
-
-    return isDefined(badge) ? teamName(locale, badge.badge, 0) : null;
-};
-
-const selectedRows = (user: MenuUserInterface, view: EditorViewInterface, base: TeamsBaseInterface): MenuButtonInterface[][] => {
-    const { selected } = view;
-    if (!isDefined(selected)) {
-        return [];
-    }
-    const index = playersOf(view.row.state).indexOf(selected);
-    const button = (
-        key: Parameters<typeof teamsText>[1],
-        op: string,
-        values: Readonly<Record<string, string>> = {}
-    ): MenuButtonInterface => ({
-        text: teamsText(user.locale, key, values),
-        callback_data: teamsCallback.build(base, op, [index])
-    });
-    const isGuest = view.inputs.members.some(entry => entry.personId === selected && entry.isGuest);
-    const colour = fixedColourName(user.locale, view, selected) ?? teamsText(user.locale, 'autoColour');
-
-    return [
-        [
-            button(view.row.state.keepers.includes(selected) ? 'keeperOff' : 'keeperOn', 'k'),
-            button(view.row.state.locks.includes(selected) ? 'lockOff' : 'lockOn', 'l')
-        ],
-        [button('out', 'r'), ...(isGuest ? [] : [button('guestOf', 'G', { name: initialsOf(playerName(view, selected), 1) })])],
-        ...(isGuest ? [] : [[button('playerColour', 'z', { colour })]]),
-        [{ text: teamsText(user.locale, 'deselect'), callback_data: teamsCallback.build(base, 'd') }]
-    ];
-};
-
 const pageRow = (user: MenuUserInterface, view: EditorViewInterface): MenuButtonInterface[][] => {
     const pages = Math.ceil(view.row.state.teams.length / pageSize);
 
@@ -114,19 +84,11 @@ const pageRow = (user: MenuUserInterface, view: EditorViewInterface): MenuButton
     const others = view.row.state.teams.map((_members, team) => team).slice(next * pageSize, next * pageSize + pageSize);
     const badges = others.map(team => badgeAt(view, team)).join('');
 
-    return [
-        [
-            {
-                text: teamsText(user.locale, others.length > 1 ? 'otherTeams' : 'otherTeam', { badges }),
-                // A selected player rides along to the other page and can be moved to a team there
-                callback_data: isDefined(view.selected)
-                    ? teamsCallback.build({ sessionId: view.row.sessionId, version: view.row.version, page: next }, 's', [
-                          playersOf(view.row.state).indexOf(view.selected)
-                      ])
-                    : teamsCallback.build({ sessionId: view.row.sessionId, version: view.row.version, page: next }, 'e')
-            }
-        ]
-    ];
+    const base = { ...baseOf(view), page: next };
+    const callback = isDefined(view.selected)
+        ? teamsCallback.build(base, 's', [playersOf(view.row.state).indexOf(view.selected)])
+        : teamsCallback.build(base, 'e');
+    return [[{ text: teamsText(user.locale, 'otherTeams', { badges }), callback_data: callback }]];
 };
 
 const ofTeam: Readonly<Record<string, string>> = {
@@ -185,8 +147,7 @@ const textOf = (user: MenuUserInterface, view: EditorViewInterface, isUneven: bo
 
     return [
         teamsText(user.locale, 'editorTitle', { label: escapeHtml(formatSessionLabel(user.locale, view.inputs.game)) }),
-        ...view.notes,
-        prompt,
+        ...(isNotEmptyArray(view.notes) ? view.notes : [prompt]),
         ...(isUneven
             ? [
                   teamsText(user.locale, 'uneven', {
@@ -204,33 +165,9 @@ const textOf = (user: MenuUserInterface, view: EditorViewInterface, isUneven: bo
     ].join('\n');
 };
 
-const titleRow = (user: MenuUserInterface, view: EditorViewInterface, base: TeamsBaseInterface): MenuButtonInterface[] => {
-    const { teams } = view.row.state;
-    const { selected } = view;
-    const selectedTeam = isDefined(selected) ? teams.findIndex(members => members.includes(selected)) : -1;
-    const selectedIndex = isDefined(view.selected) ? playersOf(view.row.state).indexOf(view.selected) : -1;
-
-    return visibleTeams(view).map(team => {
-        const title = `${badgeAt(view, team)} ${teamAt(user.locale, view, team)} · ${teams[team]?.length ?? 0}`;
-
-        if (!isDefined(view.selected)) {
-            return { text: title, callback_data: teamsCallback.build(base, 'c', [team]) };
-        }
-
-        if (team === selectedTeam) {
-            return { text: title, callback_data: teamsCallback.build(base, 'd') };
-        }
-
-        return {
-            text: `➡️ ${{ uk: 'до', en: 'to', de: 'zu' }[user.locale]} ${teamOfAt(user.locale, view, team)}`,
-            callback_data: teamsCallback.build(base, 'm', [selectedIndex, team])
-        };
-    });
-};
-
-export const editorScreen = (user: MenuUserInterface, view: EditorViewInterface): ScreenInterface => {
+export const editorScreen = (user: MenuUserInterface, view: EditorViewInterface) => {
     const { state } = view.row;
-    const base = { sessionId: view.row.sessionId, version: view.row.version, page: view.page };
+    const base = baseOf(view);
     const back = bestReturn(solverInputFor(view.inputs, state), state.teams);
     const players = playersOf(state);
     const labels = buttonNames(players.map(personId => playerName(view, personId)));
@@ -238,17 +175,32 @@ export const editorScreen = (user: MenuUserInterface, view: EditorViewInterface)
         text: teamsText(user.locale, key),
         callback_data: teamsCallback.build(base, op, args)
     });
+    const last = state.history[0]?.roster;
+    const seat = view.roster.find(entry => entry.personId === last?.personId);
+    const canUndo =
+        isNotEmptyArray(state.history) &&
+        (!isDefined(last) || last._tag === 'attendance' || (!isClosed(view.inputs.game.status) && seat?.version === last.version));
+    const undo = button('undoLast', 'u');
+    const limit = view.inputs.game.capacityMax;
+    const full = isDefined(limit) && view.inputs.members.filter(member => !member.isGk).length >= limit;
+    const queue =
+        full && last?._tag === 'no_show' && isDefined(last.promoted) && isDefined(seat)
+            ? { ...undo, text: teamsText(user.locale, 'undoToQueue', { name: labels(seat.displayName) }) }
+            : undo;
+    const send = isNotEmptyArray(state.pending) ? [] : sendRows(user, view);
     const pending = state.pending.map(personId => playerButton({ view, base, labels, personId }));
     const actions = isDefined(view.selected)
-        ? [...selectedRows(user, view, base), ...pageRow(user, view)]
+        ? selectedRows(user, view, isDefined(back))
         : [
               ...(isNotEmptyArray(state.pending) ? [[button('place', 'b')]] : []),
+              canUndo ? [button('someoneShort', 'j'), queue] : [button('someone', 'j')],
+              [button(isNotEmptyArray(state.locks) ? 'shuffleRest' : 'shuffleAll', 'h')],
               ...(isDefined(back)
                   ? [
                         [
                             {
                                 text: teamsText(user.locale, 'even', {
-                                    name: labels.get(playerName(view, back.personId)) ?? '',
+                                    name: labels(playerName(view, back.personId)),
                                     team: teamAt(user.locale, view, back.team)
                                 }),
                                 callback_data: teamsCallback.build(base, 'm', [players.indexOf(back.personId), back.team])
@@ -256,20 +208,16 @@ export const editorScreen = (user: MenuUserInterface, view: EditorViewInterface)
                         ]
                     ]
                   : []),
-              ...pageRow(user, view),
-              [
-                  ...(isNotEmptyArray(state.history) ? [button('undoLast', 'u')] : []),
-                  button(isNotEmptyArray(state.locks) ? 'shuffleRest' : 'shuffleAll', 'h')
-              ],
-              [button('someone', 'j'), button('settings', 'L')],
-              [button('done', 'O')]
+              [button('settings', 'L')],
+              ...send,
+              [button('back', 'O')]
           ];
 
     return {
         text: textOf(user, view, isDefined(back)),
         keyboard: [
             ...fitRows([
-                titleRow(user, view, base),
+                titleRow(user, view, visibleTeams(view)),
                 ...playerRows(view, base, labels),
                 ...(isNotEmptyArray(pending)
                     ? [
@@ -285,6 +233,7 @@ export const editorScreen = (user: MenuUserInterface, view: EditorViewInterface)
                     pending.slice(row * pageSize, row * pageSize + pageSize)
                 )
             ]),
+            ...pageRow(user, view),
             ...stackRows(actions)
         ]
     };

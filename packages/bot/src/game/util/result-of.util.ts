@@ -13,8 +13,10 @@ export const resultOf = ({
     user,
     game,
     result,
-    isChoosing
+    isChoosing,
+    isUpcoming
 }: {
+    readonly isUpcoming: boolean;
     readonly user: MenuUserInterface;
     readonly game: SessionViewInterface;
     readonly result: {
@@ -59,7 +61,7 @@ export const resultOf = ({
             ...(isRanked && !isChoosing ? change : choice),
             [
                 { text: menuText(user.locale, 'whoPlayed'), callback_data: teamsCallback.build(base, 'e') },
-                { text: menuText(user.locale, 'home_'), callback_data: menuCallback.build('h') }
+                { text: menuText(user.locale, isUpcoming ? 'allGames' : 'back'), callback_data: menuCallback.build('ga') }
             ]
         ]
     };

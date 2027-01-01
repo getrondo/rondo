@@ -4,7 +4,6 @@ import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { instantToLocalDate } from '../../@generic/util/instant-to-local-date.util.ts';
@@ -14,6 +13,7 @@ import { SessionDeletionService } from '../../schedule/service/session-deletion.
 import { SessionService } from '../../session/service/session.service.ts';
 import { PollAudienceService } from '../../signup/service/poll-audience.service.ts';
 import { PollClosureService } from '../../signup/service/poll-closure.service.ts';
+import { isMinimumNotice } from '../util/is-minimum-notice.util.ts';
 
 import { ActionTargetService } from './action-target.service.ts';
 import { NoticePreviewService } from './notice-preview.service.ts';
@@ -45,7 +45,7 @@ export class SessionActionService extends Context.Service<SessionActionService>(
                 Effect.gen(function* () {
                     const existing = yield* sessions.findSameGame({ ...action, communityId, timezone });
 
-                    if (Option.isSome(existing)) {
+                    if (existing._tag === 'Some') {
                         return yield* ActionFailedError.make({ failure: { code: 'game_exists', sessionId: existing.value } });
                     }
 
@@ -63,20 +63,19 @@ export class SessionActionService extends Context.Service<SessionActionService>(
             if (!(yield* previews.isStillShown(action, context))) {
                 return yield* ActionFailedError.make({ failure: { code: 'preview_changed' } });
             }
-
             const before = yield* sessions.require(communityId, action.sessionId);
             let openIn = '';
             let promotionSent: boolean | undefined;
-            if (action._tag === 'update_session') {
+            if (action._tag === 'cancel_session') {
+                yield* sessions.cancel(before, action.reason, actorPersonId);
+                openIn = yield* pollClosureService.close(before.id, { ...approval, closes: action.closes }, locale);
+            } else if (!isMinimumNotice(action)) {
                 const groups = (action.promotion?.targets ?? []).map(({ chatId, topicId }) => ({ chatId: BigInt(chatId), topicId }));
                 const { promoted } = yield* scheduleService.update({ before, patch: action, timezone: context.timezone, actorPersonId });
                 if (isNotEmptyArray(promoted) && isNotEmptyArray(groups)) {
                     const target = yield* sessions.require(communityId, action.sessionId);
                     promotionSent = yield* noticeService.notifyPromoted({ target, promoted, groups, locale, expanded: true });
                 }
-            } else {
-                yield* sessions.cancel(before, action.reason, actorPersonId);
-                openIn = yield* pollClosureService.close(before.id, { ...approval, closes: action.closes }, locale);
             }
             if (action.notify && isDefined(action.preview)) {
                 const { html, targets: shown } = action.preview;

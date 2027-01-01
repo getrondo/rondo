@@ -1,5 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import {
+    isClosed,
     TelegramAccountService,
     TeamService,
     GroupSettingsService,
@@ -67,7 +68,7 @@ export class TeamPublishService extends Context.Service<TeamPublishService>()('@
             const { plan, row } = view;
 
             const base = { sessionId: row.sessionId, version: row.version, page: 0 };
-            const uncertain = plan.deliveries.filter(entry => !entry.isDue && isUnsure(entry));
+            const uncertain = isClosed(view.inputs.game.status) ? [] : plan.deliveries.filter(entry => !entry.isDue && isUnsure(entry));
             const retries = yield* Effect.all(
                 Array.from(uncertain, delivery =>
                     planOf(user, view, ticketOf(delivery)).pipe(
@@ -116,7 +117,7 @@ export class TeamPublishService extends Context.Service<TeamPublishService>()('@
                 fallback: yield* communityService.mainGroupOf(user.communityId),
                 actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
             });
-            const outcome = yield* runConfirmed(user, action, { summary: null, target: { where: '', isPrivate: false } });
+            const outcome = yield* runConfirmed(user, action, { approver: name, summary: null, target: { where: '', isPrivate: false } });
 
             return { text: outcome._tag === 'done' ? '' : outcome.text, rows: outcome._tag === 'asked' ? outcome.rows : [] };
         });

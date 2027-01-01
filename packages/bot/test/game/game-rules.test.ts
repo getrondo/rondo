@@ -83,7 +83,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
             yield* admin.type('20:15');
             yield* admin.tap('Змінити без повідомлення');
             expect(group.post().text).toContain('20:15–22:20');
-            expect(admin.screen().text).toContain('Список оновлено, в опитуванні старі дані.');
+            expect(admin.screen().text).toContain('Список оновлено. Опитування Telegram змінити не дає.');
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })
     );
@@ -171,7 +171,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
                 .set({ fieldsPlanned: 3 })
                 .where(eq(session.id, requiredId(game?.id)));
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             expect(admin.labels().flat()).toContain('✓ 3 поля');
         })
     );
@@ -344,7 +343,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
             yield* db.update(session).set({ fieldsPlanned: 2 }).where(eq(session.id, sessionId));
             const admin = conversation(recorder, 7813);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             expect(admin.labels().flat()).not.toContain('✓ 2 поля');
             yield* admin.tap('⚙️ Правила');
             yield* admin.tap('🏆');
@@ -419,7 +417,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
             yield* admin.tap('1 поле');
             expect(group.post().text).toContain('3 з 2');
             expect(admin.screen().text).toContain('1 понад ліміт');
-            expect(admin.screen().text).toContain('Список оновлено, в опитуванні старі дані.');
+            expect(admin.screen().text).toContain('Список оновлено. Опитування Telegram змінити не дає.');
             expect(group.post().text).toContain('A, B, C');
             expect(group.posts()).toBe(1);
             const mentions = recorder.calls.filter(call => call.payload.chat_id === -7806 && String(call.payload.text).includes('🎉'));
@@ -435,7 +433,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
             yield* db.update(session).set({ fieldsPlanned: 2 }).where(eq(session.id, sessionId));
             const admin = conversation(recorder, 7808);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             expect(admin.labels().flat()).not.toContain('✓ 2 поля');
             yield* admin.tap('⚙️ Правила');
             expect(admin.screen().text).toContain('кожен грає з кожним');
@@ -451,7 +448,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
             const admin = conversation(recorder, 7805);
             expect([20, 24, 30].map(players => usualTeamCount(players, 2))).toEqual([4, 4, 5]);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('2 поля');
             yield* admin.tap('⚙️ 90 хв');
             yield* admin.tap('Один матч:');
@@ -459,12 +455,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game rules
             const [stored] = yield* db.select().from(gameRules).where(eq(gameRules.sessionId, sessionId));
             expect(stored?.teamCount).toBeNull();
             yield* openEditor(admin);
-            yield* admin.tap('Рівні та кольори');
-            yield* admin.tap('6 команд');
-            yield* admin.tap('Інші дві');
-            yield* admin.tap('Інші дві');
-            expect(admin.labels().flat().join(' ')).toContain('🟠');
-            yield* admin.tap('Готово');
+            yield* admin.tap('Сила, кольори, команди');
+            expect(admin.labels()[0]).toEqual(['🔢 2', '3', '4', '6']);
+            yield* admin.tap('6');
+            yield* admin.tap('Далі ▶');
+            yield* admin.tap('Далі ▶');
+            expect(admin.labels()[0]?.[1]).toMatch(/^🟠 Помар.+\. · 5$/u);
+            yield* admin.tap('⬅️ Назад');
             expect(admin.screen().text).toContain('🟠');
             yield* admin.tap('✅ Надіслати');
             expect(recorder.calls.some(call => call.payload.chat_id === -7805 && String(call.payload.text).includes('🟠'))).toBe(true);

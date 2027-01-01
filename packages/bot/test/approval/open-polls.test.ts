@@ -283,7 +283,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const { approver, helper, sessionId } = yield* posted('open-cancel', 4541, -45_041);
             yield* switchOff(-45_041);
             yield* helper.type('/games');
-            yield* helper.tap('Пт 27.11 19:00');
             yield* helper.tap('✖️ Скасувати гру');
             yield* helper.tap('Погода');
             const asked = helper.screen().text;
@@ -309,7 +308,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             const { approver, sessionId } = yield* posted('delete-receipt', 4553, -45_053);
             const helper = conversation(recorder, 4554, 'en');
             yield* helper.type('/games');
-            yield* helper.tap('Fri 27 Nov 19:00');
             yield* helper.tap('🗑 Delete game');
             yield* helper.tap('🗑 Delete permanently');
             yield* approver.tap('✅');
@@ -325,7 +323,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
             yield* switchOff(-45_051);
             const written = methodsTo(-45_051).length;
             yield* helper.type('/games');
-            yield* helper.tap('Пт 27.11 19:00');
             yield* helper.tap('🗑 Видалити');
             const asked = helper.screen().text;
             yield* helper.tap('🗑 Видалити назавжди');
@@ -353,7 +350,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a poll tha
                 helper
                     .type('/games')
                     .pipe(
-                        Effect.andThen(Effect.suspend(() => helper.tap('Пт 27.11 19:00'))),
                         Effect.andThen(Effect.suspend(() => helper.tap('🗑 Видалити'))),
                         Effect.andThen(Effect.suspend(() => helper.tap('🗑 Видалити назавжди')))
                     )
@@ -467,7 +463,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the words 
             const db = yield* DbService;
             yield* db.delete(telegramPoll).where(eq(telegramPoll.sessionId, sessionId));
             yield* approver.type('/games');
-            yield* approver.tap('Пт 27.11 19:00');
             yield* approver.tap('✖️ Скасувати гру');
             yield* approver.tap('Погода');
 

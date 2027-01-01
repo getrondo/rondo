@@ -209,7 +209,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('rules conf
                     expect(admin.screen().text).toContain('Бракуватиме 10.');
                 }
                 yield* other.type('/games');
-                yield* other.tap('Пт 27.11 19:00');
                 yield* other.tap('👥 Ліміт');
                 yield* other.type('18');
                 yield* other.tap('Змінити без повідомлення');
@@ -286,7 +285,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('rules conf
                 yield* rules.setRules({ game, teamCount: null, patch, actorPersonId: null });
                 const admin = conversation(recorder, adminId);
                 yield* admin.type('/games');
-                yield* admin.tap('Пт 27.11 19:00');
                 yield* admin.tap('⚙️');
                 yield* admin.tap('Вся гра');
                 yield* admin.tap('60 хв');
@@ -303,7 +301,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('rules conf
             const { sessionId, communityId } = yield* matchNight('rules-short', { adminId: 7832, groupChatId: -7832, teams: 2 });
             const admin = conversation(recorder, 7832);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             expect(admin.labels()).toContainEqual(['📣 Допис', '⚙️ Правила']);
             expect(admin.labels().flat()).not.toContain('✓ 1 поле');
             yield* admin.tap('⚙️ Правила');
@@ -335,7 +332,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('rules conf
             const game = yield* sessions.require(communityId, sessionId);
             yield* rules.setRules({ game, teamCount: 3, actorPersonId: null, patch: { drawRule: DrawRuleEnum.BOTH_LEAVE } });
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('⚙️');
             yield* admin.tap('🤝 Нічия: камінь, ножиці, папір');
             expect(admin.labels().flat()).toContain('✓ ✊ Камінь, ножиці, папір');

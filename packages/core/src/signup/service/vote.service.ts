@@ -9,19 +9,7 @@ import {
     SignupStatusEnum,
     VoteChoiceEnum
 } from '@rondo/contracts';
-import {
-    requireStored,
-    DbService,
-    GamePostKindEnum,
-    person,
-    pollVote,
-    processedUpdate,
-    session,
-    signup,
-    signupEvent,
-    sentPoll,
-    telegramPoll
-} from '@rondo/db';
+import { DbService, GamePostKindEnum, person, pollVote, processedUpdate, session, signup, sentPoll, telegramPoll } from '@rondo/db';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -63,43 +51,6 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         const seatService = yield* SeatService;
         const gamePostService = yield* GamePostService;
 
-        const writeSignup = Effect.fn('VoteService.writeSignup')(function* (input: {
-            readonly sessionId: SessionIdType;
-            readonly personId: PersonIdType;
-            readonly role: SignupRoleEnum;
-            readonly status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED;
-        }) {
-            const [previous] = yield* db
-                .select({ id: signup.id, status: signup.status, role: signup.role })
-                .from(signup)
-                .where(and(eq(signup.sessionId, input.sessionId), eq(signup.personId, input.personId)));
-
-            // updatedAt orders the queue, but a repeated no still has to supersede a posted squad
-            if (
-                previous?.status === SignupStatusEnum.WAITLISTED &&
-                input.status === SignupStatusEnum.WAITLISTED &&
-                previous.role === input.role
-            ) {
-                return;
-            }
-
-            const [stored] = yield* db
-                .insert(signup)
-                .values(input)
-                .onConflictDoUpdate({ target: [signup.sessionId, signup.personId], set: { role: input.role, status: input.status } })
-                .returning({ id: signup.id });
-            const signupId = yield* requireStored(stored?.id);
-
-            if (previous?.status !== input.status) {
-                yield* db.insert(signupEvent).values({
-                    signupId,
-                    fromStatus: previous?.status ?? null,
-                    toStatus: input.status,
-                    actorPersonId: input.personId
-                });
-            }
-        });
-
         const setSignup = Effect.fn('VoteService.setSignup')(function* (
             sessionId: SessionIdType,
             personId: PersonIdType,
@@ -125,7 +76,10 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
             const hasSeat = role === SignupRoleEnum.GK || !isDefined(capacityMax) || othersIn < capacityMax;
             const seatedStatus = hasSeat ? SignupStatusEnum.IN : SignupStatusEnum.WAITLISTED;
             const status = choice === PollChoiceEnum.OUT ? SignupStatusEnum.OUT : seatedStatus;
-            yield* writeSignup({ sessionId, personId, role, status });
+            yield* seatService.setStatus({ sessionId, actorPersonId: personId, role }, personId, status);
+            if (status !== SignupStatusEnum.OUT) {
+                yield* seatService.clearNoShows(sessionId, [personId]);
+            }
             const promoted = yield* seatService.fill(sessionId, capacityMax);
 
             return Option.some<PollAnswerOutcome>({ sessionId, status, promoted });

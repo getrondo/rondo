@@ -190,7 +190,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
                 .set({ status: SignupStatusEnum.IN })
                 .where(eq(signup.sessionId, requiredId(game?.id)));
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('🕖 Час');
             yield* admin.tap('19:30');
             yield* admin.tap('✅ Змінити й написати в «Games»');

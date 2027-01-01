@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { type SessionIdType, type PersonIdType, RecordSourceEnum, SignupStatusEnum } from '@rondo/contracts';
+import { type SessionIdType, SignupRoleEnum, type PersonIdType, RecordSourceEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requireStored, DbService, attendance, person, signup, signupEvent, AttendanceOutcomeEnum } from '@rondo/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -9,10 +9,12 @@ import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
+import { PublishClaimService } from '../../lineup/service/publish-claim.service.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { PersonService } from '../../person/service/person.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
+import { signupVersion } from '../constant/signup-version.constant.ts';
 
 import { SeatService } from './seat.service.ts';
 
@@ -21,6 +23,7 @@ import type { RosterChangeInterface } from '../interface/roster-change.interface
 export class SignupService extends Context.Service<SignupService>()('@rondo/core/SignupService', {
     make: Effect.gen(function* () {
         const seatService = yield* SeatService;
+        const publishClaim = yield* PublishClaimService;
         const sessionService = yield* SessionService;
         const db = yield* DbService;
         const squadService = yield* SquadService;
@@ -33,38 +36,6 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
             const locked = yield* seatService.lockSession(change.sessionId);
 
             return Option.isSome(locked) ? locked.value : yield* ActionFailedError.make({ failure: { code: 'game_over' } });
-        });
-
-        const setStatus = Effect.fn('SignupService.setStatus')(function* (
-            change: RosterChangeInterface,
-            personId: PersonIdType,
-            status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED
-        ) {
-            const [previous] = yield* db
-                .select({ id: signup.id, status: signup.status })
-                .from(signup)
-                .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, personId)));
-
-            // Repeating a roster addition must not move the waiting time
-            if (previous?.status === SignupStatusEnum.WAITLISTED && status === SignupStatusEnum.WAITLISTED) {
-                return;
-            }
-
-            const [stored] = yield* db
-                .insert(signup)
-                .values({ sessionId: change.sessionId, personId, status })
-                .onConflictDoUpdate({ target: [signup.sessionId, signup.personId], set: { status } })
-                .returning({ id: signup.id });
-            const signupId = yield* requireStored(stored?.id);
-
-            if (previous?.status !== status) {
-                yield* db.insert(signupEvent).values({
-                    signupId,
-                    fromStatus: previous?.status ?? null,
-                    toStatus: status,
-                    actorPersonId: change.actorPersonId
-                });
-            }
         });
 
         const addGuests = Effect.fn('SignupService.addGuests')(function* (
@@ -117,8 +88,11 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                                     : isNull(signup.guestOfPersonId)
                             )
                         );
-                    const added: { readonly personId: PersonIdType; readonly status: SignupStatusEnum.IN | SignupStatusEnum.WAITLISTED }[] =
-                        [];
+                    const added: {
+                        readonly version: string;
+                        readonly personId: PersonIdType;
+                        readonly status: SignupStatusEnum.IN | SignupStatusEnum.WAITLISTED;
+                    }[] = [];
 
                     for (let index = 0; index < Math.max(1, Math.min(guest.count, 9)); index += 1) {
                         const hostName = host?.displayName ?? squadHost?.displayName;
@@ -138,10 +112,10 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                         const [stored] = yield* db
                             .insert(signup)
                             .values({ sessionId: change.sessionId, personId, status, isGuest: true, guestOfPersonId: guest.hostPersonId })
-                            .returning({ id: signup.id });
-                        const signupId = yield* requireStored(stored?.id);
+                            .returning({ id: signup.id, version: signupVersion });
+                        const { id: signupId, version } = yield* requireStored(stored);
                         yield* db.insert(signupEvent).values({ signupId, toStatus: status, actorPersonId: change.actorPersonId });
-                        added.push({ personId, status });
+                        added.push({ personId, status, version });
                     }
 
                     yield* seatService.fill(change.sessionId, game.capacityMax);
@@ -237,8 +211,9 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                     const guests = removal.withGuests ? yield* guestsOf(change.sessionId, removal.personId) : [];
                     const removed = [removal.personId, ...guests.map(({ personId }) => personId)];
 
-                    for (const personId of removed) {
-                        yield* setStatus(change, personId, SignupStatusEnum.OUT);
+                    const version = yield* seatService.setStatus(change, removal.personId, SignupStatusEnum.OUT);
+                    for (const { personId } of guests) {
+                        yield* seatService.setStatus(change, personId, SignupStatusEnum.OUT);
                     }
 
                     if (removal.isNoShow) {
@@ -255,7 +230,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                         diff: { removed, promoted: promoted.map(({ personId }) => personId) }
                     });
 
-                    return { removed, promoted };
+                    return { removed, promoted, version };
                 })
             );
         });
@@ -273,43 +248,34 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                 Effect.gen(function* () {
                     const game = yield* lockedGame(change);
                     const known = yield* db
-                        .select({ personId: signup.personId, status: signup.status })
+                        .select({ personId: signup.personId, status: signup.status, role: signup.role, isGuest: signup.isGuest })
                         .from(signup)
                         .where(and(eq(signup.sessionId, change.sessionId), inArray(signup.personId, [...personIds])));
                     const coming = personIds.filter(
                         personId => known.find(row => row.personId === personId)?.status !== SignupStatusEnum.IN
                     );
 
-                    if (!(yield* personService.belongTo(change.communityId, coming))) {
+                    // A guest can return only to the same game, never through the community directory
+                    const members = coming.filter(id => !known.some(row => row.personId === id && row.isGuest));
+                    if (!(yield* personService.belongTo(change.communityId, members))) {
                         return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
                     }
                     const free = isDefined(game.capacityMax)
                         ? game.capacityMax - (yield* seatService.taken(change.sessionId))
                         : coming.length;
-                    const joined = isOverLimit ? coming : coming.slice(0, Math.max(0, free));
-                    const waiting = coming.filter(personId => !joined.includes(personId));
+                    const field = coming.filter(id => !known.some(row => row.personId === id && row.role === SignupRoleEnum.GK));
+                    const waiting = isOverLimit ? [] : field.slice(Math.max(0, free));
+                    const joined = coming.filter(id => !waiting.includes(id));
 
                     for (const personId of joined) {
-                        yield* setStatus(change, personId, SignupStatusEnum.IN);
+                        yield* seatService.setStatus(change, personId, SignupStatusEnum.IN);
                     }
 
                     for (const personId of waiting) {
-                        yield* setStatus(change, personId, SignupStatusEnum.WAITLISTED);
+                        yield* seatService.setStatus(change, personId, SignupStatusEnum.WAITLISTED);
                     }
 
-                    if (isNotEmptyArray(joined)) {
-                        yield* db
-                            .delete(attendance)
-                            .where(
-                                and(
-                                    eq(attendance.sessionId, change.sessionId),
-                                    inArray(attendance.personId, joined),
-                                    eq(attendance.outcome, AttendanceOutcomeEnum.NO_SHOW),
-                                    eq(attendance.source, RecordSourceEnum.MANUAL)
-                                )
-                            );
-                    }
-
+                    yield* seatService.clearNoShows(change.sessionId, personIds);
                     yield* seatService.fill(change.sessionId, game.capacityMax);
 
                     yield* auditService.record({
@@ -326,7 +292,34 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
             );
         });
 
-        return { addGuests, markedNoShows, toggleNoShow, guestsOf, remove, join };
+        const undoRoster = Effect.fn('SignupService.undoRoster')(
+            function* (
+                change: RosterChangeInterface,
+                inverse: {
+                    readonly kind: 'guest' | 'no_show';
+                    readonly personId: PersonIdType;
+                    readonly version: string;
+                    readonly promoted?: PersonIdType | undefined;
+                }
+            ) {
+                yield* lockedGame(change);
+                const { personId, version } = inverse;
+                const [seat] = yield* db
+                    .select({ version: signupVersion })
+                    .from(signup)
+                    .where(and(eq(signup.sessionId, change.sessionId), eq(signup.personId, personId)));
+                if (seat?.version !== version || (yield* publishClaim.isPublishing(change.sessionId))) {
+                    return yield* ActionFailedError.make({ failure: { code: 'lineup_changed' } });
+                }
+                if (inverse.kind === 'guest') {
+                    return yield* remove(change, { personId, withGuests: false, isNoShow: false }).pipe(Effect.asVoid);
+                }
+                return yield* join(change, [personId], !isDefined(inverse.promoted)).pipe(Effect.asVoid);
+            },
+            work => db.transaction(() => work)
+        );
+
+        return { undoRoster, addGuests, markedNoShows, toggleNoShow, guestsOf, remove, join };
     })
 }) {
     static readonly layer = Layer.effect(SignupService, SignupService.make);

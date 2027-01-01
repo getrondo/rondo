@@ -158,21 +158,6 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             } satisfies typeof PasteSchema.Type;
         });
 
-        const placeGuests = Effect.fn('LineupPasteService.placeGuests')(function* (
-            change: RosterChangeInterface,
-            host: PersonIdType | null,
-            wanted: number
-        ) {
-            const existing = isDefined(host) ? yield* signupService.guestsOf(change.sessionId, host) : [];
-            const missing = Math.max(0, wanted - existing.length);
-            const created = missing > 0 ? yield* signupService.addGuests(change, { hostPersonId: host, count: missing, name: null }) : [];
-
-            return [
-                ...existing.map(row => row.personId),
-                ...created.filter(row => row.status === SignupStatusEnum.IN).map(row => row.personId)
-            ].slice(0, wanted);
-        });
-
         const apply = Effect.fn('LineupPasteService.apply')(function* (
             change: RosterChangeInterface,
             paste: typeof PasteSchema.Type,
@@ -189,6 +174,20 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             const keepers: PersonIdType[] = [];
             const twice: { readonly name: string; readonly team: number }[] = [];
             const queued: string[] = [];
+            const added: { readonly personId: PersonIdType; readonly version: string }[] = [];
+            const placeGuests = Effect.fn('LineupPasteService.placeGuests')(function* (host: PersonIdType | null, wanted: number) {
+                const existing = isDefined(host) ? yield* signupService.guestsOf(change.sessionId, host) : [];
+                const missing = Math.max(0, wanted - existing.length);
+                const created =
+                    missing > 0 ? yield* signupService.addGuests(change, { hostPersonId: host, count: missing, name: null }) : [];
+
+                added.push(...created);
+                return [
+                    ...existing.map(row => row.personId),
+                    ...created.filter(row => row.status === SignupStatusEnum.IN).map(row => row.personId)
+                ].slice(0, wanted);
+            });
+
             const firstTeam = new Map<PersonIdType, number>();
             const fresh = (personIds: readonly PersonIdType[], team: number): PersonIdType[] =>
                 personIds.filter(personId => {
@@ -209,13 +208,16 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
                     } else if (isDefined(member.personId) && waiting.includes(member.personId)) {
                         queued.push(member.name);
                     } else if (isDefined(member.personId)) {
-                        const guests = yield* placeGuests(change, member.personId, member.guests);
+                        const guests = yield* placeGuests(member.personId, member.guests);
                         placed.push(...fresh([member.personId, ...guests], index));
                     } else if (member.isGuest) {
-                        const guests = yield* placeGuests(change, hostOf(member.hostName), member.guests);
+                        const guests = yield* placeGuests(hostOf(member.hostName), member.guests);
                         placed.push(...fresh(guests, index));
                     } else if (addUnknown) {
                         const [guest] = yield* signupService.addGuests(change, { hostPersonId: null, count: 1, name: member.name });
+                        if (isDefined(guest)) {
+                            added.push(guest);
+                        }
                         placed.push(...fresh(guest?.status === SignupStatusEnum.IN ? [guest.personId] : [], index));
                     }
 
@@ -227,7 +229,14 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
                 teams.push(placed);
             }
 
-            return { teams, keepers, twice, queued, colours: paste.teams.map(team => team.colour) };
+            return {
+                teams,
+                keepers,
+                twice,
+                queued,
+                added,
+                colours: paste.teams.map(team => team.colour)
+            };
         });
 
         return { parse, lookupName, resolve, apply };

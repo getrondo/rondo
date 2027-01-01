@@ -121,7 +121,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
             yield* vote(9302, [0]);
             yield* vote(9303, [0]);
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             const card = admin.screen();
             yield* admin.tap('📣 Надіслати ще в «Second»');
             const confirmation = admin.screen().text;

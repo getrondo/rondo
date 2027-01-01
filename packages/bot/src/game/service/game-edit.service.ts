@@ -1,6 +1,7 @@
-import { isDefined } from '@rnw-community/shared';
+import { isDefined, isNotEmptyString } from '@rnw-community/shared';
 import { ActionSchema, type DraftSchema } from '@rondo/contracts';
-import { ActionSummaryService, TelegramAccountService, type SessionViewInterface } from '@rondo/core';
+import { ActionSummaryService, VenueService } from '@rondo/core';
+import { VenueStatusEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -18,9 +19,7 @@ import { GameCreationService } from './game-creation.service.ts';
 import { GamePreviewService } from './game-preview.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
-import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
-import type { GameListViewType } from '../type/game-list-view.type.ts';
+type GameListInput = Parameters<typeof gameListScreen>[0];
 
 interface ScreenAtInterface {
     readonly messageId: number | null;
@@ -31,8 +30,8 @@ const encodeAction = Schema.encodeEffect(ActionSchema, { onExcessProperty: 'erro
 
 export class GameEditService extends Context.Service<GameEditService>()('@rondo/bot/GameEditService', {
     make: Effect.gen(function* () {
-        const telegramAccountService = yield* TelegramAccountService;
-        const { placeOfName } = yield* GameCreationService;
+        const venues = yield* VenueService;
+        const { loadNewGameData } = yield* GameCreationService;
         const dialogService = yield* DialogService;
         const actionSummaryService = yield* ActionSummaryService;
 
@@ -40,13 +39,16 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
         const { showScreen } = yield* PrivateChatService;
         const { showPoll } = yield* ApprovalService;
 
-        const newPlace = Effect.fn('GameEditService.newPlace')(function* (user: MenuUserInterface, name: string) {
-            const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
-
-            return yield* placeOfName(user, name, actorPersonId).pipe(
-                Effect.map(venueId => ({ _tag: 'change', change: { venueId } }) as const),
-                Effect.catchTag('ActionFailedError', () => Effect.succeed({ _tag: 'notice', notice: 'newPlaceName' } as const))
-            );
+        const typedPlace = Effect.fn('GameEditService.typedPlace')(function* (user: MenuUserInterface, text: string, allowNew: boolean) {
+            const name = text.trim().replaceAll(/\s+/gu, ' ');
+            const known = yield* venues.findByName(user.communityId, name);
+            if (known?.status === VenueStatusEnum.ACTIVE) {
+                return { _tag: 'change', change: { venueId: known.id } } as const;
+            }
+            if (!allowNew || !isNotEmptyString(name)) {
+                return null;
+            }
+            return { _tag: 'change', change: { newVenueName: known?.name ?? name } } as const;
         });
 
         const saveGameDraft = (user: MenuUserInterface, draft: typeof DraftSchema.cases.game.Type, at: ScreenAtInterface) =>
@@ -110,14 +112,9 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
             list
         }: {
             readonly user: MenuUserInterface;
-            readonly game: SessionViewInterface;
-            readonly data: NewGameDataInterface;
-            readonly list: {
-                readonly view: GameListViewType;
-                readonly page: number;
-                readonly notice: MenuKeyType | null;
-                readonly at: ScreenAtInterface;
-            };
+            readonly game: GameListInput['game'];
+            readonly data?: GameListInput['data'];
+            readonly list: GameListInput['list'] & { readonly at: ScreenAtInterface };
         }) {
             const draft: typeof DraftSchema.cases.game.Type = {
                 flow: 'game',
@@ -133,11 +130,15 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
                 return;
             }
 
-            const shownId = yield* showScreen(user.chatId, list.at.messageId, gameListScreen({ user, game, data, list }));
+            const shownId = yield* showScreen(
+                user.chatId,
+                list.at.messageId,
+                gameListScreen({ user, game, data: data ?? (yield* loadNewGameData(user)), list, revision: saved.value.revision })
+            );
             yield* placeScreen(user, { ...list.at, revision: saved.value.revision }, shownId);
         });
 
-        return { newPlace, showConfirm, showGameList };
+        return { typedPlace, showConfirm, showGameList };
     })
 }) {
     static readonly layer = Layer.effect(GameEditService, GameEditService.make);

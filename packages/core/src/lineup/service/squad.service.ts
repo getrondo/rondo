@@ -13,6 +13,8 @@ import { primaryAccount } from '../../person/util/primary-account.util.ts';
 
 import type { TeamPlacementInterface } from '../interface/team-placement.interface.ts';
 
+type Signed = readonly Pick<typeof signup.$inferSelect, 'personId' | 'status' | 'updatedAt'>[];
+
 export class SquadService extends Context.Service<SquadService>()('@rondo/core/SquadService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
@@ -67,18 +69,24 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
             return imported.flatMap(row => (isDefined(row.personId) ? [{ ...row, personId: row.personId, isGuest: false }] : []));
         });
 
+        const signedOf = (sessionId: SessionIdType) =>
+            db
+                .select({ personId: signup.personId, status: signup.status, updatedAt: signup.updatedAt })
+                .from(signup)
+                .where(eq(signup.sessionId, sessionId));
+
         // A «no» counts only when it is newer than the posted squad: a squad typed later overrules an older one
-        const outAfter = Effect.fn('SquadService.outAfter')(function* (sessionId: SessionIdType) {
+        const outAfter = Effect.fn('SquadService.outAfter')(function* (sessionId: SessionIdType, roster?: Signed) {
             const [posted] = yield* db
                 .select({ at: max(team.publishedAt) })
                 .from(team)
                 .where(eq(team.sessionId, sessionId));
-            const outs = yield* db
-                .select({ personId: signup.personId, at: signup.updatedAt })
-                .from(signup)
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.OUT)));
-
-            return new Set(outs.flatMap(row => (!isDefined(posted?.at) || row.at > posted.at ? [row.personId] : [])));
+            const outs = roster ?? (yield* signedOf(sessionId));
+            return new Set(
+                outs
+                    .filter(row => row.status === SignupStatusEnum.OUT && (!isDefined(posted?.at) || row.updatedAt > posted.at))
+                    .map(row => row.personId)
+            );
         });
 
         const storedTeams = Effect.fn('SquadService.storedTeams')(function* (sessionId: SessionIdType) {
@@ -116,17 +124,14 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
         });
 
         // Squad members without a «yes» who still play: no sign-up in a game without a bot poll, or a «no» older than the squad
-        const unsigned = Effect.fn('SquadService.unsigned')(function* (sessionId: SessionIdType) {
+        const unsigned = Effect.fn('SquadService.unsigned')(function* (sessionId: SessionIdType, roster?: Signed) {
             const polls = yield* db
                 .select({ pollId: telegramPoll.pollId })
                 .from(telegramPoll)
                 .where(and(eq(telegramPoll.sessionId, sessionId), sentPoll))
                 .limit(1);
-            const signed = yield* db
-                .select({ personId: signup.personId, status: signup.status })
-                .from(signup)
-                .where(eq(signup.sessionId, sessionId));
-            const later = yield* outAfter(sessionId);
+            const signed = roster ?? (yield* signedOf(sessionId));
+            const later = yield* outAfter(sessionId, signed);
             const isUnsigned = (personId: PersonIdType): boolean => {
                 const found = signed.find(row => row.personId === personId);
 

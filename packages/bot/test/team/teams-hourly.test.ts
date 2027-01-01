@@ -52,7 +52,7 @@ const record = recordingTest(() => {
             call =>
                 call.method === 'sendMessage' &&
                 call.payload.chat_id === chatId &&
-                String(call.payload.text).includes('Поки нічого не надіслано.')
+                String(call.payload.text).includes('Ще не надіслано в «Games».')
         ).length;
     const notes = (chatId: number) =>
         recorder.calls
@@ -106,7 +106,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the hourly
             yield* testClock.setNow(at('09:00').getTime());
             const admin = conversation(recorder, adminNumbered(384));
             yield* admin.type('/games');
-            yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('🕖 Час');
             yield* admin.type('20:30');
             yield* admin.tap('✅ Змінити й написати в «Games»');

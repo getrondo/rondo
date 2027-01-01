@@ -190,26 +190,27 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                     return yield* describeCreate(action, locale, communityId);
                 }
                 case 'update_session': {
+                    if (action.reminder === true) {
+                        return noticeText(action, locale, word.notify);
+                    }
                     const before = yield* sessionService.get(action.sessionId);
-                    const venueName =
-                        'venueId' in action
-                            ? (yield* requireDisplay(action.venueId, communityId)).venueName
-                            : before.pipe(
-                                  Option.map(value => value.venueName),
-                                  Option.getOrNull
-                              );
+                    const display = 'venueId' in action ? yield* requireDisplay(action.venueId, communityId) : null;
+                    const label = Option.match(before, {
+                        onNone: () => action.sessionId,
+                        onSome: value => formatSessionLabel(locale, value)
+                    });
                     const after = before.pipe(
                         Option.map(value =>
                             formatSessionLabel(locale, {
                                 localDate: action.localDate ?? value.localDate,
                                 localTime: action.localTime ?? value.localTime,
-                                venueName
+                                venueName: isDefined(display) ? display.venueName : (action.newVenueName ?? value.venueName)
                             })
                         )
                     );
                     const changes = [Option.getOrElse(after, () => '?'), ...sizeOf(locale, action)].join(', ');
 
-                    return `${word.update}: ${yield* sessionLabel(locale, action.sessionId)} → ${changes}${noticeText(action, locale, word.notify)}`;
+                    return `${word.update}: ${label} → ${changes}${noticeText(action, locale, word.notify)}`;
                 }
                 case 'cancel_session': {
                     return `${word.cancel}: ${yield* sessionLabel(locale, action.sessionId)} — ${cancelReasonText(locale, action.reason)}${yield* closureText(action, locale)}${noticeText(action, locale, word.notify)}`;

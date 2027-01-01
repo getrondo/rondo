@@ -11,10 +11,11 @@ import { gameCallback } from '../../@generic/util/game-callback.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { GameActionService } from '../service/game-action.service.ts';
-import { GameCreationService } from '../service/game-creation.service.ts';
 import { GameDraftService } from '../service/game-draft.service.ts';
 import { GameEditService } from '../service/game-edit.service.ts';
 import { retryLabel } from '../util/retry-label.util.ts';
+
+import { handleMinimumTap } from './handle-minimum-tap.handler.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { GameListViewType } from '../type/game-list-view.type.ts';
@@ -34,7 +35,6 @@ const listTap = Effect.fn('Bot.gameListTap')(function* (
     game: SessionViewInterface,
     tap: { readonly op: string; readonly arg: string; readonly messageId: number }
 ) {
-    const { loadNewGameData } = yield* GameCreationService;
     const { showGameList } = yield* GameEditService;
 
     const view = listViews[tap.op];
@@ -43,11 +43,9 @@ const listTap = Effect.fn('Bot.gameListTap')(function* (
         return false;
     }
 
-    const data = yield* loadNewGameData(user);
     yield* showGameList({
         user,
         game,
-        data,
         list: {
             view,
             page: Number(tap.arg) || 0,
@@ -130,6 +128,9 @@ const changeOf = (
     return changes[tap.op]?.() ?? null;
 };
 
+const raisesMaximum = (action: typeof ActionSchema.cases.update_session.Type, game: SessionViewInterface, op: string): boolean =>
+    op === 'zs' && isDefined(game.capacityMax) && (!isDefined(action.capacityMax) || action.capacityMax > game.capacityMax);
+
 export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
     user: MenuUserInterface,
     tap: NonNullable<ReturnType<typeof gameCallback.parse>>,
@@ -160,6 +161,10 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
 
     if (yield* listTap(user, game.value, { op, arg, messageId })) {
         return Option.none<string>();
+    }
+
+    if (op === 'zm' || (op === 'zi' && isDefined(tap.args[1]))) {
+        return yield* handleMinimumTap(user, game.value, { args: tap.args, messageId, op });
     }
 
     if (op === 'pf') {
@@ -201,12 +206,7 @@ export const handleGameTap = Effect.fn('Bot.handleGameTap')(function* (
         return Option.some(menuText(user.locale, 'stale'));
     }
 
-    if (
-        action._tag === 'update_session' &&
-        isDefined(game.value.capacityMax) &&
-        op === 'zs' &&
-        (!isDefined(action.capacityMax) || action.capacityMax > game.value.capacityMax)
-    ) {
+    if (action._tag === 'update_session' && raisesMaximum(action, game.value, op)) {
         return yield* changeCapacity(user, action, messageId);
     }
     const venue =

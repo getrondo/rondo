@@ -21,8 +21,6 @@ export const removeScreen = (
         readonly guests: number;
         readonly waiting: string | null;
         readonly hasStarted: boolean;
-        // A played game only marks or unmarks a no-show
-        readonly noShow: boolean | null;
     }
 ): ScreenInterface => {
     const { index, base, name, label } = playerPrompt(view, ask.personId);
@@ -39,19 +37,6 @@ export const removeScreen = (
             teamsText(user.locale, 'removeAsk', { name }),
             ...(isDefined(ask.waiting) ? [teamsText(user.locale, 'waiting', { name: escapeHtml(ask.waiting) })] : [])
         ].join('\n'),
-        keyboard: [
-            ...(ask.hasStarted
-                ? [
-                      [
-                          {
-                              text: teamsText(user.locale, ask.noShow === true ? 'comeAfterAll' : 'noShow'),
-                              callback_data: teamsCallback.build(base, 'o', [index])
-                          }
-                      ]
-                  ]
-                : []),
-            ...(isDefined(ask.noShow) ? [] : options.map(option => [option])),
-            editorBackRow(user, view)
-        ]
+        keyboard: [...options.map(option => [option]), editorBackRow(user, view)]
     };
 };

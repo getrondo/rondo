@@ -4,17 +4,12 @@ type Snapshot = (typeof DraftStateSchema.Type)['history'][number];
 
 const historyLimit = 5;
 
-const snapshotOf = (state: typeof DraftStateSchema.Type): Snapshot => ({
-    teams: state.teams,
-    colours: state.colours,
-    locks: state.locks,
-    keepers: state.keepers,
-    pending: state.pending
-});
-
-export const withChange = (state: typeof DraftStateSchema.Type, change: Partial<Snapshot>, variant = -1): typeof DraftStateSchema.Type => ({
-    ...state,
-    ...change,
-    variant,
-    history: [snapshotOf(state), ...state.history].slice(0, historyLimit)
-});
+export const withChange = (
+    state: typeof DraftStateSchema.Type,
+    { roster, ...change }: Partial<Snapshot>,
+    variant = -1
+): typeof DraftStateSchema.Type => {
+    const { teams, colours, locks, keepers, pending } = state;
+    const history = [{ teams, colours, locks, keepers, pending, roster }, ...state.history].slice(0, historyLimit);
+    return { ...state, ...change, variant, history };
+};

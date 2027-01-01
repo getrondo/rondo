@@ -5,7 +5,6 @@ import type { conversation } from './conversation.util.ts';
 export const openOverview = (admin: ReturnType<typeof conversation>) =>
     Effect.gen(function* () {
         yield* admin.type('/games');
-        yield* admin.tap('19:00');
         yield* admin.press(
             admin
                 .screen()

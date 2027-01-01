@@ -6,6 +6,7 @@ export interface SessionPatchInterface {
     readonly customCapacity?: boolean | undefined;
     readonly localDate?: string | undefined;
     readonly localTime?: string | undefined;
+    readonly newVenueName?: string | undefined;
     readonly venueId?: VenueIdType | null | undefined;
     readonly capacityMin?: number | undefined;
     readonly capacityMax?: number | null | undefined;

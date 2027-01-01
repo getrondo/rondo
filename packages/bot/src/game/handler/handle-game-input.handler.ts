@@ -1,4 +1,4 @@
-import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import { isDefined } from '@rnw-community/shared';
 import { DraftSchema, type ActionSchema } from '@rondo/contracts';
 import { type SessionViewInterface, SessionService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
@@ -91,8 +91,8 @@ const typedOf = ({
             return typedSize(text);
         }
         case 'place':
-        case 'venues':
         case 'venue_name':
+        case 'venues':
         case 'cancel':
         case 'confirm': {
             return null;
@@ -110,7 +110,7 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (
 ) {
     const { changeCapacity } = yield* GameActionService;
     const { loadNewGameData } = yield* GameCreationService;
-    const { showGameList, showConfirm, newPlace } = yield* GameEditService;
+    const { showGameList, showConfirm, typedPlace } = yield* GameEditService;
     const dialogService = yield* DialogService;
     const sessionService = yield* SessionService;
 
@@ -133,8 +133,8 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (
 
     const data = yield* loadNewGameData(user);
     const typed =
-        draft.value.view === 'venue_name' && isNotEmptyString(text)
-            ? yield* newPlace(user, text)
+        draft.value.view === 'place' || draft.value.view === 'venue_name'
+            ? yield* typedPlace(user, text, draft.value.view === 'venue_name')
             : typedOf({ draft: draft.value, game: game.value, text, data });
 
     if (!isDefined(typed)) {

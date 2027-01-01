@@ -102,7 +102,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('design rou
             const place = lastPost(-29_003);
 
             expect(time).toBe('<b>📢 Зміни</b>\n<b>Пт 27.11 · North Arena</b>\n🕐 Час: 19:00 → 19:30');
-            expect(place).toBe('<b>📢 Зміни</b>\n<b>Пт 27.11 · North Arena</b>\n📍 Місце: North Arena → Park Field\n📍 <b>Park Lane 5</b>');
+            expect(place).toBe('<b>📢 Зміни</b>\n<b>Пт 27.11 19:30</b>\n📍 Місце: North Arena → <b>Park Field</b>\n📍 <b>Park Lane 5</b>');
         })
     );
 

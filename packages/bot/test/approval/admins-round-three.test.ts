@@ -62,7 +62,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('two admins
             yield* walkManual(admin, ['🛠 З нуля', 'Сьогодні 26.11', 'Park Field', '18:30', 'Макс. 18', '💾 Зберегти без опитування']);
             yield* testClock.setNow(Date.parse('2026-11-26T17:20:00Z'));
             yield* admin.type('/games');
-            yield* admin.tap('Чт 26.11 18:30');
             yield* admin.tap('📣 Надіслати в «Games»');
             yield* testClock.advanceNow(15 * 60_000);
             yield* admin.tap('✅ Надіслати в «Games»');

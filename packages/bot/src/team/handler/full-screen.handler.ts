@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 
 import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
 import { fullAsk } from '../screen/full-ask.screen.ts';
+import { teamsText } from '../util/teams-text.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
@@ -31,7 +32,12 @@ export const fullScreen = Effect.fn('Bot.fullScreen')(function* (
     const name = isDefined(personId) ? (yield* personService.namesOf([personId])).get(personId) : null;
 
     return fullAsk(user, view, {
-        who: name ?? '?',
+        who: isGuests
+            ? teamsText(user.locale, 'guestsOf', {
+                  name: name ?? '?',
+                  count: coming > 1 ? coming : view.roster.filter(entry => entry.hostId === personId).length + 1
+              })
+            : (name ?? '?'),
         taken,
         limit,
         op: tap.op,

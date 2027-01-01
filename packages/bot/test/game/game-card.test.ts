@@ -1,6 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import {
     LocaleEnum,
+    SessionStatusEnum,
     type SessionIdType,
     type CommunityIdType,
     MembershipStatusEnum,
@@ -9,8 +10,9 @@ import {
 } from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
 import { toShortId, VenueService, TeamPreferenceService, TelegramAccountService } from '@rondo/core';
-import { DbService, signup } from '@rondo/db';
+import { DbService, session, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
+import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
@@ -47,6 +49,55 @@ const record = recordingTest(() => {
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card', it => {
+    it.effect('opens the only game from either entry, returns to all games and lists a game played today', () =>
+        record(function* ({ recorder }) {
+            const db = yield* DbService;
+            const { communityId } = yield* seasonFixture.seedSeason('one-game', { groupChatId: -2003, adminId: 203 });
+            const admin = conversation(recorder, 203);
+            yield* admin.type('/newgame');
+            yield* admin.tap('✅ Надіслати');
+            const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
+            yield* admin.type('/games');
+            expect(admin.labels().flat()).toContain('🕖 Час');
+            yield* admin.tap('⬅️ Усі ігри');
+            const list = admin.labels();
+            expect(list.flat()).toContain('Пт 27.11 19:00 · North Arena');
+            yield* admin.tap('🗂 Минулі');
+            expect(admin.labels().flat()).not.toContain('Пт 27.11 19:00 · North Arena');
+            yield* admin.tap('⬅️ Назад');
+            expect(admin.labels()).toEqual(list);
+            yield* admin.tap('🏠 Меню');
+            expect(admin.labels().flat()).not.toContain('⚽ Пт 27.11 19:00 · North Arena');
+            yield* admin.tap('📅 Ігри');
+            expect(admin.labels().flat()).toContain('🕖 Час');
+            yield* admin.type('/newgame');
+            yield* admin.tap('✅ Надіслати');
+            yield* admin.type('/games');
+            expect(
+                admin
+                    .labels()
+                    .flat()
+                    .filter(text => text.includes(' · '))
+            ).toHaveLength(2);
+            yield* testClock.setNow(testClock.kickOff);
+            yield* db
+                .update(session)
+                .set({ status: SessionStatusEnum.PLAYED, venueId: null })
+                .where(eq(session.id, requiredId(game?.id)));
+            yield* admin.type('/games');
+            yield* admin.tap('⬅️ Усі ігри');
+            expect(
+                admin
+                    .labels()
+                    .flat()
+                    .some(label => label.includes('Пт 27.11 19:00'))
+            ).toBe(false);
+            yield* admin.tap('🗂 Минулі');
+            yield* admin.tap('Пт 27.11 19:00');
+            expect(admin.screen().text).toContain('Зіграно');
+        })
+    );
+
     it.effect('distinguishes an absent venue from a failed menu lookup', () =>
         record(function* () {
             const { menuUserOf } = yield* PrivateChatService;
@@ -84,24 +135,31 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             const admin = conversation(recorder, adminNumbered(201));
             yield* admin.type('/newgame');
             yield* admin.tap('✅ Надіслати');
+            const start = admin.taps();
+            yield* admin.type('/games');
             const card = admin.screen();
             const before = groupPosts(-2001).length;
             yield* admin.tap('🕖 Час');
             yield* admin.type('20:15');
             const confirmTime = admin.screen();
             yield* admin.tap('✅ Змінити й написати в «Games»');
+            expect(admin.taps() - start).toBe(5);
             const list = gameGroup(recorder, -2001);
             expect(list.post().text).toContain('20:15');
             yield* testClock.advanceNow(3000);
+            const place = admin.taps();
             yield* admin.tap('📍 Місце');
             yield* admin.tap('Park Field');
             yield* admin.tap('Змінити без повідомлення');
+            expect(admin.taps() - place).toBe(3);
             expect(list.post().text).toContain('Park Field');
             yield* testClock.advanceNow(3000);
+            const size = admin.taps();
             yield* admin.tap('👥 Ліміт');
             yield* admin.type('20');
             yield* admin.tap('Змінити без повідомлення');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
+            expect(admin.taps() - size).toBe(3);
             const posts = groupPosts(-2001).slice(before);
 
             expect(card.buttons.map(row => row.map(button => button.text))).toEqual([
@@ -109,14 +167,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
                 ['📍 Місце', '👥 Ліміт'],
                 ['✓ 1 поле', '2 поля'],
                 ['⚙️ 90 хв · матч 7′ · до 2 голів'],
-                ['✖️ Скасувати гру'],
                 ['🗑 Видалити гру'],
-                ['⬅️ Назад', '🏠 Меню']
+                ['✖️ Скасувати гру'],
+                ['⬅️ Усі ігри', '🏠 Меню']
             ]);
             expect(confirmTime.text.startsWith('Якщо повідомити, так буде в «Games»:')).toBe(true);
-            expect(confirmTime.text).toContain(
-                'Опитування в чаті не зміниться, там залишиться старий час. Список під опитуванням оновиться сам.'
-            );
+            expect(confirmTime.text).toContain('В опитуванні лишаться старі дані.');
             expect(confirmTime.text).toContain('🕐 Час: 19:00 → 20:15');
             expect(posts).toHaveLength(1);
             expect(String(posts[0]?.payload.text)).toContain('<b>Пт 27.11 · North Arena</b>');
@@ -140,7 +196,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
             yield* signUp(communityId, requiredId(game?.id), 4);
             yield* admin.type('/games');
-            yield* admin.tap('Fri 27 Nov 19:00');
             yield* admin.tap('📣 Send to “Games”');
             const pollConfirm = admin.screen().text;
             yield* admin.tap('✅ Send to “Games”');
@@ -149,9 +204,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             yield* admin.tap('✅ Send to “Games”');
             const lineup = groupPosts(-2002).at(-1);
             yield* admin.tap('⬅️ Game');
+            const cancel = admin.taps();
+            yield* admin.type('/games');
             yield* admin.tap('✖️ Cancel game');
             yield* admin.tap('Weather');
             yield* admin.tap('✅ Cancel and send to “Games”');
+            expect(admin.taps() - cancel).toBe(5);
             const cancelled = groupPosts(-2002).at(-1);
             const [after] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 

@@ -55,6 +55,7 @@ export const conversation = (recorder: TelegramRecorderInterface, person: Person
 
         return shown.get(last ?? 0) ?? { id: 0, text: '', buttons: [] };
     };
+    let inputs = 0;
     const pressed: string[] = [];
     const press = (message: ShownMessage, data: string) =>
         deliver({
@@ -71,7 +72,12 @@ export const conversation = (recorder: TelegramRecorderInterface, person: Person
         screen,
         seen: () => [...messages().shown.values()].toSorted((left, right) => left.id - right.id),
         labels: () => screen().buttons.map(row => row.map(button => button.text)),
-        type: (text: string) => deliver({ message: { message_id: updates.current, date: 0, chat, from: user, text } }),
+        taps: () => pressed.length + inputs,
+        type: (text: string) => {
+            // Telegram's command menu takes one tap to open and one to choose a command
+            inputs += text.startsWith('/') ? 2 : 1;
+            return deliver({ message: { message_id: updates.current, date: 0, chat, from: user, text } });
+        },
         location: (latitude: number, longitude: number) =>
             deliver({ message: { message_id: updates.current, date: 0, chat, from: user, location: { latitude, longitude } } }),
         tap: (label: string) =>
