@@ -1,0 +1,1 @@
+ALTER TABLE "comms"."processed_update" ADD COLUMN "promoted_person_ids" uuid[];

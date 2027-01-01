@@ -138,6 +138,8 @@ A list also has a `game_card` message reference in the chat of the original poll
 
 ### `comms`: Telegram I/O
 
+`processed_update.promoted_person_ids` is null until a poll answer promotes players. The vote transaction stores their person IDs. A retry resolves current names and accounts for players still in the game. An atomic update replaces those IDs with an empty array before sending to the poll audience. A lost reply leaves that claim in place.
+
 `message_ref(chat_id, message_id, purpose (game_card/lineup/announcement), entity_type, entity_id)`: which Telegram message renders which entity (edited in place);
 `imported_poll(poll_id, community_id, session_id?, chat_id?, message_id, posted_at, kind (participation/reserve/other), answers)`: every public poll of the history, once per poll id;
 `poll_vote(poll_id, tg_user_id, session_id?, choice (yes/no/other), voted_at?)`: answers in imported polls and in the bot's polls (a retracted one is removed), signed up but not attended, `other` is unreadable; `session_id` only for participation polls; primary key `(poll_id, tg_user_id)`, forwards share one poll.

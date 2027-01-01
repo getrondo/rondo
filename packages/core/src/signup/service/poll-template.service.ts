@@ -70,7 +70,7 @@ export class PollTemplateService extends Context.Service<PollTemplateService>()(
                 .where(eq(community.id, communityId));
             const locale = resolveLocale(row?.defaultLocale);
             const settings = yield* decodeSettings(row?.settings).pipe(
-                Effect.tapError(() => Effect.logWarning('community_poll_invalid')),
+                Effect.tapError(() => Effect.logWarning('community_poll_invalid', { communityId })),
                 Effect.mapError(() => ActionFailedError.make({ failure: { code: 'poll_template_invalid' } }))
             );
             const template = settings.poll ?? defaultTemplate(locale);

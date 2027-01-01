@@ -1,4 +1,4 @@
-import { isDefined } from '@rnw-community/shared';
+import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
 import { addMillis, requestLeaseMs } from '@rondo/core';
 import { DbService, processedUpdate } from '@rondo/db';
 import { TelegramApiError, TelegramService } from '@rondo/telegram';
@@ -32,7 +32,11 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                 and ${lt(processedUpdate.attempts, maxAttempts)}
                 and ${lte(processedUpdate.at, addMillis(at, -requestLeaseMs))}`
                 })
-                .returning({ guestSessionId: processedUpdate.guestSessionId });
+                .returning({
+                    updateId: processedUpdate.updateId,
+                    guestSessionId: processedUpdate.guestSessionId,
+                    promotedPersonIds: processedUpdate.promotedPersonIds
+                });
 
             if (isDefined(claimed)) {
                 return yield* Effect.succeedSome(claimed);
@@ -51,6 +55,17 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                 );
 
             return yield* isDefined(running) ? UpdateInProgressError.make({ updateId }) : Effect.succeedNone;
+        });
+
+        // Claim before the first send. A lost Telegram reply or lease settlement must never trigger a second mention.
+        const claimPromotion = Effect.fn('UpdateLeaseService.claimPromotion')(function* (updateId: number) {
+            const rows = yield* db
+                .update(processedUpdate)
+                .set({ promotedPersonIds: [] })
+                .where(and(eq(processedUpdate.updateId, updateId), sql`cardinality(${processedUpdate.promotedPersonIds}) > 0`))
+                .returning({ updateId: processedUpdate.updateId });
+
+            return isNotEmptyArray(rows);
         });
 
         // A replay after a lost Telegram answer could send a second copy
@@ -83,7 +98,7 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                     )
                 );
             });
-        return { claimUpdate, settleUpdate };
+        return { claimUpdate, claimPromotion, settleUpdate };
     })
 }) {
     static readonly layer = Layer.effect(UpdateLeaseService, UpdateLeaseService.make);

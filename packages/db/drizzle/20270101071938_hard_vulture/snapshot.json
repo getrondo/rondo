@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a15ec3b0-6fc5-4d33-86d9-bbdee23a0849",
+  "prevIds": [
+    "6ebce692-151f-48ea-b487-22df4d7dd51e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "comms",
+        "processed_update",
+        "promoted_person_ids"
+      ],
+      "writes": [
+        "s|col|comms.processed_update.promoted_person_ids",
+        "n|col|comms.processed_update.promoted_person_ids",
+        "e|col|comms.processed_update.promoted_person_ids"
+      ],
+      "reads": [
+        "n|tbl|comms.processed_update",
+        "n|sch|comms"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "processed_update",
+        "name": "promoted_person_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

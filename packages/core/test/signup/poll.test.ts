@@ -48,7 +48,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
                 .pipe(Effect.flip, Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
 
             expect(failure).toMatchObject({ failure: { code: 'poll_template_invalid' } });
-            expect(messages.flat()).toEqual(['community_poll_invalid']);
+            expect(messages.flat()).toEqual(['community_poll_invalid', { communityId }]);
         })
     );
 

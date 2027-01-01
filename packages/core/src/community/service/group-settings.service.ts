@@ -19,18 +19,23 @@ import type { KnownChatType } from '../type/known-chat.type.ts';
 
 const decodeSettings = Schema.decodeUnknownEffect(CommunitySettingsSchema.mapFields(Struct.pick(['groups'])));
 
-const chatsIn = Effect.fn('GroupSettingsService.chatsIn')(function* (settings: unknown) {
+interface GroupSettingsRow {
+    readonly communityId: CommunityIdType;
+    readonly settings: unknown;
+}
+
+const chatsIn = Effect.fn('GroupSettingsService.chatsIn')(function* ({ communityId, settings }: GroupSettingsRow) {
     return yield* decodeSettings(settings).pipe(
         Effect.map(({ groups }): readonly KnownChatType[] => groups?.chats ?? []),
-        Effect.catch(() => Effect.logWarning('community_groups_invalid').pipe(Effect.as([])))
+        Effect.catch(() => Effect.logWarning('community_groups_invalid', { communityId }).pipe(Effect.as([])))
     );
 });
 
-const allChats = Effect.fn('GroupSettingsService.allChats')(function* (rows: readonly { readonly settings: unknown }[]) {
+const allChats = Effect.fn('GroupSettingsService.allChats')(function* (rows: readonly GroupSettingsRow[]) {
     const chats: KnownChatType[] = [];
 
-    for (const { settings } of rows) {
-        const entries = yield* chatsIn(settings);
+    for (const row of rows) {
+        const entries = yield* chatsIn(row);
         chats.push(...entries);
     }
 
@@ -49,14 +54,17 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
         const accessService = yield* AccessService;
 
         const knownChatsOf = Effect.fn('GroupSettingsService.knownChatsOf')(function* (communityId: CommunityIdType) {
-            const [row] = yield* db.select({ settings: community.settings }).from(community).where(eq(community.id, communityId));
+            const [row] = yield* db
+                .select({ communityId: community.id, settings: community.settings })
+                .from(community)
+                .where(eq(community.id, communityId));
 
-            return isDefined(row) ? yield* chatsIn(row.settings) : [];
+            return isDefined(row) ? yield* chatsIn(row) : [];
         });
 
         // A basic group that becomes a supergroup shows up under a new id, sometimes before Telegram says so
         const isUpgrading = Effect.fn('GroupSettingsService.isUpgrading')(function* (title: string) {
-            const known = yield* db.select({ settings: community.settings }).from(community);
+            const known = yield* db.select({ communityId: community.id, settings: community.settings }).from(community);
             const linked = yield* db.select({ chatId: telegramChat.chatId, title: telegramChat.title }).from(telegramChat);
 
             const chats = yield* allChats(known);
@@ -73,7 +81,7 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
             if (!isDefined(row)) {
                 return Option.none();
             }
-            const chats = yield* chatsIn(row.settings);
+            const chats = yield* chatsIn(row);
             const chat = chats.find(entry => entry.chatId === chatId);
 
             return isDefined(chat) ? Option.some({ communityId: row.communityId, chat }) : Option.none();
@@ -101,7 +109,10 @@ export class GroupSettingsService extends Context.Service<GroupSettingsService>(
             communityId: CommunityIdType,
             chats: readonly KnownChatType[]
         ) {
-            const others = yield* db.select({ settings: community.settings }).from(community).where(ne(community.id, communityId));
+            const others = yield* db
+                .select({ communityId: community.id, settings: community.settings })
+                .from(community)
+                .where(ne(community.id, communityId));
             const linked = yield* db.select().from(telegramChat).where(ne(telegramChat.communityId, communityId));
             const configured = yield* allChats(others);
             const taken = new Set([...configured, ...linked].map(({ chatId }) => Number(chatId)));

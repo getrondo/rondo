@@ -27,7 +27,7 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
             const teams = isDefined(row)
                 ? yield* decodeSettings(row.settings).pipe(
                       Effect.map(value => value.teams),
-                      Effect.catch(() => Effect.logWarning('community_teams_invalid').pipe(Effect.as(null)))
+                      Effect.catch(() => Effect.logWarning('community_teams_invalid', { communityId }).pipe(Effect.as(null)))
                   )
                 : null;
 
@@ -37,37 +37,39 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
             } satisfies TeamSettingsInterface;
         });
 
-        const setSeedRating = Effect.fn('TeamPreferenceService.setSeedRating')(function* (
-            input: {
-                readonly personId: PersonIdType;
-                readonly communityId: CommunityIdType;
-                readonly actorPersonId: PersonIdType | null;
-            } & ({ readonly tier: keyof typeof tierLevels } | { readonly level: number })
-        ) {
-            const level = 'level' in input ? input.level : tierLevels[input.tier];
-            const activityId = yield* sessionService.footballActivity(input.communityId);
-
-            yield* db
-                .insert(rating)
-                .values({ personId: input.personId, activityId, model: RatingModelEnum.ORGANIZER_SEED, mu: level, sigma: 0 })
-                .onConflictDoUpdate({ target: [rating.personId, rating.activityId, rating.model], set: { mu: level } });
-            yield* db
-                .delete(rating)
-                .where(
-                    and(
-                        eq(rating.personId, input.personId),
-                        eq(rating.activityId, activityId),
-                        eq(rating.model, RatingModelEnum.OPENSKILL_PL)
-                    )
-                );
-            yield* auditService.record({
-                communityId: input.communityId,
-                actorPersonId: input.actorPersonId,
-                action: 'rating.seed',
-                entityType: 'person',
-                entityId: input.personId
-            });
-        });
+        const setSeedRating = Effect.fn('TeamPreferenceService.setSeedRating')(
+            function* (
+                input: {
+                    readonly personId: PersonIdType;
+                    readonly communityId: CommunityIdType;
+                    readonly actorPersonId: PersonIdType | null;
+                } & ({ readonly tier: keyof typeof tierLevels } | { readonly level: number })
+            ) {
+                const level = 'level' in input ? input.level : tierLevels[input.tier];
+                const activityId = yield* sessionService.footballActivity(input.communityId);
+                yield* db
+                    .insert(rating)
+                    .values({ personId: input.personId, activityId, model: RatingModelEnum.ORGANIZER_SEED, mu: level, sigma: 0 })
+                    .onConflictDoUpdate({ target: [rating.personId, rating.activityId, rating.model], set: { mu: level } });
+                yield* db
+                    .delete(rating)
+                    .where(
+                        and(
+                            eq(rating.personId, input.personId),
+                            eq(rating.activityId, activityId),
+                            eq(rating.model, RatingModelEnum.OPENSKILL_PL)
+                        )
+                    );
+                yield* auditService.record({
+                    communityId: input.communityId,
+                    actorPersonId: input.actorPersonId,
+                    action: 'rating.seed',
+                    entityType: 'person',
+                    entityId: input.personId
+                });
+            },
+            work => db.transaction(() => work)
+        );
 
         const setHomeColour = Effect.fn('TeamPreferenceService.setHomeColour')(function* (input: {
             readonly personId: PersonIdType;

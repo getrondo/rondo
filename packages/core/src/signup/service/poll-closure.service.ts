@@ -63,7 +63,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
             const cancellation = decided.find(({ kind }) => kind === 'cancel_session');
             const cancelled = isDefined(cancellation)
                 ? yield* decodeCloses(cancellation.payload).pipe(
-                      Effect.catch(() => Effect.logWarning('poll_closure_invalid').pipe(Effect.as(null)))
+                      Effect.catch(() => Effect.logWarning('poll_closure_invalid', { sessionId }).pipe(Effect.as(null)))
                   )
                 : null;
             const posted: typeof ClosesSchema.Type = {

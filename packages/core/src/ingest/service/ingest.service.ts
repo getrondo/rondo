@@ -32,12 +32,12 @@ import { extractPoll } from '../../message/util/extract-poll.util.ts';
 import { makeVenueMatcher } from '../../message/util/make-venue-matcher.util.ts';
 import { separateGamesMinutes } from '../../session/constant/separate-games-minutes.constant.ts';
 import { SessionService } from '../../session/service/session.service.ts';
+import { TeamDraftService } from '../../team/service/team-draft.service.ts';
 import { VenueService } from '../../venue/service/venue.service.ts';
 
 import { HandSquadService } from './hand-squad.service.ts';
 
 import type { LineupFactInterface } from '../../message/interface/lineup-fact.interface.ts';
-import type { PollFactInterface } from '../../message/interface/poll-fact.interface.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 
 interface GroupMessage {
@@ -78,6 +78,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
         const venueService = yield* VenueService;
         const sessionService = yield* SessionService;
         const handSquadService = yield* HandSquadService;
+        const teamDraftService = yield* TeamDraftService;
 
         // Games posted in this chat. A post without a chat id and a game without any post belong to the main chat
         const gamesOfChat = Effect.fn('IngestService.gamesOfChat')(function* (
@@ -153,11 +154,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
         ) {
             const name = config.venues.find(entry => entry.key === venueKey)?.name;
 
-            if (!isDefined(name)) {
-                return null;
-            }
-
-            const found = yield* venueService.findByName(communityId, name);
+            const found = isDefined(name) ? yield* venueService.findByName(communityId, name) : null;
 
             return found?.status === VenueStatusEnum.ACTIVE ? found.id : null;
         });
@@ -176,7 +173,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
 
         const ensureSession = Effect.fn('IngestService.ensureSession')(function* (
             { communityId, config }: IngestContext,
-            fact: Pick<PollFactInterface, 'localDate' | 'localTime' | 'venueKey' | 'capacityMax' | 'title'>,
+            fact: NonNullable<ReturnType<typeof extractPoll>> | LineupFactInterface,
             { games, canCreate }: { readonly games: readonly SessionViewInterface[]; readonly canCreate: boolean }
         ) {
             const venueId = yield* venueIdFor(communityId, config, fact.venueKey);
@@ -197,6 +194,10 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             }
 
             if (isDefined(match)) {
+                // A posted squad takes the draft before the session and list, just like guest and paste edits
+                if ('teams' in fact) {
+                    yield* teamDraftService.lockedVersion(match.id);
+                }
                 if (isDefined(venueId) && !isDefined(match.venueId)) {
                     yield* venueService.attach(communityId, match.id, venueId);
                 }
@@ -214,7 +215,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
                 localDate: fact.localDate,
                 localTime: fact.localTime ?? '19:00',
                 venueId,
-                capacityMax: fact.capacityMax ?? null,
+                capacityMax: 'teams' in fact ? null : (fact.capacityMax ?? null),
                 title: fact.title,
                 actorPersonId: null
             });

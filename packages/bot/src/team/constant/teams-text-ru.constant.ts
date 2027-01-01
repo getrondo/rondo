@@ -1,5 +1,6 @@
 export const teamsTextRu = {
     title: '👕 <b>{label}</b>',
+    rebuild: '🔄 Собрать составы заново',
     editorTitle: '✏️ <b>Составы · {label}</b>',
     pick: '👆 Нажми на игрока, потом на другого — поменяю; или «➡️ к …» — перенесу.',
     picked: 'Выбран: <b>{name}</b> ({team})',

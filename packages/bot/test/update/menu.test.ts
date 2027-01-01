@@ -8,10 +8,13 @@ import * as Logger from 'effect/Logger';
 
 import { fromShortId } from '../../src/@generic/util/from-short-id.util.ts';
 import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
+import { TeamEntryService } from '../../src/team/service/team-entry.service.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
+import { pasteWithStranger } from '../@generic/util/paste-with-stranger.util.ts';
+import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
 const member = { id: 777, is_bot: false as const, first_name: 'Member', language_code: 'ru' };
 
@@ -87,6 +90,26 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
         })
     );
 
+    it.effect('answers a failed games lookup with a retry message and keeps the query error', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            yield* seasonFixture.seedSeason('menu-lookup', { groupChatId: null, adminId: 397 });
+            const admin = conversation(recorder, 397);
+            yield* admin.type('/menu');
+            const home = admin.screen();
+            yield* db.execute(sql`alter table scheduling.session rename to unavailable`);
+            const failure = yield* admin
+                .tap('📅 Ігри')
+                .pipe(
+                    Effect.ensuring(db.execute(sql`alter table scheduling.unavailable rename to session`).pipe(Effect.orDie)),
+                    Effect.flip
+                );
+            expect(failure._tag).toBe('EffectDrizzleQueryError');
+            expect(admin.screen()).toEqual(home);
+            expect(recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text).toContain('Спробуй ще раз');
+        })
+    );
+
     it.effect('reports an unreadable draft once when a tap gets a stale reply', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
@@ -127,6 +150,24 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('admin menu
             expect(String(stale?.text)).toContain('застарів');
             expect(String(revoked?.text)).toContain('більше не адміністратор');
             expect(admin.screen().buttons).toEqual([]);
+        })
+    );
+
+    it.effect('answers a transaction failure with a retry message and keeps the SQL error', () =>
+        recordTelegram(function* ({ recorder }) {
+            yield* teamsGame('menu-transaction', { groupChatId: -3963, adminId: 3963, players: 10 });
+            const admin = conversation(recorder, 3963);
+            const add = yield* pasteWithStranger(admin);
+            const db = yield* DbService;
+            // Postgres rejects changing isolation after the paste transaction has already read the draft
+            const placePaste = () => db.transaction(() => Effect.die('unexpected isolation change'), { isolationLevel: 'serializable' });
+            const failure = yield* admin.press(add).pipe(
+                Effect.updateService(TeamEntryService, service => ({ ...service, placePaste })),
+                Effect.flip
+            );
+
+            expect(failure._tag).toBe('SqlError');
+            expect(recorder.calls.findLast(call => call.method === 'answerCallbackQuery')?.payload.text).toContain('Спробуй ще раз');
         })
     );
 });

@@ -16,6 +16,7 @@ const keys: Readonly<Record<(typeof ActionFailureSchema.Type)['code'], MenuKeyTy
     approver_merge: 'reasonApproverMerge',
     approver_unreachable: 'reasonApproverUnreachable',
     chat_not_linked: 'reasonChatNotLinked',
+    draft_unreadable: 'reasonDraftUnreadable',
     entry_not_found: 'reasonEntryNotFound',
     entry_not_linked: 'reasonEntryNotLinked',
     forward_uncertain: 'uncertainForward',

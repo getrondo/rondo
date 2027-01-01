@@ -42,10 +42,11 @@ export const proposeTeamsFor = Effect.fn('Bot.proposeTeamsFor')(function* (game:
     const settings = yield* teamPreferenceService.settings(game.communityId);
     const hour = Math.floor(now.getTime() / hourMs) * hourMs;
     const isDue = game.startsAt.getTime() - hour < (settings.leadMinutes + hourMinutes) * 60_000 && now < game.startsAt;
-    const existing = yield* teamDraftService.load(game.id);
+    const existing = yield* teamDraftService.load(game.id).pipe(Effect.catchTag('ActionFailedError', () => Effect.succeed(null)));
 
     if (
         !isDue ||
+        !isDefined(existing) ||
         (yield* teamScheduleService.hasStoredTeams(game.id)) ||
         (Option.isSome(existing) && !(yield* teamScheduleService.canPropose(game.id, now)))
     ) {

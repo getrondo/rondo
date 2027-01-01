@@ -168,6 +168,7 @@ const failures = [
             'votes_unseen'
         ] as const
     ).map(code => ({ code })),
+    { code: 'draft_unreadable', sessionId, version: 12 },
     { code: 'game_exists', sessionId },
     { code: 'notice_missed', chats: 'A', sent: 'B' },
     { code: 'poll_too_long', count: 301, limit: 300 },

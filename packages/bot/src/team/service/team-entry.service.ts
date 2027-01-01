@@ -49,7 +49,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
         const db = yield* DbService;
         const lineupPasteService = yield* LineupPasteService;
         const telegramAccountService = yield* TelegramAccountService;
-        const { showEditor, loadView, showTeams } = yield* TeamViewService;
+        const { showEditor, loadView, showTeams, offerRebuild } = yield* TeamViewService;
         const { joinTyped } = yield* TeamRosterService;
 
         const changeLatest = Effect.fn('TeamEntryService.changeLatest')(function* (
@@ -57,7 +57,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             sessionId: SessionIdType,
             transform: (state: typeof DraftStateSchema.Type) => typeof DraftStateSchema.Type
         ) {
-            const row = yield* teamDraftService.load(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
+            const row = yield* teamDraftService.requireDraft(sessionId);
 
             return yield* teamDraftService.change(
                 {
@@ -284,6 +284,9 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
         const handleTeamsInput = (user: MenuUserInterface, row: TypedTeams, text: string) =>
             typedInput(user, row, text).pipe(
                 Effect.catchTag('ActionFailedError', error => {
+                    if (error.failure.code === 'draft_unreadable') {
+                        return offerRebuild(user, null, error).pipe(Effect.as(true));
+                    }
                     const { sessionId } = row.draft;
                     return showEditor({ user, sessionId, messageId: null, notes: [failureText(user.locale, error.failure).text] }).pipe(
                         Effect.as(true)

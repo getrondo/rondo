@@ -31,7 +31,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('community setting diagnostics', it =>
                 const chats = yield* groups.knownChatsOf(communityId);
                 expect(profile.pipe(Option.map(entry => entry.config))).toEqual(Option.some(Option.none()));
                 expect(chats).toEqual([]);
-                expect(messages.flat()).toEqual(['community_ingest_invalid', 'community_groups_invalid']);
+                expect(messages.flat()).toEqual(['community_ingest_invalid', { communityId }, 'community_groups_invalid', { communityId }]);
             }).pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
         })
     );

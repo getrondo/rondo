@@ -4,6 +4,7 @@ import { coloursOf } from './colours-of.util.ts';
 import { goalkeepersOf } from './goalkeepers-of.util.ts';
 import { initialState } from './initial-state.util.ts';
 import { solve } from './solve.util.ts';
+import { usualTeamCount } from './usual-team-count.util.ts';
 import { withChange } from './with-change.util.ts';
 
 import type { TeamInputsInterface } from '../interface/team-inputs.interface.ts';
@@ -11,7 +12,7 @@ import type { DraftStateSchema } from '@rondo/contracts';
 
 export const freshState = (
     inputs: TeamInputsInterface,
-    teamCount: number,
+    teamCount: number = usualTeamCount(inputs.players.length),
     base: typeof DraftStateSchema.Type | null = null
 ): typeof DraftStateSchema.Type => {
     const keepers = base?.keepers ?? goalkeepersOf(inputs);

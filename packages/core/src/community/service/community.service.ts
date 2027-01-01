@@ -27,7 +27,7 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
 
             const config = yield* decodeSettings(row.settings).pipe(
                 Effect.map(settings => Option.fromNullishOr(settings.ingest)),
-                Effect.catch(() => Effect.logWarning('community_ingest_invalid').pipe(Effect.as(Option.none())))
+                Effect.catch(() => Effect.logWarning('community_ingest_invalid', { communityId }).pipe(Effect.as(Option.none())))
             );
 
             return Option.some({

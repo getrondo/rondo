@@ -1,5 +1,6 @@
 export const teamsTextUk = {
     title: '👕 <b>{label}</b>',
+    rebuild: '🔄 Зібрати склади заново',
     editorTitle: '✏️ <b>Склади · {label}</b>',
     pick: '👆 Торкнись гравця, потім іншого — поміняю; або «➡️ до …» — перенесу.',
     picked: 'Вибрано: <b>{name}</b> ({team})',

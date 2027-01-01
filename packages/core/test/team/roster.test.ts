@@ -77,6 +77,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
         recordTelegram(function* () {
             const teamDraftService = yield* TeamDraftService;
             const db = yield* DbService;
+            const teamInputService = yield* TeamInputService;
             const { communityId, sessionId, people } = yield* playedGame('draft-repair', 8, 89_600);
             yield* importSquad(sessionId, people);
             yield* db.insert(teamDraft).values({ communityId, sessionId, state: { obsolete: 'private value' }, version: 12 });
@@ -85,7 +86,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
             const open = teamDraftService
                 .open(communityId, sessionId, null)
                 .pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
-            const { row } = yield* open;
+            const refused = yield* Effect.flip(open);
+            const [kept] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, sessionId));
+            expect(refused).toMatchObject({ failure: { code: 'draft_unreadable', sessionId, version: 12 } });
+            expect(kept).toMatchObject({ state: { obsolete: 'private value' }, version: 12 });
+
+            const inputs = yield* teamInputService.load(communityId, sessionId);
+            const row = yield* teamDraftService.create(inputs, null, 12);
             const again = yield* open;
 
             expect(row.state.teams.map(teamIds => teamIds.toSorted())).toEqual(

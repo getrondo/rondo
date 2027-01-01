@@ -140,13 +140,14 @@ export class HandSquadService extends Context.Service<HandSquadService>()('@rond
             );
 
             yield* storeLineup(input);
-            yield* gamePostService.markStale(sessionId, GamePostKindEnum.LIST);
             yield* teamDraftService.reseed(communityId, sessionId);
             const status = lineup.localDate < lineup.postedDate ? SessionStatusEnum.PLAYED : SessionStatusEnum.LOCKED;
             yield* db
                 .update(session)
                 .set({ status })
                 .where(and(eq(session.id, sessionId), ne(session.status, SessionStatusEnum.PLAYED)));
+
+            yield* gamePostService.markStale(sessionId, GamePostKindEnum.LIST);
 
             return true;
         });
