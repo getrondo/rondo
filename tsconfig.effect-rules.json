@@ -170,11 +170,6 @@
                     },
                     {
                         "include": [
-                            "packages/bot/test/card-round-one.test.ts",
-                            "packages/bot/test/groups.test.ts",
-                            "packages/bot/test/maintenance.test.ts",
-                            "packages/bot/test/support/conversation.ts",
-                            "packages/bot/test/update-shape.test.ts",
                             "packages/core/test/admin-actions.test.ts",
                             "packages/core/test/admin-state.race.test.ts",
                             "packages/core/test/pending-action.test.ts"
@@ -194,27 +189,7 @@
                         }
                     },
                     {
-                        "include": [
-                            "packages/bot/test/approvals.test.ts",
-                            "packages/bot/test/audience.test.ts",
-                            "packages/bot/test/copies-round-three.test.ts",
-                            "packages/bot/test/evening-flow.test.ts",
-                            "packages/bot/test/game-record.race.test.ts",
-                            "packages/bot/test/game-record.test.ts",
-                            "packages/bot/test/groups.test.ts",
-                            "packages/bot/test/handle-update.test.ts",
-                            "packages/bot/test/live-board.test.ts",
-                            "packages/bot/test/maintenance.test.ts",
-                            "packages/bot/test/player-list.test.ts",
-                            "packages/bot/test/second-group.test.ts",
-                            "packages/bot/test/send-round-two.test.ts",
-                            "packages/bot/test/support/match-night.ts",
-                            "packages/bot/test/support/posted-night.ts",
-                            "packages/bot/test/teams-publish.test.ts",
-                            "packages/bot/test/teams-width.test.ts",
-                            "packages/core/test/live-ingest.test.ts",
-                            "packages/core/test/pending-action.test.ts"
-                        ],
+                        "include": ["packages/core/test/live-ingest.test.ts", "packages/core/test/pending-action.test.ts"],
                         "options": {
                             "diagnosticSeverity": {
                                 "globalDateInEffect": "off"
@@ -223,13 +198,6 @@
                     },
                     {
                         "include": [
-                            "packages/bot/src/jobs/maintenance.job.ts",
-                            "packages/bot/test/create-round-two.test.ts",
-                            "packages/bot/test/groups.test.ts",
-                            "packages/bot/test/handle-update.test.ts",
-                            "packages/bot/test/maintenance.test.ts",
-                            "packages/bot/test/self.test.ts",
-                            "packages/bot/test/update-shape.test.ts",
                             "packages/core/test/admin-actions.test.ts",
                             "packages/core/test/live-ingest.test.ts",
                             "packages/core/test/pending-action.test.ts"
@@ -241,29 +209,7 @@
                         }
                     },
                     {
-                        "include": ["packages/bot/test/update-shape.test.ts"],
-                        "options": {
-                            "diagnosticSeverity": {
-                                "strictEffectProvide": "off"
-                            }
-                        }
-                    },
-                    {
                         "include": [
-                            "packages/bot/test/approvals.test.ts",
-                            "packages/bot/test/audience.test.ts",
-                            "packages/bot/test/evening-flow.test.ts",
-                            "packages/bot/test/groups.test.ts",
-                            "packages/bot/test/handle-update.test.ts",
-                            "packages/bot/test/live-board.test.ts",
-                            "packages/bot/test/open-polls.test.ts",
-                            "packages/bot/test/player-list.test.ts",
-                            "packages/bot/test/second-group.test.ts",
-                            "packages/bot/test/self.test.ts",
-                            "packages/bot/test/teams-paste.test.ts",
-                            "packages/bot/test/teams-roster.test.ts",
-                            "packages/bot/test/teams-round-four.test.ts",
-                            "packages/bot/test/votes.test.ts",
                             "packages/core/test/admin-actions.test.ts",
                             "packages/core/test/admin-state.race.test.ts",
                             "packages/core/test/live-ingest.test.ts"

@@ -42,6 +42,7 @@
                 "packages/assistant": "assistant",
                 "packages/core": "core",
                 "packages/lint": "plugin",
+                "packages/bot": "update",
                 "packages/ingest-telegram": "ingestion"
             },
             "packageDirections": {
@@ -95,7 +96,8 @@
                 "prompt",
                 "hook",
                 "component",
-                "rule"
+                "rule",
+                "screen"
             ]
         },
         "n": {
@@ -969,7 +971,7 @@
         {
             "files": [
                 "packages/core/src/chat/service/chat.service.ts",
-                "packages/bot/src/context/private-chat.ts",
+                "packages/bot/src/@generic/service/private-chat.service.ts",
                 "packages/*/src/testing/**/*.ts"
             ],
             "rules": {
@@ -980,62 +982,6 @@
             "files": ["apps/web/src/game/board-store.ts", "apps/web/src/game/field-panel.tsx", "apps/web/src/game/live-field.tsx"],
             "rules": {
                 "max-lines-per-function": "off"
-            }
-        },
-        {
-            "files": [
-                "packages/bot/src/context/private-chat.ts",
-                "packages/bot/src/menu/game-actions/card-input.ts",
-                "packages/bot/src/menu/game-actions/game-actions.handler.ts",
-                "packages/bot/src/menu/game-actions/game-actions.screens.ts",
-                "packages/bot/src/menu/game-actions/game-lists.ts",
-                "packages/bot/src/menu/game-actions/retry-confirm.ts",
-                "packages/bot/src/menu/game-actions/show-confirm.ts",
-                "packages/bot/src/menu/games.screen.ts",
-                "packages/bot/src/menu/new-game/new-game.flow.ts",
-                "packages/bot/src/menu/new-game/new-game.handler.ts",
-                "packages/bot/src/menu/new-game/new-game.keyboard.ts",
-                "packages/bot/src/menu/new-game/new-game.screen.ts",
-                "packages/bot/src/menu/record/record-cards.ts",
-                "packages/bot/src/menu/record/record.screens.ts",
-                "packages/bot/src/menu/stale-reply.ts",
-                "packages/bot/src/menu/teams/teams-editor.screen.ts",
-                "packages/bot/src/menu/teams/teams-input.ts",
-                "packages/bot/test/copies-round-three.test.ts",
-                "packages/bot/test/groups.test.ts",
-                "packages/bot/test/season-simulation.test.ts",
-                "packages/bot/test/second-group.test.ts",
-                "packages/bot/test/support/groups.ts",
-                "packages/bot/test/support/list-game.ts",
-                "packages/bot/test/votes.test.ts"
-            ],
-            "rules": {
-                "max-params": "off"
-            }
-        },
-        {
-            "files": [
-                "packages/bot/src/handle-update.ts",
-                "packages/bot/src/menu/game-actions/game-actions.handler.ts",
-                "packages/bot/src/menu/groups/approval.ts",
-                "packages/bot/src/menu/new-game/new-game.handler.ts",
-                "packages/bot/src/menu/record/record.handler.ts",
-                "packages/bot/src/menu/teams/teams.handler.ts",
-                "packages/bot/test/handle-update.test.ts"
-            ],
-            "rules": {
-                "import/max-dependencies": "off"
-            }
-        },
-        {
-            "files": [
-                "packages/bot/src/menu/record/record.handler.ts",
-                "packages/bot/test/approvals.test.ts",
-                "packages/bot/test/maintenance.test.ts",
-                "packages/bot/test/support/conversation.ts"
-            ],
-            "rules": {
-                "unicorn/consistent-function-scoping": "off"
             }
         },
         {
@@ -1071,13 +1017,6 @@
                 "react-effect/no-external-store-subscription": "off",
                 "react-effect/no-adjust-state-on-prop-change": "off",
                 "react-effect/no-event-handler": "off"
-            }
-        },
-        {
-            "files": ["packages/bot/test/game-record.test.ts"],
-            "plugins": ["vitest"],
-            "rules": {
-                "vitest/no-standalone-expect": "off"
             }
         },
         {
@@ -1117,45 +1056,18 @@
             }
         },
         {
-            "files": ["packages/bot/test/flow-matrix.test.ts", "packages/bot/test/season-simulation.test.ts"],
-            "plugins": ["vitest"],
-            "rules": {
-                "vitest/no-conditional-in-test": "off"
-            }
-        },
-        {
-            "files": ["packages/bot/test/support/groups.ts"],
-            "rules": {
-                "architecture/no-barrel": "off"
-            }
-        },
-        {
             "files": ["apps/web/**"],
             "rules": {
                 "architecture/workspace-name": "off"
             }
         },
         {
-            "files": ["apps/web/**", "packages/bot/**"],
+            "files": ["apps/web/**"],
             "rules": {
                 "architecture/file-layout": "off",
                 "architecture/one-export-per-file": "off",
                 "architecture/export-matches-file-name": "off",
                 "architecture/import-ending": "off"
-            }
-        },
-        {
-            "files": [
-                "apps/web/src/app/api/cron/maintenance/route.ts",
-                "apps/web/src/app/api/cron/teams/route.ts",
-                "apps/web/src/app/api/game/route.ts",
-                "apps/web/src/app/api/telegram/route.ts",
-                "apps/web/src/server/cron-route.ts",
-                "apps/web/src/server/post-route.ts",
-                "apps/web/src/server/server.runtime.ts"
-            ],
-            "rules": {
-                "architecture/module-boundaries": "off"
             }
         }
     ]

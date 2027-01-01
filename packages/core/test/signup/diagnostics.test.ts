@@ -104,7 +104,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('poll diagnostics', it => {
 
             const [claim] = yield* db.select().from(pollForward).where(eq(pollForward.pollId, 'failed-pin'));
             expect(claim?.messageId).toBe(receipt.messageId);
-            expect(messages.flat()).toEqual(['[poll] forward not pinned', 'TelegramApiError']);
+            expect(messages.flat()).toEqual(['[poll] forward not pinned', 'TelegramApiError pinChatMessage']);
         })
     );
 });

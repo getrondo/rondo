@@ -206,7 +206,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                 .pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
 
             expect(outcome).toMatchObject({ _tag: 'failed', failure: { code: 'unexpected' } });
-            expect(logs.flat()).toEqual(['action_failed', 'defect TypeError', { actionId, code: 'unexpected' }]);
+            expect(JSON.stringify(logs)).not.toContain('private detail');
+            expect(logs.flat()).toEqual(['action_failed', expect.stringContaining('defect TypeError'), { actionId, code: 'unexpected' }]);
         })
     );
 
@@ -238,7 +239,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions', it => {
                     context: contextFor(null)
                 })
                 .pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
-            expect(logs.flat()).toEqual(['action_failed', 'ActionFailedError', { actionId: create, code: 'no_group' }]);
+            expect(logs.flat()).toEqual([
+                'action_failed',
+                expect.stringContaining('ActionFailedError no_group'),
+                { actionId: create, code: 'no_group' }
+            ]);
             const sessions = yield* db.select().from(session).where(eq(session.communityId, communityId));
             const announce: typeof ActionSchema.Type = { _tag: 'announce_session', sessionId: '00000000-0000-7000-8000-000000000000' };
             const failing = yield* proposalService.propose({ communityId, tgUserId: admin, action: announce, summary: 'announce' });

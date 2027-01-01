@@ -1,0 +1,262 @@
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    TelegramAccountService,
+    TeamDraftService,
+    SignupService,
+    teamIndexOf,
+    movePlayers,
+    LineupPasteService,
+    openQuestion,
+    withChange,
+    setColour,
+    badgeOfColour,
+    playersOf,
+    isSameName
+} from '@rondo/core';
+import { DbService } from '@rondo/db';
+import { escapeHtml } from '@rondo/telegram';
+import * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+
+import { failureText } from '../../@generic/util/failure-text.util.ts';
+import { DialogService } from '../../dialog/service/dialog.service.ts';
+import { editorScreen } from '../screen/editor.screen.ts';
+import { questionScreen } from '../screen/question.screen.ts';
+import { teamsText } from '../util/teams-text.util.ts';
+
+import { TeamRosterService } from './team-roster.service.ts';
+import { TeamViewService } from './team-view.service.ts';
+
+import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
+import type { PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contracts';
+
+interface TypedTeams {
+    readonly draft: typeof DraftSchema.cases.teams.Type;
+    readonly revision: number;
+}
+
+const hostWithGuests = /^(?<name>[^\n+]*[^\s+])\s*\+\s*(?<count>[1-9])$/u;
+
+export class TeamEntryService extends Context.Service<TeamEntryService>()('@rondo/bot/TeamEntryService', {
+    make: Effect.gen(function* () {
+        const teamDraftService = yield* TeamDraftService;
+        const dialogService = yield* DialogService;
+        const signupService = yield* SignupService;
+        const db = yield* DbService;
+        const lineupPasteService = yield* LineupPasteService;
+        const telegramAccountService = yield* TelegramAccountService;
+        const { showEditor, loadView, showTeams } = yield* TeamViewService;
+        const { joinTyped } = yield* TeamRosterService;
+
+        const changeLatest = Effect.fn('TeamEntryService.changeLatest')(function* (
+            user: MenuUserInterface,
+            sessionId: string,
+            transform: (state: typeof DraftStateSchema.Type) => typeof DraftStateSchema.Type
+        ) {
+            const row = yield* teamDraftService.load(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
+
+            return yield* teamDraftService.change(
+                {
+                    sessionId,
+                    version: row.version,
+                    key: `${user.tgUserId}:typed:${row.version}`,
+                    actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
+                },
+                state => Effect.succeed(transform(state))
+            );
+        });
+
+        const addTypedGuests = Effect.fn('TeamEntryService.addTypedGuests')(
+            function* ({
+                user,
+                sessionId,
+                revision,
+                guest
+            }: {
+                readonly user: MenuUserInterface;
+                readonly sessionId: string;
+                readonly revision: number;
+                readonly guest: Parameters<SignupService['Service']['addGuests']>[1];
+            }) {
+                const claimed = yield* dialogService.consume(user.tgUserId, revision, user.now);
+                if (Option.isNone(claimed)) {
+                    return false;
+                }
+
+                // Lock the draft before the roster, in the same order as a guest button
+                yield* teamDraftService.lockedVersion(sessionId);
+                const change = {
+                    communityId: user.communityId,
+                    sessionId,
+                    actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
+                };
+                const added = yield* signupService.addGuests(change, guest);
+                const seated = added.filter(entry => entry.status === 'in').map(entry => entry.personId);
+                yield* changeLatest(user, sessionId, state => {
+                    const hostTeam = isDefined(guest.hostPersonId) ? teamIndexOf(state, guest.hostPersonId) : -1;
+                    const sizes = state.teams.map(members => members.length);
+                    const team = hostTeam >= 0 ? hostTeam : sizes.indexOf(Math.min(...sizes));
+
+                    return movePlayers(state, seated, team);
+                });
+
+                return true;
+            },
+            work => db.transaction(() => work)
+        );
+
+        const placePaste = Effect.fn('TeamEntryService.placePaste')(function* ({
+            user,
+            sessionId,
+            paste,
+            addUnknown
+        }: {
+            readonly user: MenuUserInterface;
+            readonly sessionId: string;
+            readonly paste: typeof PasteSchema.Type;
+            readonly addUnknown: boolean | null;
+        }) {
+            const { ambiguous, unknown } = openQuestion(paste);
+
+            if (ambiguous >= 0 || (isNotEmptyArray(unknown) && !isDefined(addUnknown))) {
+                return { _tag: 'question' as const, paste };
+            }
+
+            const placed = yield* lineupPasteService.apply(
+                { communityId: user.communityId, sessionId, actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId) },
+                paste,
+                addUnknown ?? false
+            );
+            yield* changeLatest(user, sessionId, state => {
+                const playing = new Set([...state.teams.flat(), ...state.pending, ...placed.teams.flat()]);
+                const teams = placed.teams.map(members => members.filter(personId => playing.has(personId)));
+                const mentioned = new Set(teams.flat());
+                const next: typeof DraftStateSchema.Type = {
+                    ...withChange(state, {
+                        teams,
+                        pending: [...playing].filter(personId => !mentioned.has(personId)),
+                        keepers: [...new Set([...state.keepers, ...placed.keepers])],
+                        locks: []
+                    }),
+                    keeperEdits: [...new Set([...(state.keeperEdits ?? []), ...placed.keepers])]
+                };
+
+                return placed.colours.reduce(
+                    (current, colour, team) => (isDefined(colour) && team < teams.length ? setColour(current, team, colour) : current),
+                    next
+                );
+            });
+
+            return {
+                _tag: 'placed' as const,
+                notes: [
+                    teamsText(user.locale, 'pasted'),
+                    ...(isNotEmptyArray(placed.queued)
+                        ? [teamsText(user.locale, 'queued', { names: escapeHtml(placed.queued.join(', ')) })]
+                        : []),
+                    ...placed.twice.map(entry =>
+                        teamsText(user.locale, 'twice', {
+                            name: escapeHtml(entry.name),
+                            badge: badgeOfColour(placed.colours[entry.team])?.badge ?? `${entry.team + 1}.`
+                        })
+                    )
+                ]
+            };
+        });
+
+        const showPasted = Effect.fn('TeamEntryService.showPasted')(function* ({
+            user,
+            sessionId,
+            messageId,
+            outcome
+        }: {
+            readonly user: MenuUserInterface;
+            readonly sessionId: string;
+            readonly messageId: number | null;
+            readonly outcome: Effect.Success<ReturnType<typeof placePaste>>;
+        }) {
+            if (outcome._tag === 'placed') {
+                yield* showEditor({ user, sessionId, messageId, notes: outcome.notes });
+
+                return;
+            }
+
+            const view = yield* loadView(user, sessionId);
+            const screen = questionScreen(user, outcome.paste, { sessionId, version: view.row.version, page: 0 });
+            yield* showTeams(user, messageId, { sessionId, screen: screen ?? editorScreen(user, view), draft: { paste: outcome.paste } });
+        });
+
+        const typedInput = Effect.fn('TeamEntryService.typedInput')(function* (user: MenuUserInterface, row: TypedTeams, text: string) {
+            const { draft } = row;
+            const { sessionId } = draft;
+            const view = yield* loadView(user, sessionId);
+            const named = draft.step === 'guest' && !text.includes('\n');
+            if (named && draft.host === 'n' && (yield* joinTyped(user, sessionId, text.trim()))) {
+                return true;
+            }
+
+            if (named) {
+                const hostPersonId = playersOf(view.row.state).find(id => id === draft.host) ?? null;
+                const name = text.slice(0, 40);
+                if (yield* addTypedGuests({ user, sessionId, revision: row.revision, guest: { hostPersonId, count: 1, name } })) {
+                    yield* showEditor({
+                        user,
+                        sessionId,
+                        messageId: null,
+                        notes: [teamsText(user.locale, 'guestsAdded', { names: escapeHtml(name) })]
+                    });
+                }
+
+                return true;
+            }
+
+            const typed = hostWithGuests.exec(text.trim());
+            const host = view.inputs.members.find(member => !member.isGuest && isSameName(member.displayName, typed?.groups?.name ?? ''));
+
+            if (isDefined(typed) && isDefined(host)) {
+                const count = Number(typed.groups?.count);
+                if (
+                    yield* addTypedGuests({
+                        user,
+                        sessionId,
+                        revision: row.revision,
+                        guest: { hostPersonId: host.personId, count, name: null }
+                    })
+                ) {
+                    const names = escapeHtml(`${host.displayName} +${count}`);
+                    yield* showEditor({ user, sessionId, messageId: null, notes: [teamsText(user.locale, 'guestsAdded', { names })] });
+                }
+
+                return true;
+            }
+
+            const teams = text.includes('\n') ? yield* lineupPasteService.parse(text, user.timezone) : null;
+
+            if (!isDefined(teams)) {
+                return false;
+            }
+
+            const paste = yield* lineupPasteService.resolve(user.communityId, sessionId, teams);
+            const outcome = yield* placePaste({ user, sessionId, paste, addUnknown: null });
+            yield* showPasted({ user, sessionId, messageId: null, outcome });
+
+            return true;
+        });
+
+        const handleTeamsInput = (user: MenuUserInterface, row: TypedTeams, text: string) =>
+            typedInput(user, row, text).pipe(
+                Effect.catchTag('ActionFailedError', error => {
+                    const { sessionId } = row.draft;
+                    return showEditor({ user, sessionId, messageId: null, notes: [failureText(user.locale, error.failure).text] }).pipe(
+                        Effect.as(true)
+                    );
+                })
+            );
+
+        return { handleTeamsInput, placePaste, showPasted };
+    })
+}) {
+    static readonly layer = Layer.effect(TeamEntryService, TeamEntryService.make);
+}

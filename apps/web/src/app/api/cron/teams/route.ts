@@ -1,4 +1,4 @@
-import { runTeamsTick } from '@rondo/bot/jobs/teams.job';
+import { runTeamsTick } from '@rondo/bot';
 
 import { cronRoute } from '../../../../server/cron-route.ts';
 

@@ -1,9 +1,10 @@
-import { requestDeadline } from '@rondo/bot/context/constant/request-deadline.constant';
+import { requestDeadline, type BotServicesType } from '@rondo/bot';
 import * as Config from 'effect/Config';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
 import { hasBearerSecret } from './bearer-secret';
+import { httpResponse } from './handler/http-response.handler.ts';
 import { serverRuntime } from './server.runtime';
 
 import type { CoreServicesType } from '@rondo/core';
@@ -11,7 +12,10 @@ import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
 export const cronRoute =
-    <Value, Failure>(name: string, job: (now: Date) => Effect.Effect<Value, Failure, DbService | CoreServicesType | TelegramService>) =>
+    <Value, Failure>(
+        name: string,
+        job: (now: Date) => Effect.Effect<Value, Failure, DbService | BotServicesType | CoreServicesType | TelegramService>
+    ) =>
     async (request: Request): Promise<Response> => {
         const run = Effect.gen(function* () {
             const secret = yield* Config.option(Config.Redacted('CRON_SECRET'));
@@ -29,8 +33,7 @@ export const cronRoute =
         return await serverRuntime.runPromise(
             requestDeadline.pipe(
                 Effect.flatMap(within => within(run)),
-                Effect.tapCause(Effect.logError),
-                Effect.catchCause(() => Effect.succeed(new Response(null, { status: 500 })))
+                httpResponse
             )
         );
     };

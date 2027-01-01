@@ -1,15 +1,17 @@
 import { createHmac } from 'node:crypto';
 
-import { expect, it, layer } from '@effect/vitest';
+import { layer, expect, it } from '@effect/vitest';
 import { GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
+import { CoreTestLayer } from '@rondo/core/testing';
 import { verifyInitData } from '@rondo/telegram';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 
-import { boardLinkOf, boardPageOf } from '../../src/board/board-links.ts';
-import { fromShortId } from '../../src/utils/from-short-id.util.ts';
+import { fromShortId } from '../../src/@generic/util/from-short-id.util.ts';
+import { BoardService } from '../../src/board/service/board.service.ts';
 
 const launch = ConfigProvider.layer(
     ConfigProvider.fromUnknown({
@@ -17,11 +19,14 @@ const launch = ConfigProvider.layer(
         TELEGRAM_BOARD_LINK: 'https://example.test/bot'
     })
 );
+
 const now = new Date(1000);
 
-layer(launch)('board links', suite => {
+layer(BoardService.layer.pipe(Layer.provide(CoreTestLayer), Layer.merge(launch)), { timeout: 60_000 })('board links', suite => {
     suite.effect('keeps the query parameter and opaque short id of both launch links', () =>
         Effect.gen(function* () {
+            const { boardPageOf, boardLinkOf } = yield* BoardService;
+
             const id = '00000000-0000-4000-8000-000000000001';
             const page = yield* boardPageOf(id);
             const link = yield* boardLinkOf(id);

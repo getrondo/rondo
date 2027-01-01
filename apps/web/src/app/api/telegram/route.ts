@@ -1,4 +1,4 @@
-import { handleUpdate } from '@rondo/bot/handle-update';
+import { handleUpdate } from '@rondo/bot';
 import { verifyWebhookSecret, webhookSecretHeader } from '@rondo/telegram';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';

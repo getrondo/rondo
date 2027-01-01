@@ -58,7 +58,7 @@ Use package names and declared entry points across workspaces. Source imports on
 
 - Use `src/<module>/<kind>/<name>.<kind>.ts` and `.tsx` for JSX. Tests mirror that capability as `test/<module>/<name>.test.ts`. Shared test kit belongs under `test/@generic/<kind>/`.
 - Name a module for one capability. Never nest modules. `@generic` is shared by multiple modules and may only import itself and packages. A sibling’s repository is private. Call its service instead.
-- Only entry points and routes import root modules (`server` in web and `plugin` in lint). Next.js routes under `apps/web/src/app`, public assets, configs and package entry files stay thin. CLI mains move to the workspace’s `script/` directory. Test helpers use the explicit `./testing` entry in `src/testing.ts`.
+- Only entry points and routes import root modules (`update` in bot, `server` in web and `plugin` in lint). Next.js routes under `apps/web/src/app`, public assets, configs and package entry files stay thin. CLI mains move to the workspace’s `script/` directory. Test helpers use the explicit `./testing` entry in `src/testing.ts`.
 - Use relative imports with real endings such as `../schema/game.schema.ts`. No aliases. Use literal dynamic imports.
 
 ### Names
@@ -72,7 +72,7 @@ Use full words and kebab-case paths. Each file has one named export matching its
 | `handler`, `provider`, `runtime`, `task`, `prompt` | Update handler, external adapter, runtime, scheduled job or AI prompt |
 | `table` | One Drizzle table. Postgres schemas and enums use `constant`. |
 | `endpoint` | One HTTP API endpoint |
-| `hook`, `component`, `rule` | React hook, component or lint rule |
+| `hook`, `component`, `screen`, `rule` | React hook, component, pure bot screen or page body, lint rule |
 
 ## Code
 

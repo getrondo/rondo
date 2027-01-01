@@ -1,17 +1,17 @@
-import { requestDeadline } from '@rondo/bot/context/constant/request-deadline.constant';
+import { requestDeadline, type BotServicesType } from '@rondo/bot';
+import { causeCodes, type CoreServicesType } from '@rondo/core';
 import 'server-only';
 import * as Effect from 'effect/Effect';
 import { after } from 'next/server';
 
+import { httpResponse } from './handler/http-response.handler.ts';
 import { serverRuntime } from './server.runtime';
 
 import type { AssistantServicesType } from '@rondo/assistant';
-import type { DialogService } from '@rondo/bot/dialog/service/dialog.service';
-import type { CoreServicesType } from '@rondo/core';
 import type { DbService } from '@rondo/db';
 import type { TelegramService } from '@rondo/telegram';
 
-type Services = DbService | DialogService | CoreServicesType | TelegramService | AssistantServicesType;
+type Services = DbService | BotServicesType | CoreServicesType | TelegramService | AssistantServicesType;
 
 type RunAfterwards = <Value, Failure>(work: Effect.Effect<Value, Failure, Services>) => Effect.Effect<void>;
 
@@ -24,13 +24,12 @@ export const postRoute =
                 const runAfterwards: RunAfterwards = work =>
                     Effect.sync(() =>
                         after(async () => {
-                            await serverRuntime.runPromise(within(work).pipe(Effect.catchCause(Effect.logError)));
+                            await serverRuntime.runPromise(
+                                within(work).pipe(Effect.catchCause(cause => Effect.logError('deferred_work_failed', causeCodes(cause))))
+                            );
                         })
                     );
 
                 return yield* within(accept(request, runAfterwards));
-            }).pipe(
-                Effect.tapCause(Effect.logError),
-                Effect.catchCause(() => Effect.succeed(new Response(null, { status: 500 })))
-            )
+            }).pipe(httpResponse)
         );

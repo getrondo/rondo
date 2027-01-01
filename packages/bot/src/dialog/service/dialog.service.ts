@@ -64,6 +64,10 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
             return Option.fromNullishOr(row);
         });
 
+        // With an expected revision the write lands only on the row that was loaded
+        const write = (input: DialogInput, expected: number | null) =>
+            isDefined(expected) ? replace(input, expected) : save(input).pipe(Effect.asSome);
+
         const load = Effect.fn('DialogService.load')(function* (tgUserId: bigint, now: Date, purpose: 'screen' | 'stale' = 'screen') {
             const [row] = yield* db
                 .select()
@@ -125,7 +129,7 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
                 .where(and(eq(adminState.tgUserId, tgUserId), ...onMessage));
         });
 
-        return { save, replace, load, takeAwaiting, consume, moveMessage, clear };
+        return { write, load, takeAwaiting, consume, moveMessage, clear };
     })
 }) {
     static readonly layer = Layer.effect(DialogService, DialogService.make);

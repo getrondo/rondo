@@ -1,12 +1,13 @@
-import { expect, it } from '@effect/vitest';
+import { it, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { ActionSchema, AwaitingEnum, DraftSchema, PasteSchema } from '@rondo/contracts';
+import { DraftSchema, PasteSchema, ActionSchema, AwaitingEnum } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { awaitingOfView, decodeGameDraft } from '../../src/menu/game-actions/game-draft.ts';
-import { awaitingOf } from '../../src/menu/new-game/new-game.flow.ts';
+import { awaitingOfView } from '../../src/game/constant/awaiting-of-view.constant.ts';
+import { awaitingOf } from '../../src/game/util/awaiting-of.util.ts';
+import { decodeGameDraft } from '../../src/game/util/decode-game-draft.util.ts';
 
 const emptyDraft = {
     flow: 'new',

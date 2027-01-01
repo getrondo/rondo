@@ -1,0 +1,117 @@
+import { isDefined } from '@rnw-community/shared';
+import { resolveLocale, type EntryBodySchema } from '@rondo/contracts';
+import { GameRecordService, PostDeliveryService, CommunityService, TelegramAccountService, plainText } from '@rondo/core';
+import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import { v5 as uuidv5 } from 'uuid';
+
+import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
+import { failureDetails } from '../../@generic/util/failure-details.util.ts';
+import { failureText } from '../../@generic/util/failure-text.util.ts';
+import { menuText } from '../../@generic/util/menu-text.util.ts';
+import { recordCallback } from '../../@generic/util/record-callback.util.ts';
+import { RecordPostService } from '../service/record-post.service.ts';
+
+import { answerTo } from './answer-to.handler.ts';
+
+import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
+import type { AnswerInterface } from '../interface/answer.interface.ts';
+
+const notModified = /message is not modified/iu;
+
+// Telegram may deliver one tap twice, and it must stay one entry
+const entryIdOf = (queryId: string): string => uuidv5(queryId, uuidv5.URL);
+
+const writingOps = new Set(['w', 'n', 's', 'e', 'y', 'z']);
+
+const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQueryType, screen: ScreenInterface | 'close') {
+    const { closeCard, editCard, sendCard } = yield* PrivateChatService;
+
+    const { message, from } = query;
+
+    if (!isDefined(message)) {
+        return;
+    }
+
+    const card = { chatId: message.chat.id, tgUserId: from.id, cardId: message.ephemeral_message_id ?? 0 };
+
+    if (screen === 'close') {
+        yield* closeCard(card);
+
+        return;
+    }
+
+    const options = { parse_mode: 'HTML' as const, reply_markup: { inline_keyboard: screen.keyboard } };
+
+    yield* isDefined(message.ephemeral_message_id)
+        ? editCard(card, screen.text, options)
+        : sendCard({ chatId: message.chat.id, queryId: query.id, body: screen.text, options });
+});
+
+const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType) {
+    const { refreshPost } = yield* RecordPostService;
+
+    const gameRecordService = yield* GameRecordService;
+    const postDeliveryService = yield* PostDeliveryService;
+    const communityService = yield* CommunityService;
+    const telegramAccountService = yield* TelegramAccountService;
+
+    const locale = resolveLocale(query.from.language_code);
+    const parsed = recordCallback.parse(query.data ?? '');
+    const chatId = query.message?.chat.id;
+
+    if (!isDefined(parsed) || !isDefined(chatId)) {
+        return menuText(locale, 'stale');
+    }
+
+    const { sessionId, op, args } = parsed;
+    const now = yield* DateTime.nowAsDate;
+    const view = yield* gameRecordService.load(sessionId);
+    const chat = yield* communityService.findLinkedChat(BigInt(chatId));
+
+    if (!Option.exists(chat, ({ communityId }) => communityId === view.game.communityId)) {
+        return menuText(locale, 'stale');
+    }
+
+    const tapped = yield* telegramAccountService.personIdOf(BigInt(query.from.id));
+    const personId = yield* gameRecordService.requireRecorder(view, tapped);
+
+    if (isDefined(query.message) && !isDefined(query.message.ephemeral_message_id)) {
+        yield* postDeliveryService.adopt(sessionId, BigInt(chatId), query.message.message_id);
+    }
+
+    const id = entryIdOf(query.id);
+    const add = (body: typeof EntryBodySchema.Type) =>
+        gameRecordService.addEntries({ sessionId, personId, now, entries: [{ id, happenedAt: now, body }] });
+    const answer: AnswerInterface = yield* answerTo(op, { view, user: { locale, personId }, args, id, add });
+    const shown = isDefined(answer.screen)
+        ? showAnswer(query, answer.screen).pipe(
+              Effect.catchTag('TelegramApiError', error =>
+                  notModified.test(error.description)
+                      ? Effect.void
+                      : Effect.logWarning('record_card_display_failed', failureDetails(error), { sessionId })
+              )
+          )
+        : Effect.void;
+    const refreshed = writingOps.has(op)
+        ? refreshPost(sessionId).pipe(
+              Effect.catchCause(cause => Effect.logError('record_refresh_failed', failureDetails(cause), { sessionId }))
+          )
+        : Effect.void;
+    yield* Effect.all([shown, refreshed], { concurrency: 2, discard: true });
+
+    return answer.toast;
+});
+
+export const handleRecordTap = Effect.fn('Bot.handleRecordTap')(function* (query: CallbackQueryType) {
+    const telegram = yield* TelegramService;
+    const locale = resolveLocale(query.from.language_code);
+    const toast = yield* recordTap(query).pipe(
+        Effect.catchTag('ActionFailedError', error => Effect.succeed(plainText(failureText(locale, error.failure).text)))
+    );
+    yield* telegram
+        .call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, isDefined(toast) ? { text: toast } : {}))
+        .pipe(Effect.ignore);
+});

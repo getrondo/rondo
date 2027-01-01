@@ -1,0 +1,165 @@
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    type SessionViewInterface,
+    formatSessionLabel,
+    SessionService,
+    addDays,
+    SeatService,
+    SessionDeletionService,
+    PollAudienceService,
+    SquadService,
+    CommunityService,
+    PollPostService
+} from '@rondo/core';
+import * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+
+import { fitLabel } from '../../@generic/util/fit-label.util.ts';
+import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
+import { menuText } from '../../@generic/util/menu-text.util.ts';
+import { toShortId } from '../../@generic/util/to-short-id.util.ts';
+import { RecordMenuService } from '../../record/service/record-menu.service.ts';
+import { buttonWidth } from '../constant/button-width.constant.ts';
+import { gameCardScreen } from '../screen/game-card.screen.ts';
+import { resultOf } from '../util/result-of.util.ts';
+
+import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';
+import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
+import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
+import type { CardHeaderInterface } from '../interface/card-header.interface.ts';
+import type { CardStateInterface } from '../interface/card-state.interface.ts';
+import type { LocaleEnum } from '@rondo/contracts';
+
+const pastShown = 5;
+
+const gameButton = (locale: `${LocaleEnum}`, game: SessionViewInterface): MenuButtonInterface[] => [
+    {
+        text: fitLabel(`${game.status === 'cancelled' ? '✖️ ' : ''}${formatSessionLabel(locale, game)}`, buttonWidth),
+        callback_data: menuCallback.build('g', toShortId(game.id))
+    }
+];
+
+const openStatuses = new Set(['open', 'full', 'locked', 'draft']);
+
+export class GameListService extends Context.Service<GameListService>()('@rondo/bot/GameListService', {
+    make: Effect.gen(function* () {
+        const sessionService = yield* SessionService;
+        const seatService = yield* SeatService;
+        const sessionDeletionService = yield* SessionDeletionService;
+        const pollAudienceService = yield* PollAudienceService;
+        const squadService = yield* SquadService;
+        const communityService = yield* CommunityService;
+        const pollPostService = yield* PollPostService;
+        const { recordRows } = yield* RecordMenuService;
+
+        const pastGames = Effect.fn('GameListService.pastGames')(function* (user: MenuUserInterface) {
+            const recent = yield* sessionService.list(user.communityId, { from: addDays(user.today, -180), to: addDays(user.today, -1) });
+
+            return recent
+                .filter(game => isDefined(game.venueName))
+                .slice(-pastShown)
+                .toSorted((left, right) => right.localDate.localeCompare(left.localDate));
+        });
+
+        const upcomingGames = Effect.fn('GameListService.upcomingGames')(function* (user: MenuUserInterface) {
+            const games = yield* sessionService.list(user.communityId, { from: user.today, to: addDays(user.today, 60) });
+
+            return games.filter(game => openStatuses.has(game.status));
+        });
+
+        const gamesScreen = Effect.fn('GameListService.gamesScreen')(function* (user: MenuUserInterface) {
+            const upcoming = yield* upcomingGames(user);
+            const past = yield* pastGames(user);
+            const empty = !isNotEmptyArray(upcoming) && !isNotEmptyArray(past);
+
+            return {
+                text: empty
+                    ? `${menuText(user.locale, 'gamesTitle')}\n${menuText(user.locale, 'noneYet')}`
+                    : menuText(user.locale, 'gamesTitle'),
+                keyboard: [
+                    ...upcoming.map(game => gameButton(user.locale, game)),
+                    ...(isNotEmptyArray(past)
+                        ? [[{ text: menuText(user.locale, 'pastGames'), callback_data: menuCallback.build('gp') }]]
+                        : []),
+                    [{ text: menuText(user.locale, 'newGame'), callback_data: menuCallback.build('ng') }],
+                    [{ text: menuText(user.locale, 'home_'), callback_data: menuCallback.build('h') }]
+                ]
+            } satisfies ScreenInterface;
+        });
+
+        const pastGamesScreen = Effect.fn('GameListService.pastGamesScreen')(function* (user: MenuUserInterface) {
+            const past = yield* pastGames(user);
+
+            return {
+                text: menuText(user.locale, 'pastGames'),
+                keyboard: [
+                    ...past.map(game => gameButton(user.locale, game)),
+                    [{ text: menuText(user.locale, 'back'), callback_data: menuCallback.build('gl') }]
+                ]
+            } satisfies ScreenInterface;
+        });
+
+        const signedUpLine = Effect.fn('GameListService.signedUpLine')(function* (user: MenuUserInterface, game: SessionViewInterface) {
+            const roster = yield* seatService.roster(game.id);
+            const count = roster.filter(entry => entry.status === 'in' && entry.role === 'field').length;
+
+            return isDefined(game.capacityMax)
+                ? menuText(user.locale, 'signedUpOf', { count, max: game.capacityMax })
+                : menuText(user.locale, 'signedUp', { count });
+        });
+
+        const gameCardPage = Effect.fn('GameListService.gameCardPage')(function* (
+            user: MenuUserInterface,
+            sessionId: string,
+            {
+                header = null,
+                page = 0,
+                isChoosing
+            }: { readonly header?: CardHeaderInterface | null; readonly page?: number; readonly isChoosing?: boolean }
+        ) {
+            const game = yield* sessionService.require(user.communityId, sessionId);
+            const roster = yield* seatService.roster(sessionId);
+
+            const chats = yield* communityService.postingChatsOf(user.communityId);
+            const audience = (yield* pollAudienceService.audience(sessionId)).map(target => target.chatId);
+            const isOpen = yield* pollPostService.hasOpenPoll(sessionId);
+            const onlyAdmins = yield* sessionDeletionService.hasOnlyAdminVotes(user.communityId, sessionId);
+            const canDelete = yield* sessionDeletionService.isDeletable(user.communityId, sessionId, user.today);
+            const unknown = yield* pollAudienceService.unknownForwardsOf(sessionId);
+            const stored = yield* squadService.storedTeams(sessionId);
+            const result = resultOf({
+                user,
+                game,
+                result: { teams: stored, squad: yield* squadService.fingerprint(sessionId) },
+                isChoosing: isChoosing === true
+            });
+            const state: Omit<CardStateInterface, 'signed'> = {
+                hasPoll: isNotEmptyArray(audience) || isOpen,
+                canDelete,
+                privateOnly: isOpen && onlyAdmins && isNotEmptyArray(audience) && audience.every(chatId => chatId > 0n),
+                chats,
+                closedTo: isOpen
+                    ? chats.filter(chat => !audience.includes(chat.chatId) && !unknown.some(claim => claim.chatId === chat.chatId))
+                    : [],
+                unknownTo: isOpen
+                    ? chats.flatMap(chat =>
+                          unknown
+                              .filter(claim => claim.chatId === chat.chatId && !audience.includes(chat.chatId))
+                              .map(claim => ({ chatId: chat.chatId, title: chat.title, token: claim.token }))
+                      )
+                    : [],
+                retry: header?.retry ?? null,
+                page,
+                hasTeams: isNotEmptyArray(stored)
+            };
+            const signedLine = yield* signedUpLine(user, game);
+            const recording = yield* recordRows(user, sessionId, isDefined(result));
+            return gameCardScreen({ user, game, roster, result, state, audience, header, signedLine, recording });
+        });
+
+        return { upcomingGames, gamesScreen, pastGamesScreen, signedUpLine, gameCardPage };
+    })
+}) {
+    static readonly layer = Layer.effect(GameListService, GameListService.make);
+}
