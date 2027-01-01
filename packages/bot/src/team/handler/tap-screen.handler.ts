@@ -116,6 +116,7 @@ const viewScreen = Effect.fn('Bot.viewScreen')(function* (user: MenuUserInterfac
                         : null
             });
         }
+        case 'RB':
         case 'O': {
             return yield* loadOverview(user, view);
         }

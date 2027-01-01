@@ -8,6 +8,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { paddedColours } from '../../@generic/util/padded-colours.util.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { freshState } from '../util/fresh-state.util.ts';
@@ -15,7 +16,6 @@ import { goalkeepersOf } from '../util/goalkeepers-of.util.ts';
 import { rebalanced } from '../util/rebalanced.util.ts';
 import { seededState } from '../util/seeded-state.util.ts';
 import { syncRoster } from '../util/sync-roster.util.ts';
-import { usualTeamCount } from '../util/usual-team-count.util.ts';
 
 import { TeamInputService } from './team-input.service.ts';
 
@@ -46,19 +46,25 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             const decoded = decodeState(row.state);
             if (Option.isNone(decoded)) {
                 yield* Effect.logWarning('team_draft_invalid', { sessionId });
+                return yield* ActionFailedError.make({ failure: { code: 'draft_unreadable', sessionId, version: row.version } });
             }
 
-            return decoded.pipe(
-                Option.map((state): DraftRowInterface => ({
-                    ...row,
-                    state: { ...state, colours: paddedColours(state.colours, state.teams.length) }
-                }))
+            const state = decoded.value;
+            return Option.some<DraftRowInterface>({
+                ...row,
+                state: { ...state, colours: paddedColours(state.colours, state.teams.length) }
+            });
+        });
+
+        const readable = Effect.fn('TeamDraftService.readable')(function* (sessionId: SessionIdType) {
+            return yield* load(sessionId).pipe(
+                Effect.catchTag('ActionFailedError', () => Effect.succeed(Option.none<DraftRowInterface>()))
             );
         });
 
         const requireDraft = Effect.fn('TeamDraftService.requireDraft')(function* (sessionId: SessionIdType) {
             const row = yield* load(sessionId);
-            return yield* Effect.fromOption(row).pipe(Effect.orDie);
+            return Option.isSome(row) ? row.value : yield* ActionFailedError.make({ failure: { code: 'no_teams' } });
         });
 
         const storedSquad = Effect.fn('TeamDraftService.storedSquad')(function* (sessionId: SessionIdType) {
@@ -85,29 +91,34 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             ];
         });
 
-        const create = Effect.fn('TeamDraftService.create')(function* (inputs: TeamInputsInterface, actorPersonId: PersonIdType | null) {
+        const create = Effect.fn('TeamDraftService.create')(function* (
+            inputs: TeamInputsInterface,
+            actorPersonId: PersonIdType | null,
+            rebuildVersion?: number
+        ) {
             const stored = yield* storedSquad(inputs.game.id);
             const seeded = seededState(inputs, stored);
-            const state = seeded ?? freshState(inputs, usualTeamCount(inputs.players.length));
+            const state = seeded ?? freshState(inputs);
 
             const encoded = yield* encodeState(state).pipe(Effect.orDie);
             const { id: sessionId, communityId } = inputs.game;
-            const row = { sessionId, communityId, state: encoded, proposedAt: null, updatedBy: actorPersonId };
-            const [inserted] = yield* db.insert(teamDraft).values(row).onConflictDoNothing().returning();
-            if (isDefined(inserted)) {
-                return { ...inserted, state };
+            if (!isDefined(rebuildVersion)) {
+                const row = { sessionId, communityId, state: encoded, proposedAt: null, updatedBy: actorPersonId };
+                const [inserted] = yield* db.insert(teamDraft).values(row).onConflictDoNothing().returning();
+                return isDefined(inserted) ? { ...inserted, state } : yield* requireDraft(sessionId);
             }
 
-            const [existing] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, sessionId));
+            // A stale or forged rebuild button cannot replace a readable draft or another version
+            const current = and(eq(teamDraft.sessionId, sessionId), eq(teamDraft.version, rebuildVersion));
+            const [existing] = yield* db.select().from(teamDraft).where(current);
             if (isDefined(existing) && Option.isNone(decodeState(existing.state))) {
-                // Both the editor and the scheduled proposal have already read and reported the unreadable draft
                 yield* db
                     .update(teamDraft)
-                    .set({ state: encoded, version: existing.version + 1, updatedBy: actorPersonId })
-                    .where(and(eq(teamDraft.sessionId, sessionId), eq(teamDraft.version, existing.version)));
+                    .set({ state: encoded, version: rebuildVersion + 1, updatedBy: actorPersonId })
+                    .where(current);
             }
 
-            return yield* requireDraft(inputs.game.id);
+            return yield* requireDraft(sessionId);
         });
 
         const saveState = Effect.fn('TeamDraftService.saveState')(function* (
@@ -207,9 +218,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
                 inputs.members.map(member => member.personId),
                 goalkeepersOf(inputs)
             );
-            const placed = isEmptyArray(row.state.history)
-                ? freshState(inputs, usualTeamCount(inputs.players.length))
-                : rebalanced(inputs, synced);
+            const placed = isEmptyArray(row.state.history) ? freshState(inputs) : rebalanced(inputs, synced);
             const next = isNotEmptyArray(synced.pending) || isEmptyArray(row.state.history) ? { ...placed, joined: [], left: [] } : synced;
 
             if (next === row.state) {
@@ -223,12 +232,20 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
 
         // A squad posted by hand replaces the draft: the bot's proposal and its notes are over, old screens go stale
         const reseed = Effect.fn('TeamDraftService.reseed')(function* (communityId: CommunityIdType, sessionId: SessionIdType) {
-            const found = yield* load(sessionId);
+            const version = yield* lockedVersion(sessionId);
+            if (!isDefined(version)) {
+                return;
+            }
+            const draft = yield* readable(sessionId);
+            if (Option.isNone(draft)) {
+                return;
+            }
+
             const inputs = yield* teamInputService.load(communityId, sessionId);
             const stored = yield* storedSquad(sessionId);
             const seeded = seededState(inputs, stored);
 
-            if (Option.isNone(found) || !isDefined(seeded)) {
+            if (!isDefined(seeded)) {
                 return;
             }
 
@@ -236,7 +253,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
                 .update(teamDraft)
                 .set({
                     state: yield* encodeState(seeded).pipe(Effect.orDie),
-                    version: found.value.version + 1,
+                    version: version + 1,
                     proposedAt: null,
                     publishedAt: null
                 })
@@ -270,7 +287,19 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             );
         });
 
-        return { isRosterMoved, load, create, open, lockedVersion, change, prepareProposal, reseed, markRosterChanged };
+        return {
+            isRosterMoved,
+            load,
+            readable,
+            requireDraft,
+            create,
+            open,
+            lockedVersion,
+            change,
+            prepareProposal,
+            reseed,
+            markRosterChanged
+        };
     })
 }) {
     static readonly layer = Layer.effect(TeamDraftService, TeamDraftService.make);

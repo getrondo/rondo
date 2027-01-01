@@ -35,7 +35,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('poll diagnostics', it => {
             const [vote] = yield* db.select().from(pollVote).where(eq(pollVote.pollId, pollId));
 
             expect(vote).toMatchObject({ choice: 'yes', votedAt });
-            expect(messages.flat()).toEqual(['poll_options_invalid']);
+            expect(messages.flat()).toEqual(['poll_options_invalid', { sessionId }]);
         })
     );
 
@@ -67,6 +67,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('poll diagnostics', it => {
             yield* finish;
 
             expect(sentTo(-9411, 'stopPoll')).toBe(0);
+            expect(messages.flat()).toContainEqual({ sessionId });
             expect(messages.flat()).toContain('poll_closure_invalid');
             expect(JSON.stringify(messages)).not.toContain('synthetic-value');
         })

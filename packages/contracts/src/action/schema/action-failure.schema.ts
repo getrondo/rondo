@@ -71,6 +71,7 @@ const approval = [
 export const ActionFailureSchema = Schema.Union([
     Schema.Struct({ code: Schema.Literals([...poll, ...game, ...identity, ...approval]) }),
     Schema.Struct({ code: Schema.Literal('answer_too_long'), limit: Schema.Int }),
+    Schema.Struct({ code: Schema.Literal('draft_unreadable'), sessionId: SessionIdSchema, version: Schema.Int }),
     Schema.Struct({ code: Schema.Literal('game_exists'), sessionId: SessionIdSchema }),
     Schema.Struct({ code: Schema.Literal('notice_missed'), chats: Schema.String, sent: Schema.String }),
     Schema.Struct({ code: Schema.Literal('poll_too_long'), count: Schema.Int, limit: Schema.Int })

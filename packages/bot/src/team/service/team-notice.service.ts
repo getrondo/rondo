@@ -79,8 +79,11 @@ export class TeamNoticeService extends Context.Service<TeamNoticeService>()('@ro
 
         const notifyRosterChange = Effect.fn('TeamNoticeService.notifyRosterChange')(function* (sessionId: SessionIdType, now: Date) {
             const game = yield* sessionService.get(sessionId);
-            const before = yield* teamDraftService.load(sessionId);
-            const previous = Option.match(before, { onNone: () => null, onSome: row => row.notifiedAt });
+            const before = yield* teamDraftService.readable(sessionId);
+            if (Option.isNone(before)) {
+                return false;
+            }
+            const previous = before.value.notifiedAt;
 
             if (
                 Option.isNone(game) ||
@@ -160,18 +163,7 @@ export class TeamNoticeService extends Context.Service<TeamNoticeService>()('@ro
             return true;
         });
 
-        const rosterChanged = Effect.fn('TeamNoticeService.rosterChanged')(function* (sessionId: SessionIdType, now: Date) {
-            const draft = yield* teamDraftService.load(sessionId);
-
-            if (Option.isNone(draft)) {
-                return;
-            }
-
-            yield* teamDraftService.markRosterChanged(sessionId, now);
-            yield* notifyRosterChange(sessionId, now);
-        });
-
-        return { adminUsers, sendScreen, notifyRosterChange, rosterChanged };
+        return { adminUsers, sendScreen, notifyRosterChange };
     })
 }) {
     static readonly layer = Layer.effect(TeamNoticeService, TeamNoticeService.make);

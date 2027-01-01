@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { resolveLocale, type SessionIdType } from '@rondo/contracts';
+import { resolveLocale } from '@rondo/contracts';
 import { TelegramAccountService, text } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -15,18 +15,18 @@ import { assistantReply } from './assistant-reply.handler.ts';
 import { runCommand } from './run-command.handler.ts';
 import { typedInput } from './typed-input.handler.ts';
 
+import type { processedUpdate } from '@rondo/db';
 import type { MessageType } from '@rondo/telegram';
 
 const commandPattern = /^\/(\w+)(?:@\w+)?/u;
 
 export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(function* (
     message: MessageType,
-    updateId: number,
-    guestSessionId: SessionIdType | null
+    { updateId, guestSessionId }: Pick<typeof processedUpdate.$inferSelect, 'updateId' | 'guestSessionId'>
 ) {
     const { menuUserOf, sendPrivate } = yield* PrivateChatService;
     const telegramAccountService = yield* TelegramAccountService;
-    const { showEditor } = yield* TeamViewService;
+    const { showEditor, offerRebuild } = yield* TeamViewService;
 
     const sender = message.from;
     const body = message.text?.trim() ?? '';
@@ -49,7 +49,7 @@ export const handlePrivateMessage = Effect.fn('Bot.handlePrivateMessage')(functi
             Effect.catchTag('ActionFailedError', error =>
                 Effect.gen(function* () {
                     if (error.failure.code !== 'session_not_found') {
-                        return yield* error;
+                        return yield* offerRebuild(user.value, null, error);
                     }
 
                     return yield* sendPrivate(message.chat.id, failureText(user.value.locale, error.failure).text);

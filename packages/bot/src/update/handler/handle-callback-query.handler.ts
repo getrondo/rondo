@@ -7,6 +7,7 @@ import * as Option from 'effect/Option';
 
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { actionCallback } from '../../@generic/util/action-callback.util.ts';
+import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { parseMenuTap } from '../../@generic/util/parse-menu-tap.util.ts';
 import { outcomeText } from '../../approval/screen/outcome-text.screen.ts';
 import { ApprovalService } from '../../approval/service/approval.service.ts';
@@ -37,7 +38,12 @@ export const handleCallbackQuery = Effect.fn('Bot.handleCallbackQuery')(function
 
     const tap = parseMenuTap(query.data ?? '');
     if (isDefined(tap) && query.message?.chat.type === 'private') {
-        yield* handleMenuCallback(query, tap, query.message);
+        yield* handleMenuCallback(query, tap, query.message).pipe(
+            Effect.tapErrorTag(['EffectDrizzleQueryError', 'SqlError'], () => {
+                const text = menuText(resolveLocale(query.from.language_code), 'retryMenu');
+                return telegram.call('answerCallbackQuery', api => api.answerCallbackQuery(query.id, { text })).pipe(Effect.ignore);
+            })
+        );
 
         return;
     }

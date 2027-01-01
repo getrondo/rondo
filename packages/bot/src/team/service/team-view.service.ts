@@ -1,10 +1,12 @@
-import { isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type SessionIdType, type DraftSchema, AwaitingEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
+    type ActionFailedError,
     TelegramAccountService,
     LineupPlanService,
     CommunityService,
     TeamDraftService,
+    TeamInputService,
     TeamScheduleService,
     SeatService,
     PersonService,
@@ -17,10 +19,15 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
+import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
+import { menuText } from '../../@generic/util/menu-text.util.ts';
+import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
+import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
 import { decodeTeamsDraft } from '../util/decode-teams-draft.util.ts';
 import { stackRows } from '../util/stack-rows.util.ts';
+import { teamsText } from '../util/teams-text.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
@@ -35,6 +42,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
         const lineupPlanService = yield* LineupPlanService;
         const communityService = yield* CommunityService;
         const teamDraftService = yield* TeamDraftService;
+        const teamInputService = yield* TeamInputService;
         const teamScheduleService = yield* TeamScheduleService;
         const seatService = yield* SeatService;
         const personService = yield* PersonService;
@@ -93,9 +101,14 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
         const loadView = Effect.fn('TeamViewService.loadView')(function* (
             user: MenuUserInterface,
             sessionId: SessionIdType,
-            options: ViewOptions & { readonly place?: boolean; readonly offerLevels?: boolean } = {}
+            options: ViewOptions & { readonly place?: boolean; readonly offerLevels?: boolean; readonly rebuildVersion?: number } = {}
         ) {
             const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
+            if (isDefined(options.rebuildVersion)) {
+                const inputs = yield* teamInputService.load(user.communityId, sessionId);
+                const row = yield* teamDraftService.create(inputs, actor, options.rebuildVersion);
+                return yield* viewOf(user, { row, inputs }, options);
+            }
             const loaded = yield* teamDraftService.open(user.communityId, sessionId, actor);
             const placed =
                 options.place === true && isNotEmptyArray(loaded.row.state.pending)
@@ -145,6 +158,30 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             return shownId;
         });
 
+        const offerRebuild = Effect.fn('TeamViewService.offerRebuild')(function* (
+            user: MenuUserInterface,
+            messageId: number | null,
+            error: ActionFailedError
+        ) {
+            if (error.failure.code !== 'draft_unreadable') {
+                return yield* error;
+            }
+
+            const { sessionId, version } = error.failure;
+            return yield* showScreen(user.chatId, messageId, {
+                text: menuText(user.locale, 'reasonDraftUnreadable'),
+                keyboard: [
+                    [
+                        {
+                            text: teamsText(user.locale, 'rebuild'),
+                            callback_data: teamsCallback.build({ sessionId, version, page: 0 }, 'RB')
+                        }
+                    ],
+                    [{ text: teamsText(user.locale, 'toGame'), callback_data: menuCallback.build('g', toShortId(sessionId)) }]
+                ]
+            });
+        });
+
         const showEditor = Effect.fn('TeamViewService.showEditor')(function* ({
             user,
             sessionId,
@@ -160,7 +197,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             yield* showTeams(user, messageId, { sessionId, screen: editorScreen(user, view) });
         });
 
-        return { planOf, viewOf, loadView, showTeams, showEditor };
+        return { planOf, viewOf, loadView, showTeams, showEditor, offerRebuild };
     })
 }) {
     static readonly layer = Layer.effect(TeamViewService, TeamViewService.make);

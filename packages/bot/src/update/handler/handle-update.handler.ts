@@ -20,19 +20,22 @@ import { handleCallbackQuery } from './handle-callback-query.handler.ts';
 import { handlePollAnswer } from './handle-poll-answer.handler.ts';
 import { handlePrivateMessage } from './handle-private-message.handler.ts';
 
-import type { SessionIdType } from '@rondo/contracts';
+import type { processedUpdate } from '@rondo/db';
 
-const route = Effect.fn('Bot.route')(function* (update: TelegramUpdateType, guestSessionId: SessionIdType | null) {
+const route = Effect.fn('Bot.route')(function* (
+    update: TelegramUpdateType,
+    claim: Pick<typeof processedUpdate.$inferSelect, 'updateId' | 'guestSessionId' | 'promotedPersonIds'>
+) {
     const { handleChatMember, handleBotMembership } = yield* MembershipService;
 
     if ('message' in update) {
         return yield* update.message.chat.type === 'private'
-            ? handlePrivateMessage(update.message, update.update_id, guestSessionId)
+            ? handlePrivateMessage(update.message, claim)
             : handleGroupMessage(update.message);
     }
 
     if ('poll_answer' in update) {
-        yield* handlePollAnswer(update.poll_answer);
+        yield* handlePollAnswer(update.poll_answer, claim);
     } else if ('chat_member' in update) {
         yield* handleChatMember(update.chat_member);
     } else if ('my_chat_member' in update) {
@@ -92,7 +95,7 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
     }
 
     const isGroupMessage = 'message' in update && update.message.chat.type !== 'private';
-    const { value, lists } = yield* playerListService.collect(route(update, claim.value.guestSessionId)).pipe(
+    const { value, lists } = yield* playerListService.collect(route(update, claim.value)).pipe(
         settleUpdate(update.update_id),
         Effect.tapCause(cause => Effect.logError('update_failed', failureDetails(cause), { updateId: update.update_id })),
         Effect.catchCause(cause =>

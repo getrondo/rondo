@@ -73,7 +73,12 @@ const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUserInterface, t
         return routed;
     }
 
-    const view = yield* loadView(user, tap.sessionId, { page: tap.page, offerLevels: tap.op === 'O', place: tap.op === 'O' });
+    const view = yield* loadView(user, tap.sessionId, {
+        page: tap.page,
+        offerLevels: tap.op === 'O',
+        place: tap.op === 'O',
+        ...(tap.op === 'RB' ? { rebuildVersion: tap.version } : {})
+    });
     const asked =
         (tap.op === 'J' && tap.args.length === 1) || (tap.op === 'P' && tap.args.length === 2) ? yield* fullScreen(user, view, tap) : null;
 
@@ -92,7 +97,7 @@ const teamsTap = Effect.fn('Bot.teamsTap')(function* (user: MenuUserInterface, t
         return Option.fromNullishOr(changed.toast);
     }
 
-    const isStale = tap.version !== view.row.version && tap.op !== 'e' && tap.op !== 'O';
+    const isStale = tap.version !== view.row.version && !['e', 'O', 'RB'].includes(tap.op);
     const isGuestStep = (tap.op === 'G' || tap.op === 'g') && !isStale;
     const shown = isStale ? { ...view, notes: [teamsText(user.locale, 'changedByOther')] } : view;
     const screen = yield* tapScreen(user, shown, isStale ? { ...tap, op: 'e' } : tap);
@@ -114,7 +119,13 @@ export const handleTeamsTap = Effect.fn('Bot.handleTeamsTap')(function* (
 ) {
     const { notifyRosterChange } = yield* TeamNoticeService;
 
-    const toast = yield* teamsTap(user, tap, messageId);
+    const { offerRebuild } = yield* TeamViewService;
+    const toast = yield* teamsTap(user, tap, messageId).pipe(
+        Effect.catchTag('ActionFailedError', error => offerRebuild(user, messageId, error).pipe(Effect.as(null)))
+    );
+    if (!isDefined(toast)) {
+        return Option.none<string>();
+    }
 
     if (isDefined(tap)) {
         yield* notifyRosterChange(tap.sessionId, user.now).pipe(

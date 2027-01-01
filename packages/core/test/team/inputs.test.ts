@@ -45,7 +45,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team input settings', it => {
                 .where(eq(community.id, communityId));
             const broken = yield* load;
             expect(broken.settings).toEqual(defaults);
-            expect(logs.flat()).toEqual(['community_teams_invalid']);
+            expect(logs.flat()).toEqual(['community_teams_invalid', { communityId }]);
         })
     );
 });

@@ -1,4 +1,4 @@
-import { isDefined } from '@rnw-community/shared';
+import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
 import {
     type SessionIdType,
     type PersonIdType,
@@ -9,8 +9,19 @@ import {
     SignupStatusEnum,
     VoteChoiceEnum
 } from '@rondo/contracts';
-import { requireStored, DbService, person, pollVote, session, signup, signupEvent, telegramPoll } from '@rondo/db';
-import { and, asc, eq } from 'drizzle-orm';
+import {
+    requireStored,
+    DbService,
+    GamePostKindEnum,
+    person,
+    pollVote,
+    processedUpdate,
+    session,
+    signup,
+    signupEvent,
+    telegramPoll
+} from '@rondo/db';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -19,6 +30,8 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { TelegramAccountService } from '../../person/service/telegram-account.service.ts';
+import { primaryAccount } from '../../person/util/primary-account.util.ts';
+import { GamePostService } from '../../post/service/game-post.service.ts';
 import { latestVotes } from '../../post/util/latest-votes.util.ts';
 
 import { SeatService } from './seat.service.ts';
@@ -47,6 +60,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         const db = yield* DbService;
         const telegramAccountService = yield* TelegramAccountService;
         const seatService = yield* SeatService;
+        const gamePostService = yield* GamePostService;
 
         const writeSignup = Effect.fn('VoteService.writeSignup')(function* (input: {
             readonly sessionId: SessionIdType;
@@ -136,6 +150,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         const applyAnswer = Effect.fn('VoteService.applyAnswer')(function* (input: {
             readonly pollId: string;
             readonly user: TelegramUserInterface;
+            readonly updateId?: number;
             readonly optionIds: readonly number[];
         }) {
             const [poll] = yield* db
@@ -151,7 +166,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
             const personId = yield* telegramAccountService.syncMember(poll.communityId, input.user, MembershipStatusEnum.ACTIVE);
             // A corrupt slot must not renumber the votes after it
             if (!validOptions(poll.options)) {
-                yield* Effect.logWarning('poll_options_invalid');
+                yield* Effect.logWarning('poll_options_invalid', { sessionId: poll.sessionId });
             }
             const chosen = poll.options[input.optionIds[0] ?? -1];
             const choice = isChoice(chosen) ? chosen : PollChoiceEnum.OUT;
@@ -171,9 +186,53 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                         choice: isDefined(chosen) ? choice : null
                     });
 
-                    return yield* setSignup(poll.sessionId, personId, { choice, asksGoalkeeper: poll.options.includes(PollChoiceEnum.GK) });
+                    const outcome = yield* setSignup(poll.sessionId, personId, {
+                        choice,
+                        asksGoalkeeper: poll.options.includes(PollChoiceEnum.GK)
+                    });
+                    if (isDefined(input.updateId) && Option.isSome(outcome) && isNotEmptyArray(outcome.value.promoted)) {
+                        yield* db
+                            .update(processedUpdate)
+                            .set({ promotedPersonIds: outcome.value.promoted.map(player => player.personId) })
+                            .where(and(eq(processedUpdate.updateId, input.updateId), isNull(processedUpdate.promotedPersonIds)));
+                    }
+
+                    return outcome;
                 })
             );
+        });
+
+        const resumePromotion = Effect.fn('VoteService.resumePromotion')(function* (pollId: string, ids: readonly PersonIdType[]) {
+            const [poll] = yield* db
+                .select({ sessionId: telegramPoll.sessionId })
+                .from(telegramPoll)
+                .where(eq(telegramPoll.pollId, pollId));
+            if (!isDefined(poll)) {
+                return Option.none<Pick<PollAnswerOutcome, 'sessionId' | 'promoted'>>();
+            }
+
+            // The first attempt may have committed the vote but lost its list refresh
+            yield* gamePostService.markStale(poll.sessionId, GamePostKindEnum.LIST);
+            if (isEmptyArray(ids)) {
+                return Option.none<Pick<PollAnswerOutcome, 'sessionId' | 'promoted'>>();
+            }
+
+            const account = primaryAccount(db, poll.sessionId);
+            const promoted = yield* db
+                .select({ personId: signup.personId, displayName: person.displayName, tgUserId: account.tgUserId })
+                .from(signup)
+                .innerJoin(person, eq(person.id, signup.personId))
+                .leftJoin(account, eq(account.personId, signup.personId))
+                .where(
+                    and(
+                        eq(signup.sessionId, poll.sessionId),
+                        eq(signup.status, SignupStatusEnum.IN),
+                        inArray(signup.personId, ids),
+                        isNull(person.anonymizedAt)
+                    )
+                );
+
+            return Option.some({ sessionId: poll.sessionId, promoted });
         });
 
         const signedUp = Effect.fn('VoteService.signedUp')(function* (sessionId: SessionIdType) {
@@ -187,7 +246,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 .orderBy(asc(vote.votedAt));
         });
 
-        return { applyAnswer, signedUp };
+        return { applyAnswer, resumePromotion, signedUp };
     })
 }) {
     static readonly layer = Layer.effect(VoteService, VoteService.make);
