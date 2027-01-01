@@ -161,7 +161,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 yield* showConfirm({
                     user,
                     proposed: again,
-                    at: { messageId: tap.messageId, expected: tap.expected },
+                    at: { messageId: isDefined(pending) ? null : tap.messageId, expected: tap.expected },
                     notice: outcome.text
                 });
 
