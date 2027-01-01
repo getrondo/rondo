@@ -12,7 +12,7 @@ import type { DraftStateSchema } from '@rondo/contracts';
 
 export const freshState = (
     inputs: TeamInputsInterface,
-    teamCount: number = usualTeamCount(inputs.players.length),
+    teamCount: number = usualTeamCount(inputs.players.length, inputs.game.fieldsPlanned),
     base: typeof DraftStateSchema.Type | null = null
 ): typeof DraftStateSchema.Type => {
     const keepers = base?.keepers ?? goalkeepersOf(inputs);

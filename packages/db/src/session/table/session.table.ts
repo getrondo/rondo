@@ -1,6 +1,6 @@
 import { type SessionIdType, RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
-import { uuid, date, smallint, text, numeric, index, check } from 'drizzle-orm/pg-core';
+import { boolean, uuid, date, smallint, text, numeric, index, check } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
@@ -34,6 +34,7 @@ export const session = scheduling.table(
         startsAt: instant('starts_at').notNull(),
         endsAt: instant('ends_at'),
         status: sessionStatusEnum('status').notNull().default(SessionStatusEnum.DRAFT),
+        customCapacity: boolean('custom_capacity').notNull().default(false),
         capacityMin: smallint('capacity_min'),
         capacityMax: smallint('capacity_max'),
         gkSlots: smallint('gk_slots').notNull().default(0),

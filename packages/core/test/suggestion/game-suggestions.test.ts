@@ -9,7 +9,6 @@ import { predictGames } from '../../src/suggestion/util/predict-games.util.ts';
 import { rankTimes } from '../../src/suggestion/util/rank-times.util.ts';
 import { rankVenues } from '../../src/suggestion/util/rank-venues.util.ts';
 import { sizeAt } from '../../src/suggestion/util/size-at.util.ts';
-import { sizeOfPlace } from '../../src/suggestion/util/size-of-place.util.ts';
 import { timeChoices } from '../../src/suggestion/util/time-choices.util.ts';
 
 import type { PastGameInterface } from '../../src/suggestion/interface/past-game.interface.ts';
@@ -58,8 +57,6 @@ const fridayGame = {
     localDate: '2026-11-27',
     localTime: '19:00',
     venueId: testId.venue('arena'),
-    fields: 1,
-    places: 22,
     audience: []
 } as const;
 const mondayGame = {
@@ -67,8 +64,6 @@ const mondayGame = {
     localDate: '2026-11-30',
     localTime: '18:30',
     venueId: testId.venue('park'),
-    fields: 1,
-    places: 18,
     audience: []
 } as const;
 
@@ -167,7 +162,5 @@ describe('game predictions', () => {
     it('lists the most used sizes of the place', () => {
         expect(placeSizes(history, testId.venue('arena'))).toEqual([22, 24, 20]);
         expect(placeSizes([], testId.venue('arena'))).toEqual([]);
-        expect(sizeOfPlace(history, testId.venue('park'))).toEqual({ fields: 1, places: 18 });
-        expect(sizeOfPlace(history, testId.venue('zoo'))).toEqual({ fields: null, places: null });
     });
 });

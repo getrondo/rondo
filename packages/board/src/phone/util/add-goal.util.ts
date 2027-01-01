@@ -21,6 +21,7 @@ export const addGoal =
 
         return {
             ...phone,
+            board: phone.board ?? board,
             pending: [...phone.pending, { id: goalId, happenedAt: tap.now, body }],
             done: [...phone.done, { kind: 'goal' as const, goalId, team: teams[side], field }].slice(-mostUndo)
         };

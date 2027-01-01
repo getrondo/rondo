@@ -60,17 +60,7 @@ export const handlePollAnswer = Effect.fn('Bot.handlePollAnswer')(function* (
         const groups = yield* pollAudienceService.noticeTargets(sessionId, Option.toArray(fallback), []);
         const locale = yield* communityService.groupLocaleOf(target.value.communityId);
         if (yield* claimPromotion(updateId)) {
-            yield* Effect.all(
-                Array.from(groups, group =>
-                    noticeService.notifyPromoted({ target: target.value, promoted, group, locale }).pipe(
-                        Effect.tapCause(cause =>
-                            Effect.logWarning('promotion_notice_failed', failureDetails(cause), { sessionId: target.value.id })
-                        ),
-                        Effect.ignore
-                    )
-                ),
-                { concurrency: 1, discard: true }
-            );
+            yield* noticeService.notifyPromoted({ target: target.value, promoted, groups, locale });
         }
     }
 

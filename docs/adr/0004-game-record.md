@@ -19,20 +19,20 @@ tap must never be lost or counted twice.
 | Where | One post in the group that edits itself, sent after one approval. Private steps are cards only the player sees. The live board is an optional Mini App |
 | Network | The board writes to the phone first and shows the result at once. Waiting taps leave in one request when there is a network. The server answers with the entries the phone does not have |
 | Clock and limits | The board signals the time and the goal limit and never ends a match itself |
-| Rules | `play.game_rules` per game: minutes, goal limit, draw rule, pitches. The default is what the community last chose for as many teams and pitches |
+| Rules | `play.game_rules` per game: minutes, goal limit, draw and win rules. Defaults prefer the same venue and a start within an hour, then the venue, then the community. Two teams play the full booking without a goal limit unless configured separately. The session owns the booking and planned pitches |
 | Rotation | The next pair is only a proposal (`next-teams.ts`); a tap on a resting team changes it |
 | Identity on the board | The signed launch data of Telegram, checked on every request, valid for 7 days so that an evening offline still arrives |
 
 ## Player list and game record
 
 The original bot poll and its player list share one approval. Forwarding a poll creates no other list. The record
-still has its own approval at kick-off. Each has a separate row in `play.game_post`, and both use the same delivery
+has its own approval at the first hourly check within 18 hours after the booking ends. Each has a separate row in `play.game_post`, and both use the same delivery
 code. The list has no buttons. An uncertain send cannot be recovered by a tap, so the bot never resends it.
 
 A roster or game change clears the list digest inside the transaction. Once it commits, a single worker claims
 the edit, waits for the group's edit interval and renders current names and seats. After Telegram accepts the edit
 the worker locks the row and compares the sent content with a fresh render. A change during delivery leaves the
-digest empty for another edit. The teams job (hourly in the afternoon) and the nightly job take over abandoned edits and removes the headline after kick-off.
+digest empty for another edit. The teams job (hourly through 23 UTC) and the nightly job take over abandoned edits and removes the headline after kick-off.
 A missing message ends automatic edits. Erasure also invalidates lists of past games; other name changes reach only games that still
 look for players. Deleting a game first marks its list as cancelled.
 

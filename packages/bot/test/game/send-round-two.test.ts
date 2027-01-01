@@ -86,7 +86,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('sending af
                 .where(eq(telegramChat.chatId, -17_004n));
             yield* admin3.tap('✅ Надіслати');
 
-            expect(preview.text).toContain('📤 Куди: «Games»');
+            expect(preview.text).not.toContain('📤 Куди:');
             expect(pollsIn(-17_003)).toHaveLength(1);
             expect(recorder.calls.filter(call => call.payload.chat_id === -17_004)).toHaveLength(0);
             expect(admin3.screen().text.split('\n')[0]).toBe('✅ Гру створено, опитування в «Games».');
@@ -115,8 +115,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('sending af
             const warning =
                 '⚠️ Не знаю, чи дійшло опитування в «Games». Зазирни туди. Немає — натисни ✅ нижче. Є — спершу видали його там: я його не бачу й голоси не порахую.';
 
-            expect(warned.text.split('\n').at(-1)).toBe(warning);
-            expect(edited.text.split('\n').at(-1)).toBe(warning);
+            expect(warned.text.split('\n')[0]).toBe(warning);
+            expect(edited.text.split('\n')[0]).toBe(warning);
             expect(recorded.labelsOf(edited)[0]).toBe('✅ Немає, надіслати в «Games»');
             expect(edited.text).toContain('20.00');
             expect(result.slice(0, 2)).toEqual([

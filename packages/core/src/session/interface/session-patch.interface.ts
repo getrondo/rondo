@@ -1,7 +1,9 @@
-import type { SessionViewInterface } from './session-view.interface.ts';
-import type { VenueIdType } from '@rondo/contracts';
+import type { ActionSchema, VenueIdType } from '@rondo/contracts';
 
 export interface SessionPatchInterface {
+    readonly promotion?: (typeof ActionSchema.cases.update_session.Type)['promotion'];
+    readonly duration?: number;
+    readonly customCapacity?: boolean | undefined;
     readonly localDate?: string | undefined;
     readonly localTime?: string | undefined;
     readonly venueId?: VenueIdType | null | undefined;
@@ -9,5 +11,5 @@ export interface SessionPatchInterface {
     readonly capacityMax?: number | null | undefined;
     readonly fieldsPlanned?: number | null | undefined;
     // The limits of the game when the change was confirmed
-    readonly seen?: Pick<SessionViewInterface, 'capacityMin' | 'capacityMax'> | undefined;
+    readonly seen?: (typeof ActionSchema.cases.update_session.Type)['seen'];
 }

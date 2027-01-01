@@ -137,9 +137,9 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('design rou
             yield* newcomer.type('/newgame');
             const firstStep = newcomer.labels().flat();
 
-            expect(preview.buttons.some(row => row.length === 1 && row[0]?.text === '📝 Рядок')).toBe(true);
-            expect(recorded.labelsOf(preview)).toContain('↔️ Інша: Пн 30.11 18:30 · Park Fi…');
-            expect(preview.text).toContain('↔️ Інша гра: Пн 30.11 18:30 · Park Field');
+            expect(preview.buttons.some(row => row[0]?.text === '📝 Примітка' && row[1]?.text === '📤 Куди')).toBe(true);
+            expect(recorded.labelsOf(preview)).toContain('↔️ Пн 30.11 18:30 · Park Field');
+            expect(preview.text).not.toContain('↔️ Інша гра: Пн 30.11 18:30 · Park Field');
             expect(preview.text).toContain('💡 Або напиши: пн 19:30, 18 місць');
             expect(where).toContain('📤 Куди надіслати опитування?');
             expect(places).toContain('📍 Адреса для «North Arena»');

@@ -21,6 +21,49 @@ import { teamsGame } from '../@generic/util/teams-game.util.ts';
 import { titleData } from '../@generic/util/title-data.util.ts';
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team editor', it => {
+    it.effect('rebuilds only untouched automatic teams when the card changes the number of pitches', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId } = yield* teamsGame('teams-pitches', { groupChatId: -3094, adminId: 394, players: 20 });
+            const admin = conversation(recorder, 394);
+            const toggle = Effect.fn('test.togglePitches')(function* () {
+                yield* admin.type('/games');
+                yield* admin.tap('Пт 27.11 19:00');
+                yield* admin.tap(admin.labels().flat().includes('✓ 1 поле') ? '2 поля' : '1 поле');
+                yield* openEditor(admin);
+                return yield* draftTeams(sessionId);
+            });
+            yield* openEditor(admin);
+            const initial = yield* draftTeams(sessionId);
+            expect(initial.teams).toHaveLength(3);
+            const expanded = yield* toggle();
+            expect(expanded.teams).toHaveLength(4);
+            yield* admin.press(playerData(admin.screen(), requiredId(expanded.teams[0]?.[0])));
+            yield* admin.tap('🔒 Не чіпати');
+            const edited = yield* draftTeams(sessionId);
+            const reduced = yield* toggle();
+            expect(reduced.teams).toEqual(edited.teams);
+            expect(reduced.row.state.locks).toEqual(edited.row.state.locks);
+        })
+    );
+
+    it.effect('keeps already published teams when a second pitch is booked', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId } = yield* teamsGame('teams-published-pitches', { groupChatId: -3095, adminId: 395, players: 20 });
+            const admin = conversation(recorder, 395);
+            yield* openEditor(admin);
+            const before = yield* draftTeams(sessionId);
+            yield* admin.tap('👌 Готово');
+            yield* admin.tap('✅ Надіслати');
+            yield* admin.type('/games');
+            yield* admin.tap('Пт 27.11 19:00');
+            yield* admin.tap('2 поля');
+            yield* openEditor(admin);
+            const after = yield* draftTeams(sessionId);
+            expect(after.row.publishedAt).not.toBeNull();
+            expect(after.teams).toEqual(before.teams);
+        })
+    );
+
     it.effect('swaps with two taps, moves to a title, deselects, locks and shuffles the rest, undoes and marks a keeper', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('teams-taps', { groupChatId: -3001, adminId: 301, players: 14, keepers: 2 });

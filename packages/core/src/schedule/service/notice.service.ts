@@ -69,11 +69,12 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
         const notifyPromoted = Effect.fn('NoticeService.notifyPromoted')(function* (input: {
             readonly target: SessionViewInterface;
             readonly promoted: readonly PromotedPlayerInterface[];
-            readonly group: GroupTargetInterface;
+            readonly expanded?: boolean;
+            readonly groups: readonly GroupTargetInterface[];
             readonly locale: LocaleEnum;
         }) {
             if (!isNotEmptyArray(input.promoted)) {
-                return;
+                return false;
             }
 
             const names = input.promoted
@@ -82,11 +83,23 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
                 )
                 .join(', ');
 
-            yield* postHtml(
-                input.group,
-                `🎉 ${names}, ${text(input.locale, 'promoted')} ${escapeHtml(formatSessionLabel(input.locale, input.target))}`,
-                { locale: input.locale, approval: { _tag: 'mention' } }
-            );
+            const reason = input.expanded === true ? 'added' : 'promoted';
+            const key = input.promoted.length === 1 ? reason : (`${reason}Many` as const);
+            const html = `🎉 ${names}, ${text(input.locale, key)} ${escapeHtml(formatSessionLabel(input.locale, input.target))}`;
+            let sent = isNotEmptyArray(input.groups);
+            for (const group of input.groups) {
+                const delivered = yield* postHtml(group, html, { locale: input.locale, approval: { _tag: 'mention' } }).pipe(
+                    Effect.as(true),
+                    Effect.catch(error =>
+                        Effect.logWarning('promotion_notice_failed', causeCodes(error), {
+                            sessionId: input.target.id,
+                            ...(error._tag === 'TelegramApiError' ? { isUncertain: error.isUncertain } : {})
+                        }).pipe(Effect.as(false))
+                    )
+                );
+                sent &&= delivered;
+            }
+            return sent;
         });
 
         const titlesOf = Effect.fn('NoticeService.titlesOf')(function* (chatIds: readonly bigint[]) {

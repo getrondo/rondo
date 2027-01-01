@@ -1,6 +1,6 @@
 import { expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { type EntryBodySchema, DrawRuleEnum } from '@rondo/contracts';
+import { type EntryBodySchema, DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -235,7 +235,7 @@ it.effect('forgets who left when a drawn match goes on', () =>
         const [match] = matches;
         expect(matches).toMatchObject([{ score: [2, 1], leaves: null }]);
         expect(
-            isDefined(match) ? nextTeams({ teams, matches, match, rule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1 }) : null
+            isDefined(match) ? nextTeams({ busy: [], teams, matches, match, rule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1 }) : null
         ).toMatchObject({
             teams: [1, 3]
         });
@@ -264,7 +264,7 @@ it.effect('sends the loser off, whatever the draw rule', () =>
         const match = played('m1', [1, 2], [0, 1]);
 
         for (const rule of Object.values(DrawRuleEnum)) {
-            expect(nextTeams({ teams: [1, 2, 3], matches: [match], match, rule, fieldCount: 1 })).toStrictEqual({
+            expect(nextTeams({ busy: [], teams: [1, 2, 3], matches: [match], match, rule, fieldCount: 1 })).toStrictEqual({
                 kind: 'pair',
                 teams: [2, 3]
             });
@@ -276,7 +276,8 @@ it.effect('follows the draw rule of the game and asks when the rule cannot decid
     Effect.sync(() => {
         const first = played('m1', [1, 2], [1, 1]);
         const next = (rule: Parameters<typeof nextTeams>[0]['rule'], matches: readonly RecordedMatchInterface[], playing = teams) =>
-            nextTeams({ teams: playing, matches, match: matches.at(-1) ?? first, rule, fieldCount: 1 });
+            nextTeams({ busy: [], teams: playing, matches, match: matches.at(-1) ?? first, rule, fieldCount: 1 });
+        expect(next(DrawRuleEnum.UNTIL_LOSS, [first], [1, 2])).toStrictEqual({ kind: 'play_on' });
         expect(next(DrawRuleEnum.UNTIL_LOSS, [first])).toStrictEqual({ kind: 'play_on' });
         expect(next(DrawRuleEnum.PLAYERS_DECIDE, [first])).toStrictEqual({ kind: 'ask' });
         expect(next(DrawRuleEnum.PLAYERS_DECIDE, [{ ...first, leaves: 2 }])).toStrictEqual({ kind: 'pair', teams: [1, 3] });
@@ -297,11 +298,30 @@ it.effect('fills two pitches from one bench', () =>
                 matches,
                 match: played('m1', [1, 2], [1, 0]),
                 rule: DrawRuleEnum.PLAYERS_DECIDE,
+                busy: [3, 4],
                 fieldCount: 2
             })
         ).toStrictEqual({
             kind: 'pair',
             teams: [1, 5]
         });
+    })
+);
+
+it.effect('ignores every draw rule in round robin and breaks a winning run on a draw', () =>
+    Effect.sync(() => {
+        const draw = played('draw', [1, 2], [0, 0]);
+        const win = played('win', [3, 1], [0, 2]);
+        for (const rule of Object.values(DrawRuleEnum)) {
+            expect(
+                nextTeams({ busy: [], teams, matches: [draw], match: draw, rule, fieldCount: 1, winRule: WinRuleEnum.ROUND_ROBIN })
+            ).toStrictEqual({
+                kind: 'pair',
+                teams: [3, 1]
+            });
+            expect(
+                nextTeams({ busy: [], teams, matches: [draw, win], match: win, rule, fieldCount: 1, winRule: WinRuleEnum.TWO_IN_A_ROW })
+            ).toStrictEqual({ kind: 'pair', teams: [1, 2] });
+        }
     })
 );

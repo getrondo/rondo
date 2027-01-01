@@ -5,6 +5,7 @@ import { ClockTimeSchema } from '../../@generic/schema/clock-time.schema.ts';
 import { AliasIdSchema } from '../../person/schema/alias.id-schema.ts';
 import { PersonIdSchema } from '../../person/schema/person.id-schema.ts';
 import { CancelReasonEnum } from '../../session/enum/cancel-reason.enum.ts';
+import { GameSettingsSchema } from '../../session/schema/game-settings.schema.ts';
 import { SessionIdSchema } from '../../session/schema/session.id-schema.ts';
 import { VenueDetailsSchema } from '../../venue/schema/venue-details.schema.ts';
 import { VenueIdSchema } from '../../venue/schema/venue.id-schema.ts';
@@ -39,6 +40,8 @@ const destination = { chatId: Schema.optional(Schema.String), topicId: Schema.op
 
 export const ActionSchema = Schema.TaggedUnion({
     create_session: {
+        settings: Schema.optional(GameSettingsSchema),
+        customCapacity: Schema.optional(Schema.Boolean),
         localDate: CalendarDateSchema,
         localTime: ClockTimeSchema,
         venueId: Schema.NullOr(VenueIdSchema),
@@ -52,6 +55,14 @@ export const ActionSchema = Schema.TaggedUnion({
     },
 
     update_session: {
+        promotion: Schema.optional(
+            Schema.Struct({
+                players: Schema.Array(Schema.Struct({ personId: PersonIdSchema, displayName: Schema.String })),
+                targets: Schema.Array(noticeTarget),
+                where: Schema.String
+            })
+        ),
+        customCapacity: Schema.optional(Schema.Boolean),
         sessionId: SessionIdSchema,
         localDate: Schema.optional(CalendarDateSchema),
         localTime: Schema.optional(ClockTimeSchema),
@@ -59,7 +70,14 @@ export const ActionSchema = Schema.TaggedUnion({
         capacityMin,
         capacityMax: Schema.optional(Schema.NullOr(Schema.Int)),
         fieldsPlanned: Schema.optional(Schema.NullOr(fieldCount)),
-        seen: Schema.optional(Schema.Struct({ capacityMin: Schema.NullOr(Schema.Int), capacityMax: Schema.NullOr(Schema.Int) })),
+        seen: Schema.optional(
+            Schema.Struct({
+                occupied: Schema.optional(Schema.Int),
+                customCapacity: Schema.optional(Schema.Boolean),
+                capacityMin: Schema.NullOr(Schema.Int),
+                capacityMax: Schema.NullOr(Schema.Int)
+            })
+        ),
         notify: Schema.Boolean,
         preview: Schema.optional(noticePreview)
     },

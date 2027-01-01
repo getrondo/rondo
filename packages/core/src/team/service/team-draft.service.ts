@@ -1,4 +1,4 @@
-import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type SessionIdType, type CommunityIdType, type PersonIdType, DraftStateSchema } from '@rondo/contracts';
 import { DbService, team, teamColor, teamDraft } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
@@ -12,9 +12,8 @@ import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { paddedColours } from '../../@generic/util/padded-colours.util.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { freshState } from '../util/fresh-state.util.ts';
-import { goalkeepersOf } from '../util/goalkeepers-of.util.ts';
-import { rebalanced } from '../util/rebalanced.util.ts';
 import { seededState } from '../util/seeded-state.util.ts';
+import { syncDraft } from '../util/sync-draft.util.ts';
 import { syncRoster } from '../util/sync-roster.util.ts';
 
 import { TeamInputService } from './team-input.service.ts';
@@ -149,11 +148,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             const inputs = yield* teamInputService.load(communityId, sessionId);
             const found = yield* load(sessionId);
             const row = Option.isSome(found) ? found.value : yield* create(inputs, actorPersonId);
-            const synced = syncRoster(
-                row.state,
-                inputs.members.map(member => member.personId),
-                goalkeepersOf(inputs)
-            );
+            const synced = syncDraft(inputs, row, 'open');
             const saved = synced === row.state ? Option.fromNullishOr(row) : yield* saveState(row, synced, actorPersonId);
             const current = Option.isSome(saved) ? saved.value : yield* requireDraft(sessionId);
 
@@ -213,14 +208,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             inputs: TeamInputsInterface,
             row: DraftRowInterface
         ) {
-            const synced = syncRoster(
-                row.state,
-                inputs.members.map(member => member.personId),
-                goalkeepersOf(inputs)
-            );
-            const placed = isEmptyArray(row.state.history) ? freshState(inputs) : rebalanced(inputs, synced);
-            const next = isNotEmptyArray(synced.pending) || isEmptyArray(row.state.history) ? { ...placed, joined: [], left: [] } : synced;
-
+            const next = syncDraft(inputs, row, 'proposal');
             if (next === row.state) {
                 return row;
             }

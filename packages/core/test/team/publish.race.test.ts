@@ -21,6 +21,7 @@ import { twoGroupGame } from '../@generic/util/two-group-game.util.ts';
 const afterKickoff = new Date('2026-12-04T20:30:00Z');
 const epoch = new Date(0);
 const pastStart = new Date('2020-01-01T18:00:00Z');
+const pastEnd = new Date('2020-01-01T19:30:00Z');
 const cutoff = new Date('2021-01-01T00:00:00Z');
 
 const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
@@ -64,7 +65,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
             const target = yield* game('publish-defer');
             yield* publishPlanned(target);
             const moved = yield* swapFirsts(target);
-            yield* db.update(session).set({ startsAt: pastStart }).where(eq(session.id, target.sessionId));
+            yield* db.update(session).set({ startsAt: pastStart, endsAt: pastEnd }).where(eq(session.id, target.sessionId));
             const result = yield* publishWhile(target, Effect.flip(resultOf(target)));
             const finish = yield* swapFirsts(target).pipe(Effect.andThen(publishWhile(target, scheduleService.finishPast(cutoff))));
             const status = yield* statusOf(target);

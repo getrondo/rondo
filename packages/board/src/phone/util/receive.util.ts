@@ -5,14 +5,9 @@ import { idle } from '../constant/idle.constant.ts';
 import { recordOf } from './record-of.util.ts';
 import { slotOf } from './slot-of.util.ts';
 
-import type { GameRecordInterface } from '../../game/interface/game-record.interface.ts';
-import type { RecordedMatchInterface } from '../../game/interface/recorded-match.interface.ts';
 import type { FieldType } from '../../game/type/field.type.ts';
 import type { PhoneEntryType } from '../type/phone-entry.type.ts';
 import type { BoardAnswerSchema, PhoneSchema } from '@rondo/contracts';
-
-const endedOn = (record: GameRecordInterface, field: FieldType): readonly RecordedMatchInterface[] =>
-    record.matches.filter(match => match.field === field && match.isFinal);
 
 // Taps made while the request was on its way stay on the phone
 export const receive = (
@@ -38,15 +33,26 @@ export const receive = (
     const after = recordOf(answer.board, next.pending);
     const slotAfter = (field: FieldType): (typeof PhoneSchema.Type)['fields'][0] => {
         const slot = slotOf(phone, field);
-        const open = before.matches.findLast(match => match.field === field && !match.isFinal);
-        const known = new Set(endedOn(before, field).map(({ id }) => id));
-        // Without a goal the match has no id here yet, so its teams tell
-        const isOver = endedOn(after, field).some(({ id, teams }) =>
-            isDefined(open) ? id === open.id : !known.has(id) && slot.pair?.every(team => teams.includes(team)) === true
+        const open = before.active.get(field);
+        const current = after.active.get(field);
+        const clear = { clock: idle, pair: null };
+        if (isDefined(open)) {
+            return open.id === current?.id ? slot : clear;
+        }
+        const { pair } = slot;
+        if (!isDefined(pair)) {
+            return slot;
+        }
+        // A clock without a goal has no match id yet
+        const known = new Set(before.matches.filter(match => match.isFinal).map(match => match.id));
+        const replaced = after.matches.some(
+            match =>
+                !known.has(match.id) &&
+                (match.field === field
+                    ? match.isFinal || !pair.every(team => match.teams.includes(team))
+                    : match.teams.some(team => pair.includes(team)))
         );
-
-        // Another phone ended the match whose clock still runs here
-        return isOver ? { clock: idle, pair: null } : slot;
+        return replaced || field > (next.board?.rules.fieldCount ?? 0) ? clear : slot;
     };
 
     return { ...next, fields: [slotAfter(1), slotAfter(2)] };

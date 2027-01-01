@@ -44,7 +44,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             yield* walkManual(admin, ['🛠 З нуля', 'Сб 28.11', 'Park Field', '18:30', 'Макс. 18', '🕖 18:30']);
             yield* admin.tap('⬅️ Назад');
             const preview = admin.screen();
-            yield* admin.tap('📝 Рядок');
+            yield* admin.tap('📝 Примітка');
             yield* admin.type('М’ячі є\nВоротар потрібен');
             yield* admin.tap('✅ Надіслати');
             const poll = recorder.calls.findLast(call => call.method === 'sendPoll' && call.payload.chat_id === -15_002);
@@ -53,7 +53,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             expect(recorded.labelsOf(scratch)).toContain('⬅️ Назад');
             expect(recorded.labelsOf(restored)).toEqual(expect.arrayContaining(['Макс. 23', '📅 Пт 27.11']));
             expect(preview.text).toContain('Опитування буде таким:');
-            expect(recorded.labelsOf(preview)).toEqual(expect.arrayContaining(['📝 Рядок', '💾 Зберегти без опитування']));
+            expect(recorded.labelsOf(preview)).toEqual(expect.arrayContaining(['📝 Примітка', '💾 Зберегти без опитування']));
             expect(String(poll?.payload.question)).toContain('М’ячі є\nВоротар потрібен');
             expect(game?.capacityMax).toBe(18);
         })
@@ -107,7 +107,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             const receipt = admin.screen();
 
             expect(recorded.labelsOf(preview)).not.toContain('📤 Куди');
-            expect(refused.text.split('\n').at(-1)).toBe('⚠️ Telegram не прийняв повідомлення, нічого не надіслано. Натисни ✅ ще раз.');
+            expect(refused.text.split('\n')[0]).toBe('⚠️ Telegram не прийняв повідомлення, нічого не надіслано. Натисни ✅ ще раз.');
             expect(refused.text).not.toContain('адміністратор');
             expect(below).toEqual({ id: preview.id, text: '✅ Опитування нижче 👇', buttons: [] });
             expect(receipt.id).not.toBe(preview.id);
@@ -131,7 +131,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             yield* admin.type('Quarry Court');
             const offered = admin.labels();
             yield* admin.tap('⏭ Пропустити');
-            yield* admin.tap('Макс. 22');
+            yield* admin.tap('Макс. 15');
             const sizes = admin.labels().flat();
 
             expect(days.slice(0, -2)).toEqual(['✓ Пт 27.11', 'Сб 28.11', 'Нд 29.11', 'Пн 30.11', 'Вт 01.12', 'Ср 02.12']);
@@ -140,7 +140,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame a
             expect(past).not.toContain('Який день');
             expect(offered).toEqual([['⏭ Пропустити'], ['⬅️ Назад']]);
             expect(admin.screen().text).not.toContain('Число полів');
-            expect(sizes).toEqual(expect.arrayContaining(['👥 14', '👥 18', '✓ 👥 22', '✓ 1 поле', '2 поля', '3 поля']));
+            expect(sizes).not.toContain('2 поля');
+            expect(sizes).toEqual(expect.arrayContaining(['👥 14', '✓ 👥 15', '👥 18', '👥 22']));
         })
     );
 

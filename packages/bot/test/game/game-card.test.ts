@@ -101,6 +101,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             expect(card.buttons.map(row => row.map(button => button.text))).toEqual([
                 ['🕖 Час', '📅 День'],
                 ['📍 Місце', '👥 Ліміт'],
+                ['✓ 1 поле', '2 поля'],
+                ['⚙️ 90 хв · матч 7′ · до 2 голів'],
                 ['✖️ Скасувати гру'],
                 ['🗑 Видалити гру'],
                 ['⬅️ Назад', '🏠 Меню']
@@ -154,7 +156,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             expect(String(lineup?.payload.text)).not.toContain('Σ');
             expect(String(cancelled?.payload.text)).toContain('Скасовано');
             expect(after?.status).toBe('cancelled');
-            expect(gameGroup(recorder, -2002).post().text).toBe('<p><b>❌ Гру скасовано</b></p><p>Пт 27.11 19:00 · North Arena</p>');
+            expect(gameGroup(recorder, -2002).post().text).toBe('<p><b>❌ Гру скасовано</b></p><p>Пт 27.11 19:00–20:30 · North Arena</p>');
         })
     );
 });

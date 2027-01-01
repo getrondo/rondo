@@ -167,7 +167,14 @@ export class AssistantService extends Context.Service<AssistantService>()('@rond
                 const { communityId, tgUserId } = request;
                 const history = yield* conversation.load(tgUserId);
                 const tool = yield* toolRuntime(communityId);
-                const scope: ToolScopeInterface = { communityId, tgUserId, locale: request.locale, proposals: [], tool };
+                const scope: ToolScopeInterface = {
+                    communityId,
+                    tgUserId,
+                    locale: request.locale,
+                    timezone: request.prompt.timezone,
+                    proposals: [],
+                    tool
+                };
                 const text = yield* gateway.generate({
                     instructions: buildSystemPrompt(request.prompt),
                     messages: [...history, { role: AssistantRoleEnum.USER, content: request.userText }],

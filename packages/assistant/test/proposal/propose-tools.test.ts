@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { type CommunityIdType, LocaleEnum, MembershipStatusEnum } from '@rondo/contracts';
+import { type CommunityIdType, DrawRuleEnum, WinRuleEnum, LocaleEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DecisionService, SessionService, TelegramAccountService } from '@rondo/core';
 import { linkGroup, CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
@@ -21,7 +21,7 @@ const ask = Effect.fn('Testing.ask')(function* (communityId: CommunityIdType, to
         .from(pendingAction)
         .where(eq(pendingAction.id, requiredId(reply.proposals[0]?.actionId)));
 
-    return { kind: row?.kind, payload: row?.payload, tools: model.doGenerateCalls[0]?.tools };
+    return { id: row?.id, summary: row?.summary, kind: row?.kind, payload: row?.payload, tools: model.doGenerateCalls[0]?.tools };
 });
 
 layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
@@ -109,6 +109,103 @@ layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
 
                 expect({ toolName, ...proposal }).toMatchObject({ toolName, kind: expected._tag, payload: expected });
             }
+        })
+    );
+
+    it.effect('approves automatic pitch sizes and protects sizes explicitly given in the same update', () =>
+        recordTelegram(function* () {
+            const sessions = yield* SessionService;
+            const decisions = yield* DecisionService;
+            const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('tools-update-fields'));
+            const sessionId = yield* sessions.create({
+                communityId,
+                timezone: 'Europe/Vienna',
+                localDate: '2026-12-04',
+                localTime: '19:00',
+                venueId: requiredId(venueIdByName.get('Park Field')),
+                fieldsPlanned: 1,
+                capacityMin: 10,
+                capacityMax: 15,
+                actorPersonId: null,
+                title: null
+            });
+            const change = Effect.fn('Testing.changeFields')(function* (fieldsPlanned: number, capacityMax?: number) {
+                const proposal = yield* ask(communityId, 'propose_update_session', {
+                    sessionId,
+                    fieldsPlanned,
+                    capacityMax,
+                    notify: false
+                });
+                expect(proposal.summary).toContain(fieldsPlanned === 2 ? '2 поля' : '1 поле');
+                yield* decisions.decide({
+                    actionId: requiredId(proposal.id),
+                    tgUserId: 42n,
+                    confirm: true,
+                    context: id =>
+                        Effect.succeed({
+                            communityId: id,
+                            timezone: 'Europe/Vienna',
+                            group: Option.none(),
+                            groupLocale: LocaleEnum.UK,
+                            actorPersonId: null,
+                            requester: 42n
+                        })
+                });
+                return yield* sessions.require(communityId, sessionId);
+            });
+            expect(yield* change(2)).toMatchObject({ fieldsPlanned: 2, capacityMax: 30, capacityMin: 20, customCapacity: false });
+            expect(yield* change(1)).toMatchObject({ fieldsPlanned: 1, capacityMax: 15, capacityMin: 10, customCapacity: false });
+            expect(yield* change(2, 24)).toMatchObject({ fieldsPlanned: 2, capacityMax: 24, customCapacity: true });
+            expect(yield* change(1)).toMatchObject({ fieldsPlanned: 1, capacityMax: 24, customCapacity: true });
+        })
+    );
+
+    it.effect('previews and posts a two-pitch booking with the rules approved before history changed', () =>
+        recordTelegram(function* ({ recorder }) {
+            const sessions = yield* SessionService;
+            const decisions = yield* DecisionService;
+            const db = yield* DbService;
+            const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('tools-rules'));
+            const venueId = requiredId(venueIdByName.get('Park Field'));
+            yield* linkGroup(communityId, { chatId: -9510, title: 'Pitch' }, 42);
+            const base = { communityId, timezone: 'Europe/Vienna', venueId, localTime: '19:00', actorPersonId: null, title: null };
+            yield* sessions.create({
+                ...base,
+                localDate: '2026-11-27',
+                capacityMax: 28,
+                capacityMin: 17,
+                fieldsPlanned: 2,
+                settings: { duration: 120, minutes: 8, goalLimit: 3, drawRule: DrawRuleEnum.PENALTIES, winRule: WinRuleEnum.ROUND_ROBIN }
+            });
+            const { payload } = yield* ask(communityId, 'propose_create_session', {
+                localDate: '2026-12-04',
+                localTime: '19:00',
+                venueId,
+                announce: true
+            });
+            const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));
+            expect(row?.summary).toContain('2 поля');
+            expect(row?.summary).toContain('120 хв · матч 8′ · до 3 голів');
+            expect(row?.summary).toContain('Кожен з кожним');
+            expect(payload).toMatchObject({ fieldsPlanned: 2, capacityMax: 28, capacityMin: 17, settings: { duration: 120, minutes: 8 } });
+            yield* sessions.create({ ...base, localDate: '2026-12-01', capacityMax: 15, fieldsPlanned: 1 });
+            yield* decisions.decide({
+                actionId: requiredId(row?.id),
+                tgUserId: 42n,
+                confirm: true,
+                context: id =>
+                    Effect.succeed({
+                        communityId: id,
+                        timezone: base.timezone,
+                        group: Option.some({ chatId: -9510n, topicId: null }),
+                        groupLocale: LocaleEnum.UK,
+                        actorPersonId: null,
+                        requester: 42n
+                    })
+            });
+            const polls = recorder.calls.filter(call => call.method === 'sendPoll');
+            expect(polls).toHaveLength(1);
+            expect(polls[0]?.payload.question).toContain('2 поля');
         })
     );
 

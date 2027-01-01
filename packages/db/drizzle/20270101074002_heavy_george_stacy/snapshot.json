@@ -1,0 +1,237 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e9b5d612-1fbb-4a45-ade3-d5e68982d392",
+  "prevIds": [
+    "a15ec3b0-6fc5-4d33-86d9-bbdee23a0849"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "play",
+        "win_rule"
+      ],
+      "writes": [
+        "s|enum|play.win_rule",
+        "n|enum|play.win_rule",
+        "e|enum|play.win_rule",
+        "n|type|play.win_rule"
+      ],
+      "reads": [
+        "n|sch|play"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "play",
+        "game_rules",
+        "two_minutes"
+      ],
+      "writes": [
+        "s|col|play.game_rules.two_minutes",
+        "n|col|play.game_rules.two_minutes",
+        "e|col|play.game_rules.two_minutes"
+      ],
+      "reads": [
+        "n|tbl|play.game_rules",
+        "n|sch|play"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "play",
+        "game_rules",
+        "two_goal_limit"
+      ],
+      "writes": [
+        "s|col|play.game_rules.two_goal_limit",
+        "n|col|play.game_rules.two_goal_limit",
+        "e|col|play.game_rules.two_goal_limit"
+      ],
+      "reads": [
+        "n|tbl|play.game_rules",
+        "n|sch|play"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "play",
+        "game_rules",
+        "win_rule"
+      ],
+      "writes": [
+        "s|col|play.game_rules.win_rule",
+        "n|col|play.game_rules.win_rule",
+        "e|col|play.game_rules.win_rule"
+      ],
+      "reads": [
+        "n|tbl|play.game_rules",
+        "n|sch|play",
+        "n|enum|play.win_rule"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "scheduling",
+        "session",
+        "custom_capacity"
+      ],
+      "writes": [
+        "s|col|scheduling.session.custom_capacity",
+        "n|col|scheduling.session.custom_capacity",
+        "e|col|scheduling.session.custom_capacity"
+      ],
+      "reads": [
+        "n|tbl|scheduling.session",
+        "n|sch|scheduling"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "play",
+        "game_rules",
+        "team_count"
+      ],
+      "writes": [
+        "s|colprop|play.game_rules.team_count.notNull"
+      ],
+      "reads": [
+        "n|tbl|play.game_rules",
+        "n|sch|play",
+        "n|col|play.game_rules.team_count"
+      ],
+      "sqlHash": "410ad6386b3f935c"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "play",
+        "game_rules"
+      ],
+      "writes": [
+        "s|ck|play.game_rules.game_rules_range_ck"
+      ],
+      "reads": [
+        "n|tbl|play.game_rules",
+        "n|sch|play",
+        "n|col|play.game_rules.minutes",
+        "n|col|play.game_rules.two_minutes",
+        "n|col|play.game_rules.two_goal_limit",
+        "n|col|play.game_rules.goal_limit",
+        "n|col|play.game_rules.field_count",
+        "e|col|play.game_rules.minutes",
+        "e|col|play.game_rules.goal_limit",
+        "e|col|play.game_rules.field_count"
+      ],
+      "sqlHash": "1788ea82528ea2fc"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "name": "win_rule",
+        "values": [
+          "winner_stays",
+          "two_in_a_row",
+          "three_in_a_row",
+          "round_robin"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "table": "game_rules",
+        "name": "two_minutes",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "table": "game_rules",
+        "name": "two_goal_limit",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "play",
+        "table": "game_rules",
+        "name": "win_rule",
+        "type": "win_rule",
+        "typeSchema": "play",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'winner_stays'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "scheduling",
+        "table": "session",
+        "name": "custom_capacity",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"play\",\"game_rules\",\"team_count\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"play\",\"game_rules\",\"game_rules_range_ck\"]",
+      "set": {
+        "value": "\"minutes\" between 1 and 600 and \"two_minutes\" between 1 and 600 and \"two_goal_limit\" between 1 and 20 and \"goal_limit\" between 1 and 20 and \"field_count\" between 1 and 2"
+      }
+    }
+  ]
+}

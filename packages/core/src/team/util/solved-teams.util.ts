@@ -13,7 +13,7 @@ type ProposedTeam = (typeof ActionSchema.cases.publish_teams.Type)['teams'][numb
 
 export const solvedTeams = (inputs: TeamInputsInterface, draftColours: readonly string[], teamCount: number | null): ProposedTeam[] => {
     const keepers = goalkeepersOf(inputs);
-    const count = teamCount ?? usualTeamCount(inputs.players.length);
+    const count = teamCount ?? usualTeamCount(inputs.players.length, inputs.game.fieldsPlanned);
     const empty = initialState({ variants: [], reasons: [], colours: [], keepers });
     const [best] = solveColoured(solverInputFor(inputs, empty, { teamCount: count, proposals: 1 }), {
         colours: coloursOf(inputs, draftColours, count),

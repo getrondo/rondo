@@ -18,9 +18,8 @@ const nextView = (draft: typeof DraftSchema.cases.new.Type): DraftViewType => {
     return missing.find(([done]) => !done)?.[1] ?? 'main';
 };
 
-export const advance = (draft: typeof DraftSchema.cases.new.Type): typeof DraftSchema.cases.new.Type => ({
-    ...draft,
-    view: nextView(draft),
-    notice: null,
-    summary: null
-});
+export const advance = (draft: typeof DraftSchema.cases.new.Type): typeof DraftSchema.cases.new.Type => {
+    const { settings, ...rest } = draft;
+    const refresh = (draft.view === 'day' || draft.view === 'time' || draft.view === 'main') && draft.chosenRules !== true;
+    return { ...(refresh ? rest : draft), view: nextView(draft), notice: null, summary: null };
+};

@@ -51,7 +51,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
     make: Effect.gen(function* () {
         const pollAudienceService = yield* PollAudienceService;
         const dialogService = yield* DialogService;
-        const { targetOfAction } = yield* GamePreviewService;
+        const { withPreview, targetOfAction } = yield* GamePreviewService;
 
         const { runConfirmed } = yield* DecisionOutcomeService;
         const { rememberDone, showAfterSuccess, afterDone, replyStale } = yield* ReceiptService;
@@ -114,6 +114,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                         self: isToMe(user, action),
                         messageId: tap.messageId,
                         target,
+                        promotionSent: outcome.promotionSent,
                         note: outcome.note
                     }),
                     fallback: plainReceipt(user, sessionId, 'changedDone')
@@ -200,7 +201,20 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
             });
         });
 
-        return { forwardForRetry, runGameAction, confirmTap };
+        const changeCapacity = Effect.fn('GameActionService.changeCapacity')(function* (
+            user: MenuUserInterface,
+            proposed: typeof ActionSchema.cases.update_session.Type,
+            messageId: number
+        ) {
+            const action = yield* withPreview(user, { ...proposed, notify: false });
+            if (action._tag === 'update_session' && isDefined(action.promotion)) {
+                yield* showConfirm({ user, proposed: action, prepared: true, at: { messageId, expected: null } });
+                return Option.none<string>();
+            }
+            yield* dialogService.clear(user.tgUserId, { messageId, now: user.now });
+            return yield* runGameAction(user, action, { messageId, revision: '', expected: null });
+        });
+        return { forwardForRetry, runGameAction, confirmTap, changeCapacity };
     })
 }) {
     static readonly layer = Layer.effect(GameActionService, GameActionService.make);

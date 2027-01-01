@@ -2,7 +2,7 @@ import { expect, layer } from '@effect/vitest';
 import { AssistantService } from '@rondo/assistant';
 import { AssistantTestLayer } from '@rondo/assistant/testing';
 import { BoardService, BotLayer, RecordPostService } from '@rondo/bot';
-import { DrawRuleEnum } from '@rondo/contracts';
+import { DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import { ActionFailedError, TeamScheduleService } from '@rondo/core';
 import { CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
@@ -119,7 +119,13 @@ layer(services, { timeout: 60_000 })('HTTP routes', it => {
                     isAdmin: false,
                     teams: [],
                     players: [],
-                    rules: { minutes: 5.5, goalLimit: null, drawRule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1 },
+                    rules: {
+                        minutes: 5.5,
+                        goalLimit: null,
+                        drawRule: DrawRuleEnum.PLAYERS_DECIDE,
+                        winRule: WinRuleEnum.WINNER_STAYS,
+                        fieldCount: 1
+                    },
                     entries: []
                 }
             } as const;

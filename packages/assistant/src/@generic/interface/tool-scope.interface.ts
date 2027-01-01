@@ -7,5 +7,6 @@ export interface ToolScopeInterface {
     readonly communityId: typeof CommunityIdSchema.Type;
     readonly tgUserId: bigint;
     readonly locale: LocaleEnum;
+    readonly timezone: string;
     readonly proposals: { readonly action: typeof ActionSchema.Type; readonly summary: string }[];
 }

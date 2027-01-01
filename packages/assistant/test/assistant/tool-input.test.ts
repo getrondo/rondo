@@ -91,7 +91,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('tool input', it => {
             expect(rows.find(row => row.id === reply.proposals[0]?.actionId)?.kind).toBe('create_person');
             expect(rows.find(row => row.id === reply.proposals[1]?.actionId)?.payload).toMatchObject({
                 _tag: 'create_session',
-                capacityMax: 99
+                capacityMax: 99,
+                customCapacity: true
             });
         })
     );

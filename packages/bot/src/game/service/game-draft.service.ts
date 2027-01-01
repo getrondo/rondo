@@ -1,5 +1,15 @@
 import { isDefined } from '@rnw-community/shared';
-import { ActionSummaryService, PollTemplateService, SessionService, refusedAsNone, minimumOf } from '@rondo/core';
+import {
+    GameRulesService,
+    gameDurationMinutes,
+    addMillis,
+    instantOf,
+    localTimeOf,
+    ActionSummaryService,
+    PollTemplateService,
+    SessionService,
+    refusedAsNone
+} from '@rondo/core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -35,6 +45,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
         const actionSummaryService = yield* ActionSummaryService;
         const pollTemplateService = yield* PollTemplateService;
         const sessionService = yield* SessionService;
+        const rules = yield* GameRulesService;
 
         const { showScreen, clearKeyboard } = yield* PrivateChatService;
         const { loadNewGameData, draftFromAction } = yield* GameCreationService;
@@ -62,7 +73,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             draft: typeof DraftSchema.cases.new.Type,
             data: NewGameDataInterface
         ) {
-            if (draft.view !== 'main') {
+            if (draft.view !== 'main' || isDefined(draft.rule)) {
                 return draft;
             }
 
@@ -80,16 +91,56 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
 
         const previewOf = Effect.fn('GameDraftService.previewOf')(function* (
             user: MenuUserInterface,
-            draft: typeof DraftSchema.cases.new.Type,
-            data: NewGameDataInterface
+            draft: typeof DraftSchema.cases.new.Type
         ) {
-            const poll = yield* pollOf(user, draft).pipe(refusedAsNone);
-            const minimum = isDefined(draft.sessionId)
-                ? yield* sessionService
-                      .require(user.communityId, draft.sessionId)
-                      .pipe(Effect.map(game => minimumOf(game.capacityMin, game.capacityMax, game.fieldsPlanned)))
-                : draftMinimum(draft, data);
-            return { poll: Option.getOrNull(poll), minimum };
+            const poll = isDefined(draft.rule) ? Option.none() : yield* pollOf(user, draft).pipe(refusedAsNone);
+            if (isDefined(draft.sessionId)) {
+                const game = yield* sessionService.require(user.communityId, draft.sessionId);
+                return {
+                    poll: Option.getOrNull(poll),
+                    timeRange: `${game.localTime}–${game.endTime}`
+                };
+            }
+            const start = instantOf(draft.localDate ?? user.today, draft.localTime ?? user.nowTime, user.timezone);
+            const end = addMillis(start, (draft.settings?.duration ?? gameDurationMinutes) * 60_000);
+            return {
+                poll: Option.getOrNull(poll),
+                timeRange: `${draft.localTime}–${localTimeOf(end, user.timezone)}`
+            };
+        });
+
+        const withDefaults = Effect.fn('GameDraftService.withDefaults')(function* (
+            user: MenuUserInterface,
+            draft: typeof DraftSchema.cases.new.Type
+        ) {
+            if (
+                isDefined(draft.sessionId) ||
+                (isDefined(draft.settings) && draft.sized) ||
+                !isDefined(draft.localDate) ||
+                !isDefined(draft.localTime) ||
+                draft.view !== 'main'
+            ) {
+                return draft;
+            }
+            const { fields, ...settings } =
+                draft.chosenFields === true && isDefined(draft.settings)
+                    ? { ...draft.settings, fields: draft.fields ?? 1 }
+                    : yield* rules.defaults({
+                          ...user,
+                          localDate: draft.localDate,
+                          localTime: draft.localTime,
+                          venueId: draft.venueId
+                      });
+            const booked = draft.chosenFields === true ? (draft.fields ?? 1) : fields;
+            const size = draft.custom
+                ? {}
+                : yield* rules.sizeForFields({
+                      communityId: user.communityId,
+                      venueId: draft.venueId,
+                      fields: booked,
+                      startsAt: instantOf(draft.localDate, draft.localTime, user.timezone)
+                  });
+            return { ...draft, ...size, sized: true, settings: draft.settings ?? settings, fields: booked };
         });
 
         const presentNewGame = Effect.fn('GameDraftService.presentNewGame')(function* ({
@@ -104,15 +155,16 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             readonly at: { readonly messageId: number | null; readonly expected: number | null };
         }) {
             const { messageId } = at;
-            const minimum = draft.view === 'main' || isDefined(draft.minimum) ? draftMinimum(draft, data) : null;
-            const prepared = yield* withSummary(user, { ...draft, minimum, targets: targetsOf(draft, data) }, data);
+            const filled = yield* withDefaults(user, draft);
+            const minimum = filled.view === 'main' || isDefined(filled.minimum) ? draftMinimum(filled, data) : null;
+            const prepared = yield* withSummary(user, { ...filled, minimum, targets: targetsOf(draft, data) }, data);
             const saved = yield* dialogService.write({ ...user, messageId, awaiting: awaitingOf(prepared), draft: prepared }, at.expected);
 
             if (Option.isNone(saved)) {
                 return;
             }
 
-            const preview = prepared.view === 'main' ? yield* previewOf(user, prepared, data) : null;
+            const preview = prepared.view === 'main' ? yield* previewOf(user, prepared) : null;
             const screen = newGameScreen({ user, draft: prepared, data, revision: saved.value.revision, preview });
             const shownId = yield* showScreen(user.chatId, messageId, screen);
 

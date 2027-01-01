@@ -1,8 +1,7 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
-import { foldRecord, standingsOf, type EntryType, type GameRulesType } from '@rondo/board';
+import { foldRecord, standingsOf, type EntryType } from '@rondo/board';
 import {
     EntryBodySchema,
-    DrawRuleEnum,
     SessionStatusEnum,
     SignupStatusEnum,
     type EntryIdType,
@@ -10,8 +9,8 @@ import {
     type PersonIdType,
     type BoardViewSchema
 } from '@rondo/contracts';
-import { DbService, gameRules, gameEntry, person } from '@rondo/db';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { DbService, gameEntry, person } from '@rondo/db';
+import { asc, eq, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -23,6 +22,7 @@ import { addMillis } from '../../@generic/util/add-millis.util.ts';
 import { AccessService } from '../../community/service/access.service.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
+import { GameRulesService } from '../../session/service/game-rules.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { SeatService } from '../../signup/service/seat.service.ts';
 
@@ -35,15 +35,6 @@ interface NewEntry {
     readonly happenedAt: Date;
     readonly body: typeof EntryBodySchema.Type;
 }
-
-const defaults = { minutes: 7, goalLimit: 2, drawRule: DrawRuleEnum.PLAYERS_DECIDE } as const satisfies Omit<GameRulesType, 'fieldCount'>;
-
-const rulesIn = ({ minutes, goalLimit, drawRule, fieldCount }: typeof gameRules.$inferSelect): GameRulesType => ({
-    minutes,
-    goalLimit,
-    drawRule,
-    fieldCount
-});
 
 const earlyMs = 30 * 60_000;
 
@@ -104,51 +95,10 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
         const squadService = yield* SquadService;
         const db = yield* DbService;
         const accessService = yield* AccessService;
+        const { rulesOf } = yield* GameRulesService;
         const sessionService = yield* SessionService;
         const gamePostService = yield* GamePostService;
         const resultService = yield* ResultService;
-
-        // Without rules of its own a game takes those last chosen for as many teams on as many pitches
-        const rulesOf = Effect.fn('GameRecordService.rulesOf')(function* (
-            game: Pick<GameViewInterface['game'], 'id' | 'communityId' | 'fieldsPlanned'>,
-            teamCount: number
-        ) {
-            const [own] = yield* db.select().from(gameRules).where(eq(gameRules.sessionId, game.id));
-
-            if (isDefined(own)) {
-                return rulesIn(own);
-            }
-
-            const fieldCount = game.fieldsPlanned === 2 && teamCount > 3 ? 2 : 1;
-            const [like] = yield* db
-                .select()
-                .from(gameRules)
-                .where(
-                    and(
-                        eq(gameRules.communityId, game.communityId),
-                        eq(gameRules.teamCount, teamCount),
-                        eq(gameRules.fieldCount, fieldCount)
-                    )
-                )
-                .orderBy(desc(gameRules.updatedAt))
-                .limit(1);
-
-            return isDefined(like) ? rulesIn(like) : { ...defaults, fieldCount };
-        });
-
-        const setRules = Effect.fn('GameRecordService.setRules')(function* (input: {
-            readonly game: Pick<GameViewInterface['game'], 'id' | 'communityId'>;
-            readonly teamCount: number;
-            readonly rules: GameRulesType;
-            readonly actorPersonId: PersonIdType | null;
-        }) {
-            const values = { ...input.rules, teamCount: input.teamCount, updatedBy: input.actorPersonId };
-
-            yield* db
-                .insert(gameRules)
-                .values({ ...values, sessionId: input.game.id, communityId: input.game.communityId })
-                .onConflictDoUpdate({ target: gameRules.sessionId, set: values });
-        });
 
         const playersOf = Effect.fn('GameRecordService.playersOf')(function* (sessionId: SessionIdType) {
             const gone = yield* resultService.absentFrom(sessionId);
@@ -293,7 +243,7 @@ export class GameRecordService extends Context.Service<GameRecordService>()('@ro
             );
         });
 
-        return { load, requireRecorder, addEntries, setRules };
+        return { load, requireRecorder, addEntries };
     })
 }) {
     static readonly layer = Layer.effect(GameRecordService, GameRecordService.make);

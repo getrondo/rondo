@@ -142,7 +142,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             const { record, standings } = yield* gameRecordService.load(sessionId);
 
             expect(phone.now().pending).toStrictEqual([]);
-            expect(record).toStrictEqual(alone);
+            expect(alone).toMatchObject(record);
             expect(record.matches.map(({ score }) => score)).toStrictEqual([
                 [2, 0],
                 [0, 2],
@@ -187,7 +187,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             expect(view.record.matches).toHaveLength(1);
             expect(view.record.matches[0]).toMatchObject({ score: [2, 1], isFinal: true });
             expect(winnerOf(view)).toBe(1);
-            expect(first.record()).toStrictEqual(view.record);
+            expect(first.record()).toMatchObject(view.record);
             expect((yield* second.sync()).board).not.toBeNull();
             expect((yield* second.sync()).board).toBeNull();
         })

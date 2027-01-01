@@ -44,15 +44,18 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
 
             expect(main.text).toContain('⚽ Пʼятниця, 27 листопада, 19.00 North Arena');
             expect(main.text).toContain('1 поле, 22 місця');
+            expect(main.text.split('\n').at(-1)).toBe('<b>Пт 27.11 · 19:00–20:30</b>');
             expect(main.buttons.map(row => row.map(button => button.text))).toEqual([
                 ['✅ Надіслати в «Games»'],
+                ['✓ 1 поле', '2 поля'],
                 ['−1', 'Макс. 22', '+1'],
                 ['−1', 'Мін. 10', '+1'],
                 ['🕖 19:00', '📅 Пт 27.11'],
                 ['📍 North Arena'],
-                ['📝 Рядок'],
-                ['↔️ Інша: Пн 30.11 18:30 · Park Fi…'],
-                ['📤 Куди', '🛠 З нуля', '🏠 Меню']
+                ['⚙️ 90 хв · матч 7′ · до 2 голів'],
+                ['📝 Примітка', '📤 Куди'],
+                ['↔️ Пн 30.11 18:30 · Park Field'],
+                ['🛠 З нуля', '🏠 Меню']
             ]);
             expect(game).toMatchObject({ venueId: north, capacityMax: 22, fieldsPlanned: 1, status: 'open' });
             expect(poll?.payload.description).toBeUndefined();
@@ -91,7 +94,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             expect(monday.text).toContain('Понеділок, 30 листопада, 18.30 Park Field');
             expect(times.flat()).toEqual(expect.arrayContaining(['18:00', '✓ 18:30', '19:00', '⬅️ Назад']));
             expect(places).toEqual([['✓ Park Field'], ['North Arena'], ['➕ Нове місце'], ['📍 Адреса для «Park Field»'], ['⬅️ Назад']]);
-            expect(ready.buttons[1]?.map(button => button.text)).toEqual(['−1', 'Макс. 21', '+1']);
+            expect(ready.buttons[2]?.map(button => button.text)).toEqual(['−1', 'Макс. 21', '+1']);
             expect(game).toMatchObject({ venueId: park, capacityMax: 21 });
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })
@@ -122,7 +125,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             expect(refused).toContain('минул');
             expect(pinAsked.buttons.flat().map(button => button.text)).toContain('⏭ Пропустити');
             expect(ready.text).toContain('Субота, 5 грудня, 20.15 River Court');
-            expect(game?.capacityMax).toBe(22);
+            expect(game).toMatchObject({ capacityMax: 15, capacityMin: 10, fieldsPlanned: 1 });
             expect(poll?.payload.reply_markup).toEqual({
                 inline_keyboard: [[{ text: '🗺 Маршрут', url: 'https://www.google.com/maps/search/?api=1&query=48.2,16.4' }]]
             });
@@ -168,7 +171,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('/newgame', it 
             expect(home).toContain('Rondo');
             expect(main.text).toContain('Опитування зʼявиться тут');
             expect(main.buttons[0]?.map(button => button.text)).toEqual(['✅ Надіслати опитування мені']);
-            expect(main.text).toContain('Поки нічого не надіслано.');
+            expect(main.text).not.toContain('📌 Закріплю');
             expect(main.text).toContain('Опитування зʼявиться тут, у групу перешлеш ти.');
             expect(main.buttons.flat().map(button => button.text)).not.toContain('📤 Куди');
             expect(game?.status).toBe('open');

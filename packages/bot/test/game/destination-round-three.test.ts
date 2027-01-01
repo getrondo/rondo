@@ -23,7 +23,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('destinatio
             yield* admin.tap('✅ Надіслати');
             const games = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-            expect(refused.text.split('\n').at(-1)).toBe('⚠️ Дані змінилися, нічого не надіслано. Переглянь ще раз і натисни ✅.');
+            expect(refused.text.split('\n')[0]).toBe('⚠️ Дані змінилися, нічого не надіслано. Переглянь ще раз і натисни ✅.');
             expect(recorded.pollsTo(recorder, -21_101)).toHaveLength(1);
             expect(recorded.pollsTo(recorder, -21_101)[0]?.payload.message_thread_id).toBe(77);
             expect(games).toHaveLength(1);
@@ -54,7 +54,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('destinatio
             );
             const card = admin.screen();
 
-            expect(preview.text.split('\n').at(-1)).toBe('⚠️ Цього місця вже немає.');
+            expect(preview.text.split('\n')[0]).toBe('⚠️ Цього місця вже немає.');
             expect(preview.buttons.flat().some(button => button.text.startsWith('✅'))).toBe(false);
             expect(card.text).not.toContain('Park Field');
             expect(card.buttons.flat().some(button => button.text.startsWith('✅'))).toBe(false);

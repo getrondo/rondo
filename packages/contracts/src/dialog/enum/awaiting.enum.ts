@@ -8,5 +8,6 @@ export enum AwaitingEnum {
     VENUE_NAME = 'venue_name',
     VENUE_MAP = 'venue_map',
     TEAMS = 'teams',
-    GROUP_TOPIC = 'group_topic'
+    GROUP_TOPIC = 'group_topic',
+    DURATION = 'duration'
 }

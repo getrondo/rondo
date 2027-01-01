@@ -58,12 +58,11 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             return (yield* fieldPlayersIn(sessionId, exceptPersonId)) + seated.length;
         });
 
-        const promoteWaitlisted = Effect.fn('SeatService.promoteWaitlisted')(function* (
-            sessionId: SessionIdType,
-            freeSeats: number | null
-        ) {
+        const promotions = Effect.fn('SeatService.promotions')(function* (sessionId: SessionIdType, capacityMax: number | null) {
+            const occupied = yield* taken(sessionId);
+            const freeSeats = isDefined(capacityMax) ? capacityMax - occupied : null;
             if (isDefined(freeSeats) && freeSeats <= 0) {
-                return [];
+                return { occupied, waiting: [] };
             }
 
             const account = primaryAccount(db, sessionId);
@@ -75,7 +74,14 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.WAITLISTED)))
                 .orderBy(asc(signup.updatedAt), asc(signup.id));
             const waiting = yield* isDefined(freeSeats) ? queue.limit(freeSeats) : queue;
+            return { occupied, waiting };
+        });
 
+        const promoteWaitlisted = Effect.fn('SeatService.promoteWaitlisted')(function* (
+            sessionId: SessionIdType,
+            capacityMax: number | null
+        ) {
+            const { waiting } = yield* promotions(sessionId, capacityMax);
             for (const entry of waiting) {
                 yield* db.update(signup).set({ status: SignupStatusEnum.IN }).where(eq(signup.id, entry.id));
                 yield* db
@@ -100,8 +106,7 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
         });
 
         const fill = Effect.fn('SeatService.fill')(function* (sessionId: SessionIdType, capacityMax: number | null) {
-            const free = isDefined(capacityMax) ? capacityMax - (yield* taken(sessionId)) : null;
-            const promoted = yield* promoteWaitlisted(sessionId, free);
+            const promoted = yield* promoteWaitlisted(sessionId, capacityMax);
             yield* gamePostService.markStale(sessionId, GamePostKindEnum.LIST);
             yield* refreshFullness(sessionId, capacityMax);
 
@@ -167,7 +172,7 @@ export class SeatService extends Context.Service<SeatService>()('@rondo/core/Sea
             return rows.map(row => ({ personId: row.person_id, displayName: row.display_name }));
         });
 
-        return { taken, fill, lockSession, roster, joinCandidates };
+        return { taken, promotions, fill, lockSession, roster, joinCandidates };
     })
 }) {
     static readonly layer = Layer.effect(SeatService, SeatService.make);

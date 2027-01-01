@@ -24,11 +24,11 @@ export const fromCandidate = (
               localDate: candidate.localDate,
               localTime: candidate.localTime,
               venueId: candidate.venueId,
-              fields: candidate.fields,
-              places: candidate.places ?? 15 * (candidate.fields ?? 1),
-              sized: true,
+              sized: kept?.custom === true,
               audience,
-              ...size
+              ...size,
+              ...(kept?.chosenRules === true ? { settings: kept.settings, chosenRules: true } : {}),
+              ...(kept?.chosenFields === true ? { fields: kept.fields, chosenFields: true } : {})
           }
         : { ...emptyDraft, localDate: candidate.localDate, sessionId: candidate.sessionId, audience };
 };

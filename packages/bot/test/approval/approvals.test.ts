@@ -292,7 +292,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('what a req
 
             expect(recorded.labelsOf(hidden).some(label => label.startsWith('✅'))).toBe(false);
             expect(shown).toContain('Надішлю саме це опитування 👇');
-            expect([form, shown].every(text => text.includes('📌 Закріплю його, а після гри закрию.'))).toBe(true);
+            expect(form).toContain('📌 Закріплю, під ним список гравців');
+            expect(shown).toContain('📌 Закріплю його, а після гри закрию.');
             expect(preview?.payload.message_id).toBe(sent?.payload.message_id);
             expect(recorded.forwardsTo(recorder, -44_002)).toHaveLength(1);
         })

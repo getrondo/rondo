@@ -83,7 +83,15 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
             const parts = [
                 ...(closed ? [title] : players),
                 // Telegram never changes the text of a poll, so after a move only this line is right
-                [safeName(formatSessionLabel(locale, game))]
+                [
+                    safeName(
+                        formatSessionLabel(locale, {
+                            ...game,
+                            bookedFields: game.fieldsPlanned,
+                            localTime: `${game.localTime}–${game.endTime}`
+                        })
+                    )
+                ]
             ];
             const html = parts.map(lines => `<p>${lines.join('<br>')}</p>`).join('');
 

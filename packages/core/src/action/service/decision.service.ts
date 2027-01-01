@@ -177,7 +177,14 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             if (Exit.isSuccess(exit)) {
                 const openIn = 'openIn' in exit.value && isString(exit.value.openIn) ? exit.value.openIn : null;
 
-                return { _tag: 'done', summary: claimed.summary, requestedBy, openIn } as const;
+                const promotionSent = 'promotionSent' in exit.value ? exit.value.promotionSent : null;
+                return {
+                    _tag: 'done',
+                    summary: claimed.summary,
+                    requestedBy,
+                    openIn,
+                    ...(isDefined(promotionSent) ? { promotionSent } : {})
+                } as const;
             }
 
             const error = Cause.squash(exit.cause);

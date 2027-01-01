@@ -1,6 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
 import { type SessionIdType, type ActionSchema, DraftSchema } from '@rondo/contracts';
-import { refusedAsNone } from '@rondo/core';
+import { promotionText, refusedAsNone } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -21,6 +21,19 @@ import { GameListService } from './game-list.service.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { GameTargetInterface } from '../interface/game-target.interface.ts';
+
+const changesPoll = (action: typeof ActionSchema.cases.update_session.Type) =>
+    isDefined(action.fieldsPlanned) ||
+    isDefined(action.localTime) ||
+    isDefined(action.localDate) ||
+    'venueId' in action ||
+    ('capacityMax' in action && action.capacityMax !== action.seen?.capacityMax);
+
+const raisedLimit = (action: typeof ActionSchema.cases.update_session.Type) =>
+    !action.notify &&
+    isDefined(action.seen?.capacityMax) &&
+    'capacityMax' in action &&
+    (action.capacityMax ?? Infinity) > action.seen.capacityMax;
 
 const decodeDone = Schema.decodeUnknownOption(DraftSchema.cases.done);
 
@@ -53,12 +66,14 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
                 self,
                 messageId,
                 target,
+                promotionSent,
                 note
             }: {
                 readonly sessionId: SessionIdType;
                 readonly self: boolean;
                 readonly messageId: number;
                 readonly target: GameTargetInterface;
+                readonly promotionSent?: boolean;
                 readonly note: string;
             }
         ) {
@@ -87,11 +102,13 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
                 const text = isDefined(listed)
                     ? menuText(user.locale, `${prefix}ToList`, { where: escapeHtml(listed.told) })
                     : menuText(user.locale, key, { where: escapeHtml(where) });
+                const receipt =
+                    action._tag === 'update_session' &&
+                    (isDefined(action.promotion) || isDefined(action.fieldsPlanned) || raisedLimit(action))
+                        ? escapeHtml(promotionText(user.locale, action).receipt(promotionSent === true))
+                        : `${text}${note}`;
                 const card = yield* gameCardPage(user, sessionId, {
-                    header: {
-                        text: `${text}${note}`,
-                        saysPoll: false
-                    }
+                    header: { text: receipt, saysPoll: false, pollChanged: action._tag === 'update_session' && changesPoll(action) }
                 });
 
                 if (toMe) {

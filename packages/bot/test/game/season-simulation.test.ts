@@ -8,6 +8,7 @@ import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
 import { newGameKeyboard } from '../../src/game/screen/new-game-keyboard.screen.ts';
 import { applyOp } from '../../src/game/util/apply-op.util.ts';
 import { applyText } from '../../src/game/util/apply-text.util.ts';
+import { placesOf } from '../../src/game/util/places-of.util.ts';
 import { startDraft } from '../../src/game/util/start-draft.util.ts';
 import { withVenue } from '../../src/game/util/with-venue.util.ts';
 import { syntheticSeason } from '../@generic/util/synthetic-season.util.ts';
@@ -76,7 +77,7 @@ const planGame = (target: SeasonGameInterface, data: NewGameDataInterface): Effo
         draft.localDate !== target.localDate,
         draft.venueId !== target.venueId,
         draft.localTime !== target.localTime,
-        draft.places !== target.capacityMax
+        placesOf(draft, data) !== target.capacityMax
     ];
     const changed = differs().filter(Boolean).length;
     const alternative = buttonsOf(draft, data).find(button => button.op === 'a');
@@ -110,7 +111,7 @@ const planGame = (target: SeasonGameInterface, data: NewGameDataInterface): Effo
             tap('vs', toShortId(venueId));
         } else {
             tap('vn');
-            draft = withVenue({ draft, venueId, data: { ...data, venues: [...data.venues, named(venueId)] }, view: 'map' });
+            draft = withVenue({ draft, venueId, view: 'map' });
             taps += 1;
             typed += named(venueId).name.length;
 
@@ -130,7 +131,7 @@ const planGame = (target: SeasonGameInterface, data: NewGameDataInterface): Effo
         }
     }
 
-    const gap = (target.capacityMax ?? 0) - (draft.places ?? 0);
+    const gap = (target.capacityMax ?? 0) - placesOf(draft, data);
 
     if (gap !== 0 && Math.abs(gap) <= 2) {
         Array.from({ length: Math.abs(gap) }, () => tap(gap > 0 ? 'p+' : 'p-'));
@@ -161,6 +162,7 @@ const simulate = () => {
             chats: [{ id: '-1', title: 'Main', topicId: null, weekdays: [] }],
             selfChatId: '1',
             lastChatId: null,
+            locale: LocaleEnum.UK,
             typingHint: false
         };
 
@@ -217,7 +219,7 @@ describe('a synthetic season through the /newgame screens', () => {
                 "8": 4,
               },
               "games": 5,
-              "typed": 0,
+              "typed": 2,
             },
             "usual": {
               "byTaps": {

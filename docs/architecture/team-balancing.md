@@ -154,11 +154,11 @@ Only real Telegram can prove that text mentions survive a forward and whether an
 
 ## Before the game
 
-`/api/cron/teams` runs `runTeamsTick` once an hour at :00, 13–21 UTC on weekdays and 9–21 UTC on weekends
+`/api/cron/teams` runs `runTeamsTick` once an hour at :00, 13–23 UTC on weekdays and 9–23 UTC on weekends
 (`apps/web-app/vercel.json`). The proposal goes out at the last hourly check that is at least `settings.teams.leadMinutes`
 (default 60) before the start, so 60 to 119 minutes before it: a 19:00 game at 18:00, an 18:30 game at 17:00, a 19:30 game
-at 18:00 (the organizer's own median is 104 minutes). The hours cover weekday starts from 14:00 to 22:59 UTC and weekend
-starts from 10:00 to 22:59 UTC, which is where the community's games are (weekday evenings, weekend days); a game outside
+at 18:00 (the organizer's own median is 104 minutes). The hours cover weekday starts from 14:00 through 00:59 UTC the next day and weekend
+starts from 10:00 through 00:59 UTC the next day, which is where the community's games are (weekday evenings, weekend days); a game outside
 them still has its editor on the card. Never for cancelled games, games whose teams exist, or fewer than eight players (a
 gentle note instead). Claims are single updates, so a retried or doubled check sends once; a moved game is judged by its
 current start; after a missed hour the next check still sends while the game has not started. A game on the hour whose
@@ -170,9 +170,9 @@ change held back by the five-minute pause goes out with the next vote, the next 
 hourly check; a vote that changes nothing does not use up the pause. The card and the editor always show the current
 state. ✅ in the note accepts the fewest moves, and re-sends when the teams were already posted.
 
-Cost on Neon's free plan (0.25 CU minimum, suspended after 5 idle minutes): 8 checks on a weekday and 12 on a weekend day
-are 64 a week, about 278 a month. A check that finds the database asleep keeps it awake about 5 minutes:
-278 × 5/60 h × 0.25 CU ≈ 5.8 CU-hours a month at most, less when a check falls into time the votes already keep awake.
+Cost on Neon's free plan (0.25 CU minimum, suspended after 5 idle minutes): 11 checks on a weekday and 15 on a weekend day
+are 85 a week, about 370 a month. A check that finds the database asleep keeps it awake about 5 minutes:
+370 × 5/60 h × 0.25 CU ≈ 7.7 CU-hours a month at most, less when a check falls into time the votes already keep awake.
 The daily maintenance adds about 30 × 5/60 × 0.25 ≈ 0.6. A store outside Postgres (Vercel Runtime Cache, Global Config)
 or Vercel Queues would wake the database only when needed, but an hourly check is precise enough and needs no new
 product or dependency.

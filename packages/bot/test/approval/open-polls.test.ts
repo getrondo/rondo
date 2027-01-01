@@ -466,7 +466,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the words 
             const admin = conversation(recorder, adminNumbered(4581));
             yield* admin.type('/newgame');
 
-            expect(admin.screen().text).toContain('📌 Закріплю його');
+            expect(admin.screen().text).toContain('📌 Закріплю, під ним список гравців');
         })
     );
 });

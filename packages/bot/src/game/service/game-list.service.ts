@@ -1,4 +1,4 @@
-import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined, isNotEmptyArray, isString } from '@rnw-community/shared';
 import { type SessionIdType, type LocaleEnum, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
     type SessionViewInterface,
@@ -23,6 +23,7 @@ import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { RecordMenuService } from '../../record/service/record-menu.service.ts';
 import { buttonWidth } from '../constant/button-width.constant.ts';
 import { gameCardScreen } from '../screen/game-card.screen.ts';
+import { canChangeFields } from '../util/can-change-fields.util.ts';
 import { resultOf } from '../util/result-of.util.ts';
 
 import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';
@@ -51,7 +52,7 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
         const squadService = yield* SquadService;
         const communityService = yield* CommunityService;
         const pollPostService = yield* PollPostService;
-        const { recordRows } = yield* RecordMenuService;
+        const { recordRows, cardRules } = yield* RecordMenuService;
 
         const pastGames = Effect.fn('GameListService.pastGames')(function* (user: MenuUserInterface) {
             const recent = yield* sessionService.list(user.communityId, { from: addDays(user.today, -180), to: addDays(user.today, -1) });
@@ -112,11 +113,7 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
         const gameCardPage = Effect.fn('GameListService.gameCardPage')(function* (
             user: MenuUserInterface,
             sessionId: SessionIdType,
-            {
-                header = null,
-                page = 0,
-                isChoosing
-            }: { readonly header?: CardHeaderInterface | null; readonly page?: number; readonly isChoosing?: boolean }
+            { header = null, isChoosing }: { readonly header?: CardHeaderInterface | null; readonly isChoosing?: boolean }
         ) {
             const game = yield* sessionService.require(user.communityId, sessionId);
             const roster = yield* seatService.roster(sessionId);
@@ -150,15 +147,35 @@ export class GameListService extends Context.Service<GameListService>()('@rondo/
                       )
                     : [],
                 retry: header?.retry ?? null,
-                page,
                 hasTeams: isNotEmptyArray(stored)
             };
             const signedLine = yield* signedUpLine(user, game);
-            const recording = yield* recordRows(user, sessionId, isDefined(result));
+            const recording = yield* recordRows({
+                user,
+                game,
+                teamCount: stored.length,
+                hasStarted: !canChangeFields(game, user.now)
+            });
             return gameCardScreen({ user, game, roster, result, state, audience, header, signedLine, recording });
         });
 
-        return { upcomingGames, gamesScreen, pastGamesScreen, signedUpLine, gameCardPage };
+        const rulesPage = Effect.fn('GameListService.rulesPage')(function* (
+            user: MenuUserInterface,
+            sessionId: SessionIdType,
+            args: readonly string[]
+        ) {
+            const result = yield* cardRules(user, sessionId, args);
+            if (!isDefined(result)) {
+                return null;
+            }
+            if (isString(result)) {
+                const view = yield* gameCardPage(user, sessionId, { header: { text: result, saysPoll: false } });
+                return { view, awaiting: false };
+            }
+            return { view: result, awaiting: args[0] === 'm' || args[0] === 'l' };
+        });
+
+        return { upcomingGames, gamesScreen, pastGamesScreen, signedUpLine, gameCardPage, rulesPage };
     })
 }) {
     static readonly layer = Layer.effect(GameListService, GameListService.make);

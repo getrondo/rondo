@@ -103,6 +103,52 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
         })
     );
 
+    it.effect('mentions a waiting player with the updated time and venue when a second pitch is added', () =>
+        record(function* ({ postsSince }) {
+            const db = yield* DbService;
+            const sessions = yield* SessionService;
+            const accounts = yield* TelegramAccountService;
+            const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('promote-moved'));
+            const sessionId = yield* sessions.create({
+                communityId,
+                timezone: 'Europe/Vienna',
+                localDate: '2026-12-04',
+                localTime: '19:00',
+                venueId: requiredId(venueIdByName.get('North Arena')),
+                capacityMax: 1,
+                fieldsPlanned: 1,
+                title: null,
+                actorPersonId: null
+            });
+            for (const [id, status] of [
+                [8001n, SignupStatusEnum.IN],
+                [8002n, SignupStatusEnum.WAITLISTED]
+            ] as const) {
+                const personId = yield* accounts.syncMember(communityId, { id, firstName: 'Player' }, MembershipStatusEnum.ACTIVE);
+                yield* db.insert(signup).values({ sessionId, personId, role: SignupRoleEnum.FIELD, status });
+            }
+            const confirmed = yield* confirmAsOwner(
+                communityId,
+                {
+                    _tag: 'update_session',
+                    sessionId,
+                    localTime: '20:30',
+                    venueId: requiredId(venueIdByName.get('Park Field')),
+                    fieldsPlanned: 2,
+                    capacityMax: 30,
+                    notify: false
+                },
+                -555n
+            );
+            expect(confirmed._tag).toBe('done');
+            expect(confirmed._tag === 'done' ? confirmed.summary : '').toContain('Player зайде у склад. Напишу про це в «');
+            const posts = postsSince(0);
+            expect(posts).toHaveLength(1);
+            expect(posts[0]?.payload.text).toContain('tg://user?id=8002');
+            expect(posts[0]?.payload.text).toContain('Пт 04.12 20:30 · Park Field');
+        })
+    );
+
     it.effect('publishes line-ups with names, colours and the place, never levels, and mentions a promoted player', () =>
         record(function* ({ recorder, postsSince }) {
             const noticeService = yield* NoticeService;
@@ -150,7 +196,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('confirmed admin actions, one by one',
             yield* noticeService.notifyPromoted({
                 target,
                 promoted: [{ personId: requiredId(players[0]), displayName: 'Name1', tgUserId: 7001n }],
-                group,
+                groups: [group],
                 locale: LocaleEnum.UK
             });
             const promoted = String(postsSince(start).at(-1)?.payload.text);

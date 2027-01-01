@@ -12,7 +12,7 @@ export interface FieldViewInterface {
     readonly clock: ClockType;
     readonly isBegun: boolean;
     readonly isGoalLimit: boolean;
-    readonly next: NextTeamsType;
+    readonly next: NextTeamsType | { readonly kind: 'shared' };
     readonly resting: readonly number[];
     readonly busy: readonly number[];
 }

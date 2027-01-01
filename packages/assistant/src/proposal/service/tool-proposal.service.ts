@@ -1,11 +1,9 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type SessionIdType, ActionSchema, ClockTimeSchema, VenueDetailsSchema, VenueIdSchema, VenueKindEnum } from '@rondo/contracts';
+import { type SessionIdType, ActionSchema, ClockTimeSchema, VenueDetailsSchema, VenueIdSchema } from '@rondo/contracts';
 import {
     ActionSummaryService,
-    GameHistoryService,
-    addDays,
-    sizeAt,
-    minimumAt,
+    GameRulesService,
+    instantOf,
     minimumOf,
     ActionService,
     NoticePreviewService,
@@ -59,13 +57,16 @@ export class ToolProposalService extends Context.Service<ToolProposalService>()(
         const teamService = yield* TeamService;
         const telegramAccountService = yield* TelegramAccountService;
         const sessionService = yield* SessionService;
-        const gameHistoryService = yield* GameHistoryService;
+        const gameRules = yield* GameRulesService;
 
-        // Approval applies to the destination shown when the proposal was prepared
-        const withPlace = Effect.fn('ToolProposalService.withPlace')(function* (
+        // Freeze the limits and the destination before the admin sees the proposal
+        const prepare = Effect.fn('ToolProposalService.prepare')(function* (
             action: typeof ActionSchema.Type,
             { communityId, tgUserId }: ToolScopeInterface
         ) {
+            if (action._tag === 'update_session' && (isDefined(action.capacityMin) || Predicate.isNotUndefined(action.capacityMax))) {
+                return { ...action, customCapacity: true };
+            }
             const isPoll = action._tag === 'announce_session' || (action._tag === 'create_session' && action.announce);
             if (!isPoll) {
                 return action;
@@ -83,9 +84,10 @@ export class ToolProposalService extends Context.Service<ToolProposalService>()(
             requested: typeof ActionSchema.Type
         ) {
             yield* actionService.requireScope(requested, scope.communityId);
-            const placed = yield* withPlace(requested, scope);
-            const action = yield* noticePreviewService.withNotice(placed, {
+            const prepared = yield* prepare(requested, scope);
+            const action = yield* noticePreviewService.withNotice(prepared, {
                 communityId: scope.communityId,
+                timezone: scope.timezone,
                 group: yield* communityService.mainGroupOf(scope.communityId),
                 groupLocale: yield* communityService.groupLocaleOf(scope.communityId),
                 requester: scope.tgUserId
@@ -133,19 +135,24 @@ export class ToolProposalService extends Context.Service<ToolProposalService>()(
                 execute: input =>
                     Effect.gen(function* () {
                         const venueId = input.venueId ?? null;
-                        const history = yield* gameHistoryService.football(scope.communityId, addDays(input.localDate, -400), [
-                            VenueKindEnum.TRAINING
-                        ]);
-                        const suggested = sizeAt(history, venueId, input.localDate);
-                        const fieldsPlanned = input.fieldsPlanned ?? suggested.fields;
-                        const capacityMax = Predicate.isUndefined(input.capacityMax)
-                            ? Math.max(suggested.places ?? 15 * (fieldsPlanned ?? 1), input.capacityMin ?? 0)
-                            : input.capacityMax;
+                        const { communityId, timezone } = scope;
+                        const { fields, ...settings } = yield* gameRules.defaults({ ...input, communityId, venueId, timezone });
+                        const fieldsPlanned = input.fieldsPlanned ?? fields;
+                        const size = yield* gameRules.sizeForFields({
+                            communityId,
+                            venueId,
+                            fields: fieldsPlanned,
+                            startsAt: instantOf(input.localDate, input.localTime, timezone)
+                        });
+                        const suggested = isDefined(size.places) ? Math.max(size.places, input.capacityMin ?? 0) : null;
+                        const capacityMax = Predicate.isUndefined(input.capacityMax) ? suggested : input.capacityMax;
                         return yield* propose(scope, {
                             _tag: 'create_session',
                             ...input,
                             venueId,
-                            capacityMin: minimumOf(input.capacityMin ?? minimumAt(history, venueId), capacityMax, fieldsPlanned),
+                            settings,
+                            customCapacity: isDefined(input.capacityMin) || Predicate.isNotUndefined(input.capacityMax),
+                            capacityMin: minimumOf(input.capacityMin ?? size.minimum, capacityMax, fieldsPlanned),
                             capacityMax,
                             fieldsPlanned,
                             title: input.title ?? null

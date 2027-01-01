@@ -190,6 +190,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
             if (outcome._tag === 'done') {
                 return {
                     _tag: 'done',
+                    promotionSent: 'promotionSent' in outcome && outcome.promotionSent === true,
                     note: staysOpen(user.locale, escapeHtml(outcome.openIn ?? '')),
                     sessionId: sessionId ?? ('sessionId' in action ? (action.sessionId ?? null) : null)
                 } as const;

@@ -12,7 +12,7 @@ import {
     AttendanceOutcomeEnum,
     GamePostKindEnum
 } from '@rondo/db';
-import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -24,18 +24,21 @@ import { AuditService } from '../../audit/service/audit.service.ts';
 import { PublishClaimService } from '../../lineup/service/publish-claim.service.ts';
 import { SquadService } from '../../lineup/service/squad.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
+import { GameRulesService } from '../../session/service/game-rules.service.ts';
 import { changedCapacity } from '../../session/util/changed-capacity.util.ts';
 import { gameTimes } from '../../session/util/game-times.util.ts';
-import { isClosed } from '../../session/util/is-closed.util.ts';
 import { SeatService } from '../../signup/service/seat.service.ts';
 
 import type { SessionPatchInterface } from '../../session/interface/session-patch.interface.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 
-const isOver = (startedBefore: Date) =>
+const isOver = (now: Date) =>
     and(
         inArray(session.status, [SessionStatusEnum.OPEN, SessionStatusEnum.FULL, SessionStatusEnum.LOCKED]),
-        lt(session.startsAt, startedBefore)
+        or(
+            lte(session.endsAt, now),
+            and(isNull(session.endsAt), lt(session.startsAt, sql`${now.toISOString()}::timestamptz - interval '2 hours'`))
+        )
     );
 
 const requireChangeable = (game: SessionViewInterface, patch: SessionPatchInterface) => {
@@ -43,7 +46,11 @@ const requireChangeable = (game: SessionViewInterface, patch: SessionPatchInterf
         return ActionFailedError.make({ failure: { code: 'game_over' } });
     }
 
-    const isSeen = !isDefined(patch.seen) || (patch.seen.capacityMin === game.capacityMin && patch.seen.capacityMax === game.capacityMax);
+    const isSeen =
+        !isDefined(patch.seen) ||
+        (patch.seen.capacityMin === game.capacityMin &&
+            patch.seen.capacityMax === game.capacityMax &&
+            (!isDefined(patch.seen.customCapacity) || patch.seen.customCapacity === game.customCapacity));
 
     return isSeen ? Effect.void : ActionFailedError.make({ failure: { code: 'preview_changed' } });
 };
@@ -56,6 +63,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
         const db = yield* DbService;
         const gamePostService = yield* GamePostService;
         const auditService = yield* AuditService;
+        const rules = yield* GameRulesService;
 
         const update = Effect.fn('ScheduleService.update')(function* ({
             before,
@@ -68,42 +76,70 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
             readonly timezone: string;
             readonly actorPersonId: typeof sessionChange.$inferSelect.actorPersonId;
         }) {
-            yield* db.transaction(() =>
+            return yield* db.transaction(() =>
                 Effect.gen(function* () {
                     const [current] = yield* db
-                        .select({ status: session.status, capacityMin: session.capacityMin, capacityMax: session.capacityMax })
+                        .select({
+                            startsAt: session.startsAt,
+                            endsAt: session.endsAt,
+                            status: session.status,
+                            customCapacity: session.customCapacity,
+                            capacityMin: session.capacityMin,
+                            capacityMax: session.capacityMax
+                        })
                         .from(session)
                         .where(eq(session.id, before.id))
                         .for('update');
-                    yield* requireChangeable({ ...before, ...current }, patch);
+                    const lockedGame = { ...before, ...current };
+                    yield* requireChangeable(lockedGame, patch);
                     const changed = isDefined(patch.capacityMin) || Predicate.isNotUndefined(patch.capacityMax);
-                    const capacity = changedCapacity({ ...before, ...current }, patch);
-                    const localDate = patch.localDate ?? before.localDate;
-                    const localTime = patch.localTime ?? before.localTime;
-
+                    const capacity = changedCapacity(lockedGame, patch);
+                    if (isDefined(patch.seen?.occupied) && patch.seen.occupied !== (yield* seatService.taken(before.id))) {
+                        return yield* ActionFailedError.make({ failure: { code: 'preview_changed' } });
+                    }
                     yield* db
                         .update(session)
                         .set({
-                            ...(isDefined(patch.localDate) || isDefined(patch.localTime) ? gameTimes(localDate, localTime, timezone) : {}),
+                            ...gameTimes.change(lockedGame, patch, timezone),
                             ...(Predicate.isNotUndefined(patch.venueId) ? { venueId: patch.venueId } : {}),
                             ...(changed ? capacity : {}),
+                            ...(changed && (patch.customCapacity === true || !isDefined(patch.fieldsPlanned))
+                                ? { customCapacity: true }
+                                : {}),
                             ...(Predicate.isNotUndefined(patch.fieldsPlanned) ? { fieldsPlanned: patch.fieldsPlanned } : {})
                         })
                         .where(eq(session.id, before.id));
-                    if (changed && !isClosed(current?.status ?? before.status)) {
-                        yield* seatService.fill(before.id, capacity.capacityMax);
-                    } else {
-                        yield* gamePostService.markStale(before.id, GamePostKindEnum.LIST);
+                    const shortened = isDefined(patch.duration)
+                        ? yield* rules.shortenMatches(before.id, patch.duration, actorPersonId)
+                        : null;
+                    const promoted =
+                        changed && lockedGame.status !== SessionStatusEnum.PLAYED
+                            ? yield* seatService.fill(before.id, capacity.capacityMax)
+                            : yield* gamePostService.markStale(before.id, GamePostKindEnum.LIST).pipe(Effect.as([]));
+                    // Recheck the queue under the session lock, rolling back any different promotions
+                    const expected = patch.promotion?.players ?? [];
+                    if (
+                        changed &&
+                        isDefined(patch.seen) &&
+                        (promoted.length !== expected.length ||
+                            promoted.some(
+                                (player, index) =>
+                                    player.personId !== expected[index]?.personId || player.displayName !== expected[index].displayName
+                            ))
+                    ) {
+                        return yield* ActionFailedError.make({ failure: { code: 'preview_changed' } });
                     }
-                    yield* db.insert(sessionChange).values({ sessionId: before.id, actorPersonId, diff: { before, patch } });
+                    const { promotion: _promotion, ...auditPatch } = patch;
+                    yield* db.insert(sessionChange).values({ sessionId: before.id, actorPersonId, diff: { before, patch: auditPatch } });
                     yield* auditService.record({
                         communityId: before.communityId,
                         actorPersonId,
                         action: 'session.update',
                         entityType: 'session',
                         entityId: before.id,
-                        diff: patch
+                        diff: auditPatch
                     });
+                    return { promoted, shortened };
                 })
             );
         });
@@ -135,14 +171,11 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
             return { players, excluded: [...excluded] };
         });
 
-        const finishSession = Effect.fn('ScheduleService.finishSession')(function* (
-            sessionId: SessionViewInterface['id'],
-            startedBefore: Date
-        ) {
+        const finishSession = Effect.fn('ScheduleService.finishSession')(function* (sessionId: SessionViewInterface['id'], now: Date) {
             const locked = yield* db
                 .select({ id: session.id })
                 .from(session)
-                .where(and(eq(session.id, sessionId), isOver(startedBefore)))
+                .where(and(eq(session.id, sessionId), isOver(now)))
                 .for('update');
 
             if (!isNotEmptyArray(locked) || (yield* publishClaimService.isPublishing(sessionId))) {
@@ -182,13 +215,13 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
             return true;
         });
 
-        const finishPast = Effect.fn('ScheduleService.finishPast')(function* (startedBefore: Date) {
-            const over = yield* db.select({ id: session.id, communityId: session.communityId }).from(session).where(isOver(startedBefore));
+        const finishPast = Effect.fn('ScheduleService.finishPast')(function* (now: Date) {
+            const over = yield* db.select({ id: session.id, communityId: session.communityId }).from(session).where(isOver(now));
             const finished: (boolean | null)[] = [];
 
             for (const { id, communityId } of over) {
                 const result = yield* db
-                    .withCommunityLock({ id: communityId }, finishSession(id, startedBefore))
+                    .withCommunityLock({ id: communityId }, finishSession(id, now))
                     .pipe(
                         Effect.catchCause(cause =>
                             Effect.logError('session_finish_failed', causeCodes(cause), { sessionId: id }).pipe(Effect.as(null))

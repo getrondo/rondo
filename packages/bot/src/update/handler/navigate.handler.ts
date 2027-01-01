@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { SessionIdSchema } from '@rondo/contracts';
+import { AwaitingEnum, SessionIdSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -13,7 +13,6 @@ import { GameDraftService } from '../../game/service/game-draft.service.ts';
 import { GameListService } from '../../game/service/game-list.service.ts';
 import { HomeService } from '../../game/service/home.service.ts';
 import { postScreen } from '../../record/handler/post-screen.handler.ts';
-import { RecordMenuService } from '../../record/service/record-menu.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 
@@ -25,9 +24,8 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
     const dialogService = yield* DialogService;
     const { homeScreen } = yield* HomeService;
     const { liveDraftElsewhere, continueNewGame, openNewGame } = yield* GameDraftService;
-    const { gameCardPage, gamesScreen, pastGamesScreen } = yield* GameListService;
+    const { gameCardPage, gamesScreen, pastGamesScreen, rulesPage } = yield* GameListService;
     const { showScreen } = yield* PrivateChatService;
-    const { rulesScreen } = yield* RecordMenuService;
 
     yield* dialogService.clear(user.tgUserId, { messageId, now: user.now });
     const { screen, id, args } = tap;
@@ -66,7 +64,7 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
             return Option.some(menuText(user.locale, 'stale'));
         }
 
-        const card = yield* gameCardPage(user, sessionId, { page: Number(page ?? '0') || 0 }).pipe(refusedAsNone);
+        const card = yield* gameCardPage(user, sessionId, {}).pipe(refusedAsNone);
 
         if (Option.isNone(card)) {
             return Option.some(menuText(user.locale, 'unknownGame'));
@@ -84,10 +82,28 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
             return Option.some(menuText(user.locale, 'stale'));
         }
 
-        const opened = yield* screen === 'rr'
-            ? rulesScreen(user, sessionId, args)
-            : postScreen({ user, sessionId, op: screen, place: page });
-        yield* showScreen(user.chatId, messageId, opened);
+        if (screen !== 'rr') {
+            const post = yield* postScreen({ user, sessionId, op: screen, place: page });
+            yield* showScreen(user.chatId, messageId, post);
+            return Option.none<string>();
+        }
+        if (args.length > 2 || (isDefined(page) && !['', 'm', 'l', 'g', 'w', 'd'].includes(page))) {
+            return Option.some(menuText(user.locale, 'stale'));
+        }
+        const result = yield* rulesPage(user, sessionId, args);
+        if (!isDefined(result)) {
+            return Option.some(menuText(user.locale, 'stale'));
+        }
+        const saved = result.awaiting
+            ? yield* dialogService.write(
+                  { ...user, messageId, awaiting: AwaitingEnum.DURATION, draft: { flow: 'duration', sessionId, match: page === 'm' } },
+                  null
+              )
+            : Option.none();
+        const shown = yield* showScreen(user.chatId, messageId, result.view);
+        if (Option.isSome(saved) && shown !== messageId) {
+            yield* dialogService.moveMessage(user.tgUserId, shown, saved.value.revision);
+        }
 
         return Option.none<string>();
     }

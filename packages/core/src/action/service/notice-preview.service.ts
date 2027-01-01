@@ -7,18 +7,20 @@ import * as Predicate from 'effect/Predicate';
 
 import { PollPostService } from '../../post/service/poll-post.service.ts';
 import { NoticeService } from '../../schedule/service/notice.service.ts';
+import { GameRulesService } from '../../session/service/game-rules.service.ts';
 import { SessionService } from '../../session/service/session.service.ts';
 import { changedCapacity } from '../../session/util/changed-capacity.util.ts';
 import { PollAudienceService } from '../../signup/service/poll-audience.service.ts';
+import { SeatService } from '../../signup/service/seat.service.ts';
 import { isNoticeAction } from '../type-guard/is-notice-action.type-guard.ts';
 
 import { ActionSummaryService } from './action-summary.service.ts';
 
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
-import type { SessionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
+import type { SessionIdType, ActionSchema } from '@rondo/contracts';
 
-type NoticeContext = Pick<ActionContextInterface, 'communityId' | 'group' | 'groupLocale' | 'requester'>;
+type NoticeContext = Pick<ActionContextInterface, 'communityId' | 'group' | 'groupLocale' | 'requester' | 'timezone'>;
 
 type NoticeAction = Extract<typeof ActionSchema.Type, { _tag: 'update_session' | 'cancel_session' }>;
 
@@ -26,13 +28,20 @@ type NoticeAction = Extract<typeof ActionSchema.Type, { _tag: 'update_session' |
 const shownOf = (action: typeof ActionSchema.Type): string => {
     const closes = 'closes' in action && isNotEmptyArray([...(action.closes?.chatIds ?? [])]) ? action.closes : null;
 
-    return JSON.stringify([isNoticeAction(action) && action.notify ? action.preview : null, closes]);
+    return JSON.stringify([
+        isNoticeAction(action) && action.notify ? action.preview : null,
+        closes,
+        action._tag === 'update_session' && isDefined(action.fieldsPlanned) ? [action.capacityMin, action.capacityMax] : null,
+        action._tag === 'update_session' && isDefined(action.promotion) ? [action.promotion, action.seen?.occupied] : null
+    ]);
 };
 
 export class NoticePreviewService extends Context.Service<NoticePreviewService>()('@rondo/core/NoticePreviewService', {
     make: Effect.gen(function* () {
         const actionSummaryService = yield* ActionSummaryService;
         const pollAudienceService = yield* PollAudienceService;
+        const rules = yield* GameRulesService;
+        const seats = yield* SeatService;
         const noticeService = yield* NoticeService;
         const sessionService = yield* SessionService;
         const pollPostService = yield* PollPostService;
@@ -97,19 +106,46 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
         // A higher minimum raises the maximum: the action names it, and the limits it was confirmed against
         const withLimits = Effect.fn('NoticePreviewService.withLimits')(function* (
             action: typeof ActionSchema.Type,
-            communityId: CommunityIdType
+            context: NoticeContext
         ) {
-            if (action._tag !== 'update_session' || (!isDefined(action.capacityMin) && Predicate.isUndefined(action.capacityMax))) {
+            if (
+                action._tag !== 'update_session' ||
+                (!isDefined(action.fieldsPlanned) && !isDefined(action.capacityMin) && Predicate.isUndefined(action.capacityMax))
+            ) {
                 return action;
             }
-            const game = yield* sessionService.require(communityId, action.sessionId);
-            const { capacityMax } = changedCapacity(game, action);
+            const game = yield* sessionService.require(context.communityId, action.sessionId);
+            const automatic = isDefined(action.fieldsPlanned) && action.customCapacity !== true;
+            const { capacityMax, capacityMin } = automatic
+                ? yield* rules.capacityForUpdate(game, action, context.timezone)
+                : changedCapacity(game, action);
             const asked = Predicate.isUndefined(action.capacityMax) ? game.capacityMax : action.capacityMax;
 
+            const { waiting, occupied } = yield* seats.promotions(game.id, capacityMax);
+            const losesMinimum =
+                isDefined(action.fieldsPlanned) &&
+                occupied >= changedCapacity(game, {}).capacityMin &&
+                occupied + waiting.length < capacityMin;
+            const players = waiting.map(({ personId, displayName }) => ({ personId, displayName }));
+            const groups = isNotEmptyArray(players)
+                ? yield* pollAudienceService.noticeTargets(game.id, Option.toArray(context.group), [])
+                : [];
+            const targets = groups.map(({ chatId, topicId }) => ({ chatId: String(chatId), topicId }));
+            const where = yield* pollPostService.titlesOfChats(
+                targets.filter(target => target.chatId.startsWith('-')).map(target => target.chatId)
+            );
+            const { promotion: _previous, ...requested } = action;
             return {
-                ...action,
-                ...(capacityMax === asked ? {} : { capacityMax }),
-                seen: { capacityMin: game.capacityMin, capacityMax: game.capacityMax }
+                ...requested,
+                ...(isNotEmptyArray(players) || losesMinimum ? { promotion: { players, targets, where } } : {}),
+                ...(automatic ? { capacityMin } : {}),
+                ...(automatic || capacityMax !== asked ? { capacityMax } : {}),
+                seen: {
+                    customCapacity: game.customCapacity,
+                    capacityMin: game.capacityMin,
+                    capacityMax: game.capacityMax,
+                    ...(isDefined(action.fieldsPlanned) || isNotEmptyArray(players) ? { occupied } : {})
+                }
             };
         });
 
@@ -117,7 +153,7 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
             requested: typeof ActionSchema.Type,
             context: NoticeContext
         ) {
-            const action = yield* withLimits(requested, context.communityId);
+            const action = yield* withLimits(requested, context);
             const isClosing = action._tag === 'cancel_session' || action._tag === 'delete_session' || action._tag === 'close_poll';
             const closing = isClosing ? { ...action, closes: yield* pollPostService.closureOf(action.sessionId) } : action;
 

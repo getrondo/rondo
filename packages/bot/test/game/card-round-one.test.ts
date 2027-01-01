@@ -35,7 +35,7 @@ const record = recordingTest(() => {
 });
 
 layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card after the first design round', it => {
-    it.effect('shows players page by page and where the poll is, and moves a game to another day', () =>
+    it.effect('shows all players and where the poll is, and moves a game to another day', () =>
         record(function* ({ recorder, lastPoll }) {
             const { communityId } = yield* seasonFixture.seedSeason('r1-card', { groupChatId: -16_001, adminId: 1601 });
             const admin = conversation(recorder, adminNumbered(1601));
@@ -45,8 +45,6 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');
             const first = admin.screen();
-            yield* admin.tap('▶️');
-            const second = admin.screen();
             yield* admin.tap('📅 День');
             yield* admin.tap('Сб 28.11');
             const confirmation = admin.screen().text;
@@ -54,9 +52,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
             const [moved] = yield* seasonFixture.gamesOn(communityId, '2026-11-28');
 
             expect(first.text).toContain('📣 Опитування: «Games»');
-            expect(first.text).toContain('8. Player 9608');
-            expect(first.text).not.toContain('9. Player 9609');
-            expect(second.text).toContain('10. Player 9610');
+            expect(first.text).toContain('Player 9608, Player 9609, Player 9610');
+            expect(first.buttons.flat().some(button => button.text.includes('▶️'))).toBe(false);
             expect(confirmation.startsWith('Якщо повідомити, так буде в «Games»:')).toBe(true);
             expect(confirmation).toContain(
                 'Опитування в чаті не зміниться, там залишиться стара дата. Список під опитуванням оновиться сам.'

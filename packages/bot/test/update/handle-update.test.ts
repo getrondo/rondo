@@ -466,7 +466,7 @@ layer(testLayer, { timeout: 60_000 })('telegram webhook updates', it => {
             expect(JSON.stringify(callsTo(chatId)[0]?.payload)).toContain('Играю');
             const edits = callsTo(chatId).filter(call => call.method === 'editMessageText');
             expect(JSON.stringify(edits[0]?.payload.rich_message)).toContain('Кто играет · 1');
-            expect(edits.at(-1)?.payload.rich_message).toMatchObject({ html: '<p><b>❌ Игра отменена</b></p><p>Пт 04.12 19:30</p>' });
+            expect(edits.at(-1)?.payload.rich_message).toMatchObject({ html: '<p><b>❌ Игра отменена</b></p><p>Пт 04.12 19:30–21:00</p>' });
             expect(texts.some(entry => entry.includes('освободилось место'))).toBe(true);
             expect(texts.at(-1)).toContain('Отменено: Пт 04.12 19:30');
             expect(texts.at(-1)).toContain('погода');

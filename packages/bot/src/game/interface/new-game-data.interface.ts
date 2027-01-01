@@ -1,5 +1,5 @@
 import type { VenueChoiceInterface } from './venue-choice.interface.ts';
-import type { GroupsFileSchema } from '@rondo/contracts';
+import type { GroupsFileSchema, LocaleEnum } from '@rondo/contracts';
 import type { PastGameInterface, PlannedGameInterface } from '@rondo/core';
 
 type KnownChat = (typeof GroupsFileSchema.Type)['chats'][number];
@@ -8,6 +8,7 @@ export interface NewGameDataInterface {
     readonly history: readonly PastGameInterface[];
     readonly planned: readonly PlannedGameInterface[];
     readonly venues: readonly VenueChoiceInterface[];
+    readonly locale: LocaleEnum;
     readonly today: string;
     readonly nowTime: string;
     readonly hasGroup: boolean;

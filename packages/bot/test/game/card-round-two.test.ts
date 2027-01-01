@@ -124,12 +124,15 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card 
                 '📅 День',
                 '📍 Місце',
                 '👥 Ліміт',
+                '✓ 1 поле',
+                '2 поля',
+                '⚙️ 90 хв · матч 7′ · до 2 голів',
                 '✖️ Скасувати гру',
                 '🗑 Видалити гру',
                 '⬅️ Назад',
                 '🏠 Меню'
             ]);
-            expect(created.buttons.map(row => row.length)).toEqual([2, 2, 1, 1, 2]);
+            expect(created.buttons.map(row => row.length)).toEqual([2, 2, 2, 1, 1, 1, 2]);
             expect(reasons.flat().slice(0, 2)).toEqual(['Погода', 'Мало гравців']);
         })
     );

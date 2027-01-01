@@ -237,7 +237,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
             const game = yield* matchNight('record-uncertain', { adminId: 507, groupChatId: -5070, teams: 2 });
             const admin = conversation(recorder, adminNumbered(507));
-            yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe(testClock.kickOff)));
+            yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe(testClock.kickOff + 90 * 60_000)));
             recorder.failures.set('sendRichMessage', new Error('socket closed'));
             yield* admin.tap('✅ Надіслати');
             recorder.failures.delete('sendRichMessage');
@@ -255,7 +255,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             const { sessionId } = yield* matchNight('record-adopted', { adminId: 511, groupChatId: -5110, teams: 2 });
             const admin = conversation(recorder, adminNumbered(511));
             const group = gameGroup(recorder, -5110);
-            yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe(testClock.kickOff)));
+            yield* runTeamsTick(DateTime.toDate(DateTime.makeUnsafe(testClock.kickOff + 90 * 60_000)));
             recorder.failures.set('sendRichMessage', new Error('socket closed'));
             yield* admin.tap('✅ Надіслати');
             recorder.failures.delete('sendRichMessage');
@@ -290,13 +290,15 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
                 minutes: 7,
                 goalLimit: 2,
                 drawRule: 'players_decide',
+                winRule: 'winner_stays',
                 fieldCount: 1
             });
             yield* admin.tap('Назад');
-            yield* admin.tap('Правила матчів');
+            yield* admin.tap('⚙️');
             yield* admin.tap('Нічия:');
             expect(admin.labels().flat()).not.toContain('👋 Ідуть обидві');
-            yield* admin.tap('Друга нічия');
+            yield* admin.tap('2 нічиї поспіль');
+            yield* admin.tap('⚙️');
             yield* admin.tap('⏱');
             yield* admin.tap('8 хв');
             expect((yield* gameRecordService.load(sessionId)).rules).toMatchObject({ minutes: 8, drawRule: 'second_draw_leaves' });

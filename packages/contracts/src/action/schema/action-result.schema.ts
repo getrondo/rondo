@@ -16,6 +16,7 @@ export const ActionResultSchema = Schema.Union([
     Schema.Struct({
         sessionId: SessionIdSchema,
         openIn: Schema.optionalKey(Schema.String),
+        promotionSent: Schema.optionalKey(Schema.Boolean),
         messageId: Schema.optionalKey(Schema.Never),
         pollId: Schema.optionalKey(Schema.Never)
     }),

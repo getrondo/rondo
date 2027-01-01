@@ -44,7 +44,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
             expect(days.slice(0, 3)).toEqual(['✓ Пт 27.11', 'Сб 28.11', 'Нд 29.11']);
             expect(days).toContain('Сьогодні 26.11');
             expect(limitless.text.split('</blockquote>')[0]).not.toContain('місць');
-            expect(limitless.buttons[1]?.map(button => button.text)).toEqual(['−1', 'Макс. ♾', '+1']);
+            expect(limitless.buttons[2]?.map(button => button.text)).toEqual(['−1', 'Макс. ♾', '+1']);
             expect(refused).toContain('вже минув');
             expect(game).toMatchObject({ capacityMax: 25 });
         })
@@ -126,7 +126,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
             expect(announce.text).toContain('Гра вже є, опитування ще немає');
             expect(announce.buttons.map(row => row.map(button => button.text))).toEqual([
                 ['✅ Надіслати в «Games»'],
-                ['↔️ Інша: Пн 30.11 18:30 · Park Fi…'],
+                ['↔️ Пн 30.11 18:30 · Park Field'],
                 ['📤 Куди', '🛠 З нуля', '🏠 Меню']
             ]);
             expect(duplicate).toContain('На цей день уже є гра: Пт 27.11');
@@ -167,7 +167,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
             recorder.failures.delete('pinChatMessage');
             const games = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-            expect(uncertain.text.split('\n').at(-1)).toBe(
+            expect(uncertain.text.split('\n')[0]).toBe(
                 '⚠️ Не знаю, чи дійшло опитування в «Games». Зазирни туди. Немає — натисни ✅ нижче. Є — спершу видали його там: я його не бачу й голоси не порахую.'
             );
             expect(uncertain.text).not.toContain('нічого не надіслано');
@@ -189,8 +189,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('/newgame, 
             const poll = pollTo(-5007)?.payload;
             const route = recorded.keyboardOf(poll?.reply_markup)[0]?.[0]?.url ?? '';
 
-            expect(preview).toContain(`<blockquote>${String(poll?.question)}\n\n`);
-            expect(preview).toContain('▫️ ✅ Граю\n▫️ ❌ Не граю</blockquote>');
+            expect(preview).toContain(`<blockquote>${String(poll?.question)}\n`);
+            expect(preview).toContain('▫️ ✅ Граю   ▫️ ❌ Не граю</blockquote>');
             expect(preview).toContain(String(poll?.description));
             expect(preview).toContain(route.replaceAll('&', '&amp;'));
             expect(poll?.question).toContain('U2 Stadium');
