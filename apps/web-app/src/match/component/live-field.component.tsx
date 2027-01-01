@@ -9,7 +9,6 @@ import {
     toggleClock,
     undoLast,
     type FieldActionType,
-    type FieldViewInterface,
     type PairType
 } from '@rondo/board';
 import { EntryIdSchema, type BoardViewSchema, type PhoneSchema } from '@rondo/contracts';
@@ -21,7 +20,6 @@ import { useAwakeScreen } from '../hook/use-awake-screen.hook.ts';
 import { useMatchClock } from '../hook/use-match-clock.hook.ts';
 import { useTimeSignal } from '../hook/use-time-signal.hook.ts';
 import { timeSignal } from '../provider/time-signal.provider.ts';
-import { freePairs } from '../util/free-pairs.util.ts';
 
 import { FieldPanel } from './field-panel.component.tsx';
 import { LiveActions } from './live-actions.component.tsx';
@@ -31,18 +29,12 @@ import { Resting } from './resting.component.tsx';
 import type { BoardWordsType } from '../../@generic/type/board-words.type.ts';
 import type { PanelType } from '../type/panel.type.ts';
 
-type Done = (typeof PhoneSchema.Type)['done'][number];
-
 // Two goals of one team in less than a second are one goal and a shaking finger
 const doubleTapMs = 900;
 // A second undo is wanted sooner than a second goal
 const doubleActionMs = 500;
 
 const tapNow = () => ({ now: Date.now(), newId: () => crypto.randomUUID() });
-
-// The same two teams come again only because the others still play on the other pitch
-const isRematch = ({ isBegun, busy, teams }: FieldViewInterface, last: Done | null): boolean =>
-    !isBegun && isNotEmptyArray(busy) && last?.kind === 'end' && last.teams.join('-') === teams.join('-');
 
 interface LiveFieldProps {
     readonly change: (step: (phone: typeof PhoneSchema.Type) => typeof PhoneSchema.Type) => void;
@@ -149,9 +141,8 @@ export const LiveField = (props: LiveFieldProps) => {
     const last = lastDone(phone, field);
     const isUrgent = clock.isOver || view.isGoalLimit;
     const isChoosing = panel.kind === 'leaves' || panel.kind === 'pairs';
-    const canChange = !isDefined(view.match) && freePairs(board, view.busy).some(pair => pair.join('-') !== view.teams.join('-'));
     // A match began with the wrong teams
-    const isRescue = view.isBegun && !clock.isOver && canChange;
+    const isRescue = view.isBegun && !clock.isOver && view.canChange;
 
     return (
         <>
@@ -174,7 +165,6 @@ export const LiveField = (props: LiveFieldProps) => {
                     board={board}
                     view={view}
                     isOffline={isOffline}
-                    isRematch={isRematch(view, last)}
                     canChange={isDefined(last) && isRescue}
                     words={words}
                     onPanel={next => fromSheet(() => setPanel(next))}
@@ -198,7 +188,6 @@ export const LiveField = (props: LiveFieldProps) => {
                 nextPair={nextPair}
                 isUrgent={isUrgent}
                 isChoosing={isChoosing}
-                canChange={canChange}
                 isRescue={isRescue}
                 words={words}
                 onUndo={() => act(undo)}

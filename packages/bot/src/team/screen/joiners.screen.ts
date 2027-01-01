@@ -1,7 +1,7 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
+import { toShortId } from '@rondo/core';
 
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { baseOf } from '../util/base-of.util.ts';
 import { editorBackRow } from '../util/editor-back-row.util.ts';
 import { teamHeader } from '../util/team-header.util.ts';

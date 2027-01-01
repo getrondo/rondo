@@ -14,7 +14,9 @@ import {
     mergePhone,
     receive,
     recordOf,
+    type RecordedMatchType,
     spentOf,
+    suggestMatch,
     toggleClock,
     undoLast
 } from '../../src/index.ts';
@@ -224,9 +226,12 @@ describe('the live board on one phone', () => {
             expect(fieldView(ended, board, 1)).toMatchObject({ teams: [1, 2], busy: [3, 4] });
             expect(fieldView(both, board, 1).teams).toStrictEqual([1, 3]);
 
-            const rematch = endMatch(2)(toggleClock(1)(ended, board, tapAt(0)), board, tapAt());
-            expect(fieldView(rematch, board, 1).teams).toStrictEqual([1, 2]);
-            expect(fieldView(rematch, board, 2).busy).toStrictEqual([1, 2]);
+            expect(fieldView(ended, board, 2).next).toStrictEqual({ kind: 'pair', teams: fieldView(both, board, 2).teams });
+            expect(fieldView(ended, board, 1).waiting).toBe(true);
+            expect(toggleClock(1)(ended, board, tapAt(0))).toBe(ended);
+            expect(goal(ended, board, 0)).toBe(ended);
+            expect(end(ended, board)).toBe(ended);
+            expect(fieldView(both, board, 1).waiting).toBe(false);
         })
     );
 
@@ -357,12 +362,28 @@ it.effect.each(scenarios)('$teams teams, $booked pitches, $winRule share one que
         const fieldCount = teams < 4 ? 1 : booked;
         const board = boardWith(teams, { fieldCount, winRule });
         const pairs = new Set<string>();
+        const outcomes: RecordedMatchType[] = [];
+        const ordinals = board.teams.map(team => team.ordinal);
         const appearances = board.teams.map(() => 0);
         const roundRobin = winRule === WinRuleEnum.ROUND_ROBIN || (teams === 4 && fieldCount === 2);
         let phone = emptyPhone;
         for (let turn = 0; turn < 30; turn += 1) {
             const field = turn % fieldCount === 0 ? 1 : 2;
             const view = fieldView(phone, board, field);
+            const card = suggestMatch({ teams: ordinals, record: { matches: outcomes, active: new Map() }, rules: board.rules }, field);
+            expect(card.teams).toStrictEqual(view.teams);
+            expect(card.ask).toBeNull();
+            outcomes.push({
+                id: testId.match(`m${turn}`),
+                by: board.me,
+                field,
+                teams: card.teams,
+                score: null,
+                winner: card.teams[0],
+                goals: [],
+                isFinal: true,
+                leaves: null
+            });
             const other = fieldCount === 2 ? fieldView(phone, board, field === 1 ? 2 : 1).teams : [];
             expect(new Set([...view.teams, ...view.resting, ...other]).size).toBe(teams);
             expect(view.resting).toHaveLength(teams - fieldCount * 2);

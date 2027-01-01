@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type SessionIdType, type DraftSchema, AwaitingEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
+    toShortId,
     type ActionFailedError,
     TelegramAccountService,
     LineupPlanService,
@@ -22,7 +23,6 @@ import { PrivateChatService } from '../../@generic/service/private-chat.service.
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
 import { decodeTeamsDraft } from '../util/decode-teams-draft.util.ts';

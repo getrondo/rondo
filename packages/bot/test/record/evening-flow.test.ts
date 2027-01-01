@@ -1,7 +1,8 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { LocaleEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { GameRecordService, winnerOf } from '@rondo/core';
+import { countOf, GameRecordService, winnerOf } from '@rondo/core';
 import { DbService, gameEntry } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -82,20 +83,24 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             expect(group.posts()).toBe(2);
 
             yield* testClock.setNow(testClock.kickOff + 2 * 60 * 60_000);
-            yield* group.tap(first, 'Матч');
-            yield* group.tapCard(first, '🔴 – 🔵');
+            const oldWinner = group.post().buttons[1]?.callback_data ?? '';
+            yield* group.tap(first, 'Рахунок');
             yield* group.tapCard(first, '2');
             yield* group.tapCard(first, '1');
-            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
+            expect(group.post().text).toContain('🏆 🔴 Червоні <b>2:1</b> 🔵 Сині');
             yield* group.tap(second, 'Мої голи');
             yield* group.tapCard(second, '2');
-            yield* group.tap(second, 'Сині');
-            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
-            yield* group.tap(third, 'Сині');
-            expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
+            yield* group.press(second, oldWinner, false);
+            expect(group.post().text).toContain('🏆 🔴 Червоні <b>2:1</b> 🔵 Сині');
+            yield* group.tap(second, 'Змінити рахунок');
+            yield* group.tapCard(second, '1');
+            yield* group.tapCard(second, '2');
+            yield* group.tap(third, '⏳ Змінити рахунок?');
+            yield* group.tapCard(third, 'Змінити');
+            expect(group.post().text).toContain('🏆 🔵 Сині <b>2:1</b> 🔴 Червоні');
 
             // Somebody who took the vote back did not play
-            yield* group.tap(61_113, 'Червоні');
+            yield* group.tap(61_113, 'Мої голи');
             expect(group.toast()).toContain('ті, хто грав');
 
             yield* testClock.setNow(testClock.kickOff + 26 * 60 * 60_000);
@@ -108,7 +113,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             expect(group.posts()).toBe(2);
 
             yield* testClock.setNow(testClock.kickOff + 31 * 24 * 60 * 60_000);
-            yield* group.tap(first, 'Червоні');
+            yield* group.press(first, oldWinner, false);
             expect(winnerOf(yield* gameRecordService.load(sessionId))).toBe(2);
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
         })
@@ -117,23 +122,31 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
     it.effect('stores a tap once when Telegram delivers the same update again', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
-            const { sessionId } = yield* matchNight('evening-again', { adminId: 612, groupChatId: -6120, teams: 2 });
+            const { sessionId } = yield* matchNight('evening-again', { adminId: 612, groupChatId: -6120, teams: 3 });
             const admin = conversation(recorder, adminNumbered(612));
             yield* runTeamsTick(new Date(testClock.kickOff + 90 * 60_000));
             yield* admin.tap('✅ Надіслати в «Games»');
             const group = gameGroup(recorder, -6120);
-            const data = group.post().buttons.find(({ text }) => text.includes('Сині'))?.callback_data ?? '';
+            yield* group.tap(61_200, '➕ Матч');
+            const data = group.card().buttons[0]?.callback_data ?? '';
             const update = {
                 update_id: 990_000,
                 callback_query: {
                     id: 'again',
-                    from: { id: 61_200, is_bot: false as const, first_name: 'P' },
+                    from: { id: 61_200, is_bot: false as const, first_name: 'P', language_code: 'ru' },
                     chat_instance: 'group',
                     data,
-                    message: { message_id: 7, date: 0, chat: { id: -6120, type: 'supergroup' as const, title: 'Games' } }
+                    message: {
+                        message_id: 7,
+                        ephemeral_message_id: 5,
+                        date: 0,
+                        chat: { id: -6120, type: 'supergroup' as const, title: 'Games' }
+                    }
                 }
             };
             yield* deliver(update);
+            expect(group.card().text).toContain('🔴 победили 🔵');
+            expect(group.card().buttons.map(button => button.text)).toContain('Другая пара / 🗑');
             yield* deliver(update);
             expect(yield* db.select().from(gameEntry).where(eq(gameEntry.sessionId, sessionId))).toHaveLength(1);
         })
@@ -154,6 +167,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             let holder = 0;
             yield* runTeamsTick(new Date(testClock.kickOff + 90 * 60_000));
             yield* admin.tap('✅ Надіслати в «Games»');
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             const before = recorder.calls.length;
 
             for (let turn = 0; turn < 90; turn += 1) {
@@ -188,13 +202,24 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             expect(calls.filter(({ method }) => method === 'answerCallbackQuery')).toHaveLength(90);
             expect(data.filter(entry => Buffer.byteLength(entry) > 64)).toStrictEqual([]);
             expect(view.entries.length).toBeGreaterThan(10);
-            expect(text.includes('Хто сьогодні переміг?')).toBe(!isDefined(winner));
-            expect(text.includes('⏳')).toBe(isNotEmptyArray(view.record.waiting));
-
-            for (const [playerId, goals] of view.record.totals) {
-                const name = view.players.find(({ personId }) => personId === playerId)?.name ?? '?';
-                expect(text).toContain(goals > 1 ? `${name} ${goals}` : name);
+            if (teams === 2 && isNotEmptyArray(view.record.matches)) {
+                const [{ score }] = view.record.matches;
+                expect(text).toContain(`<b>${score?.toSorted((left, right) => right - left).join(':')}</b>`);
+            } else {
+                expect(text.includes('🏆 <b>')).toBe(isDefined(winner));
             }
+            expect(group.post().buttons.some(button => button.text.startsWith('⏳'))).toBe(isNotEmptyArray(view.record.waiting));
+
+            const totals = view.players
+                .map(({ personId, name }) => ({ name, goals: view.record.totals.get(personId) ?? 0 }))
+                .filter(player => player.goals > 0)
+                .toSorted((left, right) => right.goals - left.goals || left.name.localeCompare(right.name));
+            const scorers = text.split('Голи: ')[1]?.split('</p>')[0] ?? '';
+            const expected = totals.slice(0, 3).map(({ name, goals }) => `${name} ${goals}`);
+            if (totals.length > 3) {
+                expected.push(`ще ${countOf(LocaleEnum.UK, 'player', totals.length - 3)}`);
+            }
+            expect(scorers).toBe(expected.join(', '));
         })
     );
 });

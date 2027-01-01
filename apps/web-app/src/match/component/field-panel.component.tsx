@@ -5,7 +5,6 @@ import { MatchMark } from '../../team/component/match-mark.component.tsx';
 import { PairBib } from '../../team/component/pair-bib.component.tsx';
 import { TeamDisc } from '../../team/component/team-disc.component.tsx';
 import { teamOf } from '../../team/util/team-of.util.ts';
-import { freePairs } from '../util/free-pairs.util.ts';
 
 import type { BoardWordsType } from '../../@generic/type/board-words.type.ts';
 import type { PanelType } from '../type/panel.type.ts';
@@ -18,7 +17,6 @@ interface FieldPanelProps {
     readonly board: typeof BoardViewSchema.Type;
     readonly view: FieldViewInterface;
     readonly isOffline: boolean;
-    readonly isRematch: boolean;
     // The match has no goal yet, so other teams can still take it over
     readonly canChange: boolean;
     readonly words: BoardWordsType;
@@ -165,7 +163,7 @@ const creditChoices = ({
 };
 
 export const FieldPanel = (props: FieldPanelProps) => {
-    const { panel, board, view, isOffline, isRematch, canChange, words, onPanel, onCredit, onLeaves, onPair } = props;
+    const { panel, board, view, isOffline, canChange, words, onPanel, onCredit, onLeaves, onPair } = props;
     const close = () => onPanel(idle);
 
     switch (panel.kind) {
@@ -196,7 +194,7 @@ export const FieldPanel = (props: FieldPanelProps) => {
             return (
                 <Choices
                     title={words('whoPlays')}
-                    options={freePairs(board, view.busy).map(pair => ({
+                    options={view.pairs.map(pair => ({
                         key: pair.join('-'),
                         text: <PairBib board={board} teams={pair} />,
                         isChosen: pair.join('-') === view.teams.join('-'),
@@ -216,7 +214,7 @@ export const FieldPanel = (props: FieldPanelProps) => {
                         </output>
                     ) : null}
                     {isDefined(panel.recorded) && isOffline ? <p>{words('openLater')}</p> : null}
-                    {isRematch ? (
+                    {view.waiting ? (
                         <p>
                             {view.busy.map(team => (
                                 <TeamDisc key={team} board={board} team={team} isAlone />

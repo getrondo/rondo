@@ -2,9 +2,8 @@ import { describe, it, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { type DraftSchema, LocaleEnum } from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
-import { addDays } from '@rondo/core';
+import { toShortId, addDays } from '@rondo/core';
 
-import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
 import { newGameKeyboard } from '../../src/game/screen/new-game-keyboard.screen.ts';
 import { applyOp } from '../../src/game/util/apply-op.util.ts';
 import { applyText } from '../../src/game/util/apply-text.util.ts';

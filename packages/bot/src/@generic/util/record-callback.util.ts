@@ -1,8 +1,8 @@
 import { isDefined } from '@rnw-community/shared';
 import { SessionIdSchema, type SessionIdType } from '@rondo/contracts';
+import { toShortId } from '@rondo/core';
 
 import { fromShortId } from './from-short-id.util.ts';
-import { toShortId } from './to-short-id.util.ts';
 
 const pattern = /^r:(?<session>[\w-]{22}):(?<op>[a-z]+)(?<args>(?::[\w-]+)*)$/u;
 

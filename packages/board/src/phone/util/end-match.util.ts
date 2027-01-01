@@ -14,7 +14,10 @@ import type { FieldActionType } from '../type/field-action.type.ts';
 export const endMatch =
     (field: FieldType, leaves?: number): FieldActionType =>
     (phone, board, tap) => {
-        const { match, teams, score, clock } = fieldView(phone, board, field);
+        const { waiting, match, teams, score, clock } = fieldView(phone, board, field);
+        if (waiting) {
+            return phone;
+        }
         const matchId = match?.id ?? MatchIdSchema.make(tap.newId());
         const bodies: readonly (typeof EntryBodySchema.Type)[] = [
             { kind: 'score', matchId, teams, goals: score, field },

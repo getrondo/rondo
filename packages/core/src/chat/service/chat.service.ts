@@ -22,8 +22,8 @@ import type { ApprovalType } from '../type/approval.type.ts';
 import type { SessionIdType } from '@rondo/contracts';
 
 type ChatContent =
-    | { readonly _tag: 'text'; readonly html: string; readonly hasLinkPreview: boolean }
-    | { readonly _tag: 'edit'; readonly messageId: number; readonly html: string }
+    | { readonly _tag: 'text'; readonly link?: ChatButtonType; readonly html: string; readonly hasLinkPreview: boolean }
+    | { readonly _tag: 'edit'; readonly link?: ChatButtonType; readonly messageId: number; readonly html: string }
     | { readonly _tag: 'poll'; readonly poll: PollTextInterface; readonly sessionId: SessionIdType }
     | { readonly _tag: 'forward'; readonly fromChatId: bigint; readonly messageId: number; readonly sessionId: SessionIdType }
     | {
@@ -153,12 +153,13 @@ export class ChatService extends Context.Service<ChatService>()('@rondo/core/Cha
 
             yield* requirePass(request);
 
+            const link = 'link' in content && isDefined(content.link) ? { reply_markup: { inline_keyboard: [[content.link]] } } : {};
             switch (content._tag) {
                 case 'text': {
                     const preview = content.hasLinkPreview ? {} : { link_preview_options: { is_disabled: true } };
                     const message = yield* telegram.call(
                         'sendMessage',
-                        api => api.sendMessage(chatId, content.html, { parse_mode: 'HTML', ...preview, ...topicOptions(target) }),
+                        api => api.sendMessage(chatId, content.html, { parse_mode: 'HTML', ...preview, ...link, ...topicOptions(target) }),
                         options
                     );
 
@@ -170,6 +171,7 @@ export class ChatService extends Context.Service<ChatService>()('@rondo/core/Cha
                         api =>
                             api.editMessageText(chatId, content.messageId, content.html, {
                                 parse_mode: 'HTML',
+                                ...link,
                                 link_preview_options: { is_disabled: true }
                             }),
                         options

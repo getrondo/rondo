@@ -19,7 +19,8 @@ const bodies = [
     { kind: 'reopen', matchId },
     { kind: 'leaves', matchId, team: 12 },
     { kind: 'remove', targetId: id },
-    { kind: 'decline', entryId: id }
+    { kind: 'decline', entryId: id },
+    { kind: 'outcome', matchId, teams: [1, 2], winner: 2, field: 1 }
 ] as const;
 const board = {
     title: 'Match',

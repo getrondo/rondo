@@ -1,6 +1,8 @@
 import { isDefined, isNotEmptyArray, isString } from '@rnw-community/shared';
 import { type SessionIdType, type LocaleEnum, SessionStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
+    canChangeFields,
+    toShortId,
     type SessionViewInterface,
     formatSessionLabel,
     SessionService,
@@ -19,11 +21,9 @@ import * as Layer from 'effect/Layer';
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { RecordMenuService } from '../../record/service/record-menu.service.ts';
 import { buttonWidth } from '../constant/button-width.constant.ts';
 import { gameCardScreen } from '../screen/game-card.screen.ts';
-import { canChangeFields } from '../util/can-change-fields.util.ts';
 import { resultOf } from '../util/result-of.util.ts';
 
 import type { MenuButtonInterface } from '../../@generic/interface/menu-button.interface.ts';

@@ -11,6 +11,7 @@ import {
     type LocaleEnum
 } from '@rondo/contracts';
 import {
+    toShortId,
     formatSessionLabel,
     teamName,
     GameRecordService,
@@ -29,7 +30,6 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);
 
@@ -43,6 +43,20 @@ const boardOf = (view: GameViewInterface, me: PersonIdType, locale: LocaleEnum):
     entries: view.entries
 });
 
+// Released phones reject unknown kinds and ignore snapshots shorter than the one they already hold
+const legacyEntries = ({ entries, record }: GameViewInterface): GameViewInterface['entries'] => {
+    const settled = new Set(record.matches.filter(match => !isDefined(match.score)).map(match => match.id));
+    return entries.map(entry => {
+        if (entry.body.kind !== 'outcome') {
+            return entry;
+        }
+        const { matchId } = entry.body;
+        return settled.has(matchId)
+            ? { ...entry, isAdmin: true, body: { kind: 'remove', targetId: matchId } }
+            : { ...entry, body: { kind: 'decline', entryId: entry.id } };
+    });
+};
+
 const query = (link: typeof GameLinkSchema.Type) => new URLSearchParams(link).toString();
 
 const setting = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed(() => Option.none<string>()));
@@ -54,17 +68,6 @@ const boardPageOf = (sessionId: SessionIdType) =>
             Option.match(found, {
                 onNone: () => null,
                 onSome: host => `https://${host}/game?${query({ g: toShortId(sessionId) })}`
-            })
-        )
-    );
-
-// A group can only link to the bot's main app, which exists once it is switched on in BotFather
-const boardLinkOf = (sessionId: SessionIdType) =>
-    setting('TELEGRAM_BOARD_LINK').pipe(
-        Effect.map(found =>
-            Option.match(found, {
-                onNone: () => null,
-                onSome: bot => `${bot}?${query({ startapp: toShortId(sessionId) })}`
             })
         )
     );
@@ -93,13 +96,14 @@ export class BoardService extends Context.Service<BoardService>()('@rondo/bot/Bo
                 : yield* gameRecordService.load(sessionId);
             const me = yield* gameRecordService.requireRecorder(view, personId);
             const board = boardOf(view, me, resolveLocale(user.languageCode));
-            const mark = digestOf(board);
-            const answer: typeof BoardAnswerSchema.Type = { mark, board: mark === request.mark ? null : board };
+            const compatible = request.supportsOutcomes === true ? board : { ...board, entries: legacyEntries(view) };
+            const mark = digestOf(compatible);
+            const answer: typeof BoardAnswerSchema.Type = { mark, board: mark === request.mark ? null : compatible };
 
             return { sessionId, answer, isChanged: isNotEmptyArray(entries) };
         });
 
-        return { answerBoard, boardPageOf, boardLinkOf };
+        return { answerBoard, boardPageOf };
     })
 }) {
     static readonly layer = Layer.effect(BoardService, BoardService.make);

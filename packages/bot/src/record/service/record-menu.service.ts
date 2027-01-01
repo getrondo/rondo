@@ -1,6 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
 import { type SessionIdType, SessionStatusEnum } from '@rondo/contracts';
 import {
+    toShortId,
     gameRuleText,
     GameRulesService,
     ScheduleService,
@@ -18,7 +19,6 @@ import * as Layer from 'effect/Layer';
 import { fieldButtons } from '../../@generic/util/field-buttons.util.ts';
 import { gameCallback } from '../../@generic/util/game-callback.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { BoardService } from '../../board/service/board.service.ts';
 import { rulesScreen } from '../screen/rules.screen.ts';
 import { backRow } from '../util/back-row.util.ts';

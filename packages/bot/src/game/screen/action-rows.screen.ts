@@ -1,10 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
+import { toShortId, type SessionViewInterface } from '@rondo/core';
 
 import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { gameCallback } from '../../@generic/util/game-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { buttonWidth } from '../constant/button-width.constant.ts';
 import { retryLabel } from '../util/retry-label.util.ts';
 import { retryRoom } from '../util/retry-room.util.ts';
@@ -14,7 +14,6 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { CardStateInterface } from '../interface/card-state.interface.ts';
-import type { SessionViewInterface } from '@rondo/core';
 
 export const actionRows = (
     user: MenuUserInterface,

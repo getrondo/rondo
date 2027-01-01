@@ -40,13 +40,14 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
             delivery: PlannedDeliveryInterface,
             approval: ApprovalType | null
         ) {
+            const link = isDefined(delivery.link) ? { link: delivery.link } : {};
             return yield* chatService
                 .write({
                     target: delivery,
                     approval,
                     content: isDefined(delivery.messageId)
-                        ? { _tag: 'edit', messageId: delivery.messageId, html: delivery.html }
-                        : { _tag: 'text', html: delivery.html, hasLinkPreview: false }
+                        ? { _tag: 'edit', messageId: delivery.messageId, html: delivery.html, ...link }
+                        : { _tag: 'text', html: delivery.html, hasLinkPreview: false, ...link }
                 })
                 .pipe(
                     Effect.map(

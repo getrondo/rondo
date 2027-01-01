@@ -1,9 +1,9 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
+import { toShortId, type PlannedDeliveryInterface } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import { asNewMessage } from '../constant/as-new-message.constant.ts';
 import { statusLines } from '../util/status-lines.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
@@ -15,7 +15,6 @@ import type { ScreenInterface } from '../../@generic/interface/screen.interface.
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 import type { PlannedDeliveryType } from '../type/planned-delivery.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
-import type { PlannedDeliveryInterface } from '@rondo/core';
 
 const sendLabel = (locale: LocaleEnum, deliveries: readonly PlannedDeliveryType[], isUpdate: boolean): string => {
     if (isUpdate && deliveries.every(delivery => delivery.chatId > 0n)) {

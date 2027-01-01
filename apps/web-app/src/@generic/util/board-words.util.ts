@@ -50,6 +50,8 @@ const words = {
         played: 'І',
         balance: 'М’ячі',
         points: 'О',
+        won: 'перемогли',
+        draw: 'нічия',
         matches: 'Матчі'
     },
     ru: {
@@ -101,6 +103,8 @@ const words = {
         played: 'И',
         balance: 'Мячи',
         points: 'О',
+        won: 'победили',
+        draw: 'ничья',
         matches: 'Матчи'
     }
 } as const satisfies Record<LocaleEnum, Record<string, string>>;

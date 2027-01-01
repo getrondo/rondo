@@ -69,6 +69,27 @@ const removal = (by: string, targetId: string, id = `undo-${targetId}`): EntryTy
     body: { kind: 'remove', targetId: testId.entry(targetId) }
 });
 
+it.effect('releases the pitch when a new winner-only match supersedes a live score', () =>
+    Effect.sync(() => {
+        const entries = said(
+            ['a', goal('live', 0)],
+            ['a', { kind: 'outcome', matchId: testId.match('new'), teams: [1, 3], winner: 3, field: 1 }]
+        );
+        const record = foldRecord(entries, teams);
+        expect(record.active.size).toBe(0);
+        expect(record.matches.map(match => match.id)).toStrictEqual([testId.match('live'), testId.match('new')]);
+    })
+);
+
+it.effect('derives the two-team winner from the score in either entry order', () =>
+    Effect.sync(() => {
+        const result = score('m1', [1, 2], [4, 7]);
+        expect(foldRecord(said(['a', winner(1)], ['b', result]), [1, 2])).toMatchObject({ winner: 2, waiting: [] });
+        expect(foldRecord(said(['a', result], ['b', winner(1)]), [1, 2])).toMatchObject({ winner: 2, waiting: [] });
+        expect(foldRecord(said(['a', winner(2)], ['b', score('m1', [1, 2], [7, 7])]), [1, 2]).winner).toBe(0);
+    })
+);
+
 it.effect('changes what somebody else said only after a second player agrees', () =>
     Effect.sync(() => {
         expect(foldRecord(said(['a', winner(1)], ['b', winner(2)]), teams)).toMatchObject({
@@ -82,7 +103,7 @@ it.effect('changes what somebody else said only after a second player agrees', (
     })
 );
 
-it.effect('stops waiting for a change that counts by now', () =>
+it.effect('stops waiting for a winner once matches decide the table', () =>
     Effect.sync(() => {
         const asked = said(
             ['a', score('m1', [1, 2], [2, 1])],
@@ -90,7 +111,7 @@ it.effect('stops waiting for a change that counts by now', () =>
             ['a', score('m2', [2, 3], [1, 0])],
             ['a', score('m3', [2, 1], [1, 0])]
         );
-        expect(foldRecord(asked, teams)).toMatchObject({ winner: 2, waiting: [{ by: 'b' }] });
+        expect(foldRecord(asked, teams)).toMatchObject({ winner: 2, waiting: [] });
         expect(
             foldRecord([...asked, { id: testId.entry('yes'), by: testId.person('c'), isAdmin: false, body: winner(2) }], teams)
         ).toMatchObject({
@@ -129,20 +150,56 @@ it.effect('takes a lower total from the player and still adds goals a phone deli
     })
 );
 
-it.effect('takes the winner from the points and lets two players correct it', () =>
+it.effect('keeps three teams level when only the third win has a score', () =>
     Effect.sync(() => {
-        const matches = said(['a', score('m1', [1, 2], [2, 1])], ['a', score('m2', [1, 3], [1, 1])]);
-        expect(foldRecord(matches, teams).winner).toBe(1);
-        expect(standingsOf([1, 2, 3], foldRecord(matches, teams).matches).map(({ team, points }) => [team, points])).toStrictEqual([
-            [1, 4],
-            [3, 1],
-            [2, 0]
+        const four = [1, 2, 3, 4];
+        const blue = { kind: 'score', matchId: testId.match('blue'), teams: [2, 4], field: 2, goals: [2, 0] } as const;
+        const mixed = foldRecord(
+            said(
+                ['a', { kind: 'outcome', matchId: testId.match('red'), teams: [1, 2], winner: 1, field: 1 }],
+                ['a', { kind: 'outcome', matchId: testId.match('green'), teams: [3, 4], winner: 3, field: 2 }],
+                ['a', blue]
+            ),
+            four
+        );
+        expect(mixed.winner).toBeNull();
+        expect(standingsOf(four, mixed.matches).map(row => [row.team, row.points])).toStrictEqual([
+            [1, 3],
+            [2, 3],
+            [3, 3],
+            [4, 0]
         ]);
-        const doubted = [...matches, { id: testId.entry('x'), by: testId.person('b'), isAdmin: false, body: winner(3) }];
-        expect(foldRecord(doubted, teams)).toMatchObject({ winner: 1, waiting: [{ by: 'b' }] });
-        expect(
-            foldRecord([...doubted, { id: testId.entry('y'), by: testId.person('c'), isAdmin: false, body: winner(3) }], teams).winner
-        ).toBe(3);
+        const complete = foldRecord(
+            said(
+                ['a', score('red', [1, 2], [1, 0])],
+                ['a', { kind: 'score', matchId: testId.match('green'), teams: [3, 4], field: 2, goals: [1, 0] }],
+                ['a', blue]
+            ),
+            four
+        );
+        expect(complete.winner).toBe(2);
+    })
+);
+
+it.effect('uses the table over an earlier vote and counts only known goals', () =>
+    Effect.sync(() => {
+        const entries = said(
+            ['a', winner(3)],
+            ['b', { kind: 'outcome', matchId: testId.match('m1'), teams: [1, 2], winner: 2, field: 1 }],
+            ['b', { kind: 'outcome', matchId: testId.match('m2'), teams: [2, 3], winner: 0, field: 1 }],
+            ['c', score('m3', [1, 3], [2, 1])]
+        );
+        const record = foldRecord(entries, teams);
+        expect(record.winner).toBe(2);
+        expect(record.matches.map(match => match.score)).toStrictEqual([null, null, [2, 1]]);
+        expect(standingsOf(teams, record.matches)).toStrictEqual([
+            { team: 2, played: 2, hasAllScores: false, points: 4, scored: 0, missed: 0 },
+            { team: 1, played: 2, hasAllScores: false, points: 3, scored: 2, missed: 1 },
+            { team: 3, played: 2, hasAllScores: false, points: 1, scored: 1, missed: 2 }
+        ]);
+        const asked = [...entries, removal('a', 'm1')];
+        expect(foldRecord(asked, teams).waiting).toHaveLength(1);
+        expect(foldRecord([...asked, removal('c', 'm1', 'agreed')], teams).matches).toHaveLength(2);
     })
 );
 

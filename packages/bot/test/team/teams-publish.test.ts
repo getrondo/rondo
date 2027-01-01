@@ -16,6 +16,7 @@ import {
 } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import { eq, and, sql } from 'drizzle-orm';
+import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
 
@@ -25,7 +26,6 @@ import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
 import { draftTeams } from '../@generic/util/draft-teams.util.ts';
-import { openEditor } from '../@generic/util/open-editor.util.ts';
 import { openOverview } from '../@generic/util/open-overview.util.ts';
 import { playerData } from '../@generic/util/player-data.util.ts';
 import { teamLabels } from '../@generic/util/team-labels.util.ts';
@@ -95,6 +95,18 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             expect(diff.text).toContain('Що змінилося:');
             expect(diff.text).toMatch(/ → 🔵 Сині/u);
             expect(edited.map(call => call.method)).toEqual(['sendMessage', 'editMessageText']);
+            for (const call of edited) {
+                expect(call.payload.reply_markup).toEqual({
+                    inline_keyboard: [
+                        [
+                            {
+                                text: '📱 Табло наживо',
+                                url: `https://t.me/test_bot?startapp=${Buffer.from(sessionId.replaceAll('-', ''), 'hex').toString('base64url')}`
+                            }
+                        ]
+                    ]
+                });
+            }
             expect(edited[1]?.payload.message_id).toBe(
                 Predicate.hasProperty(posted[0]?.result, 'message_id') ? posted[0].result.message_id : 0
             );
@@ -102,7 +114,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             expect(refused.text).not.toContain('Bad Request');
             expect(sentTo(-3201).filter(call => call.method === 'sendMessage')).toHaveLength(1);
             expect(members).toHaveLength(10);
-        })
+        }).pipe(
+            Effect.provideService(
+                ConfigProvider.ConfigProvider,
+                ConfigProvider.fromUnknown({ TELEGRAM_BOARD_LINK: 'https://t.me/test_bot' })
+            )
+        )
     );
 
     it.effect(
@@ -205,7 +222,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 .where(eq(community.id, communityId));
             yield* db.update(telegramAccount).set({ username: 'andriy_k' }).where(eq(telegramAccount.tgUserId, 32_400n));
             const admin = conversation(recorder, 324);
-            yield* openEditor(admin);
+            yield* openOverview(admin);
+            yield* admin.tap('Змінити склади');
             yield* admin.type('Andriy +1');
             yield* admin.press(buttonData(admin.screen(), 'Готово'));
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));

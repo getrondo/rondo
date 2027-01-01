@@ -1,7 +1,17 @@
+import { randomUUID } from 'node:crypto';
+
 import { layer, expect } from '@effect/vitest';
-import { type SessionIdType, MembershipStatusEnum, RecordSourceEnum } from '@rondo/contracts';
-import { requiredId } from '@rondo/contracts/testing';
-import { GameRecordService, PersonService, PersonMergeService, ErasureService, ResultService, TelegramAccountService } from '@rondo/core';
+import { type SessionIdType, LocaleEnum, MembershipStatusEnum, RecordSourceEnum } from '@rondo/contracts';
+import { requiredId, testId } from '@rondo/contracts/testing';
+import {
+    toShortId,
+    GameRecordService,
+    PersonService,
+    PersonMergeService,
+    ErasureService,
+    ResultService,
+    TelegramAccountService
+} from '@rondo/core';
 import { DbService, gamePost, attendance, AttendanceOutcomeEnum } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -9,6 +19,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 
 import { recordCallback } from '../../src/@generic/util/record-callback.util.ts';
+import { answerTo } from '../../src/record/handler/answer-to.handler.ts';
 import { runTeamsTick } from '../../src/update/task/run-teams-tick.task.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
@@ -36,13 +47,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
 
             expect(group.posts()).toBe(1);
             expect(admin.seen()).toHaveLength(asked);
-            expect(group.post().text).toContain('Хто сьогодні переміг?');
+            expect(group.post().text).toContain('Яка команда сьогодні найкраща?');
             expect(group.post().buttons.map(({ text }) => text)).toStrictEqual([
+                '➕ Матч',
+                '⚽ Мої голи',
                 '🔴 Червоні',
                 '🔵 Сині',
-                '🟢 Зелені',
-                '⚽ Мої голи',
-                '➕ Матч'
+                '🟢 Зелені'
             ]);
         })
     );
@@ -50,16 +61,103 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
     it.effect('takes the winner with one tap and changes it only after a second player agrees', () =>
         recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-winner', { adminId: 502, teams: 3 });
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             yield* group.tap(playerNumbered(0), 'Червоні');
             expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
             yield* group.tap(playerNumbered(1), 'Сині');
             expect(group.toast()).toContain('Чекаємо згоди');
             expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
-            expect(group.post().text).toContain('Bohdan: 🏆 🔴 Червоні → 🔵 Сині');
-            yield* group.tap(playerNumbered(2), 'Переглянути');
-            yield* group.tapCard(playerNumbered(2), 'Сині');
+            expect(group.post().text).toContain('Bohdan пропонує зміну:\n🏆 🔴 Червоні → 🔵 Сині');
+            yield* group.tap(playerNumbered(2), '⏳ Змінити переможця?');
+            yield* group.tapCard(playerNumbered(2), 'Змінити');
             expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
             expect(group.post().text).not.toContain('⏳');
+        })
+    );
+
+    it.effect('keeps the vote and its buttons until all three teams have played', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId, group, playerNumbered } = yield* postedNight(recorder, 'record-vote', { adminId: 518, teams: 3 });
+            const service = yield* GameRecordService;
+            const player = playerNumbered(0);
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
+            yield* group.tap(player, 'Сині');
+            yield* group.tap(player, '➕ Матч');
+            yield* group.tapCard(player, '🔴');
+            expect(group.post().text).toContain('🏆 <b>🔵 Сині</b>');
+            expect((yield* service.load(sessionId)).record.winner).toBe(2);
+            yield* group.tap(player, 'Зелені');
+            expect((yield* service.load(sessionId)).record.winner).toBe(3);
+            yield* group.tapCard(player, '🔴');
+            expect((yield* service.load(sessionId)).record.winner).toBe(1);
+            expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
+            expect(group.post().buttons.some(button => button.text.includes('Зелені'))).toBe(false);
+        })
+    );
+
+    it.effect('undo names and removes B when the earlier start A finishes late and reopens', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId, group, playerNumbered, people } = yield* postedNight(recorder, 'record-reopen', { adminId: 519, teams: 3 });
+            const service = yield* GameRecordService;
+            const now = new Date(testClock.kickOff);
+            const first = { matchId: testId.match(randomUUID()), field: 1, teams: [1, 2] } as const;
+            const second = { matchId: testId.match(randomUUID()), field: 1, teams: [2, 3] } as const;
+            const bodies = [
+                { kind: 'goal', ...first, side: 0 },
+                { kind: 'goal', ...second, side: 1 },
+                { kind: 'score', ...second, goals: [0, 1] },
+                { kind: 'score', ...first, goals: [1, 0] },
+                { kind: 'reopen', matchId: first.matchId }
+            ] as const;
+            const { record } = yield* service.addEntries({
+                sessionId,
+                now,
+                personId: requiredId(people[0]),
+                entries: bodies.map(body => ({ id: testId.entry(randomUUID()), body, happenedAt: now }))
+            });
+            expect(record.matches.at(-1)?.id).toBe(first.matchId);
+            yield* group.tap(playerNumbered(0), '➕ Матч');
+            yield* group.tapCard(playerNumbered(0), '↶ Скасувати 🔵 – 🟢');
+            expect((yield* service.load(sessionId)).record.matches.map(match => match.id)).toStrictEqual([first.matchId]);
+        })
+    );
+
+    it.effect('ignores a review when the proposer withdrew the removal before the lock was acquired', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { sessionId, group, playerNumbered, people } = yield* postedNight(recorder, 'record-withdraw', {
+                adminId: 520,
+                teams: 3
+            });
+            const service = yield* GameRecordService;
+            yield* group.tap(playerNumbered(0), '➕ Матч');
+            yield* group.tapCard(playerNumbered(0), '🔴');
+            yield* group.tapCard(playerNumbered(1), '↶ Скасувати');
+            const view = yield* service.load(sessionId);
+            const entryId = requiredId(view.record.waiting[0]?.entryId);
+            yield* group.tap(playerNumbered(1), '⏳ Прибрати матч');
+            yield* group.tapCard(playerNumbered(1), 'Скасувати');
+            const personId = requiredId(people[2]);
+            const id = testId.entry(randomUUID());
+            const now = new Date(testClock.kickOff);
+            const answer = yield* answerTo('y', {
+                id,
+                view,
+                user: { personId, locale: LocaleEnum.UK },
+                args: [toShortId(entryId)],
+                add: (body, isCurrent) =>
+                    service.addEntries({
+                        sessionId,
+                        personId,
+                        now,
+                        ...(isCurrent ? { isCurrent } : {}),
+                        entries: [{ id, body, happenedAt: now }]
+                    })
+            });
+            expect(answer.toast).toBe('Дані змінилися. Показую актуальні.');
+            const current = yield* service.load(sessionId);
+            expect(current.record.matches).toHaveLength(1);
+            expect(current.record.waiting).toHaveLength(0);
+            expect(current.entries).toHaveLength(view.entries.length + 1);
         })
     );
 
@@ -120,7 +218,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             });
             yield* group.tap(playerNumbered(0), 'Червоні');
 
-            expect(group.post().text).toContain('Хто сьогодні переміг?');
+            expect(group.post().text).toContain('Яка команда сьогодні найкраща?');
         })
     );
 
@@ -132,6 +230,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
                 adminId: 515,
                 teams: 3
             });
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             yield* group.tap(playerNumbered(0), 'Червоні');
             yield* resultService.record({
                 communityId,
@@ -150,38 +249,87 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
         recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-goals', { adminId: 503, teams: 3 });
             yield* group.tap(playerNumbered(0), 'Мої голи');
+            expect(group.card().text).toContain('У групі видно трьох найкращих.');
             yield* group.tapCard(playerNumbered(0), '3');
-            yield* group.tapCard(playerNumbered(0), '3');
+            expect(recorder.calls.filter(call => call.method === 'deleteEphemeralMessage')).toHaveLength(1);
+            yield* group.tap(playerNumbered(0), 'Мої голи');
             yield* group.tapCard(playerNumbered(0), 'Інший гравець');
             yield* group.tapCard(playerNumbered(0), 'Bohdan');
             yield* group.tapCard(playerNumbered(0), '1');
-            expect(group.post().text).toContain('Голи: Andriy 3, Bohdan');
+            expect(group.post().text).toContain('Голи: Andriy 3, Bohdan 1');
             yield* group.tap(playerNumbered(3), 'Мої голи');
-            yield* group.tapCard(playerNumbered(3), '11+');
+            yield* group.tapCard(playerNumbered(3), 'Більше');
+            expect(group.card().buttons.map(button => button.text)).toStrictEqual([
+                ...Array.from({ length: 10 }, (_, index) => String(index + 12)),
+                '⬅️ Назад',
+                'Інший гравець',
+                'Закрити'
+            ]);
             yield* group.tapCard(playerNumbered(3), '12');
+            expect(recorder.calls.filter(call => call.method === 'deleteEphemeralMessage')).toHaveLength(2);
             expect(group.post().text).toContain('12');
+            yield* group.tap(playerNumbered(3), 'Мої голи');
+            expect(group.card().buttons[0]?.text).toBe('✓ 12');
+            expect(group.card().text).not.toContain('У групі видно');
+            yield* group.tapCard(playerNumbered(3), 'Назад');
+            yield* group.tapCard(playerNumbered(3), '0');
+            expect(group.post().text).not.toContain('Hryhoriy 12');
+            yield* group.tap(playerNumbered(0), 'Мої голи');
+            yield* group.tapCard(playerNumbered(0), 'Інший гравець');
+            yield* group.tapCard(playerNumbered(0), 'Vasyl');
+            yield* group.tapCard(playerNumbered(0), 'Більше');
+            yield* group.tapCard(playerNumbered(0), '21');
+            expect(group.post().text).toContain('Vasyl 21');
+            yield* group.tap(playerNumbered(4), 'Мої голи');
+            yield* group.tapCard(playerNumbered(4), '2');
+            expect(group.post().text).toContain('Голи: Vasyl 21, Andriy 3, Dmytro 2, ще 1 гравець');
             expect(group.posts()).toBe(1);
+        })
+    );
+
+    it.effect('counts pending changes and names the remaining one after a decision', () =>
+        recordTelegram(function* ({ recorder }) {
+            const { group, playerNumbered } = yield* postedNight(recorder, 'record-reviews', { adminId: 516, teams: 3 });
+            yield* group.tap(playerNumbered(0), '➕ Матч');
+            yield* group.tapCard(playerNumbered(0), '🔴');
+            yield* group.tap(playerNumbered(1), '➕ Матч');
+            yield* group.tapCard(playerNumbered(1), '↶');
+            for (const index of [1, 2]) {
+                yield* group.tap(playerNumbered(index), 'Мої голи');
+                yield* group.tapCard(playerNumbered(index), 'Інший гравець');
+                yield* group.tapCard(playerNumbered(index), 'Andriy');
+                yield* group.tapCard(playerNumbered(index), String(index));
+            }
+            yield* group.tap(playerNumbered(3), '⏳ На згоду: 2');
+            yield* group.tapCard(playerNumbered(3), 'Ні, лишити');
+            expect(group.toast()).toBe('Лишили матч 1');
+            expect(group.post().buttons.at(-1)?.text).toBe('⏳ Змінити голи?');
         })
     );
 
     it.effect('adds matches in any order, shows colours and counts three, one and no points', () =>
         recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-matches', { adminId: 504, teams: 3 });
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             yield* group.tap(playerNumbered(4), 'Матч');
-            yield* group.tapCard(playerNumbered(4), '🔴 – 🔵');
+            yield* group.tapCard(playerNumbered(4), 'Рахунок');
             yield* group.tapCard(playerNumbered(4), 'Інший рахунок');
             yield* group.tapCard(playerNumbered(4), '2');
             yield* group.tapCard(playerNumbered(4), '1');
-            yield* group.tapCard(playerNumbered(4), '🔴 – 🟢');
+            yield* group.tapCard(playerNumbered(4), 'Інша пара');
+            yield* group.tapCard(playerNumbered(4), '🔴 Червоні – 🟢 Зелені');
+            yield* group.tapCard(playerNumbered(4), 'Рахунок');
             yield* group.tapCard(playerNumbered(4), '🔴 0:0 🟢');
             const { text } = group.post();
             expect(text).toContain('🏆 <b>🔴 Червоні</b>');
             expect(text).toContain('<tr><td>🔴 Червоні</td><td>2</td><td>2:1</td><td><b>4</b></td></tr>');
-            expect(text).toContain('<tr><td>1</td><td>🔴 Червоні</td><td><b>2:1</b></td><td>🔵 Сині</td></tr>');
-            yield* group.tapCard(playerNumbered(4), 'Скасувати 🔴 0:0 🟢');
+            expect(text).toContain('<tr><td>1</td><td>🔴 <b>2:1</b> 🔵</td></tr>');
+            yield* group.tapCard(playerNumbered(4), '↶');
             expect(group.post().text).toContain('Матчі (1)');
             expect(group.card().text).toContain('🗑 Прибрано: 🔴 0:0 🟢');
-            expect(group.card().text).toContain('Уже є: 🔴 2:1 🔵');
+            expect(group.card().text).toContain('Матч 2 · 🔴 Червоні – 🟢 Зелені');
+            expect(group.post().text).not.toContain('🏆');
+            yield* group.tapCard(playerNumbered(4), 'Інша пара');
             yield* group.tapCard(playerNumbered(4), 'Прибрати матч');
             yield* group.tapCard(playerNumbered(4), '1. 🔴 2:1 🔵');
             expect(group.post().text).not.toContain('Матчі');
@@ -207,10 +355,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             const gameRecordService = yield* GameRecordService;
 
             const { group, playerNumbered, sessionId } = yield* postedNight(recorder, 'record-repair', { adminId: 506, teams: 3 });
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Gateway', { error_code: 502 }));
             yield* group.tap(playerNumbered(0), 'Зелені');
             recorder.failures.delete('editMessageText');
-            expect(group.post().text).toContain('Хто сьогодні переміг?');
+            expect(group.post().text).toContain('Яка команда сьогодні найкраща?');
             expect((yield* gameRecordService.load(sessionId)).record.winner).toBe(3);
             expect(yield* repairStalePost(sessionId)).toBeNull();
             expect(group.post().text).toContain('🏆 <b>🟢 Зелені</b>');
@@ -220,6 +369,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
     it.effect('lets the approver send a new post after somebody deleted it', () =>
         recordTelegram(function* ({ recorder }) {
             const { admin, group, playerNumbered } = yield* postedNight(recorder, 'record-deleted', { adminId: 509, teams: 3 });
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             recorder.failures.set('editMessageText', refusal('editMessageText', 'Bad Request: message to edit not found'));
             yield* group.tap(playerNumbered(0), 'Сині');
             recorder.failures.delete('editMessageText');
@@ -259,6 +409,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             recorder.failures.set('sendRichMessage', new Error('socket closed'));
             yield* admin.tap('✅ Надіслати');
             recorder.failures.delete('sendRichMessage');
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             yield* group.press(51_101, recordCallback.build(sessionId, 'w', 1), false);
             expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
             expect(group.posts()).toBe(0);
@@ -268,15 +419,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
     it.effect('lets the author take a change back and another player decline it', () =>
         recordTelegram(function* ({ recorder }) {
             const { group, playerNumbered } = yield* postedNight(recorder, 'record-decline', { adminId: 510, teams: 3 });
+            yield* testClock.setNow(testClock.kickOff + 90 * 60_000);
             yield* group.tap(playerNumbered(1), 'Червоні');
             yield* group.tap(playerNumbered(2), 'Сині');
-            yield* group.tap(playerNumbered(2), 'Переглянути');
+            yield* group.tap(playerNumbered(2), '⏳ Змінити переможця?');
             yield* group.tapCard(playerNumbered(2), 'Скасувати');
-            expect(group.post().text).not.toContain('Чекає на згоду');
+            expect(group.post().buttons.some(button => button.text.startsWith('⏳'))).toBe(false);
             yield* group.tap(playerNumbered(2), 'Зелені');
-            yield* group.tap(playerNumbered(3), 'Переглянути');
-            yield* group.tapCard(playerNumbered(3), 'Червоні');
-            expect(group.post().text).not.toContain('Чекає на згоду');
+            yield* group.tap(playerNumbered(3), '⏳ Змінити переможця?');
+            yield* group.tapCard(playerNumbered(3), 'Ні, лишити');
+            expect(group.post().buttons.some(button => button.text.startsWith('⏳'))).toBe(false);
             expect(group.post().text).toContain('🏆 <b>🔴 Червоні</b>');
         })
     );

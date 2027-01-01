@@ -22,7 +22,6 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
-import { BoardService } from '../../board/service/board.service.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
 import { postScreenIn } from '../screen/post-screen-in.screen.ts';
 import { recordPost } from '../screen/record-post.screen.ts';
@@ -40,7 +39,6 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
         const gameRecordService = yield* GameRecordService;
         const playerLists = yield* PlayerListService;
         const { tellApprover } = yield* AdminNoticeService;
-        const { boardLinkOf } = yield* BoardService;
         // The group that has the post or may have it, else the one that got the poll of this game, otherwise the main one
         const postTargetOf = Effect.fn('RecordPostService.postTargetOf')(function* (
             communityId: CommunityIdType,
@@ -84,12 +82,13 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             }
         });
 
-        const renderRecord = Effect.fn('RecordPostService.renderRecord')(function* (sessionId: SessionIdType) {
+        const renderRecord = Effect.fn('RecordPostService.renderRecord')(function* (sessionId: SessionIdType, now: Date) {
             const view = yield* gameRecordService.load(sessionId);
             const locale = yield* communityService.groupLocaleOf(view.game.communityId);
-            const boardLink = yield* boardLinkOf(sessionId);
+            const end = view.game.endsAt ?? addMillis(view.game.startsAt, gameDurationMinutes * 60_000);
+            const finished = now >= end;
 
-            return { communityId: view.game.communityId, content: recordPost(locale, view, boardLink), refreshAt: null };
+            return { communityId: view.game.communityId, content: recordPost(locale, view, finished), refreshAt: finished ? null : end };
         });
 
         const refreshPost = Effect.fn('RecordPostService.refreshPost')(function* (sessionId: SessionIdType, deadline?: Date) {

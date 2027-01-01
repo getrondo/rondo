@@ -1,13 +1,14 @@
 import { isDefined } from '@rnw-community/shared';
 
-import type { RecordedMatchInterface } from '../../game/interface/recorded-match.interface.ts';
-import type { EntryType } from '../../game/type/entry.type.ts';
-import type { FieldType } from '../../game/type/field.type.ts';
+import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
+import type { EntryType } from '../type/entry.type.ts';
+import type { FieldType } from '../type/field.type.ts';
+import type { RecordedMatchType } from '../type/recorded-match.type.ts';
 import type { MatchIdType } from '@rondo/contracts';
 
 // Only starts still in the record supersede earlier unfinished matches on the same field or sharing a team
 // Finishing a match changes rotation order, never its original start
-export const activeMatches = (entries: readonly EntryType[], matches: readonly RecordedMatchInterface[], fieldCount: number) => {
+export const activeMatches = (entries: readonly EntryType[], matches: readonly RecordedMatchType[], fieldCount: number) => {
     const seen = new Set<MatchIdType>();
     const ended = new Set<MatchIdType>();
     const byId = new Map(matches.map(match => [match.id, match]));
@@ -16,10 +17,10 @@ export const activeMatches = (entries: readonly EntryType[], matches: readonly R
         if (body.kind === 'reopen') {
             ended.delete(body.matchId);
         }
-        if (body.kind === 'score') {
+        if (body.kind === 'score' || body.kind === 'outcome') {
             ended.add(body.matchId);
         }
-        if ((body.kind !== 'goal' && body.kind !== 'score') || seen.has(body.matchId)) {
+        if (!('teams' in body) || seen.has(body.matchId)) {
             continue;
         }
         const { field, matchId, teams } = body;

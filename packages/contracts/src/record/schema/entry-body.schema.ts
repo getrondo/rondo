@@ -20,6 +20,7 @@ export const EntryBodySchema = Schema.Union([
     Schema.Struct({ kind: Schema.Literal('goal'), ...match, side: Schema.Literals([0, 1]), field }),
     Schema.Struct({ kind: Schema.Literal('credit'), goalId: entry, scorerId: Schema.NullOr(person), assistId: Schema.NullOr(person) }),
     Schema.Struct({ kind: Schema.Literal('score'), ...match, goals: Schema.Tuple([goals, goals]), field }),
+    Schema.Struct({ kind: Schema.Literal('outcome'), ...match, winner: team, field }),
     Schema.Struct({ kind: Schema.Literal('reopen'), matchId }),
     Schema.Struct({ kind: Schema.Literal('leaves'), matchId, team }),
     Schema.Struct({ kind: Schema.Literal('remove'), targetId: Schema.Union([entry, matchId]) }),

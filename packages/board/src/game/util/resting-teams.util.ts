@@ -4,10 +4,15 @@ import type { RecordedMatchInterface } from '../interface/recorded-match.interfa
 export const restingTeams = (
     teams: readonly number[],
     matches: readonly Pick<RecordedMatchInterface, 'field' | 'teams'>[],
-    busy: readonly number[]
+    { busy, avoid = [] }: { readonly busy: readonly number[]; readonly avoid?: readonly number[] }
 ): readonly number[] => {
     const playing = new Set([...busy, ...(matches.at(-1)?.teams ?? [])]);
     const lastIndexOf = (team: number) => matches.findLastIndex(match => match.teams.includes(team));
 
-    return teams.filter(team => !playing.has(team)).toSorted((left, right) => lastIndexOf(left) - lastIndexOf(right) || left - right);
+    return teams
+        .filter(team => !playing.has(team))
+        .toSorted(
+            (left, right) =>
+                Number(avoid.includes(left)) - Number(avoid.includes(right)) || lastIndexOf(left) - lastIndexOf(right) || left - right
+        );
 };

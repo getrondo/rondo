@@ -1,17 +1,17 @@
-import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { isDefined } from '@rnw-community/shared';
 import { DrawRuleEnum, WinRuleEnum } from '@rondo/contracts';
 
 import { restingTeams } from './resting-teams.util.ts';
+import { winnerOfMatch } from './winner-of-match.util.ts';
 
 import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
 import type { NextTeamsType } from '../type/next-teams.type.ts';
 import type { PairType } from '../type/pair.type.ts';
 
-type RotationMatch = Pick<RecordedMatchInterface, 'teams' | 'field' | 'score' | 'leaves'> & {
-    readonly id: RecordedMatchInterface['id'] | null;
-};
-
-const isDraw = ({ score }: RotationMatch): boolean => score[0] === score[1];
+type RotationMatch = Parameters<typeof winnerOfMatch>[0] &
+    Pick<RecordedMatchInterface, 'field' | 'leaves'> & {
+        readonly id: RecordedMatchInterface['id'] | null;
+    };
 
 // Matches in a row on this pitch, counted back from the last one
 const streakOf = (matches: readonly RotationMatch[], team: number): number => {
@@ -27,7 +27,7 @@ const leaverOfDraw = (rule: DrawRuleEnum, earlier: readonly RotationMatch[], mat
         const drew = match.teams.filter(team => {
             const previous = earlier.findLast(({ teams }) => teams.includes(team));
 
-            return isDefined(previous) && isDraw(previous);
+            return isDefined(previous) && winnerOfMatch(previous) === 0;
         });
 
         return drew.length === 1 ? (drew[0] ?? null) : null;
@@ -53,6 +53,7 @@ const roundRobinPair = (input: {
     readonly matches: readonly RotationMatch[];
     readonly match: RotationMatch;
     readonly fieldCount: number;
+    readonly busy: readonly number[];
 }): PairType | null => {
     const { teams, matches, match, fieldCount } = input;
     const [first, second, third, fourth] = teams;
@@ -77,7 +78,9 @@ const roundRobinPair = (input: {
     ];
     const played = matches.filter(({ field }) => field === match.field).length;
 
-    return rounds[played % rounds.length]?.[match.field === 2 ? 1 : 0] ?? null;
+    const round = rounds[played % rounds.length]?.[match.field === 2 ? 1 : 0] ?? null;
+    const [left, right] = teams.filter(team => !input.busy.includes(team));
+    return round?.some(team => input.busy.includes(team)) && isDefined(left) && isDefined(right) ? [left, right] : round;
 };
 
 // The queue is oldest first. Among pairs with the same number of meetings that order breaks ties
@@ -96,21 +99,20 @@ const leastPlayed = (matches: readonly RotationMatch[], free: readonly number[],
     return pair;
 };
 
-const won = ({ score, teams }: RotationMatch, team: number) => score[0] !== score[1] && teams[score[0] > score[1] ? 0 : 1] === team;
-
 const atLimit = (winRule: WinRuleEnum, matches: readonly RotationMatch[], match: RotationMatch) => {
-    if (winRule === WinRuleEnum.WINNER_STAYS || isDraw(match)) {
+    const winner = winnerOfMatch(match);
+    if (winRule === WinRuleEnum.WINNER_STAYS || winner === 0) {
         return false;
     }
-    const winner = match.teams[match.score[0] > match.score[1] ? 0 : 1];
     const limit = winRule === WinRuleEnum.TWO_IN_A_ROW ? 2 : 3;
     const run = matches.filter(prior => prior.field === match.field).slice(-limit);
-    return run.length === limit && run.every(prior => won(prior, winner));
+    return run.length === limit && run.every(prior => winnerOfMatch(prior) === winner);
 };
 
 export const nextTeams = (input: {
     readonly winRule?: WinRuleEnum;
     readonly busy: readonly number[];
+    readonly avoid?: readonly number[];
     readonly teams: readonly number[];
     readonly matches: readonly RotationMatch[];
     readonly match: RotationMatch;
@@ -119,7 +121,9 @@ export const nextTeams = (input: {
 }): NextTeamsType => {
     const { match, matches, rule, winRule = WinRuleEnum.WINNER_STAYS } = input;
     const [left, right] = match.teams;
-    const resting = restingTeams(input.teams, matches, input.busy);
+    const { busy, avoid = [] } = input;
+    const free = (team: number) => !busy.includes(team);
+    const resting = restingTeams(input.teams, matches, input);
     const [comes, second] = resting;
     const round = roundRobinPair(input);
 
@@ -128,26 +132,36 @@ export const nextTeams = (input: {
     }
 
     if (winRule === WinRuleEnum.ROUND_ROBIN) {
-        return { kind: 'pair', teams: leastPlayed(matches, [...resting, left, right], match.teams) };
+        const available = [...resting, ...match.teams.filter(free)];
+        const separate = available.filter(team => !avoid.includes(team));
+        return { kind: 'pair', teams: leastPlayed(matches, separate.length >= 2 ? separate : available, match.teams) };
     }
-    if (isDraw(match) && rule === DrawRuleEnum.UNTIL_LOSS && !isDefined(match.leaves)) {
+    const winner = winnerOfMatch(match);
+    const atCap = atLimit(winRule, matches, match);
+    if (isDefined(second) && isDefined(comes) && (atCap || (winner === 0 && rule === DrawRuleEnum.BOTH_LEAVE))) {
+        return { kind: 'pair', teams: [comes, second] };
+    }
+    if (!match.teams.every(free)) {
+        // A manual selection on the other pitch can take a side that would normally stay
+        const [first, other] = [...match.teams.filter(free), ...resting];
+        if (isDefined(first) && isDefined(other)) {
+            return { kind: 'pair', teams: [first, other] };
+        }
+    }
+    const loser = winner === left ? right : left;
+    if (winner === 0 && rule === DrawRuleEnum.UNTIL_LOSS && !isDefined(match.leaves)) {
         return { kind: 'play_on' };
     }
-    if (!isNotEmptyArray(resting) || !isDefined(comes)) {
+    if (!isDefined(comes)) {
         return { kind: 'pair', teams: match.teams };
     }
 
-    if (atLimit(winRule, matches, match)) {
-        return { kind: 'pair', teams: isDefined(second) ? [comes, second] : [match.score[0] > match.score[1] ? right : left, comes] };
-    }
-
-    if (isDraw(match) && rule === DrawRuleEnum.BOTH_LEAVE && isDefined(second)) {
-        return { kind: 'pair', teams: [comes, second] };
+    if (atCap) {
+        return { kind: 'pair', teams: [loser, comes] };
     }
 
     const earlier = matches.filter(({ id }) => id !== match.id);
-    const loser = match.score[0] > match.score[1] ? right : left;
-    const leaves = isDraw(match) ? (match.leaves ?? leaverOfDraw(rule, earlier, match)) : loser;
+    const leaves = winner === 0 ? (match.leaves ?? leaverOfDraw(rule, earlier, match)) : loser;
 
     return isDefined(leaves) ? { kind: 'pair', teams: [leaves === left ? right : left, comes] } : { kind: 'ask' };
 };

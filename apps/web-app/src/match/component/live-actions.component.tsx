@@ -17,7 +17,6 @@ interface LiveActionsProps {
     readonly nextPair: PairType | null;
     readonly isUrgent: boolean;
     readonly isChoosing: boolean;
-    readonly canChange: boolean;
     readonly isRescue: boolean;
     readonly words: BoardWordsType;
     readonly onUndo: () => void;
@@ -26,7 +25,7 @@ interface LiveActionsProps {
 }
 
 export const LiveActions = (props: LiveActionsProps) => {
-    const { board, view, last, nextPair, isUrgent, isChoosing, canChange, isRescue, words, onUndo, onChange, onGoOn } = props;
+    const { board, view, last, nextPair, isUrgent, isChoosing, isRescue, words, onUndo, onChange, onGoOn } = props;
     // Two resting teams have their own row, which already names the next one
     const isAfterwardsKnown =
         view.isBegun &&
@@ -34,7 +33,7 @@ export const LiveActions = (props: LiveActionsProps) => {
         isDefined(nextPair) &&
         board.teams.length > 2 &&
         !nextPair.some(team => view.busy.includes(team));
-    const isIdle = !view.isBegun && !canChange;
+    const isIdle = !view.isBegun && !view.canChange;
 
     return (
         <div className={styles.actions} data-single={!isDefined(last) && !isRescue}>
@@ -58,7 +57,7 @@ export const LiveActions = (props: LiveActionsProps) => {
                 data-urgent={isUrgent}
                 onClick={onGoOn}
             >
-                <span>{words(view.isBegun || !canChange ? 'finish' : 'change')}</span>
+                <span>{words(view.isBegun || !view.canChange ? 'finish' : 'change')}</span>
                 {view.isBegun && view.next.kind === 'play_on' ? <small>{words('drawOn')}</small> : null}
                 {isAfterwardsKnown ? (
                     <small>

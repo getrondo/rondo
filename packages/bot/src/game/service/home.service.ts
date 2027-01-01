@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    toShortId,
     type SessionViewInterface,
     formatSessionLabel,
     SessionService,
@@ -18,7 +19,6 @@ import { fitLabel } from '../../@generic/util/fit-label.util.ts';
 import { groupCallback } from '../../@generic/util/group-callback.util.ts';
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
-import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 
 import { GameListService } from './game-list.service.ts';
 

@@ -1,13 +1,12 @@
 import { layer, expect } from '@effect/vitest';
 import { type ActionSchema, LocaleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { ActionSummaryService, ProposalService, SessionService } from '@rondo/core';
+import { toShortId, ActionSummaryService, ProposalService, SessionService } from '@rondo/core';
 import { DbService, membership, person, telegramAccount, session, venue, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
-import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
 import { recorded } from '../@generic/constant/recorded.constant.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';

@@ -80,6 +80,7 @@ export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, chi
                         key={side}
                         type="button"
                         className={styles.goal}
+                        disabled={view.waiting}
                         style={look}
                         aria-label={words('goalOf', { team: name, score: `${score[0]}:${score[1]}` })}
                         onClick={() => onGoal(side)}
@@ -91,7 +92,7 @@ export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, chi
                             {score[side]}
                         </span>
                         <span className={styles.names}>
-                            {isKnown ? null : <span>{words('tapGoal')}</span>}
+                            {isKnown || view.waiting ? null : <span>{words('tapGoal')}</span>}
                             {scorersOf(view, board, side).map(scorer => (
                                 <span key={scorer}>{scorer}</span>
                             ))}
@@ -102,6 +103,7 @@ export const Pitch = ({ board, view, clock, words, isKnown, onGoal, onClock, chi
             <button
                 type="button"
                 className={styles.clock}
+                disabled={view.waiting}
                 data-state={clockState(clock)}
                 aria-label={`${label}, ${clockText(leftMs)}`}
                 onClick={onClock}

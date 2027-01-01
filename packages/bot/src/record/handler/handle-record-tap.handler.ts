@@ -1,6 +1,16 @@
 import { isDefined } from '@rnw-community/shared';
 import { EntryIdSchema, resolveLocale, type EntryBodySchema } from '@rondo/contracts';
-import { GameRecordService, PostDeliveryService, CommunityService, TelegramAccountService, plainText } from '@rondo/core';
+import {
+    addMillis,
+    boardLinkOf,
+    gameDurationMinutes,
+    GameRecordService,
+    type GameViewInterface,
+    PostDeliveryService,
+    CommunityService,
+    TelegramAccountService,
+    plainText
+} from '@rondo/core';
 import { type CallbackQueryType, TelegramService } from '@rondo/telegram';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -13,20 +23,26 @@ import { failureText } from '../../@generic/util/failure-text.util.ts';
 import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { recordCallback } from '../../@generic/util/record-callback.util.ts';
 import { RecordPostService } from '../service/record-post.service.ts';
+import { matchOperation } from '../util/match-operation.util.ts';
+import { recordText } from '../util/record-text.util.ts';
 
 import { answerTo } from './answer-to.handler.ts';
 
-import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { AnswerInterface } from '../interface/answer.interface.ts';
+import type { RecordCardInterface } from '../interface/record-card.interface.ts';
 
 const notModified = /message is not modified/iu;
 
 // Telegram may deliver one tap twice, and it must stay one entry
 const entryIdOf = (queryId: string) => EntryIdSchema.make(uuidv5(queryId, uuidv5.URL));
 
-const writingOps = new Set(['w', 'n', 's', 'e', 'y', 'z']);
+const writingOps = new Set(['w', 'n', 'y', 'z']);
 
-const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQueryType, screen: ScreenInterface | 'close') {
+const showAnswer = Effect.fn('Bot.showRecordCard')(function* (
+    query: CallbackQueryType,
+    screen: RecordCardInterface | 'close',
+    { game, now }: { readonly game: GameViewInterface['game']; readonly now: Date }
+) {
     const { closeCard, editCard, sendCard } = yield* PrivateChatService;
 
     const { message, from } = query;
@@ -43,7 +59,18 @@ const showAnswer = Effect.fn('Bot.showRecordCard')(function* (query: CallbackQue
         return;
     }
 
-    const options = { parse_mode: 'HTML' as const, reply_markup: { inline_keyboard: screen.keyboard } };
+    const end = game.endsAt ?? addMillis(game.startsAt, gameDurationMinutes * 60_000);
+    const live = now >= game.startsAt && now < end;
+    const url = screen.withBoard === true && live ? yield* boardLinkOf(game.id) : null;
+    const { keyboard } = screen;
+    const last = keyboard.at(-1);
+    const hasClose =
+        last?.some(button => 'callback_data' in button && button.callback_data === recordCallback.build(game.id, 'x')) === true;
+    const index = hasClose ? keyboard.length - 1 : keyboard.length;
+    const rows = isDefined(url)
+        ? [...keyboard.slice(0, index), [{ text: recordText(resolveLocale(from.language_code), 'board'), url }], ...keyboard.slice(index)]
+        : keyboard;
+    const options = { parse_mode: 'HTML' as const, reply_markup: { inline_keyboard: rows } };
 
     yield* isDefined(message.ephemeral_message_id)
         ? editCard(card, screen.text, options)
@@ -83,11 +110,17 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
     }
 
     const id = entryIdOf(query.id);
-    const add = (body: typeof EntryBodySchema.Type) =>
-        gameRecordService.addEntries({ sessionId, personId, now, entries: [{ id, happenedAt: now, body }] });
+    const add = (body: typeof EntryBodySchema.Type, isCurrent?: (current: GameViewInterface) => boolean) =>
+        gameRecordService.addEntries({
+            sessionId,
+            personId,
+            now,
+            ...(isDefined(isCurrent) ? { isCurrent } : {}),
+            entries: [{ id, happenedAt: now, body }]
+        });
     const answer: AnswerInterface = yield* answerTo(op, { view, user: { locale, personId }, args, id, add });
     const shown = isDefined(answer.screen)
-        ? showAnswer(query, answer.screen).pipe(
+        ? showAnswer(query, answer.screen, { game: view.game, now }).pipe(
               Effect.catchTag('TelegramApiError', error =>
                   notModified.test(error.description)
                       ? Effect.void
@@ -95,7 +128,8 @@ const recordTap = Effect.fn('Bot.recordTap')(function* (query: CallbackQueryType
               )
           )
         : Effect.void;
-    const refreshed = writingOps.has(op)
+    const writes = matchOperation(op)?.writes ?? writingOps.has(op);
+    const refreshed = writes
         ? refreshPost(sessionId).pipe(
               Effect.catchCause(cause => Effect.logError('record_refresh_failed', failureDetails(cause), { sessionId }))
           )

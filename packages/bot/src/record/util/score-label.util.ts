@@ -1,7 +1,25 @@
-import { badgeOf } from './badge-of.util.ts';
+import { isDefined } from '@rnw-community/shared';
 
-import type { RecordedMatchInterface } from '@rondo/board';
+import { badgeOf } from './badge-of.util.ts';
+import { recordText } from './record-text.util.ts';
+
+import type { RecordedMatchType } from '@rondo/board';
+import type { LocaleEnum } from '@rondo/contracts';
 import type { GameViewInterface } from '@rondo/core';
 
-export const scoreLabel = (view: GameViewInterface, { teams, score }: Pick<RecordedMatchInterface, 'teams' | 'score'>): string =>
-    `${badgeOf(view, teams[0])} ${score[0]}:${score[1]} ${badgeOf(view, teams[1])}`;
+export const scoreLabel = (
+    locale: LocaleEnum,
+    view: GameViewInterface,
+    { teams, score, winner, bold }: Pick<RecordedMatchType, 'teams' | 'score' | 'winner'> & { readonly bold?: boolean }
+): string => {
+    const [left, right] = teams.map(team => badgeOf(view, team));
+    if (isDefined(score)) {
+        const result = score.join(':');
+        return `${left} ${bold === true ? `<b>${result}</b>` : result} ${right}`;
+    }
+    if (winner === 0) {
+        return `${left} 🤝 ${right}`;
+    }
+    const won = recordText(locale, 'won');
+    return winner === teams[0] ? `${left} ${won} ${right}` : `${right} ${won} ${left}`;
+};
