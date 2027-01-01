@@ -188,7 +188,7 @@ The four commands in `script/` compose the layers. No other workspace imports th
 | --- | --- | --- |
 | `@generic` | private chat, screens, texts, labels, callback and short id codecs | — |
 | `dialog` | `DialogService` stores the open screen and checks revisions when taking input or consuming a draft | — |
-| `notice` | tell owners and the approver | `@generic` |
+| `notice` | tell owners, requesters and the approver | `@generic` |
 | `board` | answer the phone board | `@generic` |
 | `approval` | confirm, approve, outcome, poll preview | `notice` |
 | `record` | record menu and group post | `board`, `notice` |
@@ -197,7 +197,17 @@ The four commands in `script/` compose the layers. No other workspace imports th
 | `group` | linked groups, members, group messages, unknown places | `approval`, `dialog`, `notice` |
 | `update` (root) | route an update, run scheduled jobs | all |
 
-Two moves are not only moves: `handleGameInput` hands typed teams to `update` instead of calling `team`, and `showPoll` belongs to `approval`. Every callback family (`m`, `n`, `c`, `g`, `r`, `t`, `act`) gets one codec with a round-trip test, and old messages keep working.
+The `update` root composes `BotLayer`. The web runtime supplies core and the database, and each write resolves the current Telegram client. `UpdateLeaseService` tracks sends inside the claimed update. The router returns deferred work to the webhook caller after settling the lease.
+
+`handleGameInput` hands the decoded teams draft and revision to `update`, which calls `TeamEntryService`. The update handlers route menu taps, commands and typed input. Team handlers route editor taps and results.
+
+`DialogService.write` checks the expected revision when one is supplied and saves unconditionally with `null`. `GameDraftService` prepares the draft and poll preview for `newGameScreen`. `GameActionService.confirmTap` reads the confirmation. `ReceiptService` saves completed revisions and `replyStale` shows the receipt or the stale screen when needed.
+
+`ApprovalService` owns `showPoll` and `proposeToAdmin`. `DecisionOutcomeService` runs confirmed actions, asks the approver and handles the outcome. It removes proposal texts after 30 days. `AdminNoticeService.tellRequester` delivers the result to the requester.
+
+Failure logs use `causeCodes` for error codes and static span names. `failureDetails` adds Telegram method, uncertainty and rate limit information. Keep error messages, descriptions and span attributes out of logs.
+
+Each callback family (`m`, `n`, `c`, `g`, `r`, `t`, `act`) has one codec in `@generic`. Tests exercise both round trips and literal buttons from earlier messages.
 
 ## apps/web-app
 

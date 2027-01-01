@@ -31,9 +31,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('tool errors', it => {
                 { role: 'tool', content: [{ output: { type: 'json', value: { error: 'unexpected' } } }] }
             ]);
             expect(JSON.stringify(results)).not.toContain('private_data');
+            expect(JSON.stringify(logs)).not.toContain('private_data');
             expect(logs).toEqual([
-                ['assistant_tool_failed', 'ActionFailedError', { communityId, code: 'session_not_found' }],
-                ['assistant_tool_failed', 'defect TypeError', { communityId, code: 'unexpected' }]
+                [
+                    'assistant_tool_failed',
+                    expect.stringContaining('ActionFailedError session_not_found'),
+                    { communityId, code: 'session_not_found' }
+                ],
+                ['assistant_tool_failed', expect.stringContaining('defect TypeError'), { communityId, code: 'unexpected' }]
             ]);
         })
     );

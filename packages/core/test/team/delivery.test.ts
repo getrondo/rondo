@@ -41,7 +41,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team delivery', it => {
             const logs: unknown[] = [];
             const logger = Logger.make(({ message }) => logs.push(message));
             const first = yield* publishPlanned(game).pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
-            expect(logs.flat()).toEqual(['lineup_delivery_failed', 'TelegramApiError', { isUncertain: true }]);
+            expect(logs.flat()).toEqual(['lineup_delivery_failed', 'TelegramApiError sendMessage', { isUncertain: true }]);
             blocked.delete(-7102);
             const afterTimeout = yield* statusesOf(game);
             const quiet = yield* publishPlanned(game);

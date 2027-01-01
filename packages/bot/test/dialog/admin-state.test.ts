@@ -1,4 +1,4 @@
-import { expect, layer } from '@effect/vitest';
+import { layer, expect } from '@effect/vitest';
 import { AwaitingEnum } from '@rondo/contracts';
 import { CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, adminState } from '@rondo/db';
@@ -10,6 +10,7 @@ import * as Option from 'effect/Option';
 import { DialogService } from '../../src/dialog/service/dialog.service.ts';
 
 const now = new Date('2026-11-25T08:00:00Z');
+
 const later = new Date('2026-11-25T08:31:00Z');
 
 layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('admin state', it => {
@@ -18,22 +19,11 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const dialogService = yield* DialogService;
 
             const { communityId } = yield* seedCommunity(seedConfig('state-fc'));
-            yield* dialogService.save({
-                tgUserId: 1n,
-                communityId,
-                messageId: 5,
-                awaiting: AwaitingEnum.GROUP_TOPIC,
-                draft: { chatId: 1 },
-                now
-            });
-            const saved = yield* dialogService.save({
-                tgUserId: 1n,
-                communityId,
-                messageId: 6,
-                awaiting: AwaitingEnum.GROUP_TOPIC,
-                draft: { chatId: 2 },
-                now
-            });
+            const input = { tgUserId: 1n, communityId, awaiting: AwaitingEnum.GROUP_TOPIC, now };
+            yield* dialogService.write({ ...input, messageId: 5, draft: { chatId: 1 } }, null);
+            const saved = yield* dialogService
+                .write({ ...input, messageId: 6, draft: { chatId: 2 } }, null)
+                .pipe(Effect.flatMap(Effect.fromOption));
             const [first, second] = yield* Effect.all(
                 [dialogService.takeAwaiting(1n, saved.revision, now), dialogService.takeAwaiting(1n, saved.revision, now)],
                 {
@@ -74,10 +64,10 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const { communityId } = yield* seedCommunity(seedConfig('state-invalid'));
             const input = { tgUserId: 4n, communityId, messageId: 1, awaiting: null, now };
             const draft = { chatId: 4, extra: true };
-            const failed = yield* Effect.exit(dialogService.save({ ...input, draft }));
+            const failed = yield* Effect.exit(dialogService.write({ ...input, draft }, null));
             expect(failed._tag).toBe('Failure');
-            const saved = yield* dialogService.save({ ...input, draft: { chatId: 4 } });
-            const replaced = yield* Effect.exit(dialogService.replace({ ...input, draft }, saved.revision));
+            const saved = yield* dialogService.write({ ...input, draft: { chatId: 4 } }, null).pipe(Effect.flatMap(Effect.fromOption));
+            const replaced = yield* Effect.exit(dialogService.write({ ...input, draft }, saved.revision));
             expect(replaced._tag).toBe('Failure');
             const live = yield* dialogService.load(4n, now);
             expect(Option.getOrNull(live)).toMatchObject({ revision: 1, draft: { chatId: 4 } });
@@ -89,14 +79,8 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const dialogService = yield* DialogService;
 
             const { communityId } = yield* seedCommunity(seedConfig('state-two-fc'));
-            const saved = yield* dialogService.save({
-                tgUserId: 2n,
-                communityId,
-                messageId: 1,
-                awaiting: AwaitingEnum.GROUP_TOPIC,
-                draft: { chatId: 3 },
-                now
-            });
+            const input = { tgUserId: 2n, communityId, messageId: 1, awaiting: AwaitingEnum.GROUP_TOPIC, draft: { chatId: 3 }, now };
+            const saved = yield* dialogService.write(input, null).pipe(Effect.flatMap(Effect.fromOption));
             const expired = yield* dialogService.takeAwaiting(2n, saved.revision, later);
             const stale = yield* dialogService.consume(2n, saved.revision + 1, now);
             const [won, lost] = yield* Effect.all(
@@ -123,43 +107,19 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const dialogService = yield* DialogService;
 
             const { communityId } = yield* seedCommunity(seedConfig('state-identity-fc'));
-            const first = yield* dialogService.save({
-                tgUserId: 3n,
-                communityId,
-                messageId: 10,
-                awaiting: null,
-                draft: { chatId: 1 },
-                now
-            });
+            const input = { tgUserId: 3n, communityId, awaiting: null, now };
+            const save = (messageId: number, chatId: number) =>
+                dialogService.write({ ...input, messageId, draft: { chatId } }, null).pipe(Effect.flatMap(Effect.fromOption));
+            const first = yield* save(10, 1);
             yield* dialogService.clear(3n);
-            const second = yield* dialogService.save({
-                tgUserId: 3n,
-                communityId,
-                messageId: 11,
-                awaiting: null,
-                draft: { chatId: 2 },
-                now
-            });
+            const second = yield* save(11, 2);
             yield* dialogService.consume(3n, second.revision, now);
-            const third = yield* dialogService.save({
-                tgUserId: 3n,
-                communityId,
-                messageId: 12,
-                awaiting: null,
-                draft: { chatId: 3 },
-                now
-            });
-            const stale = yield* dialogService.replace(
-                { tgUserId: 3n, communityId, messageId: 12, awaiting: null, draft: { chatId: 5 }, now },
-                second.revision
-            );
+            const third = yield* save(12, 3);
+            const stale = yield* dialogService.write({ ...input, messageId: 12, draft: { chatId: 5 } }, second.revision);
             yield* dialogService.moveMessage(3n, 99, second.revision);
             yield* dialogService.clear(3n, { messageId: 10, now });
             const kept = yield* dialogService.load(3n, now);
-            const fresh = yield* dialogService.replace(
-                { tgUserId: 3n, communityId, messageId: 12, awaiting: null, draft: { chatId: 4 }, now },
-                third.revision
-            );
+            const fresh = yield* dialogService.write({ ...input, messageId: 12, draft: { chatId: 4 } }, third.revision);
 
             expect(second.revision).toBeGreaterThan(first.revision + 1);
             expect(third.revision).toBeGreaterThan(second.revision + 1);

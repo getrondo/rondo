@@ -8,7 +8,7 @@ The counts below are diagnostics measured with the listed rules enabled before e
 
 | Rule | Hits | Reason |
 | --- | ---: | --- |
-| `architecture/file-layout` | 498 | **to fix** — the remaining workspaces still have layer folders, loose files and flat tests. |
+| `architecture/file-layout` | 498 | **to fix** — the remaining legacy workspaces still have layer folders, loose files and flat tests. |
 | `architecture/export-matches-file-name` | 1,009 | **to fix** — rename entities together with their files. |
 | `architecture/one-export-per-file` | 828 | **to fix** — split grouped exports when updating consumers. |
 | `architecture/import-ending` | 1,681 | **to fix** — add extensions in the import rewrite for each move. |
@@ -16,7 +16,7 @@ The counts below are diagnostics measured with the listed rules enabled before e
 | `architecture/workspace-name` | 32 | **to fix** — the existing web folder and deployment settings move together. |
 | `architecture/module-boundaries` | 1,404 | **to fix** — the listed files import wildcard subpaths. Declare package entry points and remove callers from the last override as they migrate. |
 
-The old core and DB ban on importer dependencies also runs independently of the temporary boundary list. New files in the remaining workspaces still require layout review. The core, ingest-telegram and lint workspaces have no migration exemptions. Rondo's own regexp, comment, service id, span name and guard rules cover every workspace except the vendored lint plugin, which follows its source.
+The old core and DB ban on importer dependencies also runs independently of the temporary boundary list. New files in workspaces with legacy exceptions still require layout review. Bot, core, ingest-telegram and lint have no migration exemptions. Bot keeps the private write gate in `packages/bot/src/@generic/service/private-chat.service.ts`. Rondo's own regexp, comment, service id, span name and guard rules cover every workspace except the vendored lint plugin, which follows its source.
 
 ## Bun rules
 

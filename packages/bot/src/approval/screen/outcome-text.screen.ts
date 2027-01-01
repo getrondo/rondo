@@ -1,0 +1,29 @@
+import { text } from '@rondo/core';
+
+import { failureText } from '../../@generic/util/failure-text.util.ts';
+import { staysOpen } from '../util/stays-open.util.ts';
+
+import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
+import type { LocaleEnum } from '@rondo/contracts';
+
+export const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcomeType): string => {
+    switch (outcome._tag) {
+        case 'done': {
+            return `${outcome.summary}\n\n${text(locale, 'done')}${staysOpen(locale, outcome.openIn)}`;
+        }
+        case 'failed': {
+            return `${outcome.summary}\n\n${failureText(locale, outcome.failure).text}`;
+        }
+        case 'rejected': {
+            return text(locale, 'rejected');
+        }
+        case 'awaiting':
+        case 'missing':
+        case 'expired': {
+            return text(locale, 'expired');
+        }
+        default: {
+            return text(locale, 'expired');
+        }
+    }
+};

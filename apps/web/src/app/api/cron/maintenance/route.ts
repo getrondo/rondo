@@ -1,4 +1,4 @@
-import { runMaintenance } from '@rondo/bot/jobs/maintenance.job';
+import { runMaintenance } from '@rondo/bot';
 
 import { cronRoute } from '../../../../server/cron-route.ts';
 
