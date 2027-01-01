@@ -27,7 +27,12 @@ const formation = [
     [1.28, -1.1],
     [4.2, -0.35],
     [1.73, 1.14],
-    [3.25, 1.95]
+    [3.25, 1.95],
+    [-1.6, 3.32],
+    [-0.8, 3.32],
+    [0, 3.32],
+    [0.8, 3.32],
+    [1.6, 3.32]
 ] as const;
 
 const pawn = (lacquer: string) => {
@@ -93,9 +98,9 @@ const badges = () => {
         new MeshStandardMaterial({ color: '#c67d40', roughness: 0.33, metalness: 0.3 })
     );
     const face = new CircleGeometry(0.443, 40);
-    return Array.from({ length: 11 }, (_, index) => {
+    return Array.from({ length: formation.length + 1 }, (_, index) => {
         const map = actorTexture(128, 128, context => {
-            context.fillStyle = index === 10 ? '#ffae58' : '#fff1d8';
+            context.fillStyle = index === formation.length ? '#ffae58' : '#fff1d8';
             context.fillRect(0, 0, 128, 128);
             context.fillStyle = '#211625';
             context.font = '900 84px sans-serif';
@@ -116,12 +121,12 @@ export const actors = () => {
     const group = new Group();
     const score = matchScore();
     const home = pawn('#fa401e');
-    const away = pawn('#fff0ce');
+    const teams = [home, pawn('#fff0ce'), pawn('#337ceb')];
     const shadow = contact();
     const tokens = badges();
     const bench = shadow.clone();
     const pieces = formation.map(([x, z], index) => {
-        const player = (index < 5 ? home : away).clone();
+        const player = (teams[Math.floor(index / 5)] ?? home).clone();
         const shade = shadow.clone();
         group.add(player, shade);
         return { player, shade, x, z };
@@ -132,43 +137,58 @@ export const actors = () => {
         score.update(progress);
         shadow.position.set(score.ball.position.x, 0.015, score.ball.position.z);
         shadow.scale.setScalar(0.65 - score.ball.position.y * 0.5);
-        const queue = MathUtils.smoothstep(progress, 0.04, 0.89) - MathUtils.smoothstep(progress, 2.1, 2.94);
-        const swap = MathUtils.smoothstep(progress, 1.09, 1.91);
-        const substitution = Math.cos(swap * Math.PI) * 0.76;
-        const jump = Math.sin(swap * Math.PI);
-        const dive = MathUtils.smoothstep(progress, 3.08, 3.52);
-        const fold = MathUtils.smoothstep(queue, 0.3, 0.88);
+        const queue = MathUtils.smoothstep(progress, 0.04, 0.8) - MathUtils.smoothstep(progress, 2.25, 2.8);
+        // Safari can scroll past a snap point by just over a fifth of a chapter before settling
+        const exit = MathUtils.smoothstep(progress, 1.25, 1.51);
+        const enter = MathUtils.smoothstep(progress, 1.51, 1.8);
+        const rotation = MathUtils.smoothstep(progress, 4.25, 4.8);
+        const dive = MathUtils.smoothstep(progress, 3.28, 3.66) * (1 - rotation);
+        score.ball.visible = queue < 0.38;
+        shadow.visible = score.ball.visible;
+        const fold = MathUtils.smoothstep(queue, 0.36, 0.86);
+        const badgeSize = MathUtils.smoothstep(queue, 0.42, 0.84);
         for (const [index, piece] of pieces.entries()) {
             const { player, shade, x, z } = piece;
-            const line = index < 5 ? -1.1 : 1.1;
+            const line = (Math.floor(index / 5) - 1) * 2.1;
             const row = ((index % 5) - 2) * 1.08;
-            const lateral = MathUtils.lerp(x, line, queue);
-            const depth = MathUtils.lerp(z, row, queue) - (index === 7 ? dive * 0.85 : 0);
-            player.position.set(lateral, 0, depth);
-            player.scale.set(1, 1 - fold * 0.91, 1);
+            const [nextX, nextZ] = formation[index >= 10 ? index - 5 : index + 5] ?? [x, z];
+            const swap = index < 5 ? 0 : rotation;
+            const lift = Math.sin(Math.PI * swap);
+            const lateral = MathUtils.lerp(MathUtils.lerp(x, nextX, swap), line, queue) + (index < 10 ? lift : -lift);
+            const depth = MathUtils.lerp(MathUtils.lerp(z, nextZ, swap), row, queue) - (index === 7 ? dive * 0.85 : 0);
+            player.position.set(lateral, index < 10 ? lift : 0, depth);
+            const waiting = index >= 10 ? 1 - swap : swap;
+            const scale = (1 - fold) * (1 - 0.32 * waiting);
+            player.scale.setScalar(scale);
+            const departing = index === 4 ? exit : 0;
+            shade.scale.setScalar(Math.max(scale, badgeSize * (1 - departing)));
             player.visible = fold < 1;
-            shade.position.set(lateral, 0.015, depth);
+            shade.position.set(lateral, 0.015, depth + (progress < 2 ? 1.5 * departing : 0));
         }
         for (const [index, token] of tokens.entries()) {
-            const reserve = index === 10;
+            const reserve = index === formation.length;
             const slot = reserve ? 4 : index;
             const piece = pieces[slot];
             if (!isDefined(piece)) {
                 continue;
             }
             const { x, z } = piece.player.position;
-            const waiting = (progress < 1.5 && reserve) || (progress >= 1.5 && index === 4);
-            const size = waiting ? MathUtils.smoothstep(queue, 0.82, 1) : MathUtils.smoothstep(queue, 0.37, 0.9);
+            const waiting = reserve && progress < 1.5;
+            const size = waiting ? MathUtils.smoothstep(queue, 0.82, 1) : badgeSize;
             token.visible = size > 0;
             token.scale.setScalar(size);
             token.position.set(x, 0.29 + 0.72 * (1 - size), z);
             if (slot === 4) {
-                token.position.x = x - 0.76 + (reserve ? -substitution : substitution);
-                token.position.y += reserve ? jump * 1.32 : 0;
-                token.position.z += reserve ? jump * 0.32 : -jump * 0.05;
-                if (waiting) {
-                    bench.position.set(x - 1.52, 0.015, z);
+                // Leave the slot empty before the substitute comes in from the left touchline
+                if (reserve) {
+                    token.position.x -= 1.65 * (1 - enter);
+                    token.position.y += 0.32 * Math.sin(enter * Math.PI);
+                    bench.position.set(token.position.x, 0.015, z);
                     bench.scale.setScalar(size);
+                } else {
+                    token.position.z += 1.5 * exit;
+                    token.scale.setScalar(size * (1 - exit));
+                    token.visible = size > 0 && exit < 1;
                 }
             }
         }

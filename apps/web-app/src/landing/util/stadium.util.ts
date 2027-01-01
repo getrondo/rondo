@@ -1,9 +1,7 @@
-import { isDefined } from '@rnw-community/shared';
 import {
     AdditiveBlending,
     type BufferGeometry,
     type Vector3Tuple,
-    CanvasTexture,
     CylinderGeometry,
     Group,
     Mesh,
@@ -11,12 +9,12 @@ import {
     MeshStandardMaterial,
     PlaneGeometry,
     Quaternion,
-    SRGBColorSpace,
     Vector3
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { actorTexture } from './actor-texture.util.ts';
 import { turf } from './turf.util.ts';
 
 function block(size: Vector3Tuple, centre: Vector3Tuple, bevel: number) {
@@ -82,11 +80,7 @@ function goal(group: Group) {
 }
 
 function halo() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const context = canvas.getContext('2d');
-    if (isDefined(context)) {
+    const map = actorTexture(128, 128, context => {
         const glow = context.createRadialGradient(64, 64, 0, 64, 64, 64);
         glow.addColorStop(0, '#fff3b8c0');
         glow.addColorStop(0.35, '#ffb46b73');
@@ -94,9 +88,7 @@ function halo() {
         glow.addColorStop(1, '#ff812700');
         context.fillStyle = glow;
         context.fillRect(0, 0, 128, 128);
-    }
-    const map = new CanvasTexture(canvas);
-    map.colorSpace = SRGBColorSpace;
+    });
     return new MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
 }
 

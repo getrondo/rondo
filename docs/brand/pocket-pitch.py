@@ -1,7 +1,9 @@
 """Original Rondo tabletop. From repo root, use bpy 5.3.0 with Python 3.13.
-Run python docs/brand/pocket-pitch.py to bake the transparent WebP for the landing page.
+Run python docs/brand/pocket-pitch.py to bake the original reference render. The landing stills now come from the live scene.
 """
 import math
+import tempfile
+from pathlib import Path
 import bpy
 from mathutils import Vector
 
@@ -18,7 +20,8 @@ scene.render.resolution_y = 1200
 scene.render.image_settings.file_format = 'WEBP'
 scene.render.image_settings.color_mode = 'RGBA'
 scene.render.image_settings.quality = 94
-scene.render.filepath = 'apps/web-app/public/landing/pitch.webp'
+output = Path(tempfile.mkdtemp(prefix="rondo-reference-"))
+scene.render.filepath = str(output / 'pitch.webp')
 scene.world = bpy.data.worlds.new('Evening')
 scene.world.color = (.28, .18, .31)
 scene.view_settings.view_transform = 'AgX'
@@ -198,5 +201,5 @@ bpy.context.object.data.materials.append(team)
 bpy.ops.object.shade_smooth()
 for name,color in [('red',(.92,.048,.009)),('white',(1,.89,.65))]:
     team.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = (*color,1)
-    scene.render.filepath = 'apps/web-app/public/landing/'+name+'.webp'
+    scene.render.filepath = str(output / (name + '.webp'))
     bpy.ops.render.render(write_still=True)

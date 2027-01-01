@@ -14,8 +14,8 @@
     "dependencies": {
         "@rnw-community/shared": "catalog:",
         "@rondo/assistant": "workspace:*",
-        "@rondo/bot": "workspace:*",
         "@rondo/board": "workspace:*",
+        "@rondo/bot": "workspace:*",
         "@rondo/contracts": "workspace:*",
         "@rondo/core": "workspace:*",
         "@rondo/db": "workspace:*",
@@ -24,13 +24,15 @@
         "next": "16.4.5",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "server-only": "0.0.1"
+        "server-only": "0.0.1",
+        "three": "0.188.0"
     },
     "devDependencies": {
         "@effect/vitest": "catalog:",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "19.3.0",
-        "@types/react-dom": "19.3.0"
+        "@types/react-dom": "19.3.0",
+        "@types/three": "0.188.0"
     }
 }

@@ -218,7 +218,7 @@ Each callback family (`m`, `n`, `c`, `g`, `r`, `t`, `act`) has one codec in `@ge
 | Module | Responsibility | May import |
 | --- | --- | --- |
 | `@generic` | words, launch bridge, clock text, styles | — |
-| `landing` | public home page, pocket pitch and discovery metadata | — |
+| `landing` | public home page, pocket pitch, board demo and discovery metadata | `@generic`, `match`, `record` |
 | `team` | team colours and marks | `@generic` |
 | `match` | pitch, live field, clock, signal | `team` |
 | `record` | the table of the evening | `team` |

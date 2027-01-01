@@ -57,8 +57,8 @@ const scoreFace = (score: number) =>
     });
 
 const celebration = () => {
-    const count = 32;
-    const sparks = new InstancedMesh(new PlaneGeometry(0.085, 0.18), new MeshBasicMaterial({ toneMapped: false }), count);
+    const count = 50;
+    const sparks = new InstancedMesh(new PlaneGeometry(0.125, 0.24), new MeshBasicMaterial({ toneMapped: false }), count);
     sparks.frustumCulled = false;
     const chip = new Object3D();
     for (let index = 0; index < count; index += 1) {
@@ -73,7 +73,11 @@ const celebration = () => {
             const angle = index * 2.4;
             const spread = time * (1.2 + (index % 7) * 0.28);
             const height = 1.1 + (index % 5) * 0.25;
-            chip.position.set(4.95 + spread * Math.cos(angle) * 0.52, 1 + (2.8 - 2.45 * time) * time * height, spread * Math.sin(angle));
+            chip.position.set(
+                4.95 + spread * Math.cos(angle) * 0.52,
+                0.36 + (2.95 - 2.45 * time) * time * height,
+                spread * Math.sin(angle)
+            );
             chip.rotation.set(angle + 6 * time, angle * 2, angle + 8 * time);
             chip.scale.setScalar(Math.sin(Math.PI * time));
             chip.updateMatrix();
@@ -103,11 +107,11 @@ export const matchScore = () => {
     const { sparks, burst } = celebration();
     group.add(board, ball, sparks);
     const update = (progress: number) => {
-        const shot = MathUtils.smoothstep(progress, 3.12, 3.78);
-        const scored = progress >= 3.78;
-        const finish = MathUtils.clamp((progress - 3.78) / 0.22, 0, 1);
+        const shot = MathUtils.smoothstep(progress, 3.25, 3.7) - MathUtils.smoothstep(progress, 4.25, 4.72);
+        const finish = MathUtils.clamp((progress - 3.64) / 0.35, 0, 1);
         ball.position.set(5.27 * shot, radius + 0.38 * Math.sin(Math.PI * shot), 0.16 * shot);
         ball.rotation.z = -ball.position.x / radius;
+        const scored = ball.position.x >= 5;
         zero.visible = !scored;
         one.visible = scored;
         board.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * finish));

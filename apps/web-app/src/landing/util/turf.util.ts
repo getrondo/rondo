@@ -1,5 +1,6 @@
 import { isDefined } from '@rnw-community/shared';
-import { CanvasTexture, SRGBColorSpace } from 'three';
+
+import { actorTexture } from './actor-texture.util.ts';
 
 function fibres(context: CanvasRenderingContext2D) {
     const tile = document.createElement('canvas');
@@ -64,11 +65,8 @@ function markings(context: CanvasRenderingContext2D) {
 }
 
 export function turf() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1740;
-    canvas.height = 1080;
-    const context = canvas.getContext('2d');
-    if (isDefined(context)) {
+    const texture = actorTexture(1740, 1080, context => {
+        const { canvas } = context;
         context.fillStyle = '#276745';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.save();
@@ -100,9 +98,7 @@ export function turf() {
         }
         context.restore();
         fibres(context);
-    }
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
+    });
     texture.anisotropy = 4;
     return texture;
 }
