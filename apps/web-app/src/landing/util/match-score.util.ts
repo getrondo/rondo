@@ -1,0 +1,121 @@
+import {
+    Color,
+    Group,
+    InstancedMesh,
+    MathUtils,
+    Mesh,
+    MeshBasicMaterial,
+    MeshStandardMaterial,
+    Object3D,
+    PlaneGeometry,
+    SphereGeometry,
+    Vector3
+} from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+import { actorTexture } from './actor-texture.util.ts';
+
+const leather = () =>
+    actorTexture(256, 128, context => {
+        // The twelve vertices of an icosahedron mark the centres of the dark panels
+        const golden = (1 + Math.sqrt(5)) / 2;
+        const axes = [-1, 1].flatMap(x =>
+            [-golden, golden].flatMap(y => [new Vector3(0, x, y), new Vector3(x, y, 0), new Vector3(y, 0, x)])
+        );
+        const direction = new Vector3();
+        const pixels = context.createImageData(256, 128);
+        for (let row = 0; row < 128; row += 1) {
+            for (let column = 0; column < 256; column += 1) {
+                direction.setFromSphericalCoords(1, ((row + 0.5) * Math.PI) / 128, ((column - 63.5) * Math.PI) / 128);
+                let first = 0;
+                let second = 0;
+                for (const axis of axes) {
+                    const projection = axis.dot(direction);
+                    second = Math.max(second, Math.min(first, projection));
+                    first = Math.max(first, projection);
+                }
+                const dark = first - second > 0.405;
+                pixels.data.set(dark ? [37, 19, 42, 255] : [255, 246, 216, 255], (row * 256 + column) * 4);
+            }
+        }
+        context.putImageData(pixels, 0, 0);
+    });
+
+const scoreFace = (score: number) =>
+    new MeshBasicMaterial({
+        map: actorTexture(512, 176, context => {
+            context.fillStyle = '#211625';
+            context.fillRect(0, 0, 512, 176);
+            context.fillStyle = '#ffd891';
+            context.textAlign = 'center';
+            context.font = '900 158px monospace';
+            context.shadowColor = '#ff873d';
+            context.shadowBlur = 14;
+            context.fillText(`${score} : 0`, 256, 142);
+        }),
+        toneMapped: false
+    });
+
+const celebration = () => {
+    const count = 50;
+    const sparks = new InstancedMesh(new PlaneGeometry(0.125, 0.24), new MeshBasicMaterial({ toneMapped: false }), count);
+    sparks.frustumCulled = false;
+    const chip = new Object3D();
+    for (let index = 0; index < count; index += 1) {
+        sparks.setColorAt(index, new Color(index % 3 === 0 ? '#ff7042' : '#ffcc75'));
+    }
+    const burst = (time: number) => {
+        sparks.visible = time > 0 && time < 1;
+        if (!sparks.visible) {
+            return;
+        }
+        for (let index = 0; index < count; index += 1) {
+            const angle = index * 2.4;
+            const spread = time * (1.2 + (index % 7) * 0.28);
+            const height = 1.1 + (index % 5) * 0.25;
+            chip.position.set(
+                4.95 + spread * Math.cos(angle) * 0.52,
+                0.36 + (2.95 - 2.45 * time) * time * height,
+                spread * Math.sin(angle)
+            );
+            chip.rotation.set(angle + 6 * time, angle * 2, angle + 8 * time);
+            chip.scale.setScalar(Math.sin(Math.PI * time));
+            chip.updateMatrix();
+            sparks.setMatrixAt(index, chip.matrix);
+        }
+        sparks.instanceMatrix.needsUpdate = true;
+    };
+    return { sparks, burst };
+};
+
+export const matchScore = () => {
+    const group = new Group();
+    const radius = 0.215;
+    const ball = new Mesh(new SphereGeometry(radius, 32, 20), new MeshStandardMaterial({ map: leather(), roughness: 0.54 }));
+    const board = new Mesh(
+        new RoundedBoxGeometry(2.84, 1.04, 0.22, 3, 0.094),
+        new MeshStandardMaterial({ color: '#e49954', roughness: 0.31, metalness: 0.36 })
+    );
+    board.position.set(0, 1.34, -3);
+    board.rotation.set(-0.41, 0.13, 0, 'YXZ');
+    const display = new PlaneGeometry(2.64, 0.87);
+    const zero = new Mesh(display, scoreFace(0));
+    const one = new Mesh(display, scoreFace(1));
+    zero.position.z = 0.112;
+    one.position.z = 0.112;
+    board.add(zero, one);
+    const { sparks, burst } = celebration();
+    group.add(board, ball, sparks);
+    const update = (progress: number) => {
+        const shot = MathUtils.smoothstep(progress, 3.25, 3.7) - MathUtils.smoothstep(progress, 4.25, 4.72);
+        const finish = MathUtils.clamp((progress - 3.64) / 0.35, 0, 1);
+        ball.position.set(5.27 * shot, radius + 0.38 * Math.sin(Math.PI * shot), 0.16 * shot);
+        ball.rotation.z = -ball.position.x / radius;
+        const scored = ball.position.x >= 5;
+        zero.visible = !scored;
+        one.visible = scored;
+        board.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * finish));
+        burst(finish);
+    };
+    return { group, ball, update };
+};

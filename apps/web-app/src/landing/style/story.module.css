@@ -1,0 +1,187 @@
+.story {
+    margin-top: calc(-1 * var(--header));
+    --stride: min(52lvh, 540px);
+    --pitch-right: max(0px, var(--pad) - 5vw);
+    --pitch-width: min(54vw, 900px);
+    --pitch-height: min(84svh, 46vw, 695px);
+    --pitch-top: calc((100svh - var(--pitch-height)) / 2);
+}
+.hero,
+.chapters section {
+    display: grid;
+    grid-template-columns: 46% 54%;
+    align-items: center;
+    padding: calc(var(--header) + 32px) var(--pad) 60px;
+}
+.story[data-now] {
+    height: calc(var(--chapters) * var(--stride) + 100lvh + 60px);
+    will-change: opacity;
+}
+.story[data-now] .frame {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    visibility: hidden;
+}
+/* Safari needs a composited parent and a hidden sticky box to paint through both bars. */
+.story[data-now] .frame::before {
+    content: '';
+    visibility: visible;
+    position: absolute;
+    inset: -90px 0 calc(100svh - 100lvh - 90px);
+    background:
+        linear-gradient(var(--ink) 90px, transparent 200px, transparent calc(100% - 205px), var(--ink) calc(100% - 90px)),
+        radial-gradient(ellipse at 75% 48%, #9f503942, transparent 56%), linear-gradient(#211625, #332236 42%, #211625);
+}
+.story[data-now] [data-scene] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+}
+.story[data-now] [data-active] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    user-select: text;
+}
+.hero > :last-child,
+.story[data-now] [data-scene] > :last-child {
+    position: absolute;
+    width: var(--pitch-width);
+    right: var(--pitch-right);
+    top: var(--pitch-top);
+    height: var(--pitch-height);
+}
+.story[data-now] .mark {
+    position: absolute;
+    height: 1px;
+    pointer-events: none;
+}
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+    html:has(.story[data-now]) {
+        scroll-snap-type: y proximity;
+    }
+    .story[data-now] .mark,
+    .story[data-now] {
+        scroll-snap-align: start;
+        scroll-snap-stop: always;
+    }
+}
+@media (max-width: 800px) and (orientation: portrait) {
+    .story {
+        --pitch-width: 100vw;
+        --pitch-height: min(83vw, 100svh - var(--copy-end) - 48px);
+        --pitch-right: 0px;
+        --pitch-top: calc(var(--copy-end) + (100svh - var(--copy-end) - 48px - var(--pitch-height)) / 2);
+        --copy-end: max(43svh, 365px);
+    }
+    .hero,
+    .chapters section {
+        grid-template-columns: 100%;
+        align-content: start;
+        padding-block: calc(var(--header) + 16px) 0;
+    }
+    .story[data-now] .chapters section {
+        padding-top: max(calc(var(--header) + 10px), 13svh);
+    }
+}
+@media (max-height: 700px), (max-width: 980px) and (orientation: landscape) {
+    .story {
+        --copy-end: 325px;
+    }
+    .story :is(h1, h2) {
+        font-size: clamp(29px, 5vw, 42px);
+        margin-top: 9px;
+    }
+    .story p,
+    .actions {
+        font-size: 15px;
+        line-height: 1.38;
+        margin-top: 10px;
+    }
+    .actions {
+        font-size: 13px;
+        gap: 4px 10px;
+    }
+    .story a:first-child {
+        padding: 8px 12px;
+    }
+}
+@media (max-width: 380px) {
+    .actions a:last-child span {
+        display: none;
+    }
+    .story a:first-child {
+        gap: 5px;
+        padding-inline: 9px;
+    }
+    .story .actions {
+        font-size: 12px;
+        gap: 6px;
+    }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+    .hero,
+    .chapters section {
+        padding-block: var(--header) 8px;
+    }
+    .story :is(h1, h2) {
+        font-size: clamp(26px, 8svh, 36px);
+    }
+    .story p {
+        font-size: clamp(13px, 4svh, 16px);
+    }
+    .story {
+        --pitch-height: calc(100svh - 126px);
+        --pitch-top: 60px;
+    }
+    .actions a:last-child {
+        display: none;
+    }
+}
+
+.story:not([data-now]) {
+    display: grid;
+}
+.story:not([data-now]) .frame {
+    display: contents;
+}
+.story:not([data-now]) .hero {
+    position: relative;
+    min-height: 100svh;
+    order: -2;
+}
+.story:not([data-now]) .mark {
+    order: -1;
+}
+/* Let heading navigation reach the whole story. Only the hero has interactive links. */
+.story[data-now] .hero > div > :is(h1, p, span),
+.story[data-now] .chapters [data-scene] {
+    visibility: visible;
+}
+.story[data-now] [data-scene]:not([data-active]) > :last-child {
+    display: none;
+}
+@media (orientation: landscape) {
+    .story {
+        --pad: max(4vw, env(safe-area-inset-left), env(safe-area-inset-right), (100vw - 1380px)/2);
+    }
+}
+
+/* Let the final explanation leave as a unit before the heading passes under the clock. */
+.story[data-leaving] .chapters [data-active] > div:first-child {
+    opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .story:has(input:checked) .chapters [data-active] > div:first-child {
+        transition: opacity 100ms ease-out;
+    }
+}
+/* Avoid fetching offscreen chapter artwork while the server markup hydrates. */
+@media (scripting: enabled) {
+    .story:not([data-now]) .chapters img {
+        display: none;
+    }
+}
