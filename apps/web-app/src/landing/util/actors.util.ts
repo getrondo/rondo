@@ -1,0 +1,177 @@
+import { isDefined } from '@rnw-community/shared';
+import {
+    CircleGeometry,
+    Color,
+    CylinderGeometry,
+    Float32BufferAttribute,
+    Group,
+    LatheGeometry,
+    MathUtils,
+    Mesh,
+    MeshBasicMaterial,
+    MeshStandardMaterial,
+    PlaneGeometry,
+    Vector2
+} from 'three';
+
+import { actorTexture } from './actor-texture.util.ts';
+import { matchScore } from './match-score.util.ts';
+
+const formation = [
+    [-2.7, -1.86],
+    [-1.28, -0.85],
+    [-4.07, 0],
+    [-1.14, 1.05],
+    [-2.8, 1.95],
+    [2.4, -2.16],
+    [1.28, -1.1],
+    [4.2, -0.35],
+    [1.73, 1.14],
+    [3.25, 1.95]
+] as const;
+
+const pawn = (lacquer: string) => {
+    const brass = '#ffc67e';
+    const wood = '#37202b';
+    const neck = new Color(lacquer).multiplyScalar(0.6);
+    // Match the brass inlay and turned profile of docs/brand/pocket-pitch.py
+    const profile = [
+        [0, 0, wood],
+        [0.38, 0, wood],
+        [0.414, 0.024, wood],
+        [0.42, 0.05, wood],
+        [0.423, 0.061, brass],
+        [0.422, 0.092, brass],
+        [0.414, 0.1, wood],
+        [0.372, 0.124, wood],
+        [0.401, 0.145, lacquer],
+        [0.39, 0.18, lacquer],
+        [0.37, 0.199, lacquer],
+        [0.3, 0.22, lacquer],
+        [0.26, 0.26, lacquer],
+        [0.25, 0.275, '#fff3d4'],
+        [0.224, 0.315, '#fff3d4'],
+        [0.214, 0.33, lacquer],
+        [0.2, 0.35, lacquer],
+        [0.184, 0.405, neck],
+        [0.188, 0.414, brass],
+        [0.174, 0.46, brass],
+        [0.155, 0.475, neck]
+    ] as const;
+    const points = profile.map(([radius, height]) => new Vector2(radius, height));
+    const paint = profile.map(([, , color]) => new Color(color));
+    for (let index = 0; index <= 16; index += 1) {
+        const angle = -0.81 + ((Math.PI / 2 + 0.81) * index) / 16;
+        points.push(new Vector2(0.238 * Math.cos(angle), 0.657 + 0.238 * Math.sin(angle)));
+        paint.push(new Color(lacquer).multiplyScalar(0.84 + 0.22 * Math.sin(angle)));
+    }
+    const geometry = new LatheGeometry(points, 32);
+    const colors = Array.from({ length: 33 }, () => paint.flatMap(color => color.toArray())).flat();
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    return new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0.08 }));
+};
+
+const contact = () => {
+    const map = actorTexture(64, 64, context => {
+        const shade = context.createRadialGradient(32, 32, 1, 32, 32, 32);
+        shade.addColorStop(0, '#170c21ec');
+        shade.addColorStop(0.56, '#170c21bf');
+        shade.addColorStop(0.78, '#170c2144');
+        shade.addColorStop(1, '#170c2100');
+        context.fillStyle = shade;
+        context.fillRect(0, 0, 64, 64);
+    });
+    const shadow = new Mesh(new PlaneGeometry(1.33, 1.33), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.015;
+    return shadow;
+};
+
+const badges = () => {
+    const rim = new Mesh(
+        new CylinderGeometry(0.46, 0.442, 0.095, 40),
+        new MeshStandardMaterial({ color: '#c67d40', roughness: 0.33, metalness: 0.3 })
+    );
+    const face = new CircleGeometry(0.443, 40);
+    return Array.from({ length: 11 }, (_, index) => {
+        const map = actorTexture(128, 128, context => {
+            context.fillStyle = index === 10 ? '#ffae58' : '#fff1d8';
+            context.fillRect(0, 0, 128, 128);
+            context.fillStyle = '#211625';
+            context.font = '900 84px sans-serif';
+            context.textAlign = 'center';
+            context.fillText(String(index + 1), 64, 94);
+        });
+        const badge = rim.clone();
+        const label = new Mesh(face, new MeshBasicMaterial({ map, toneMapped: false }));
+        label.rotation.x = -Math.PI / 2;
+        label.position.y = 0.05;
+        badge.rotation.x = 0.46;
+        badge.add(label);
+        return badge;
+    });
+};
+
+export const actors = () => {
+    const group = new Group();
+    const score = matchScore();
+    const home = pawn('#fa401e');
+    const away = pawn('#fff0ce');
+    const shadow = contact();
+    const tokens = badges();
+    const bench = shadow.clone();
+    const pieces = formation.map(([x, z], index) => {
+        const player = (index < 5 ? home : away).clone();
+        const shade = shadow.clone();
+        group.add(player, shade);
+        return { player, shade, x, z };
+    });
+    group.add(...tokens, score.group, shadow, bench);
+
+    const update = (progress: number) => {
+        score.update(progress);
+        shadow.position.set(score.ball.position.x, 0.015, score.ball.position.z);
+        shadow.scale.setScalar(0.65 - score.ball.position.y * 0.5);
+        const queue = MathUtils.smoothstep(progress, 0.04, 0.89) - MathUtils.smoothstep(progress, 2.1, 2.94);
+        const swap = MathUtils.smoothstep(progress, 1.09, 1.91);
+        const substitution = Math.cos(swap * Math.PI) * 0.76;
+        const jump = Math.sin(swap * Math.PI);
+        const dive = MathUtils.smoothstep(progress, 3.08, 3.52);
+        const fold = MathUtils.smoothstep(queue, 0.3, 0.88);
+        for (const [index, piece] of pieces.entries()) {
+            const { player, shade, x, z } = piece;
+            const line = index < 5 ? -1.1 : 1.1;
+            const row = ((index % 5) - 2) * 1.08;
+            const lateral = MathUtils.lerp(x, line, queue);
+            const depth = MathUtils.lerp(z, row, queue) - (index === 7 ? dive * 0.85 : 0);
+            player.position.set(lateral, 0, depth);
+            player.scale.set(1, 1 - fold * 0.91, 1);
+            player.visible = fold < 1;
+            shade.position.set(lateral, 0.015, depth);
+        }
+        for (const [index, token] of tokens.entries()) {
+            const reserve = index === 10;
+            const slot = reserve ? 4 : index;
+            const piece = pieces[slot];
+            if (!isDefined(piece)) {
+                continue;
+            }
+            const { x, z } = piece.player.position;
+            const waiting = (progress < 1.5 && reserve) || (progress >= 1.5 && index === 4);
+            const size = waiting ? MathUtils.smoothstep(queue, 0.82, 1) : MathUtils.smoothstep(queue, 0.37, 0.9);
+            token.visible = size > 0;
+            token.scale.setScalar(size);
+            token.position.set(x, 0.29 + 0.72 * (1 - size), z);
+            if (slot === 4) {
+                token.position.x = x - 0.76 + (reserve ? -substitution : substitution);
+                token.position.y += reserve ? jump * 1.32 : 0;
+                token.position.z += reserve ? jump * 0.32 : -jump * 0.05;
+                if (waiting) {
+                    bench.position.set(x - 1.52, 0.015, z);
+                    bench.scale.setScalar(size);
+                }
+            }
+        }
+    };
+    return { group, update };
+};
