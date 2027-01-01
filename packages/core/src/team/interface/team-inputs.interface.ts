@@ -8,7 +8,7 @@ import type { PersonIdType, SignupRoleEnum } from '@rondo/contracts';
 
 export interface TeamInputsInterface {
     readonly game: SessionViewInterface;
-    readonly seats: ReadonlyMap<PersonIdType, `${SignupRoleEnum}`>;
+    readonly seats: ReadonlyMap<PersonIdType, SignupRoleEnum>;
     readonly members: readonly TeamMemberInterface[];
     readonly players: readonly SolverPlayerInterface[];
     readonly habits: ReadonlyMap<string, number>;

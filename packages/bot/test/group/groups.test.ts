@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { ChatPurposeEnum } from '@rondo/contracts';
 import { CommunityService, TeamDraftService } from '@rondo/core';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, community, processedUpdate, membership, telegramChat, teamDraft } from '@rondo/db';
@@ -248,7 +249,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
             const [chatId, second] = [-41_051, -41_052];
             const { communityId, admin } = yield* season('groups-switch', 4151, [
                 groupFixture.knownChat(chatId),
-                groupFixture.knownChat(second, { title: 'Second', purpose: 'other', weekdays: ['wed'] })
+                groupFixture.knownChat(second, { title: 'Second', purpose: ChatPurposeEnum.OTHER, weekdays: ['wed'] })
             ]);
             titles.set(second, 'Second');
             yield* seasonFixture.grantOrganizer(communityId, 4152);
@@ -387,7 +388,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
             yield* write({ chatId, from: 4175, text: 'тут', topic: 4 });
             const given = yield* groupFixture.chatRow(chatId);
             yield* admin.press(`g:t:${chatId}`);
-            yield* linkGroup(communityId, { chatId: -41_076, title: 'Elsewhere', purpose: 'other' }, 42);
+            yield* linkGroup(communityId, { chatId: -41_076, title: 'Elsewhere', purpose: ChatPurposeEnum.OTHER }, 42);
             yield* write({ chatId, from: 4175, text: 'тут', topic: 4 });
             const replaced = yield* groupFixture.chatRow(chatId);
             yield* linkGroup(communityId, { chatId, title: 'Games', topicId: 4 }, 4175);
@@ -405,10 +406,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the bot is
         record(function* ({ season }) {
             const { communityId, admin } = yield* season('groups-days', 4181, [
                 groupFixture.knownChat(-41_081, { weekdays: ['mon'] }),
-                groupFixture.knownChat(-41_082, { title: 'Second', purpose: 'other', weekdays: ['fri'] })
+                groupFixture.knownChat(-41_082, { title: 'Second', purpose: ChatPurposeEnum.OTHER, weekdays: ['fri'] })
             ]);
             yield* linkGroup(communityId, { chatId: -41_081, title: 'Games' });
-            yield* linkGroup(communityId, { chatId: -41_082, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -41_082, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* admin.type('/newgame');
 
             expect(recorded.labelsOf(admin.screen())).toContain('✅ Надіслати в «Second»');

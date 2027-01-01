@@ -1,6 +1,16 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { SessionIdSchema, type SessionIdType, type CommunityIdType } from '@rondo/contracts';
-import { DbService, lineupEntry, teamMember, teamColor, team, session } from '@rondo/db';
+import { SessionIdSchema, type SessionIdType, type CommunityIdType, RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
+import {
+    DbService,
+    lineupEntry,
+    teamMember,
+    teamColor,
+    team,
+    session,
+    AssignedByEnum,
+    EntryResolutionEnum,
+    GamePostKindEnum
+} from '@rondo/db';
 import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -69,7 +79,7 @@ export class HandSquadService extends Context.Service<HandSquadService>()('@rond
             const published = yield* db
                 .select({ teamId: teamMember.teamId })
                 .from(teamMember)
-                .where(and(eq(teamMember.sessionId, sessionId), eq(teamMember.assignedBy, 'balancer')))
+                .where(and(eq(teamMember.sessionId, sessionId), eq(teamMember.assignedBy, AssignedByEnum.BALANCER)))
                 .limit(1);
 
             return isNotEmptyArray([...squad, ...published]);
@@ -85,10 +95,10 @@ export class HandSquadService extends Context.Service<HandSquadService>()('@rond
             const [lineup = posted] = yield* nicknameMaskService.maskLineups(communityId, [posted]);
             const known = yield* aliasService.directory(communityId);
 
-            yield* aliasService.ensure({ communityId, source: 'bot', aliases: aliasesIn([lineup], known, senderName) });
+            yield* aliasService.ensure({ communityId, source: RecordSourceEnum.BOT, aliases: aliasesIn([lineup], known, senderName) });
             const directory = yield* aliasService.directory(communityId);
             const previous = yield* db.delete(lineupEntry).where(eq(lineupEntry.sessionId, sessionId)).returning();
-            const manual = previous.filter(entry => entry.resolvedBy === 'manual');
+            const manual = previous.filter(entry => entry.resolvedBy === EntryResolutionEnum.MANUAL);
 
             const entries = entriesOf({ sessionId, lineup, directory, manual }).map(entry =>
                 entry.messageId === lineup.messageId ? Object.assign(entry, { chatId }) : entry
@@ -130,13 +140,13 @@ export class HandSquadService extends Context.Service<HandSquadService>()('@rond
             );
 
             yield* storeLineup(input);
-            yield* gamePostService.markStale(sessionId, 'list');
+            yield* gamePostService.markStale(sessionId, GamePostKindEnum.LIST);
             yield* teamDraftService.reseed(communityId, sessionId);
-            const status = lineup.localDate < lineup.postedDate ? 'played' : 'locked';
+            const status = lineup.localDate < lineup.postedDate ? SessionStatusEnum.PLAYED : SessionStatusEnum.LOCKED;
             yield* db
                 .update(session)
                 .set({ status })
-                .where(and(eq(session.id, sessionId), ne(session.status, 'played')));
+                .where(and(eq(session.id, sessionId), ne(session.status, SessionStatusEnum.PLAYED)));
 
             return true;
         });

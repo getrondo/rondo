@@ -1,4 +1,12 @@
 import { expect, layer } from '@effect/vitest';
+import {
+    type SessionIdType,
+    type ActionSchema,
+    CancelReasonEnum,
+    ChatPurposeEnum,
+    MembershipStatusEnum,
+    SignupStatusEnum
+} from '@rondo/contracts';
 import { DbService, community, signup, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -16,14 +24,12 @@ import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
-import type { SessionIdType, ActionSchema } from '@rondo/contracts';
-
 const epoch = new Date(0);
 
 const cancelOf = (sessionId: SessionIdType, notify = false): typeof ActionSchema.Type => ({
     _tag: 'cancel_session',
     sessionId,
-    reason: 'weather',
+    reason: CancelReasonEnum.WEATHER,
     notify
 });
 
@@ -51,11 +57,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('the settings of the groups', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('terms-load'));
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 9241n, firstName: 'Member' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9241n, firstName: 'Member' },
+                MembershipStatusEnum.ACTIVE
+            );
             const file = {
                 slug: 'terms-load',
                 approverTgUserId: 9241,
-                chats: [{ chatId: -9241, title: 'G', purpose: 'main' as const, weekdays: [], topicId: 3 }]
+                chats: [{ chatId: -9241, title: 'G', purpose: ChatPurposeEnum.MAIN as const, weekdays: [], topicId: 3 }]
             };
             const member = yield* groupSettingsService.load(file).pipe(Effect.flip);
             const [before] = yield* db.select().from(community).where(eq(community.id, communityId));
@@ -86,8 +96,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('a passed-on notice', it => {
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9251' });
             const old = yield* ask(cancelOf(sessionId, true));
             yield* answerAs(old, 9251n, { now: decidedAt });
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 9252n, firstName: 'Newcomer' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9252n, firstName: 'Newcomer' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
             const fresh = yield* answerAs(old, 42n, { now: decidedAt });
             const request = fresh._tag === 'awaiting' ? fresh.request : null;
             const replaced = yield* actionRow(old);
@@ -113,7 +127,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('a closure of its own', it => {
             const groups = yield* GroupService;
 
             const { communityId, sessionId } = yield* helped('terms-names', -9281, 9281);
-            yield* linkGroup(communityId, { chatId: -9282, purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -9282, purpose: ChatPurposeEnum.OTHER });
             const action: typeof ActionSchema.Type = {
                 _tag: 'publish_teams',
                 sessionId,
@@ -140,12 +154,20 @@ layer(CoreTestLayer, { timeout: 60_000 })('a closure of its own', it => {
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9291' });
             const old = yield* ask(cancelOf(sessionId, true));
             yield* answerAs(old, 9291n, { now: decidedAt });
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 9292n, firstName: 'Newcomer' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9292n, firstName: 'Newcomer' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
             const fresh = yield* answerAs(old, 42n, { now: decidedAt });
             const again = fresh._tag === 'awaiting' ? fresh.request.actionId : old;
-            const guest = yield* telegramAccountService.syncMember(communityId, { id: 9293n, firstName: 'Second' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId: guest, status: 'in' });
+            const guest = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 9293n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId: guest, status: SignupStatusEnum.IN });
             const latest = yield* answerAs(again, 42n, { now: decidedAt });
             const foreign = yield* answerAs(old, 9292n, { confirm: false, now: decidedAt });
             const own = yield* answerAs(old, 9291n, { confirm: false, now: decidedAt });

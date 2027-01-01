@@ -7,7 +7,7 @@ import { staysOpen } from '../util/stays-open.util.ts';
 import type { DecisionOutcomeType } from '../type/decision-outcome.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
-export const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcomeType): string => {
+export const outcomeText = (locale: LocaleEnum, outcome: DecisionOutcomeType): string => {
     switch (outcome._tag) {
         case 'done': {
             return `${outcome.summary}\n\n${text(locale, 'done')}${staysOpen(locale, outcome.openIn)}`;
@@ -27,7 +27,7 @@ export const outcomeText = (locale: `${LocaleEnum}`, outcome: DecisionOutcomeTyp
             return text(locale, 'expired');
         }
         default: {
-            return text(locale, 'expired');
+            return outcome satisfies never;
         }
     }
 };

@@ -1,9 +1,9 @@
-import type { SignupRoleEnum } from '@rondo/contracts';
+import type { PriceAppliesToEnum } from '@rondo/db';
 
 export interface PriceFactInterface {
     readonly messageId: number;
     readonly localDate: string;
     readonly amountCents: number;
     readonly venueKey?: string | undefined;
-    readonly appliesTo: `${SignupRoleEnum}`;
+    readonly appliesTo: PriceAppliesToEnum.FIELD | PriceAppliesToEnum.GK;
 }

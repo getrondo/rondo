@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type CommunityIdType, CommunitySettingsSchema, resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, ChatPurposeEnum } from '@rondo/contracts';
 import { community, DbService, telegramChat } from '@rondo/db';
 import { eq, asc, inArray, and } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -72,7 +72,12 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
                     isMentioning: telegramChat.isMentioning
                 })
                 .from(telegramChat)
-                .where(and(eq(telegramChat.communityId, communityId), inArray(telegramChat.purpose, ['main', 'other'])))
+                .where(
+                    and(
+                        eq(telegramChat.communityId, communityId),
+                        inArray(telegramChat.purpose, [ChatPurposeEnum.MAIN, ChatPurposeEnum.OTHER])
+                    )
+                )
                 .orderBy(asc(telegramChat.purpose), asc(telegramChat.createdAt), asc(telegramChat.chatId));
         });
 
@@ -83,7 +88,7 @@ export class CommunityService extends Context.Service<CommunityService>()('@rond
         // The group of an action that names none: the main one, and never a stand-in for it
         const mainGroupOf = Effect.fn('CommunityService.mainGroupOf')(function* (communityId: CommunityIdType) {
             return yield* postingChatsOf(communityId).pipe(
-                Effect.map(chats => Option.fromNullishOr(chats.find(({ purpose }) => purpose === 'main'))),
+                Effect.map(chats => Option.fromNullishOr(chats.find(({ purpose }) => purpose === ChatPurposeEnum.MAIN))),
                 Effect.map(Option.map(({ chatId, topicId }): GroupTargetInterface => ({ chatId, topicId })))
             );
         });

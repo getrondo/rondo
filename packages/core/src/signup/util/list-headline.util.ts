@@ -1,10 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
+import { LocaleEnum, SessionStatusEnum } from '@rondo/contracts';
 
 import { countOf } from '../../@generic/util/count-of.util.ts';
 import { minimumOf } from '../../session/util/minimum-of.util.ts';
 
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
 
 const ordinals = {
     uk: ['першу', 'другу', 'третю', 'четверту', 'п’яту', 'шосту', 'сьому', 'восьму', 'дев’яту', 'десяту'],
@@ -12,21 +12,21 @@ const ordinals = {
 };
 
 interface HeadlineInput {
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly game: Pick<SessionViewInterface, 'capacityMin' | 'capacityMax' | 'fieldsPlanned' | 'startsAt' | 'status'>;
     readonly taken: number;
     readonly now: Date;
 }
 
 export const listHeadline = ({ locale, game, taken, now }: HeadlineInput): string | null => {
-    if (game.status === 'cancelled' || game.status === 'moved') {
-        if (game.status === 'moved') {
+    if (game.status === SessionStatusEnum.CANCELLED || game.status === SessionStatusEnum.MOVED) {
+        if (game.status === SessionStatusEnum.MOVED) {
             return '↪️ Перенесено';
         }
 
-        return locale === 'uk' ? '❌ Гру скасовано' : '❌ Игра отменена';
+        return locale === LocaleEnum.UK ? '❌ Гру скасовано' : '❌ Игра отменена';
     }
-    if (now >= game.startsAt || game.status === 'played') {
+    if (now >= game.startsAt || game.status === SessionStatusEnum.PLAYED) {
         return null;
     }
 
@@ -35,14 +35,14 @@ export const listHeadline = ({ locale, game, taken, now }: HeadlineInput): strin
     const maximum = game.capacityMax ?? Infinity;
     const left = minimum - taken;
     if (left > 0) {
-        return locale === 'uk' ? `Ще ${left}, і граємо` : `Ещё ${left}, и играем`;
+        return locale === LocaleEnum.UK ? `Ще ${left}, і граємо` : `Ещё ${left}, и играем`;
     }
     if (taken >= maximum) {
-        return locale === 'uk' ? '✅ Повний склад' : '✅ Полный состав';
+        return locale === LocaleEnum.UK ? '✅ Повний склад' : '✅ Полный состав';
     }
 
-    const playing = locale === 'uk' ? '✅ Граємо' : '✅ Играем';
-    const more = locale === 'uk' ? 'Ще' : 'Ещё';
+    const playing = locale === LocaleEnum.UK ? '✅ Граємо' : '✅ Играем';
+    const more = locale === LocaleEnum.UK ? 'Ще' : 'Ещё';
     const size = Math.floor(minimum / (2 * fields));
     const next = Math.floor(taken / size) + 1;
     const needed = next * size - taken;

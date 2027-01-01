@@ -1,3 +1,5 @@
+import { type CommunitySettingsSchema, VenueKindEnum } from '@rondo/contracts';
+
 // What a chat that also has matches means by a post: a weekly game, a match or something to review
 import { isDefined } from '@rnw-community/shared';
 
@@ -8,7 +10,6 @@ import { isPublicHoliday } from './is-public-holiday.util.ts';
 import { matchesAny } from './matches-any.util.ts';
 
 import type { PollFactInterface } from '../interface/poll-fact.interface.ts';
-import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 type OtherChatConfig = NonNullable<(typeof CommunitySettingsSchema.fields.ingest.schema.Type)['otherChats']>[number];
 
@@ -27,7 +28,7 @@ export const chatRules = (
         title,
         venueKey
     }: Pick<PollFactInterface, 'localDate' | 'title' | 'venueKey'>): 'regular' | 'match' | 'unclear' => {
-        const isTraining = kindOfVenue.get(venueKey ?? '') === 'training';
+        const isTraining = kindOfVenue.get(venueKey ?? '') === VenueKindEnum.TRAINING;
 
         if (matchesAny(title, patterns) || (isDefined(venueKey) && !isTraining) || matchDates.includes(localDate)) {
             return 'match';

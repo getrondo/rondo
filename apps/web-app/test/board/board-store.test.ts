@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from '@effect/vitest';
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { addGoal, emptyPhone, endMatch } from '@rondo/board';
-import { BoardEndpoint, PhoneSchema, type BoardViewSchema } from '@rondo/contracts';
+import { BoardEndpoint, PhoneSchema, type BoardViewSchema, DrawRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
@@ -27,7 +27,7 @@ const board = {
     isAdmin: false,
     teams: [1, 2].map(ordinal => ({ ordinal, badge: 'red', name: String(ordinal) })),
     players: [],
-    rules: { minutes: 5, goalLimit: null, drawRule: 'players_decide', fieldCount: 1 },
+    rules: { minutes: 5, goalLimit: null, drawRule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1 },
     entries: []
 } satisfies typeof BoardViewSchema.Type;
 const original = Object.getOwnPropertyDescriptor(globalThis, 'window');

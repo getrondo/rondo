@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type CommunityIdType, type PersonIdType, CommunitySettingsSchema, type BadgeColourEnum } from '@rondo/contracts';
-import { DbService, community, homeColour, person, rating } from '@rondo/db';
+import { DbService, community, homeColour, person, rating, RatingModelEnum } from '@rondo/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -49,11 +49,17 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
 
             yield* db
                 .insert(rating)
-                .values({ personId: input.personId, activityId, model: 'organizer_seed', mu: level, sigma: 0 })
+                .values({ personId: input.personId, activityId, model: RatingModelEnum.ORGANIZER_SEED, mu: level, sigma: 0 })
                 .onConflictDoUpdate({ target: [rating.personId, rating.activityId, rating.model], set: { mu: level } });
             yield* db
                 .delete(rating)
-                .where(and(eq(rating.personId, input.personId), eq(rating.activityId, activityId), eq(rating.model, 'openskill_pl')));
+                .where(
+                    and(
+                        eq(rating.personId, input.personId),
+                        eq(rating.activityId, activityId),
+                        eq(rating.model, RatingModelEnum.OPENSKILL_PL)
+                    )
+                );
             yield* auditService.record({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
@@ -66,7 +72,7 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
         const setHomeColour = Effect.fn('TeamPreferenceService.setHomeColour')(function* (input: {
             readonly personId: PersonIdType;
             readonly communityId: CommunityIdType;
-            readonly colour: `${BadgeColourEnum}` | null;
+            readonly colour: BadgeColourEnum | null;
             readonly actorPersonId: PersonIdType | null;
         }) {
             const { personId, colour } = input;

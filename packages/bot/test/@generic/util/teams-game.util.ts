@@ -1,11 +1,10 @@
 import { isDefined } from '@rnw-community/shared';
+import { type PersonIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { TelegramAccountService, SessionService } from '@rondo/core';
-import { DbService, signup, messageRef } from '@rondo/db';
+import { DbService, signup, messageRef, MessagePurposeEnum } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 
 import { seasonFixture } from '../constant/season-fixture.constant.ts';
-
-import type { PersonIdType } from '@rondo/contracts';
 
 const names = [
     'Andriy',
@@ -65,20 +64,33 @@ export const teamsGame = Effect.fn('test.teamsGame')(function* (
         const personId = yield* telegramAccountService.syncMember(
             season.communityId,
             { id: BigInt(base + index), firstName: names[index % names.length] ?? `P${index}` },
-            'active'
+            MembershipStatusEnum.ACTIVE
         );
-        yield* db.insert(signup).values({ sessionId, personId, status: 'in', role: index < (options.keepers ?? 0) ? 'gk' : 'field' });
+        yield* db.insert(signup).values({
+            sessionId,
+            personId,
+            status: SignupStatusEnum.IN,
+            role: index < (options.keepers ?? 0) ? SignupRoleEnum.GK : SignupRoleEnum.FIELD
+        });
         people.push(personId);
     }
 
     if (options.privateAudience === true) {
-        yield* db
-            .insert(messageRef)
-            .values({ chatId: BigInt(options.adminId), messageId: 1, purpose: 'poll', entityType: 'session', entityId: sessionId });
+        yield* db.insert(messageRef).values({
+            chatId: BigInt(options.adminId),
+            messageId: 1,
+            purpose: MessagePurposeEnum.POLL,
+            entityType: 'session',
+            entityId: sessionId
+        });
     } else if (isDefined(options.groupChatId)) {
-        yield* db
-            .insert(messageRef)
-            .values({ chatId: BigInt(options.groupChatId), messageId: 1, purpose: 'poll', entityType: 'session', entityId: sessionId });
+        yield* db.insert(messageRef).values({
+            chatId: BigInt(options.groupChatId),
+            messageId: 1,
+            purpose: MessagePurposeEnum.POLL,
+            entityType: 'session',
+            entityId: sessionId
+        });
     }
 
     return { ...season, sessionId, people };

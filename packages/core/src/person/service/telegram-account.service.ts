@@ -1,6 +1,13 @@
 import { isNotEmptyArray, isNotEmptyString, isDefined, isEmptyArray } from '@rnw-community/shared';
-import { type CommunityIdType, type PersonIdType, resolveLocale, type MembershipStatusEnum } from '@rondo/contracts';
-import { requireStored, DbService, telegramAccount, person, membership } from '@rondo/db';
+import {
+    resolveLocale,
+    LocaleEnum,
+    MembershipStatusEnum,
+    RecordSourceEnum,
+    type CommunityIdType,
+    type PersonIdType
+} from '@rondo/contracts';
+import { requireStored, DbService, telegramAccount, person, membership, StoredLocaleEnum } from '@rondo/db';
 import { inArray, sql, eq, ne, and, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -94,9 +101,10 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
                         return account.personId;
                     }
 
+                    const locale = resolveLocale(user.languageCode) === LocaleEnum.RU ? StoredLocaleEnum.RU : StoredLocaleEnum.UK;
                     const [created] = yield* transaction
                         .insert(person)
-                        .values({ displayName: displayNameOf(user), locale: resolveLocale(user.languageCode), source: 'bot' })
+                        .values({ displayName: displayNameOf(user), locale, source: RecordSourceEnum.BOT })
                         .returning({ id: person.id });
                     const personId = yield* requireStored(created?.id);
                     yield* transaction.update(telegramAccount).set({ personId }).where(eq(telegramAccount.tgUserId, user.id));
@@ -118,11 +126,11 @@ export class TelegramAccountService extends Context.Service<TelegramAccountServi
         const syncMember = Effect.fn('TelegramAccountService.syncMember')(function* (
             communityId: CommunityIdType,
             user: TelegramUserInterface,
-            presence: `${MembershipStatusEnum}`
+            presence: MembershipStatusEnum
         ) {
             const personId = yield* upsert(user);
             const now = yield* DateTime.nowAsDate;
-            const leftAt = presence === 'active' ? null : now;
+            const leftAt = presence === MembershipStatusEnum.ACTIVE ? null : now;
 
             yield* db
                 .insert(membership)

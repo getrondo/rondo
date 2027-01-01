@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isNotEmptyArray, isEmptyString } from '@rnw-community/shared';
+import { type CommunityIdType, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { IngestService, TelegramAccountService, type CoreServicesType, ErasureService, SignupService } from '@rondo/core';
 import { seedCommunity, seedConfig, LocalPostgresLayer, raceDatabaseUrl, seedGame } from '@rondo/core/testing';
 import { DbService, person, telegramAccount, telegramAuthor, signup } from '@rondo/db';
@@ -15,8 +16,6 @@ import * as Schedule from 'effect/Schedule';
 import { ImportLayer } from '../../src/import/layer/import.layer.ts';
 import { ImportService } from '../../src/import/service/import.service.ts';
 
-import type { CommunityIdType } from '@rondo/contracts';
-
 const oldName = 'Old Secret';
 
 const newName = 'New Secret';
@@ -27,7 +26,7 @@ const prepare = Effect.fn('test.prepare')(function* (id: bigint) {
 
     const slug = `erase-race-${performance.now()}`;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
-    const personId = yield* telegramAccountService.syncMember(communityId, { id, firstName: oldName }, 'active');
+    const personId = yield* telegramAccountService.syncMember(communityId, { id, firstName: oldName }, MembershipStatusEnum.ACTIVE);
     const message = ingestService.groupMessage(communityId, seedConfig(slug), {
         chatId: -1n,
         isMain: true,
@@ -194,9 +193,9 @@ layer(ImportLayer.pipe(Layer.provideMerge(LocalPostgresLayer(raceDatabaseUrl))),
                     const personId = yield* telegramAccountService.syncMember(
                         communityId,
                         { id: uniqueId(), firstName: oldName },
-                        'active'
+                        MembershipStatusEnum.ACTIVE
                     );
-                    yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+                    yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
                     const adding = signupService
                         .addGuests({ communityId, sessionId, actorPersonId: null }, { hostPersonId: personId, count: 1, name: null })
                         .pipe(Effect.asVoid);

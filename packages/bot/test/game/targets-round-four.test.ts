@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { ChatPurposeEnum } from '@rondo/contracts';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, session } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -44,12 +45,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('previewed 
             yield* admin.type('/newgame');
             yield* admin.tap('📤 Куди');
             yield* admin.tap('«Games» і «Second»');
-            yield* linkGroup(communityId, { chatId: -28_012, title: 'Second', topicId: 6, purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -28_012, title: 'Second', topicId: 6, purpose: ChatPurposeEnum.OTHER });
             yield* admin.tap('✅ Надіслати в обидві групи');
             const result = admin.screen().text;
             const afterNewGame = recorded.forwardsTo(recorder, -28_012).length;
             yield* admin.tap('📣 Надіслати ще в «Second»');
-            yield* linkGroup(communityId, { chatId: -28_012, title: 'Second', topicId: 7, purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -28_012, title: 'Second', topicId: 7, purpose: ChatPurposeEnum.OTHER });
             yield* admin.tap('✅ Надіслати в «Second»');
             const fresh = admin.screen();
             const afterCard = recorded.forwardsTo(recorder, -28_012).length;

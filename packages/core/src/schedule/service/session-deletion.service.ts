@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type CommunityIdType, type PersonIdType, RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
 import {
     DbService,
     gamePost,
@@ -11,7 +12,9 @@ import {
     signup,
     teamMember,
     telegramAccount,
-    telegramPoll
+    telegramPoll,
+    GamePostKindEnum,
+    LineupDeliveryStatusEnum
 } from '@rondo/db';
 import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, count, eq, sql } from 'drizzle-orm';
@@ -32,7 +35,6 @@ import { isSettledPoll } from '../../post/util/is-settled-poll.util.ts';
 import { PlayerListService } from '../../signup/service/player-list.service.ts';
 
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
-import type { SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const refusedDelete = ActionFailedError.make({ failure: { code: 'not_deletable' } });
 
@@ -95,7 +97,7 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
 
             if (
                 !isDefined(row) ||
-                row.source !== 'bot' ||
+                row.source !== RecordSourceEnum.BOT ||
                 row.localDate < today ||
                 (foreign?.count ?? 0) > 0 ||
                 (created?.count ?? 0) === 0
@@ -163,10 +165,10 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
             const [list] = yield* db
                 .select()
                 .from(gamePost)
-                .where(and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, 'list')))
+                .where(and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, GamePostKindEnum.LIST)))
                 .for('update');
             // An edit since the mark below would leave nothing to repair the list with
-            const isEdited = list?.status === 'sent' && (isDefined(list.editingAt) || isDefined(list.shown));
+            const isEdited = list?.status === LineupDeliveryStatusEnum.SENT && (isDefined(list.editingAt) || isDefined(list.shown));
 
             if (isDefined(list) && (postStateOf(list, now) === 'busy' || isEdited || (list.nextEditAt ?? now) > addMillis(now, 3000))) {
                 return yield* listStillShown;
@@ -182,7 +184,7 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
                 return;
             }
             const now = yield* DateTime.nowAsDate;
-            const { content } = yield* playerListService.render(sessionId, now, 'cancelled');
+            const { content } = yield* playerListService.render(sessionId, now, SessionStatusEnum.CANCELLED);
             yield* chatService
                 .write({
                     target: { chatId: list.chatId, topicId: list.topicId },
@@ -216,7 +218,7 @@ export class SessionDeletionService extends Context.Service<SessionDeletionServi
             readonly approval: ApprovalType;
         }) {
             // Outside the transaction: the list may already say cancelled when the game has to stay
-            yield* gamePostService.markStale(input.sessionId, 'list');
+            yield* gamePostService.markStale(input.sessionId, GamePostKindEnum.LIST);
             const outcome = yield* db.transaction(() =>
                 Effect.gen(function* () {
                     const [game] = yield* db

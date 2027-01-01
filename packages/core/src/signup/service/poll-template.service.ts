@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type CommunityIdType, type LocaleEnum, CommunitySettingsSchema, resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, CommunitySettingsSchema, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import { DbService, community } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -25,15 +25,15 @@ const answerLimit = 100;
 
 const decodeSettings = Schema.decodeUnknownEffect(CommunitySettingsSchema.mapFields(Struct.pick(['poll'])));
 
-const defaultTemplate = (locale: `${LocaleEnum}`): NonNullable<(typeof CommunitySettingsSchema.Type)['poll']> => ({
+const defaultTemplate = (locale: LocaleEnum): NonNullable<(typeof CommunitySettingsSchema.Type)['poll']> => ({
     question: '⚽ {weekday}, {date}, {time} {place}, {station}\n\n{fields}, {places}',
     answers: [text(locale, 'pollIn'), text(locale, 'pollOut')]
 });
 
-const inWords = (locale: `${LocaleEnum}`, localDate: string, options: Intl.DateTimeFormatOptions): string =>
+const inWords = (locale: LocaleEnum, localDate: string, options: Intl.DateTimeFormatOptions): string =>
     new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(`${localDate}T12:00:00Z`));
 
-const valuesOf = (locale: `${LocaleEnum}`, game: PollGameType): Readonly<Record<string, string | null>> => {
+const valuesOf = (locale: LocaleEnum, game: PollGameType): Readonly<Record<string, string | null>> => {
     const weekday = inWords(locale, game.localDate, { weekday: 'long' });
 
     return {

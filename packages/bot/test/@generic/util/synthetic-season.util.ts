@@ -1,3 +1,4 @@
+import { SessionStatusEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import { addDays, weekdayOf } from '@rondo/core';
 
@@ -24,7 +25,7 @@ export const syntheticSeason = (): SeasonGameInterface[] => {
                 venueId: testId.venue(isNewPlace ? '019ab2c3-0000-7000-8000-000000000004' : '019ab2c3-0000-7000-8000-000000000001'),
                 fieldsPlanned: 1,
                 capacityMax: isNewPlace ? 22 : fridayPlaces(week),
-                status: 'played',
+                status: SessionStatusEnum.PLAYED,
                 kind: isNewPlace ? 'new-place' : 'usual'
             });
         }
@@ -36,7 +37,7 @@ export const syntheticSeason = (): SeasonGameInterface[] => {
                 venueId: testId.venue('019ab2c3-0000-7000-8000-000000000002'),
                 fieldsPlanned: 1,
                 capacityMax: week % 7 === 3 ? 17 : 18,
-                status: 'played',
+                status: SessionStatusEnum.PLAYED,
                 kind: 'usual'
             });
         }
@@ -48,7 +49,7 @@ export const syntheticSeason = (): SeasonGameInterface[] => {
                 venueId: testId.venue('019ab2c3-0000-7000-8000-000000000003'),
                 fieldsPlanned: 2,
                 capacityMax: 24,
-                status: 'played',
+                status: SessionStatusEnum.PLAYED,
                 kind: 'one-off'
             });
         }

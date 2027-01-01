@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { type ActionSchema, LocaleEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, community, venue } from '@rondo/db';
+import { DbService, community, venue, StoredLocaleEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -11,8 +12,6 @@ import { PollTemplateService } from '../../src/signup/service/poll-template.serv
 import { previewOf } from '../../src/signup/util/preview-of.util.ts';
 import { CoreTestLayer, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { VenueService } from '../../src/venue/service/venue.service.ts';
-
-import type { ActionSchema } from '@rondo/contracts';
 
 const template = { question: '{weekday}, {date}, {time} {place}, {station}!\n\n{fields}, {places}', answers: ['👍', '👎'] };
 const game = {
@@ -26,7 +25,7 @@ const game = {
 };
 const bare = { ...game, venueName: null, venueShortName: null, venueStation: null, fieldsPlanned: null, capacityMax: null };
 
-const seed = Effect.fn('test.seed')(function* (slug: string, defaultLocale: 'uk' | 'ru' | 'de', poll?: unknown) {
+const seed = Effect.fn('test.seed')(function* (slug: string, defaultLocale: StoredLocaleEnum, poll?: unknown) {
     const db = yield* DbService;
     const { communityId } = yield* seedCommunity(seedConfig(slug));
     yield* db
@@ -41,7 +40,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
     it.effect('logs only a fixed code for an unreadable stored template', () =>
         Effect.gen(function* () {
             const templates = yield* PollTemplateService;
-            const communityId = yield* seed('bad-poll-template', 'uk', 'synthetic-value');
+            const communityId = yield* seed('bad-poll-template', StoredLocaleEnum.UK, 'synthetic-value');
             const messages: unknown[] = [];
             const logger = Logger.make(({ message }) => messages.push(message));
             const failure = yield* templates
@@ -57,7 +56,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
         recordTelegram(function* () {
             const pollTemplateService = yield* PollTemplateService;
 
-            const communityId = yield* seed('poll-ru-fc', 'ru', template);
+            const communityId = yield* seed('poll-ru-fc', StoredLocaleEnum.RU, template);
             const full = yield* pollTemplateService.format(communityId, game, '  Без телеграма:\n двое ');
             const noVenue = yield* pollTemplateService.format(communityId, { ...bare, fieldsPlanned: 2, capacityMax: 21 }, null);
             const noStation = yield* pollTemplateService.format(
@@ -81,7 +80,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
         recordTelegram(function* () {
             const pollTemplateService = yield* PollTemplateService;
 
-            const communityId = yield* seed('poll-default-fc', 'de');
+            const communityId = yield* seed('poll-default-fc', StoredLocaleEnum.DE);
             const poll = yield* pollTemplateService.format(communityId, { ...game, fieldsPlanned: 5, capacityMax: 22 }, null);
 
             expect(poll).toMatchObject({
@@ -95,11 +94,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
         recordTelegram(function* () {
             const pollTemplateService = yield* PollTemplateService;
 
-            const communityId = yield* seed('poll-long-fc', 'ru', template);
-            const badAnswers = yield* seed('poll-answers-fc', 'ru', { ...template, answers: ['👍', 'н'.repeat(101)] });
-            const badPlaceholder = yield* seed('poll-placeholder-fc', 'ru', { ...template, question: '{weekday} {price}' });
-            const threeAnswers = yield* seed('poll-three-fc', 'ru', { ...template, answers: ['1', '2', '3'] });
-            const emptyQuestion = yield* seed('poll-empty-fc', 'ru', { ...template, question: '{station}' });
+            const communityId = yield* seed('poll-long-fc', StoredLocaleEnum.RU, template);
+            const badAnswers = yield* seed('poll-answers-fc', StoredLocaleEnum.RU, { ...template, answers: ['👍', 'н'.repeat(101)] });
+            const badPlaceholder = yield* seed('poll-placeholder-fc', StoredLocaleEnum.RU, { ...template, question: '{weekday} {price}' });
+            const threeAnswers = yield* seed('poll-three-fc', StoredLocaleEnum.RU, { ...template, answers: ['1', '2', '3'] });
+            const emptyQuestion = yield* seed('poll-empty-fc', StoredLocaleEnum.RU, { ...template, question: '{station}' });
             const length = (yield* pollTemplateService.format(communityId, game, null)).question.length + 1;
             const fits = yield* pollTemplateService.format(communityId, game, 'x'.repeat(300 - length));
             const refused = yield* Effect.all(
@@ -126,7 +125,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
         recordTelegram(function* () {
             const pollTemplateService = yield* PollTemplateService;
 
-            const communityId = yield* seed('poll-place-fc', 'ru', template);
+            const communityId = yield* seed('poll-place-fc', StoredLocaleEnum.RU, template);
             const located = { ...game, venueAddress: 'Main Street 1 & Co', venueLat: 48.2, venueLng: 16.4, venueMapUrl: null };
             const linked = {
                 ...game,
@@ -175,7 +174,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
 
             const venueService = yield* VenueService;
             const db = yield* DbService;
-            const communityId = yield* seed('poll-preview-fc', 'ru', template);
+            const communityId = yield* seed('poll-preview-fc', StoredLocaleEnum.RU, template);
             const [park] = yield* db.select().from(venue).where(eq(venue.communityId, communityId)).orderBy(venue.name).offset(1);
             const venueId = requiredId(park?.id);
             yield* venueService.update({ communityId, venueId, patch: { shortName: 'Park', station: 'U9 Park' }, actorPersonId: null });
@@ -190,11 +189,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
                 note: 'Мячи есть',
                 announce: true
             };
-            const summary = yield* actionSummaryService.describe(create, 'uk', communityId);
-            const silent = yield* actionSummaryService.describe({ ...create, announce: false }, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(create, LocaleEnum.UK, communityId);
+            const silent = yield* actionSummaryService.describe({ ...create, announce: false }, LocaleEnum.UK, communityId);
             const change = yield* actionSummaryService.describe(
                 { _tag: 'update_venue', venueId, shortName: 'Park', station: 'U9' },
-                'uk',
+                LocaleEnum.UK,
                 communityId
             );
 

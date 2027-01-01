@@ -1,6 +1,5 @@
 import { doublePrecision, integer, primaryKey } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { updatedAt } from '../../@generic/util/updated-at.util.ts';
 import { activity } from '../../community/table/activity.table.ts';
@@ -13,7 +12,7 @@ export const rating = playPrivate.table(
     {
         personId: requiredRef('person_id', () => person.id),
         activityId: requiredRef('activity_id', () => activity.id),
-        model: enumColumn(ratingModelEnum, 'model').notNull(),
+        model: ratingModelEnum('model').notNull(),
         mu: doublePrecision('mu').notNull(),
         sigma: doublePrecision('sigma').notNull(),
         games: integer('games').notNull().default(0),

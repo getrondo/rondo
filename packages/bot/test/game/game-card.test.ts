@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, type CommunityIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { testId, requiredId } from '@rondo/contracts/testing';
 import { VenueService, TeamPreferenceService, TelegramAccountService } from '@rondo/core';
 import { DbService, signup } from '@rondo/db';
@@ -16,8 +17,6 @@ import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { gameGroup } from '../@generic/util/game-group.util.ts';
 
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
-
 const signUp = Effect.fn('test.signUp')(function* (communityId: CommunityIdType, sessionId: SessionIdType, count: number) {
     const teamPreferenceService = yield* TeamPreferenceService;
     const telegramAccountService = yield* TelegramAccountService;
@@ -27,9 +26,9 @@ const signUp = Effect.fn('test.signUp')(function* (communityId: CommunityIdType,
         const personId = yield* telegramAccountService.syncMember(
             communityId,
             { id: BigInt(9000 + index), firstName: `Player ${index}` },
-            'active'
+            MembershipStatusEnum.ACTIVE
         );
-        yield* db.insert(signup).values({ sessionId, personId, role: 'field', status: 'in' });
+        yield* db.insert(signup).values({ sessionId, personId, role: SignupRoleEnum.FIELD, status: SignupStatusEnum.IN });
         yield* teamPreferenceService.setSeedRating({ personId, communityId, level: 3 + index, actorPersonId: null });
     }
 });

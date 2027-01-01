@@ -1,6 +1,7 @@
 import { layer, expect } from '@effect/vitest';
+import { RecordSourceEnum, SessionStatusEnum } from '@rondo/contracts';
 import { TeamDraftService, swapPlayers } from '@rondo/core';
-import { requireStored, DbService, session, attendance, signup } from '@rondo/db';
+import { requireStored, DbService, session, attendance, signup, AttendanceOutcomeEnum } from '@rondo/db';
 import { recordTelegram, interruptSend, refusal } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -8,7 +9,6 @@ import * as Effect from 'effect/Effect';
 import { teamsCallback } from '../../src/@generic/util/teams-callback.util.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
-import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { draftTeams } from '../@generic/util/draft-teams.util.ts';
@@ -26,7 +26,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             const teamDraftService = yield* TeamDraftService;
 
             const { sessionId } = yield* teamsGame('round-four-paste', { groupChatId: -4101, adminId: 411, players: 10 });
-            const admin = conversation(recorder, adminNumbered(411));
+            const admin = conversation(recorder, 411);
             const add = yield* pasteWithStranger(admin);
             const { row, teams } = yield* draftTeams(sessionId);
             const first = yield* requireStored(row.state.teams[0]?.[0]);
@@ -46,12 +46,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
             const { sessionId, people } = yield* teamsGame('round-four-played', { groupChatId: -4102, adminId: 412, players: 8 });
-            const admin = conversation(recorder, adminNumbered(412));
+            const admin = conversation(recorder, 412);
             yield* openEditor(admin);
-            yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
             yield* testClock.setNow(Date.parse('2026-11-27T21:00:00Z'));
             const absent = yield* requireStored(people[1]);
-            yield* db.insert(attendance).values({ sessionId, personId: absent, outcome: 'attended', source: 'bot' });
+            yield* db
+                .insert(attendance)
+                .values({ sessionId, personId: absent, outcome: AttendanceOutcomeEnum.ATTENDED, source: RecordSourceEnum.BOT });
             const mark = Effect.gen(function* () {
                 const { row } = yield* draftTeams(sessionId);
                 yield* admin.press(teamsCallback.build({ sessionId, version: row.version, page: 0 }, 'e'));
@@ -92,7 +94,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
     it.effect('adds typed guests once when Telegram retries after the editor was refused', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('round-four-guest-retry', { groupChatId: -4105, adminId: 415, players: 10 });
-            const admin = conversation(recorder, adminNumbered(415));
+            const admin = conversation(recorder, 415);
             yield* openEditor(admin);
             const typed = admin.type('Bohdan +2');
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
@@ -110,7 +112,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
     it.effect('offers the queued guests too when their host is removed', () =>
         recordTelegram(function* ({ recorder }) {
             yield* teamsGame('round-four-host', { groupChatId: -4103, adminId: 413, players: 22 });
-            const admin = conversation(recorder, adminNumbered(413));
+            const admin = conversation(recorder, 413);
             yield* openEditor(admin);
             yield* admin.type('Lev +2');
             yield* admin.press(playerData(admin.screen(), 'Lev'));
@@ -123,7 +125,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
     it.effect('moves a selected player to a team on the other page', () =>
         recordTelegram(function* ({ recorder }) {
             const { sessionId } = yield* teamsGame('round-four-pages', { groupChatId: -4104, adminId: 414, players: 26 });
-            const admin = conversation(recorder, adminNumbered(414));
+            const admin = conversation(recorder, 414);
             yield* openEditor(admin);
             const { teams } = yield* draftTeams(sessionId);
             const mover = teams[0]?.[1] ?? '';

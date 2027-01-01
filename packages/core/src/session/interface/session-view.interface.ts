@@ -1,3 +1,4 @@
+import type { SportEnum } from '@rondo/contracts';
 import type { session } from '@rondo/db';
 
 export interface SessionViewInterface extends Readonly<
@@ -17,7 +18,7 @@ export interface SessionViewInterface extends Readonly<
         | 'cancelReason'
     >
 > {
-    readonly sport: string;
+    readonly sport: SportEnum;
     readonly localTime: string;
     readonly venueName: string | null;
     readonly venueShortName: string | null;

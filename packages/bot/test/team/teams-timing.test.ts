@@ -1,6 +1,7 @@
 import { layer, expect } from '@effect/vitest';
+import { CancelReasonEnum } from '@rondo/contracts';
 import { SessionService } from '@rondo/core';
-import { requireStored, DbService, team, session, telegramPoll, rating, adminState, teamMember } from '@rondo/db';
+import { requireStored, DbService, team, session, telegramPoll, rating, adminState, teamMember, RatingModelEnum } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -10,7 +11,6 @@ import { runTeamsTick } from '../../src/update/task/run-teams-tick.task.ts';
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
-import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
@@ -59,7 +59,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             const gone = yield* teamsGame('teams-auto-gone', { groupChatId: -3304, adminId: 334, players: 12 });
             yield* db.insert(team).values({ sessionId: made.sessionId, ordinal: 1 });
             const target = yield* sessionService.get(gone.sessionId);
-            yield* Option.match(target, { onNone: () => Effect.void, onSome: game => sessionService.cancel(game, 'weather', null) });
+            yield* Option.match(target, {
+                onNone: () => Effect.void,
+                onSome: game => sessionService.cancel(game, CancelReasonEnum.WEATHER, null)
+            });
             const early = yield* runTeamsTick(at('09:00'));
             const before = privateTo(331).length;
             const first = yield* runTeamsTick(at('17:05'));
@@ -120,7 +123,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             yield* testClock.setNow(at('17:50').getTime());
             yield* vote('poll-readapt', 34_150, 2);
             const lastCall = privateTo(341).at(-1);
-            const admin = conversation(recorder, adminNumbered(341));
+            const admin = conversation(recorder, 341);
             yield* admin.tap('👌 Прийняти');
             const accepted = yield* draftTeams(sessionId);
             const moved = start.row.state.teams
@@ -149,13 +152,13 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
         record(function* ({ recorder }) {
             const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-result', { groupChatId: -3321, adminId: 351, players: 12 });
-            const admin = conversation(recorder, adminNumbered(351));
+            const admin = conversation(recorder, 351);
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('👕 Склади');
             const two = teamLabels(admin.screen());
             const extra = yield* teamsGame('teams-result-more', { groupChatId: -3322, adminId: 352, players: 18 });
-            const more = conversation(recorder, adminNumbered(352));
+            const more = conversation(recorder, 352);
             yield* more.type('/games');
             yield* more.tap('Пт 27.11 19:00');
             yield* more.tap('👕 Склади');
@@ -169,7 +172,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             yield* admin.press(buttonData(admin.screen(), '↩️ Змінити результат'));
             yield* admin.press(buttonData(admin.screen(), '🔵 Сині'));
             const corrected = admin.screen();
-            const learned = yield* db.select().from(rating).where(eq(rating.model, 'openskill_pl'));
+            const learned = yield* db.select().from(rating).where(eq(rating.model, RatingModelEnum.OPENSKILL_PL));
             const ranks = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(team.ordinal);
 
             expect(two.flat()).not.toContain('🔢 Зробити 3 команди');
@@ -198,7 +201,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
         record(function* ({ recorder, privateTo }) {
             const { communityId } = yield* teamsGame('teams-language', { groupChatId: -3331, adminId: 361, players: 10 });
             yield* seasonFixture.grantOrganizer(communityId, 362);
-            const russian = conversation(recorder, adminNumbered(361, 'ru'));
+            const russian = conversation(recorder, 361, 'ru');
             yield* russian.press('m:h');
             yield* runTeamsTick(at('17:05'));
 
@@ -213,7 +216,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
             yield* teamsGame('teams-other-flow', { groupChatId: -3341, adminId: 371, players: 10 });
             yield* runTeamsTick(at('17:05'));
             const proposal = privateTo(371).at(-1);
-            const admin = conversation(recorder, adminNumbered(371));
+            const admin = conversation(recorder, 371);
             yield* admin.type('/newgame');
             const creating = admin.screen();
             yield* admin.tapOn(sentMessage(proposal), '✏️ Змінити склади');
@@ -227,7 +230,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('teams befo
         record(function* ({ recorder }) {
             const db = yield* DbService;
             const { sessionId } = yield* teamsGame('teams-result-stale', { groupChatId: -3381, adminId: 381, players: 8 });
-            const admin = conversation(recorder, adminNumbered(381));
+            const admin = conversation(recorder, 381);
             yield* openOverview(admin);
             yield* sendThenOpenCard(admin);
             const card = admin.screen();

@@ -11,7 +11,7 @@ import type { TeamPlacementInterface } from '../../lineup/interface/team-placeme
 import type { PostTeamInterface } from '../interface/post-team.interface.ts';
 import type { TeamInputsInterface } from '../interface/team-inputs.interface.ts';
 import type { TeamMemberInterface } from '../interface/team-member.interface.ts';
-import type { LocaleEnum, DraftStateSchema } from '@rondo/contracts';
+import type { DraftStateSchema, LocaleEnum } from '@rondo/contracts';
 
 const postTeamsOf = (state: typeof DraftStateSchema.Type, members: readonly TeamMemberInterface[]): PostTeamInterface[] => {
     const colours = paddedColours(state.colours, state.teams.length);
@@ -42,7 +42,7 @@ const postTeamsOf = (state: typeof DraftStateSchema.Type, members: readonly Team
 export const lineupOfDraft = (
     inputs: TeamInputsInterface,
     state: typeof DraftStateSchema.Type,
-    { previous, locale }: { readonly previous: readonly TeamPlacementInterface[]; readonly locale: `${LocaleEnum}` }
+    { previous, locale }: { readonly previous: readonly TeamPlacementInterface[]; readonly locale: LocaleEnum }
 ) => {
     const teams = postTeamsOf(state, inputs.members);
 

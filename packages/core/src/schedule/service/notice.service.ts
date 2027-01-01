@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray, isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
+import { type LocaleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { DbService, person, signup } from '@rondo/db';
 import { escapeHtml, mentionHtml } from '@rondo/telegram';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -19,11 +20,10 @@ import type { GroupTargetInterface } from '../../@generic/interface/group-target
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 import type { PromotedPlayerInterface } from '../../signup/interface/promoted-player.interface.ts';
-import type { LocaleEnum } from '@rondo/contracts';
 
 interface Notice {
     readonly approval: ApprovalType;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly html: string;
     readonly targets: readonly GroupTargetInterface[];
 }
@@ -44,7 +44,7 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
                 .from(signup)
                 .innerJoin(person, eq(person.id, signup.personId))
                 .innerJoin(account, eq(account.personId, signup.personId))
-                .where(and(eq(signup.sessionId, sessionId), inArray(signup.status, ['in', 'waitlisted'])));
+                .where(and(eq(signup.sessionId, sessionId), inArray(signup.status, [SignupStatusEnum.IN, SignupStatusEnum.WAITLISTED])));
 
             const mentions = rows.map(row => mentionHtml(row.tgUserId, row.name)).join(', ');
             return sessionNoticeHtml(input, mentions);
@@ -53,7 +53,7 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
         const postHtml = Effect.fn('NoticeService.postHtml')(function* (
             target: GroupTargetInterface,
             html: string,
-            { locale, approval }: { readonly locale: `${LocaleEnum}`; readonly approval: ApprovalType }
+            { locale, approval }: { readonly locale: LocaleEnum; readonly approval: ApprovalType }
         ) {
             return yield* chatService.write({
                 target,
@@ -70,7 +70,7 @@ export class NoticeService extends Context.Service<NoticeService>()('@rondo/core
             readonly target: SessionViewInterface;
             readonly promoted: readonly PromotedPlayerInterface[];
             readonly group: GroupTargetInterface;
-            readonly locale: `${LocaleEnum}`;
+            readonly locale: LocaleEnum;
         }) {
             if (!isNotEmptyArray(input.promoted)) {
                 return;

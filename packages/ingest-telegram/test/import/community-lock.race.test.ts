@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isNotEmptyArray, isEmptyString } from '@rnw-community/shared';
+import { type CommunityIdType, MembershipStatusEnum, VoteChoiceEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { type TelegramMessageType, type CoreServicesType, AliasLinkService, TelegramAccountService } from '@rondo/core';
 import { seedConfig, LocalPostgresLayer, raceDatabaseUrl, seedCommunity } from '@rondo/core/testing';
@@ -16,8 +17,6 @@ import * as Schedule from 'effect/Schedule';
 
 import { ImportLayer } from '../../src/import/layer/import.layer.ts';
 import { ImportService } from '../../src/import/service/import.service.ts';
-
-import type { CommunityIdType } from '@rondo/contracts';
 
 const days = Array.from({ length: 12 }, (_, index) => `2025-05-${String(index + 1).padStart(2, '0')}`);
 
@@ -55,7 +54,7 @@ const importGames = Effect.fn('test.importGames')(function* (slug: string) {
             votes: days.map((day, index) => ({
                 pollId: `${slug}-${index}`,
                 userId: striker,
-                choice: 'yes' as const,
+                choice: VoteChoiceEnum.YES,
                 votedAt: DateTime.toDate(DateTime.makeUnsafe(`${day}T09:00:00Z`))
             }))
         })
@@ -141,7 +140,11 @@ layer(ImportLayer.pipe(Layer.provideMerge(LocalPostgresLayer(raceDatabaseUrl))),
                 const slug = `lock-gone-${performance.now()}`;
                 const { communityId } = yield* seedCommunity(seedConfig(slug));
                 yield* importGames(slug);
-                const personId = yield* telegramAccountService.syncMember(communityId, { id: 7_000_002n, firstName: 'Tele' }, 'active');
+                const personId = yield* telegramAccountService.syncMember(
+                    communityId,
+                    { id: 7_000_002n, firstName: 'Tele' },
+                    MembershipStatusEnum.ACTIVE
+                );
                 const [unused] = yield* db.insert(personAlias).values({ communityId, alias: 'Лишний', aliasNorm: 'лишний' }).returning();
                 const outcome = yield* duringImport(
                     slug,

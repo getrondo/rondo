@@ -6,7 +6,7 @@ export interface ActionContextInterface {
     readonly communityId: CommunityIdType;
     readonly timezone: string;
     readonly group: Option.Option<GroupTargetInterface>;
-    readonly groupLocale: `${LocaleEnum}`;
+    readonly groupLocale: LocaleEnum;
     readonly actorPersonId: PersonIdType | null;
     readonly requester?: bigint;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { LocaleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 
 import { extractLineup } from '../../src/message/util/extract-lineup.util.ts';
@@ -68,7 +69,7 @@ const forwardOf = (html: string) => {
 };
 
 describe('the posted line-up', () => {
-    const post = { locale: 'uk' as const, title: 'Пт 27.11 19:00 · North Arena', teams, showHandles: false, isUpdate: false };
+    const post = { locale: LocaleEnum.UK, title: 'Пт 27.11 19:00 · North Arena', teams, showHandles: false, isUpdate: false };
 
     it('lists badges, mentions linked players, groups guests with the host and notes the short team', () => {
         expect(lineupPostHtml(post)).toBe(
@@ -92,8 +93,10 @@ describe('the posted line-up', () => {
                 'Friend Mark'
             ].join('\n')
         );
-        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: 'ru' })).toContain('Обновлённые составы\n<b>Составы:');
-        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: 'ru' })).toContain('🔴 <b>Красные · 4</b>');
+        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: LocaleEnum.RU })).toContain(
+            'Обновлённые составы\n<b>Составы:'
+        );
+        expect(lineupPostHtml({ ...post, showHandles: true, isUpdate: true, locale: LocaleEnum.RU })).toContain('🔴 <b>Красные · 4</b>');
         expect(lineupPostHtml({ ...post, showHandles: true })).toContain('\n@andriy_k +2\n');
         const [firstTeam, secondTeam] = teams;
         const short = {
@@ -107,7 +110,7 @@ describe('the posted line-up', () => {
         expect(lineupPostHtml(short)).toContain('🔵 <b>Сині · 3</b>\nA\nB\nC');
         expect(lineupPostHtml(short)).not.toContain('програла');
         expect(lineupPostHtml(three)).toContain('🟢 <b>Зелені · 3</b> (+1 з команди, що програла)\nA\nB\nC');
-        expect(lineupPostHtml({ ...three, locale: 'ru' })).toContain('🟢 <b>Зелёные · 3</b> (+1 от проигравших)');
+        expect(lineupPostHtml({ ...three, locale: LocaleEnum.RU })).toContain('🟢 <b>Зелёные · 3</b> (+1 от проигравших)');
     });
 
     it('stays under the Telegram limit by shortening long names', () => {
@@ -165,7 +168,7 @@ describe('the posted line-up', () => {
             { personId: testId.person('d'), name: 'D', badge: '🔴', team: 1 }
         ];
 
-        expect(lineupDiff(before, after, 'uk')).toEqual(['A → 🔵 Сині', '+ D → 🔴 Червоні', '− C']);
-        expect(lineupDiff(before, after, 'ru')).toEqual(['A → 🔵 Синие', '+ D → 🔴 Красные', '− C']);
+        expect(lineupDiff(before, after, LocaleEnum.UK)).toEqual(['A → 🔵 Сині', '+ D → 🔴 Червоні', '− C']);
+        expect(lineupDiff(before, after, LocaleEnum.RU)).toEqual(['A → 🔵 Синие', '+ D → 🔴 Красные', '− C']);
     });
 });

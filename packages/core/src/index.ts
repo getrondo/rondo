@@ -74,7 +74,6 @@ export type { PriceFactInterface } from './message/interface/price-fact.interfac
 export type { SnapshotVoteInterface } from './message/interface/snapshot-vote.interface.ts';
 export type { TelegramSnapshotInterface } from './message/interface/telegram-snapshot.interface.ts';
 export type { TelegramMessageType } from './message/type/telegram-message.type.ts';
-export type { VoteChoiceType } from './message/type/vote-choice.type.ts';
 export { answerChoice } from './message/util/answer-choice.util.ts';
 export { chatRules } from './message/util/chat-rules.util.ts';
 export { extractCancellation } from './message/util/extract-cancellation.util.ts';
@@ -125,7 +124,6 @@ export { SeatService } from './signup/service/seat.service.ts';
 export { SignupService } from './signup/service/signup.service.ts';
 export { VoteService } from './signup/service/vote.service.ts';
 export { queueOf } from './signup/util/queue-of.util.ts';
-export { rankings } from './statistic/constant/rankings.constant.ts';
 export type { DateRangeInterface } from './statistic/interface/date-range.interface.ts';
 export { ParticipationService } from './statistic/service/participation.service.ts';
 export { StatisticService } from './statistic/service/statistic.service.ts';

@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type ActionSchema, LocaleEnum } from '@rondo/contracts';
 import {
     CommunityService,
     PollPostService,
@@ -12,6 +13,7 @@ import {
     TelegramAccountService,
     SessionService
 } from '@rondo/core';
+import { GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -27,7 +29,6 @@ import { pollHtml } from '../util/poll-html.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { GameTargetInterface } from '../interface/game-target.interface.ts';
-import type { SessionIdType, ActionSchema } from '@rondo/contracts';
 
 export class GamePreviewService extends Context.Service<GamePreviewService>()('@rondo/bot/GamePreviewService', {
     make: Effect.gen(function* () {
@@ -102,8 +103,8 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
             const stale = changes.filter(([changed]) => changed).map(([, key]) => menuText(user.locale, key));
             const hasPoll = yield* pollPostService.hasOpenPoll(game.id);
 
-            const list = yield* postDeliveryService.rowOf(game.id, 'list');
-            const follows = list?.status === 'sent' ? [menuText(user.locale, 'listFollows')] : [];
+            const list = yield* postDeliveryService.rowOf(game.id, GamePostKindEnum.LIST);
+            const follows = list?.status === LineupDeliveryStatusEnum.SENT ? [menuText(user.locale, 'listFollows')] : [];
 
             const isStale = hasPoll && isNotEmptyArray(stale);
 
@@ -155,7 +156,7 @@ export class GamePreviewService extends Context.Service<GamePreviewService>()('@
                         ...groups.map(title => menuText(user.locale, `${form}Group`, { name: title })),
                         ...others.map(chatId => menuText(user.locale, `${form}Other`, { name: names.get(chatId) ?? chatId })),
                         ...(hasSelf ? [menuText(user.locale, `${form}Self`)] : [])
-                    ].join(user.locale === 'uk' ? ' і ' : ' и ');
+                    ].join(user.locale === LocaleEnum.UK ? ' і ' : ' и ');
 
                 return {
                     me: hasSelf && !isNotEmptyArray(groups) && !isNotEmptyArray(others),

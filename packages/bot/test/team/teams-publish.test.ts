@@ -1,7 +1,19 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { MembershipStatusEnum } from '@rondo/contracts';
 import { TeamPreferenceService, SignupService, TelegramAccountService, ResultService } from '@rondo/core';
-import { requireStored, DbService, teamMember, team, lineupEntry, messageRef, community, telegramAccount, person } from '@rondo/db';
+import {
+    requireStored,
+    DbService,
+    teamMember,
+    team,
+    lineupEntry,
+    messageRef,
+    community,
+    telegramAccount,
+    person,
+    MessagePurposeEnum
+} from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import { eq, and, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -9,7 +21,6 @@ import * as Predicate from 'effect/Predicate';
 
 import { seasonFixture } from '../@generic/constant/season-fixture.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
-import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
@@ -55,7 +66,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 tier: 'strong',
                 actorPersonId: null
             });
-            const admin = conversation(recorder, adminNumbered(321));
+            const admin = conversation(recorder, 321);
             yield* openOverview(admin);
             const overview = admin.screen();
             yield* admin.press(buttonData(overview, '✅ Надіслати в «Games»'));
@@ -106,8 +117,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                     privateAudience: true
                 });
                 yield* seasonFixture.grantOrganizer(communityId, 323);
-                const admin = conversation(recorder, adminNumbered(322, 'ru'));
-                const second = conversation(recorder, adminNumbered(323));
+                const admin = conversation(recorder, 322, 'ru');
+                const second = conversation(recorder, 323);
                 yield* openOverview(admin);
                 const confirm = buttonData(admin.screen(), '✅ Отправить мне');
                 yield* admin.press(confirm);
@@ -193,7 +204,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 .set({ settings: sql`${community.settings} || ${JSON.stringify({ teams: { showHandles: true } })}::jsonb` })
                 .where(eq(community.id, communityId));
             yield* db.update(telegramAccount).set({ username: 'andriy_k' }).where(eq(telegramAccount.tgUserId, 32_400n));
-            const admin = conversation(recorder, adminNumbered(324));
+            const admin = conversation(recorder, 324);
             yield* openEditor(admin);
             yield* admin.type('Andriy +1');
             yield* admin.press(buttonData(admin.screen(), 'Готово'));
@@ -209,7 +220,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
     it.effect('follows a group that became a supergroup and updates the line-up there', () =>
         record(function* ({ recorder, sentTo }) {
             const { sessionId } = yield* teamsGame('teams-post-migrated', { groupChatId: -3205, adminId: 325, players: 8 });
-            const admin = conversation(recorder, adminNumbered(325));
+            const admin = conversation(recorder, 325);
             yield* openOverview(admin);
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
             const posted = sentTo(-3205).at(-1);
@@ -238,8 +249,8 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             const { sessionId } = yield* teamsGame('teams-post-mixed', { groupChatId: -3206, adminId: 326, players: 8 });
             yield* db
                 .insert(messageRef)
-                .values({ chatId: 326n, messageId: 2, purpose: 'poll', entityType: 'session', entityId: sessionId });
-            const admin = conversation(recorder, adminNumbered(326));
+                .values({ chatId: 326n, messageId: 2, purpose: MessagePurposeEnum.POLL, entityType: 'session', entityId: sessionId });
+            const admin = conversation(recorder, 326);
             yield* openOverview(admin);
             const overview = admin.screen();
             yield* db.update(person).set({ displayName: 'Andriy K' }).where(eq(person.displayName, 'Andriy'));
@@ -248,7 +259,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             const quiet = sentTo(-3206).length;
 
             yield* teamsGame('teams-post-unknown', { groupChatId: -3207, adminId: 327, players: 8 });
-            const other = conversation(recorder, adminNumbered(327));
+            const other = conversation(recorder, 327);
             yield* openOverview(other);
             recorder.failures.set('sendMessage', new Error('socket hang up'));
             yield* other.press(buttonData(other.screen(), '✅ Надіслати в «Games»'));
@@ -291,7 +302,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 .select()
                 .from(messageRef)
                 .where(and(eq(messageRef.chatId, -3208n), eq(messageRef.messageId, 9301)));
-            const admin = conversation(recorder, adminNumbered(328));
+            const admin = conversation(recorder, 328);
             yield* openOverview(admin);
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
             const posted = sentTo(-3208).at(-1);
@@ -309,7 +320,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
     it.effect('never says nothing was sent while it does not know whether the line-up arrived', () =>
         record(function* ({ recorder }) {
             yield* teamsGame('teams-post-unknown-quiet', { groupChatId: -3210, adminId: 330, players: 8 });
-            const admin = conversation(recorder, adminNumbered(330));
+            const admin = conversation(recorder, 330);
             yield* openOverview(admin);
             recorder.failures.set('sendMessage', new Error('socket hang up'));
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
@@ -328,10 +339,14 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
                 const telegramAccountService = yield* TelegramAccountService;
 
                 const { sessionId, communityId } = yield* teamsGame('teams-post-joiner', { groupChatId: -3212, adminId: 312, players: 8 });
-                const admin = conversation(recorder, adminNumbered(312));
+                const admin = conversation(recorder, 312);
                 yield* openOverview(admin);
                 const old = admin.screen();
-                const newcomer = yield* telegramAccountService.syncMember(communityId, { id: 3_120_001n, firstName: 'Newcomer' }, 'active');
+                const newcomer = yield* telegramAccountService.syncMember(
+                    communityId,
+                    { id: 3_120_001n, firstName: 'Newcomer' },
+                    MembershipStatusEnum.ACTIVE
+                );
                 yield* signupService.join({ communityId, sessionId, actorPersonId: null }, [newcomer]);
                 yield* admin.press(buttonData(old, '✅ Надіслати в «Games»'));
                 const refreshed = admin.screen();
@@ -351,7 +366,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
     it.effect('sends the line-up to the admin with the forward hint when no group can get it', () =>
         record(function* ({ recorder, sentTo }) {
             yield* teamsGame('teams-post-nowhere', { groupChatId: null, adminId: 313, players: 8 });
-            const admin = conversation(recorder, adminNumbered(313));
+            const admin = conversation(recorder, 313);
             yield* openOverview(admin);
             const overview = admin.screen();
             yield* admin.press(buttonData(overview, '✅ Надіслати мені'));
@@ -369,7 +384,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('posting th
             const resultService = yield* ResultService;
 
             const { sessionId, communityId } = yield* teamsGame('teams-post-result', { groupChatId: -3209, adminId: 329, players: 8 });
-            const admin = conversation(recorder, adminNumbered(329));
+            const admin = conversation(recorder, 329);
             yield* openOverview(admin);
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
             yield* resultService.record({ communityId, sessionId, winner: 1, actorPersonId: null, now: new Date('2026-11-27T20:00:00Z') });

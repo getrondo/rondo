@@ -1,5 +1,14 @@
 import { isDefined } from '@rnw-community/shared';
-import { type SessionIdType, type PersonIdType, PollChoiceEnum, PollOptionsSchema, type SignupRoleEnum } from '@rondo/contracts';
+import {
+    type SessionIdType,
+    type PersonIdType,
+    PollOptionsSchema,
+    MembershipStatusEnum,
+    PollChoiceEnum,
+    SignupRoleEnum,
+    SignupStatusEnum,
+    VoteChoiceEnum
+} from '@rondo/contracts';
 import { requireStored, DbService, person, pollVote, session, signup, signupEvent, telegramPoll } from '@rondo/db';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -18,11 +27,11 @@ import type { TelegramUserInterface } from '../../person/interface/telegram-user
 import type { PromotedPlayerInterface } from '../interface/promoted-player.interface.ts';
 
 const validOptions = Schema.is(PollOptionsSchema);
-const pollChoices = Object.values(PollChoiceEnum);
+const isChoice = Schema.is(Schema.Enum(PollChoiceEnum));
 
 interface PollAnswerOutcome {
     readonly sessionId: SessionIdType;
-    readonly status: 'in' | 'out' | 'waitlisted';
+    readonly status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED;
     readonly promoted: readonly PromotedPlayerInterface[];
 }
 
@@ -30,7 +39,7 @@ interface Ballot {
     readonly pollId: string;
     readonly tgUserId: bigint;
     readonly sessionId: SessionIdType;
-    readonly choice: `${PollChoiceEnum}` | null;
+    readonly choice: PollChoiceEnum | null;
 }
 
 export class VoteService extends Context.Service<VoteService>()('@rondo/core/VoteService', {
@@ -42,8 +51,8 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         const writeSignup = Effect.fn('VoteService.writeSignup')(function* (input: {
             readonly sessionId: SessionIdType;
             readonly personId: PersonIdType;
-            readonly role: `${SignupRoleEnum}`;
-            readonly status: 'in' | 'out' | 'waitlisted';
+            readonly role: SignupRoleEnum;
+            readonly status: SignupStatusEnum.IN | SignupStatusEnum.OUT | SignupStatusEnum.WAITLISTED;
         }) {
             const [previous] = yield* db
                 .select({ id: signup.id, status: signup.status, role: signup.role })
@@ -51,7 +60,11 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 .where(and(eq(signup.sessionId, input.sessionId), eq(signup.personId, input.personId)));
 
             // updatedAt orders the queue, but a repeated no still has to supersede a posted squad
-            if (previous?.status === 'waitlisted' && input.status === 'waitlisted' && previous.role === input.role) {
+            if (
+                previous?.status === SignupStatusEnum.WAITLISTED &&
+                input.status === SignupStatusEnum.WAITLISTED &&
+                previous.role === input.role
+            ) {
                 return;
             }
 
@@ -75,7 +88,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
         const setSignup = Effect.fn('VoteService.setSignup')(function* (
             sessionId: SessionIdType,
             personId: PersonIdType,
-            { choice, asksGoalkeeper }: { readonly choice: `${PollChoiceEnum}`; readonly asksGoalkeeper: boolean }
+            { choice, asksGoalkeeper }: { readonly choice: PollChoiceEnum; readonly asksGoalkeeper: boolean }
         ) {
             const locked = yield* seatService.lockSession(sessionId);
 
@@ -88,12 +101,15 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 .select({ role: signup.role })
                 .from(signup)
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, personId)));
-            const keptRole = previous?.role === 'gk' && !(asksGoalkeeper && choice === 'in') ? 'gk' : 'field';
-            const role = choice === 'gk' ? 'gk' : keptRole;
+            const keptRole =
+                previous?.role === SignupRoleEnum.GK && !(asksGoalkeeper && choice === PollChoiceEnum.IN)
+                    ? SignupRoleEnum.GK
+                    : SignupRoleEnum.FIELD;
+            const role = choice === PollChoiceEnum.GK ? SignupRoleEnum.GK : keptRole;
             const othersIn = yield* seatService.taken(sessionId, personId);
-            const hasSeat = role === 'gk' || !isDefined(capacityMax) || othersIn < capacityMax;
-            const seatedStatus = hasSeat ? 'in' : 'waitlisted';
-            const status = choice === 'out' ? 'out' : seatedStatus;
+            const hasSeat = role === SignupRoleEnum.GK || !isDefined(capacityMax) || othersIn < capacityMax;
+            const seatedStatus = hasSeat ? SignupStatusEnum.IN : SignupStatusEnum.WAITLISTED;
+            const status = choice === PollChoiceEnum.OUT ? SignupStatusEnum.OUT : seatedStatus;
             yield* writeSignup({ sessionId, personId, role, status });
             const promoted = yield* seatService.fill(sessionId, capacityMax);
 
@@ -107,7 +123,10 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 return;
             }
 
-            const answer = { choice: choice === 'out' ? 'no' : 'yes', votedAt: yield* DateTime.nowAsDate };
+            const answer = {
+                choice: choice === PollChoiceEnum.OUT ? VoteChoiceEnum.NO : VoteChoiceEnum.YES,
+                votedAt: yield* DateTime.nowAsDate
+            };
             yield* db
                 .insert(pollVote)
                 .values({ ...ballot, ...answer })
@@ -129,13 +148,13 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 return Option.none<PollAnswerOutcome>();
             }
 
-            const personId = yield* telegramAccountService.syncMember(poll.communityId, input.user, 'active');
+            const personId = yield* telegramAccountService.syncMember(poll.communityId, input.user, MembershipStatusEnum.ACTIVE);
             // A corrupt slot must not renumber the votes after it
             if (!validOptions(poll.options)) {
                 yield* Effect.logWarning('poll_options_invalid');
             }
             const chosen = poll.options[input.optionIds[0] ?? -1];
-            const choice = pollChoices.find(candidate => candidate === chosen) ?? 'out';
+            const choice = isChoice(chosen) ? chosen : PollChoiceEnum.OUT;
 
             return yield* db.transaction(() =>
                 Effect.gen(function* () {
@@ -152,7 +171,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                         choice: isDefined(chosen) ? choice : null
                     });
 
-                    return yield* setSignup(poll.sessionId, personId, { choice, asksGoalkeeper: poll.options.includes('gk') });
+                    return yield* setSignup(poll.sessionId, personId, { choice, asksGoalkeeper: poll.options.includes(PollChoiceEnum.GK) });
                 })
             );
         });
@@ -164,7 +183,7 @@ export class VoteService extends Context.Service<VoteService>()('@rondo/core/Vot
                 .select({ personId: person.id, displayName: person.displayName, votedAt: vote.votedAt })
                 .from(vote)
                 .innerJoin(person, eq(person.id, vote.personId))
-                .where(and(eq(vote.sessionId, sessionId), eq(vote.choice, 'yes')))
+                .where(and(eq(vote.sessionId, sessionId), eq(vote.choice, VoteChoiceEnum.YES)))
                 .orderBy(asc(vote.votedAt));
         });
 

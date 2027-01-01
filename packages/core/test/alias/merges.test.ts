@@ -1,4 +1,12 @@
 import { expect, layer } from '@effect/vitest';
+import {
+    type PersonIdType,
+    AliasResolutionEnum,
+    BadgeColourEnum,
+    MembershipStatusEnum,
+    RecordSourceEnum,
+    SignupStatusEnum
+} from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, homeColour, lineupEntry, person, personAlias, signup, telegramAccount } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -16,8 +24,6 @@ import { TeamPreferenceService } from '../../src/team/service/team-preference.se
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
 
-import type { PersonIdType } from '@rondo/contracts';
-
 const firstJoined = new Date('2026-11-01T00:00:00Z');
 const nextJoined = new Date('2026-11-02T00:00:00Z');
 layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
@@ -29,7 +35,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             const personService = yield* PersonService;
             const db = yield* DbService;
             const { communityId, account, organizer, sessionId } = yield* seedAliases('two-accounts-fc', 130n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* telegramAccountService.syncMember(communityId, { id: 139n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 139n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
             const [inGame] = yield* db
                 .select()
                 .from(lineupEntry)
@@ -37,12 +47,25 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             const merge = (fromPersonId: PersonIdType, intoPersonId: PersonIdType) =>
                 personMergeService.merge({ communityId, fromPersonId, intoPersonId, actorPersonId: null });
 
-            yield* teamPreferenceService.setHomeColour({ communityId, personId: second, colour: 'red', actorPersonId: null });
-            yield* teamPreferenceService.setHomeColour({ communityId, personId: account, colour: 'green', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId: second, colour: BadgeColourEnum.RED, actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({
+                communityId,
+                personId: account,
+                colour: BadgeColourEnum.GREEN,
+                actorPersonId: null
+            });
             yield* merge(second, account);
-            const third = yield* telegramAccountService.syncMember(communityId, { id: 138n, firstName: 'Third' }, 'active');
-            yield* teamPreferenceService.setHomeColour({ communityId, personId: third, colour: 'blue', actorPersonId: null });
-            const fourth = yield* telegramAccountService.syncMember(communityId, { id: 137n, firstName: 'Fourth' }, 'active');
+            const third = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 138n, firstName: 'Third' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* teamPreferenceService.setHomeColour({ communityId, personId: third, colour: BadgeColourEnum.BLUE, actorPersonId: null });
+            const fourth = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 137n, firstName: 'Fourth' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* merge(third, fourth);
             const colours = yield* db
                 .select({ personId: homeColour.personId, colour: homeColour.colour })
@@ -73,7 +96,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             const sessionService = yield* SessionService;
             const db = yield* DbService;
             const { communityId, account } = yield* seedAliases('promote-fc', 140n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const second = yield* telegramAccountService.syncMember(communityId, { id: 149n, firstName: 'Second' }, 'active');
+            const second = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 149n, firstName: 'Second' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* personMergeService.merge({ communityId, fromPersonId: second, intoPersonId: account, actorPersonId: null });
             const sessionId = yield* sessionService.create({
                 communityId,
@@ -86,13 +113,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
                 actorPersonId: null
             });
             const others = yield* Effect.all(
-                Array.from([150n, 151n], id => telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, 'active')),
+                Array.from([150n, 151n], id =>
+                    telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, MembershipStatusEnum.ACTIVE)
+                ),
                 { concurrency: 1 }
             );
             yield* db.insert(signup).values([
-                { sessionId, personId: requiredId(others[0]), status: 'in' },
-                { sessionId, personId: account, status: 'waitlisted', updatedAt: firstJoined },
-                { sessionId, personId: requiredId(others[1]), status: 'waitlisted', updatedAt: nextJoined }
+                { sessionId, personId: requiredId(others[0]), status: SignupStatusEnum.IN },
+                { sessionId, personId: account, status: SignupStatusEnum.WAITLISTED, updatedAt: firstJoined },
+                { sessionId, personId: requiredId(others[1]), status: SignupStatusEnum.WAITLISTED, updatedAt: nextJoined }
             ]);
             yield* db.execute(
                 `insert into comms.telegram_poll (poll_id, chat_id, message_id, session_id, options) values ('promote', -1, 1, '${sessionId}', '["in","gk","out"]')`
@@ -101,7 +130,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             yield* scheduleService.update({ before: target, patch: { capacityMax: 2 }, timezone: 'Europe/Vienna', actorPersonId: null });
             const afterIncrease = yield* seatService.roster(sessionId);
             expect(afterIncrease.filter(player => player.personId === account).map(player => player.status)).toEqual(['in']);
-            expect(afterIncrease.filter(player => player.status === 'waitlisted').map(player => player.personId)).toEqual([others[1]]);
+            expect(afterIncrease.filter(player => Object.is(player.status, 'waitlisted')).map(player => player.personId)).toEqual([
+                others[1]
+            ]);
             const outcome = yield* voteService.applyAnswer({ pollId: 'promote', user: { id: 150n, firstName: 'P150' }, optionIds: [2] });
 
             expect(outcome).toMatchObject({ value: { promoted: [{ personId: others[1] }] } });
@@ -129,7 +160,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             const { communityId, account, aliasId } = yield* seedAliases('merge-names-fc', 190n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const byId = (norm: string) => eq(personAlias.id, aliasId(norm));
             const [merged] = yield* db.select().from(personAlias).where(byId('олег'));
-            yield* db.update(personAlias).set({ personId: account, resolution: 'vote' }).where(byId('гонзо'));
+            yield* db.update(personAlias).set({ personId: account, resolution: AliasResolutionEnum.VOTE }).where(byId('гонзо'));
             yield* personMergeService.merge({
                 communityId,
                 fromPersonId: requiredId(merged?.personId),
@@ -150,7 +181,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias merges', it => {
             const personMergeService = yield* PersonMergeService;
             const db = yield* DbService;
             const { communityId, aliasId } = yield* seedAliases('merge-guests-fc', 230n, '🟢Я, Гонзо\n🔵Семён');
-            const [olegPerson] = yield* db.insert(person).values({ displayName: 'Олег', source: 'import' }).returning({ id: person.id });
+            const [olegPerson] = yield* db
+                .insert(person)
+                .values({ displayName: 'Олег', source: RecordSourceEnum.IMPORT })
+                .returning({ id: person.id });
             const [oleg] = yield* db
                 .insert(personAlias)
                 .values({ communityId, personId: olegPerson?.id, guestPersonId: olegPerson?.id, alias: 'Олег', aliasNorm: 'олег' })

@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@effect/vitest';
 import { isString } from '@rnw-community/shared';
+import { VenueKindEnum, VoteChoiceEnum } from '@rondo/contracts';
 import { type TelegramMessageType, type TelegramSnapshotInterface, isPublicHoliday, resolvePollDate } from '@rondo/core';
 import * as DateTime from 'effect/DateTime';
 import * as Option from 'effect/Option';
@@ -22,7 +23,7 @@ const chat = {
 const config = {
     ...testConfig,
     otherChats: [chat],
-    venues: [...testConfig.venues, { key: 'stadium', name: 'Stadium', kind: 'league' as const, patterns: ['stadium'] }]
+    venues: [...testConfig.venues, { key: 'stadium', name: 'Stadium', kind: VenueKindEnum.LEAGUE, patterns: ['stadium'] }]
 };
 
 const pollOf = (id: number, sentAt: string, poll: string | NonNullable<TelegramMessageType['poll']>) =>
@@ -78,7 +79,7 @@ const contentOf = (id: number, sentAt: string, voters: readonly number[]) => ({
         votes: voters.map(userId => ({
             pollId: 'shared',
             userId,
-            choice: 'yes' as const,
+            choice: VoteChoiceEnum.YES,
             votedAt: DateTime.toDate(DateTime.makeUnsafe(0))
         }))
     } satisfies TelegramSnapshotInterface)

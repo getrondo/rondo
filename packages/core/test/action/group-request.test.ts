@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { type ActionSchema, CancelReasonEnum, ChatPurposeEnum } from '@rondo/contracts';
 import { DbService, pendingAction, session, telegramChat, telegramPoll } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -12,8 +13,6 @@ import { answerAs } from '../@generic/util/answer-as.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
-
 const laterKickoff = new Date('2026-12-01T12:00:00Z');
 const lateConfirmation = new Date('2026-12-01T12:30:00Z');
 const earlierKickoff = new Date('2026-12-01T08:00:00Z');
@@ -23,7 +22,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('a request', it => {
         helpedGroup(function* () {
             const db = yield* DbService;
             const { sessionId, ask } = yield* helped('guard-time', -9071, 9071);
-            const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false };
+            const action: typeof ActionSchema.Type = { _tag: 'cancel_session', sessionId, reason: CancelReasonEnum.WEATHER, notify: false };
             yield* db.insert(telegramPoll).values({ pollId: 'guard-time', chatId: -9071n, messageId: 71, sessionId, options: ['in'] });
             const moved = yield* ask(action);
             yield* answerAs(moved, 9071n, { now: decidedAt });
@@ -49,7 +48,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('a request', it => {
 
             const db = yield* DbService;
             const { communityId, sessionId } = yield* helped('guard-drain', -9081, 9081);
-            yield* linkGroup(communityId, { chatId: -9082, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -9082, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const here = yield* proposeAs(communityId, 42n, { _tag: 'announce_session', sessionId, chatId: '-9082' });
             const there = yield* proposeAs(communityId, 42n, { _tag: 'announce_session', sessionId, chatId: '-9081' });
             const person = yield* proposeAs(communityId, 42n, { _tag: 'create_person', displayName: 'X' });

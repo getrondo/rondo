@@ -14,7 +14,7 @@ const strongShare = 0.8;
 // One player fixed by an admin decides who wears which before the shares of a whole team do
 const fixedShare = 20;
 
-const affinityOf = (colours: readonly `${BadgeColourEnum}`[], fixed: `${BadgeColourEnum}` | null): AffinityInterface => {
+const affinityOf = (colours: readonly BadgeColourEnum[], fixed: BadgeColourEnum | null): AffinityInterface => {
     if (isDefined(fixed)) {
         return { shares: new Map([[fixed, fixedShare]]), home: fixed, fixed };
     }
@@ -31,7 +31,7 @@ const affinityOf = (colours: readonly `${BadgeColourEnum}`[], fixed: `${BadgeCol
 
 export const affinitiesOf = (
     rows: readonly ColouredRowInterface[],
-    players: ReadonlyMap<PersonIdType, `${BadgeColourEnum}` | null>
+    players: ReadonlyMap<PersonIdType, BadgeColourEnum | null>
 ): Map<PersonIdType, AffinityInterface> => {
     const recent = newestFirst(rows);
 

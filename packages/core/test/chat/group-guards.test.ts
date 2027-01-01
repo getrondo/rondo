@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { CancelReasonEnum, ChatPurposeEnum, LocaleEnum } from '@rondo/contracts';
 import { DbService, session } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -25,9 +26,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('a group write in progress', it => {
 
             const { communityId, sessionId } = yield* helped('terms-own', -9271, 9271);
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId, chatId: '-9271' });
-            const quiet = yield* actionSummaryService.describe({ _tag: 'delete_session', sessionId }, 'uk', communityId);
+            const quiet = yield* actionSummaryService.describe({ _tag: 'delete_session', sessionId }, LocaleEnum.UK, communityId);
             yield* linkGroup(communityId, { chatId: -9271, isPosting: false });
-            const closed = { _tag: 'cancel_session', sessionId, reason: 'weather', notify: false } as const;
+            const closed = { _tag: 'cancel_session', sessionId, reason: CancelReasonEnum.WEATHER, notify: false } as const;
             const row = yield* proposeAs(communityId, 42n, closed).pipe(Effect.flatMap(actionId => actionRow(actionId)));
             const target = { chatId: -9271n, topicId: null };
             const approval = { ...ownerApproval, isClosure: true, closes: { pollIds: ['x'], chatIds: ['-9271'] } };
@@ -124,7 +125,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('a group write in progress', it => {
     it.effect('forwards the previewed poll and never one that took its place', () =>
         helpedGroup(function* ({ sentTo }) {
             const { communityId, sessionId } = yield* helped('guard-forward', -9061, 9061);
-            yield* linkGroup(communityId, { chatId: -9062, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -9062, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId });
             const other = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: '-9062', pollId: 'another' });
 

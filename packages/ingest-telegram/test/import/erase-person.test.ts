@@ -1,4 +1,12 @@
 import { layer, expect } from '@effect/vitest';
+import {
+    type CommunityIdType,
+    type PersonIdType,
+    BadgeColourEnum,
+    MembershipStatusEnum,
+    SignupStatusEnum,
+    VoteChoiceEnum
+} from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import {
     type TelegramMessageType,
@@ -28,7 +36,8 @@ import {
     telegramAuthor,
     telegramAccount,
     homeColour,
-    signup
+    signup,
+    LineupDeliveryStatusEnum
 } from '@rondo/db';
 import { sql, eq, and, ne, isNotNull, inArray } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -38,8 +47,6 @@ import * as Option from 'effect/Option';
 import { ApprovalService } from '../../src/approval/service/approval.service.ts';
 import { ImportService } from '../../src/import/service/import.service.ts';
 import { ImportTestLayer } from '../@generic/layer/import-test.layer.ts';
-
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const goneId = 7_700_001;
 
@@ -91,7 +98,7 @@ const importAll = Effect.fn('test.importAll')(function* (slug: string, author: P
             votes: days.map((_, index) => ({
                 pollId: `${slug}-${index}`,
                 userId: goneId,
-                choice: 'yes' as const,
+                choice: VoteChoiceEnum.YES,
                 votedAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-01T09:00:00Z'))
             }))
         })
@@ -175,7 +182,7 @@ const prepare = Effect.fn('test.prepare')(function* (slug: string) {
     const [game] = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, communityId));
     yield* db
         .insert(lineupDelivery)
-        .values({ sessionId: requiredId(game?.id), chatId: -1n, text: '<a>Ян</a>, <a>D&amp;G</a>', status: 'sent' });
+        .values({ sessionId: requiredId(game?.id), chatId: -1n, text: '<a>Ян</a>, <a>D&amp;G</a>', status: LineupDeliveryStatusEnum.SENT });
     yield* db.insert(person).values({ displayName: 'Дон Диего', mergedIntoPersonId: personId });
     const expiresAt = DateTime.toDate(DateTime.makeUnsafe('2030-01-01T00:00:00Z'));
     const action = { communityId, requestedByTgUserId: 5n, kind: 'rename_person', expiresAt };
@@ -299,8 +306,16 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
             yield* importAll(slug);
             const [home] = yield* db.select({ id: community.id }).from(community).where(eq(community.slug, slug));
             const communityId = requiredId(home?.id);
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 991n, firstName: 'Gone' }, 'active');
-            const otherPersonId = yield* telegramAccountService.syncMember(communityId, { id: 992n, firstName: 'Stays' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 991n, firstName: 'Gone' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const otherPersonId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 992n, firstName: 'Stays' },
+                MembershipStatusEnum.ACTIVE
+            );
             const [alias] = yield* db
                 .select()
                 .from(personAlias)
@@ -324,7 +339,11 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 .where(eq(lineupEntry.aliasId, requiredId(alias?.id)))
                 .orderBy(session.localDate);
 
-            const absentId = yield* telegramAccountService.syncMember(communityId, { id: 994n, firstName: 'Absent' }, 'active');
+            const absentId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 994n, firstName: 'Absent' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* db.insert(personAlias).values({ communityId, personId: absentId, alias: 'Unused', aliasNorm: 'unused' });
             yield* erasureService.erase({ communityId, personId: absentId });
             yield* erasureService.erase({ communityId, personId });
@@ -360,12 +379,25 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
             const personMergeService = yield* PersonMergeService;
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('erase-rename-fc'));
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 981n, firstName: 'Erased' }, 'active');
-            const neighbourId = yield* telegramAccountService.syncMember(communityId, { id: 982n, firstName: 'Kept' }, 'active');
-            yield* teamPreferenceService.setHomeColour({ communityId, personId, colour: 'red', actorPersonId: null });
-            yield* teamPreferenceService.setHomeColour({ communityId, personId: neighbourId, colour: 'green', actorPersonId: null });
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 981n, firstName: 'Erased' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const neighbourId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 982n, firstName: 'Kept' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* teamPreferenceService.setHomeColour({ communityId, personId, colour: BadgeColourEnum.RED, actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({
+                communityId,
+                personId: neighbourId,
+                colour: BadgeColourEnum.GREEN,
+                actorPersonId: null
+            });
             yield* erasureService.erase({ communityId, personId });
-            yield* teamPreferenceService.setHomeColour({ communityId, personId, colour: 'blue', actorPersonId: null });
+            yield* teamPreferenceService.setHomeColour({ communityId, personId, colour: BadgeColourEnum.BLUE, actorPersonId: null });
             const colours = yield* db
                 .select({ personId: homeColour.personId })
                 .from(homeColour)
@@ -414,7 +446,11 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
                 [971n, '2025-01-02'],
                 [972n, '2025-01-01']
             ] as const) {
-                const personId = yield* telegramAccountService.syncMember(communityId, { id, firstName: 'Same Author' }, 'active');
+                const personId = yield* telegramAccountService.syncMember(
+                    communityId,
+                    { id, firstName: 'Same Author' },
+                    MembershipStatusEnum.ACTIVE
+                );
                 yield* db.insert(telegramAuthor).values({
                     communityId,
                     displayName: 'Same Author',
@@ -448,9 +484,17 @@ layer(ImportTestLayer, { timeout: 60_000 })('erasing a person', it => {
             const erasureService = yield* ErasureService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('erase-guests-fc');
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 961n, firstName: 'Hostess' }, 'active');
-            const neighbourId = yield* telegramAccountService.syncMember(communityId, { id: 962n, firstName: 'Neighbour' }, 'active');
-            yield* db.insert(signup).values([personId, neighbourId].map(id => ({ sessionId, personId: id, status: 'in' as const })));
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 961n, firstName: 'Hostess' },
+                MembershipStatusEnum.ACTIVE
+            );
+            const neighbourId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 962n, firstName: 'Neighbour' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values([personId, neighbourId].map(id => ({ sessionId, personId: id, status: SignupStatusEnum.IN })));
             const change = { communityId, sessionId, actorPersonId: null };
             yield* signupService.addGuests(change, { hostPersonId: personId, count: 1, name: null });
             yield* personService.rename({ communityId, personId, displayName: 'Interim', actorPersonId: null });

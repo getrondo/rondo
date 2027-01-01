@@ -11,11 +11,7 @@ import type { WaitingInterface } from '@rondo/board';
 import type { LocaleEnum } from '@rondo/contracts';
 import type { GameViewInterface } from '@rondo/core';
 
-export const withdrawRow = (
-    view: GameViewInterface,
-    locale: `${LocaleEnum}`,
-    { entryId, body }: WaitingInterface
-): MenuButtonInterface[] => [
+export const withdrawRow = (view: GameViewInterface, locale: LocaleEnum, { entryId, body }: WaitingInterface): MenuButtonInterface[] => [
     {
         text: fitLabel(recordText(locale, 'withdraw', { change: wantedText(locale, view, body) }), buttonBudget(1)),
         callback_data: recordCallback.build(view.game.id, 'z', toShortId(entryId))

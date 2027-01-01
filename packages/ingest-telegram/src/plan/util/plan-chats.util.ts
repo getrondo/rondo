@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type CommunitySettingsSchema, SessionStatusEnum } from '@rondo/contracts';
 import {
     chatRules,
     separateGamesMinutes,
@@ -19,7 +20,6 @@ import { sourceOf } from './source-of.util.ts';
 import type { ChatContentInterface } from '../../export/interface/chat-content.interface.ts';
 import type { ImportPlanInterface } from '../interface/import-plan.interface.ts';
 import type { PlannedSessionInterface } from '../interface/planned-session.interface.ts';
-import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 interface ForwardedGame {
     readonly key: string;
@@ -88,9 +88,9 @@ const extractOtherChat = (
 
 const withOtherChat = (main: PlannedSessionInterface, other: PlannedSessionInterface): PlannedSessionInterface => ({
     ...main,
-    ...(isDefined(main.lineup) || !isDefined(other.lineup) || main.status === 'cancelled'
+    ...(isDefined(main.lineup) || !isDefined(other.lineup) || main.status === SessionStatusEnum.CANCELLED
         ? {}
-        : { lineup: other.lineup, status: 'played' as const }),
+        : { lineup: other.lineup, status: SessionStatusEnum.PLAYED as const }),
     statedTimes: [...main.statedTimes, ...other.statedTimes],
     pollMessageIds: [...main.pollMessageIds, ...other.pollMessageIds],
     reservePollMessageIds: [...main.reservePollMessageIds, ...other.reservePollMessageIds]

@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { EntryResolutionEnum } from '@rondo/db';
 import * as Option from 'effect/Option';
 
 import { normalizeAlias } from '../../@generic/util/normalize-alias.util.ts';
@@ -19,7 +20,7 @@ const guestRows = (host: Player, count: number, raw?: string) =>
     Array.from({ length: count }, (_, index) => ({
         aliasId: host.aliasId,
         guestOfPersonId: host.personId,
-        resolvedBy: 'guest' as const,
+        resolvedBy: EntryResolutionEnum.GUEST,
         isGuest: true,
         raw: index === 0 ? raw : null
     }));
@@ -48,7 +49,7 @@ const applyManual = (rows: readonly EntryRowType[], manual: readonly EntryRowTyp
     const resolved = rows.map(row => {
         const override = overrides.get(row);
 
-        return isDefined(override) ? Object.assign(row, { personId: override.personId, resolvedBy: 'manual' as const }) : row;
+        return isDefined(override) ? Object.assign(row, { personId: override.personId, resolvedBy: EntryResolutionEnum.MANUAL }) : row;
     });
     const matched = new Set(overrides.values());
     const players = new Set(resolved.map(({ personId }) => personId));
@@ -97,7 +98,7 @@ export const entriesOf = ({
 
         return {
             ...player,
-            ...(isRepeated ? { personId: null, resolvedBy: 'guest' as const } : {}),
+            ...(isRepeated ? { personId: null, resolvedBy: EntryResolutionEnum.GUEST } : {}),
             raw: member.raw,
             isGk: member.isGk,
             isNewcomer: member.isNewcomer

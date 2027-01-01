@@ -44,7 +44,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('line-up claim during a send', it => {
                             const [draft] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, game.sessionId));
                             const claims = yield* db.select().from(lineupDelivery).where(eq(lineupDelivery.sessionId, game.sessionId));
                             const held = yield* db.execute(sql`select 1 from pg_locks where locktype = 'advisory'`);
-                            const isFresh = claims.some(row => row.status === 'claimed' && row.updatedAt.getTime() === now.getTime());
+                            const isFresh = claims.some(
+                                row => Object.is(row.status, 'claimed') && row.updatedAt.getTime() === now.getTime()
+                            );
                             ages.push(now.getTime() - (draft?.publishAt?.getTime() ?? 0));
                             locks.push(held.rows.length);
                             fresh.push(isFresh);

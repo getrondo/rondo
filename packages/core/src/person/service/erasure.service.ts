@@ -1,5 +1,6 @@
 import { isEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { DbService, gamePost, homeColour, membership, person, personAlias, roleGrant, telegramAccount } from '@rondo/db';
+import { type CommunityIdType, type PersonIdType, AliasResolutionEnum, MembershipStatusEnum } from '@rondo/contracts';
+import { DbService, gamePost, homeColour, membership, person, personAlias, roleGrant, telegramAccount, GamePostKindEnum } from '@rondo/db';
 import { and, inArray, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -16,8 +17,6 @@ import { ErasureRepository } from '../repository/erasure.repository.ts';
 
 import { NicknameMaskService } from './nickname-mask.service.ts';
 import { PersonService } from './person.service.ts';
-
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 interface Erasure {
     readonly communityId: CommunityIdType;
@@ -59,7 +58,7 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
             yield* gamePostService.markStale(
                 sql`${gamePost.sessionId} in (select game.id from scheduling.session game where game.community_id = ${communityId}::uuid
                     or game.community_id in (select community_id from org.membership where person_id = any(${sql.param(personIds)}::uuid[])))`,
-                'record'
+                GamePostKindEnum.RECORD
             );
             yield* gamePostService.invalidateNames(personIds, 'all');
             const tgUserIds = accounts.map(({ tgUserId }) => tgUserId);
@@ -72,7 +71,7 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
                 personId,
                 alias: username,
                 aliasNorm: normalizeAlias(username),
-                resolution: 'guest' as const
+                resolution: AliasResolutionEnum.GUEST
             }));
 
             if (!isEmptyArray(handles)) {
@@ -106,8 +105,8 @@ export class ErasureService extends Context.Service<ErasureService>()('@rondo/co
             yield* db.delete(roleGrant).where(inArray(roleGrant.personId, personIds));
             yield* db
                 .update(membership)
-                .set({ status: 'left', leftAt: sql`coalesce(${membership.leftAt}, now())` })
-                .where(and(inArray(membership.personId, personIds), ne(membership.status, 'removed')));
+                .set({ status: MembershipStatusEnum.LEFT, leftAt: sql`coalesce(${membership.leftAt}, now())` })
+                .where(and(inArray(membership.personId, personIds), ne(membership.status, MembershipStatusEnum.REMOVED)));
             const erased = {
                 people: people.length,
                 accounts: accounts.length,

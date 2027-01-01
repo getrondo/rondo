@@ -1,6 +1,13 @@
 import type { ActionFailureSchema } from '@rondo/contracts';
+import type { LineupDeliveryStatusEnum } from '@rondo/db';
 
-type DeliveryStatus = 'sent' | 'edited' | 'unchanged' | 'refused' | 'uncertain' | 'busy';
+type DeliveryStatus =
+    | LineupDeliveryStatusEnum.SENT
+    | 'edited'
+    | 'unchanged'
+    | LineupDeliveryStatusEnum.REFUSED
+    | LineupDeliveryStatusEnum.UNCERTAIN
+    | 'busy';
 
 export interface DeliveryOutcomeInterface {
     readonly chatId: bigint;

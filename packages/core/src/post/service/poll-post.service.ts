@@ -1,5 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, telegramPoll, pollForward, messageRef, telegramChat } from '@rondo/db';
+import { DbService, telegramPoll, pollForward, messageRef, telegramChat, MessagePurposeEnum } from '@rondo/db';
 import { and, eq, isNull, sql, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -27,7 +27,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
             const copies = yield* db
                 .select({ chatId: messageRef.chatId })
                 .from(messageRef)
-                .where(and(eq(messageRef.entityId, sessionId), eq(messageRef.purpose, 'poll')));
+                .where(and(eq(messageRef.entityId, sessionId), eq(messageRef.purpose, MessagePurposeEnum.POLL)));
             const polls = yield* db
                 .select({ chatId: telegramPoll.chatId, forwardedTo: pollForward.chatId })
                 .from(telegramPoll)

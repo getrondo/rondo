@@ -2,13 +2,15 @@ import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
     PersonIdSchema,
     SessionIdSchema,
+    AliasKindEnum,
+    AliasResolutionEnum,
     type LineupEntryIdType,
     type AliasIdType,
     type SessionIdType,
     type CommunityIdType,
     type PersonIdType
 } from '@rondo/contracts';
-import { DbService, lineupEntry, personAlias } from '@rondo/db';
+import { DbService, lineupEntry, personAlias, EntryResolutionEnum } from '@rondo/db';
 import { and, eq, sql, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -42,7 +44,7 @@ const entriesIn = (evidence: LinkEvidenceInterface, aliasId: AliasIdType, sessio
 
 const withoutMain = (evidence: LinkEvidenceInterface): LinkEvidenceInterface => ({
     ...evidence,
-    entries: evidence.entries.map(entry => (entry.isMain ? Object.assign(entry, { resolvedBy: 'alias' as const }) : entry))
+    entries: evidence.entries.map(entry => (entry.isMain ? Object.assign(entry, { resolvedBy: EntryResolutionEnum.ALIAS }) : entry))
 });
 
 export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/core/VoteLinkService', {
@@ -58,23 +60,23 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
 
             yield* db
                 .update(personAlias)
-                .set({ personId: personAlias.guestPersonId, resolution: 'unresolved' })
-                .where(and(eq(personAlias.communityId, communityId), eq(personAlias.resolution, 'vote')));
+                .set({ personId: personAlias.guestPersonId, resolution: AliasResolutionEnum.UNRESOLVED })
+                .where(and(eq(personAlias.communityId, communityId), eq(personAlias.resolution, AliasResolutionEnum.VOTE)));
             yield* db
                 .update(personAlias)
-                .set({ kind: 'nickname', personId: personAlias.guestPersonId })
-                .where(and(eq(personAlias.communityId, communityId), eq(personAlias.kind, 'placeholder')));
+                .set({ kind: AliasKindEnum.NICKNAME, personId: personAlias.guestPersonId })
+                .where(and(eq(personAlias.communityId, communityId), eq(personAlias.kind, AliasKindEnum.PLACEHOLDER)));
             const linked = yield* db
                 .select({ personId: lineupEntry.personId, sessionId: lineupEntry.sessionId })
                 .from(lineupEntry)
-                .where(and(eq(lineupEntry.resolvedBy, 'vote'), sql`${lineupEntry.aliasId} in (${inCommunity})`));
+                .where(and(eq(lineupEntry.resolvedBy, EntryResolutionEnum.VOTE), sql`${lineupEntry.aliasId} in (${inCommunity})`));
             yield* db
                 .update(lineupEntry)
                 .set({
-                    resolvedBy: 'guest',
+                    resolvedBy: EntryResolutionEnum.GUEST,
                     personId: sql`(select alias.person_id from identity.person_alias alias where alias.id = ${lineupEntry.aliasId})`
                 })
-                .where(and(eq(lineupEntry.resolvedBy, 'vote'), sql`${lineupEntry.aliasId} in (${inCommunity})`));
+                .where(and(eq(lineupEntry.resolvedBy, EntryResolutionEnum.VOTE), sql`${lineupEntry.aliasId} in (${inCommunity})`));
 
             yield* rosterService.sync([...new Set(linked.map(({ sessionId }) => sessionId))]);
 
@@ -88,7 +90,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             if (isNotEmptyArray(entryIds)) {
                 yield* db
                     .update(lineupEntry)
-                    .set({ personId, resolvedBy: 'vote' })
+                    .set({ personId, resolvedBy: EntryResolutionEnum.VOTE })
                     .where(inArray(lineupEntry.id, [...entryIds]));
             }
         });
@@ -102,7 +104,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             const confirmed = yield* db
                 .select({ personId: personAlias.personId })
                 .from(personAlias)
-                .where(and(eq(personAlias.communityId, communityId), eq(personAlias.resolution, 'confirmed')));
+                .where(and(eq(personAlias.communityId, communityId), eq(personAlias.resolution, AliasResolutionEnum.CONFIRMED)));
             const taken = new Set(confirmed.map(({ personId }) => personId));
             const index = indexVotes(evidence);
             const results = [...evidence.timelines.keys()]
@@ -137,7 +139,10 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
                     isMain &&
                     kept.length === segments &&
                     evidence.entries
-                        .filter(entry => entry.aliasId === aliasId && entry.resolvedBy !== 'manual' && isDefined(entry.personId))
+                        .filter(
+                            entry =>
+                                entry.aliasId === aliasId && entry.resolvedBy !== EntryResolutionEnum.MANUAL && isDefined(entry.personId)
+                        )
                         .every(entry => (assigned.get(entry.id) ?? entry.personId) === first?.personId);
 
                 for (const { personId, sessionIds } of kept) {
@@ -159,7 +164,12 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
 
                 if (isDefined(alias) && isDefined(first) && agreed) {
                     aliases += 1;
-                    yield* aliasService.assign({ alias, personId: first.personId, resolution: 'vote', resolvedBy: 'vote' });
+                    yield* aliasService.assign({
+                        alias,
+                        personId: first.personId,
+                        resolution: AliasResolutionEnum.VOTE,
+                        resolvedBy: EntryResolutionEnum.VOTE
+                    });
                 }
             }
 
@@ -191,7 +201,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             const { aliases, segments, linked } = yield* linkNicknames(loaded, decisions, { communityId, isMain });
             const open = yield* linkEvidenceService.openAliases(communityId);
             const shared = [...open.values()]
-                .filter(({ kind }) => kind === 'placeholder')
+                .filter(({ kind }) => kind === AliasKindEnum.PLACEHOLDER)
                 .toSorted((left, right) => right.occurrences - left.occurrences || left.aliasNorm.localeCompare(right.aliasNorm));
             let evidence = withLinks(loaded, linked);
             let sharedEntries = 0;

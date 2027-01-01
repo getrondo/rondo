@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, MembershipStatusEnum } from '@rondo/contracts';
 import { SignupService, TelegramAccountService } from '@rondo/core';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import * as Effect from 'effect/Effect';
@@ -15,8 +16,6 @@ import { playerData } from '../@generic/util/player-data.util.ts';
 import { teamLabels } from '../@generic/util/team-labels.util.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 import { titleData } from '../@generic/util/title-data.util.ts';
-
-import type { SessionIdType } from '@rondo/contracts';
 
 const swapFirstTwo = (admin: ReturnType<typeof conversation>, sessionId: SessionIdType) =>
     Effect.gen(function* () {
@@ -59,7 +58,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             const admin = conversation(recorder, adminNumbered(392));
             yield* openEditor(admin);
             yield* admin.type('Lev +1');
-            const extra = yield* telegramAccountService.syncMember(communityId, { id: 3_920_001n, firstName: 'Extra' }, 'active');
+            const extra = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 3_920_001n, firstName: 'Extra' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* signupService.join({ communityId, sessionId, actorPersonId: null }, [extra], true);
             yield* openEditor(admin);
             yield* admin.press(playerData(admin.screen(), 'Bohdan'));
@@ -147,7 +150,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             const { sessionId, communityId } = yield* teamsGame('design-looking', { groupChatId: -3907, adminId: 397, players: 8 });
             const admin = conversation(recorder, adminNumbered(397));
             yield* openOverview(admin);
-            const newcomer = yield* telegramAccountService.syncMember(communityId, { id: 3_970_001n, firstName: 'Newcomer' }, 'active');
+            const newcomer = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 3_970_001n, firstName: 'Newcomer' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* signupService.join({ communityId, sessionId, actorPersonId: null }, [newcomer]);
             yield* admin.press(buttonData(admin.screen(), '✅ Надіслати в «Games»'));
 
@@ -185,7 +192,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('team scree
             yield* telegramAccountService.syncMember(
                 communityId,
                 { id: 3_990_001n, firstName: 'Volodymyr', lastName: 'Kostenko-Zarichnyi' },
-                'active'
+                MembershipStatusEnum.ACTIVE
             );
             const admin = conversation(recorder, adminNumbered(399));
             yield* openEditor(admin);

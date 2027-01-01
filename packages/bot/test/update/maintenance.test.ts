@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, MembershipStatusEnum, RecordSourceEnum, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService } from '@rondo/core';
 import { seedGame as seedBareGame, CoreTestLayer } from '@rondo/core/testing';
@@ -12,7 +13,11 @@ import {
     team,
     teamMember,
     pendingAction,
-    processedUpdate
+    processedUpdate,
+    AssignedByEnum,
+    AttendanceOutcomeEnum,
+    EntryResolutionEnum,
+    PendingActionStatusEnum
 } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
@@ -22,8 +27,6 @@ import * as Layer from 'effect/Layer';
 import { BotLayer } from '../../src/update/layer/bot.layer.ts';
 import { runMaintenance } from '../../src/update/task/run-maintenance.task.ts';
 
-import type { SessionIdType } from '@rondo/contracts';
-
 const afterTheGame = new Date('2026-12-04T22:00:00Z');
 
 const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
@@ -32,16 +35,18 @@ const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedBareGame(slug);
     const people = yield* Effect.all(
-        Array.from([1n, 2n, 3n], id => telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, 'active')),
+        Array.from([1n, 2n, 3n], id =>
+            telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, MembershipStatusEnum.ACTIVE)
+        ),
         { concurrency: 1 }
     );
     const first = requiredId(people[0]);
     const second = requiredId(people[1]);
     const third = requiredId(people[2]);
     yield* db.insert(signup).values([
-        { sessionId, personId: first, status: 'in' },
-        { sessionId, personId: second, status: 'in' },
-        { sessionId, personId: third, status: 'waitlisted' }
+        { sessionId, personId: first, status: SignupStatusEnum.IN },
+        { sessionId, personId: second, status: SignupStatusEnum.IN },
+        { sessionId, personId: third, status: SignupStatusEnum.WAITLISTED }
     ]);
 
     return { sessionId, first, second, third };
@@ -79,7 +84,9 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
         record(function* () {
             const db = yield* DbService;
             const { sessionId, first, second } = yield* seedGame('finish-signups-fc');
-            yield* db.insert(attendance).values({ sessionId, personId: first, outcome: 'no_show', source: 'manual' });
+            yield* db
+                .insert(attendance)
+                .values({ sessionId, personId: first, outcome: AttendanceOutcomeEnum.NO_SHOW, source: RecordSourceEnum.MANUAL });
             yield* runMaintenance(afterTheGame);
             yield* runMaintenance(afterTheGame);
             const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
@@ -100,7 +107,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
             const db = yield* DbService;
             const posted = yield* seedGame('finish-lineup-fc');
             const unnamed = yield* seedGame('finish-unnamed-fc');
-            const entry = { messageId: 5, teamOrdinal: 1, position: 1, resolvedBy: 'account' as const };
+            const entry = { messageId: 5, teamOrdinal: 1, position: 1, resolvedBy: EntryResolutionEnum.ACCOUNT };
             yield* db.insert(lineupEntry).values([
                 { ...entry, sessionId: posted.sessionId, personId: posted.third },
                 { ...entry, sessionId: posted.sessionId, position: 2, personId: posted.first },
@@ -109,8 +116,8 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
             yield* db.insert(attendance).values({
                 sessionId: posted.sessionId,
                 personId: posted.first,
-                outcome: 'late',
-                source: 'manual'
+                outcome: AttendanceOutcomeEnum.LATE,
+                source: RecordSourceEnum.MANUAL
             });
             yield* runMaintenance(afterTheGame);
             const outcomes = yield* outcomesOf(posted.sessionId);
@@ -137,7 +144,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
                 teamId: requiredId(draft?.id),
                 sessionId: refused.sessionId,
                 personId: refused.third,
-                assignedBy: 'balancer'
+                assignedBy: AssignedByEnum.BALANCER
             });
             const [stored] = yield* db
                 .insert(team)
@@ -147,14 +154,14 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
                 teamId: requiredId(stored?.id),
                 sessionId: published.sessionId,
                 personId: published.third,
-                assignedBy: 'balancer'
+                assignedBy: AssignedByEnum.BALANCER
             });
             yield* db.insert(lineupEntry).values({
                 sessionId: guests.sessionId,
                 messageId: 6,
                 teamOrdinal: 0,
                 position: 1,
-                resolvedBy: 'guest',
+                resolvedBy: EntryResolutionEnum.GUEST,
                 isGuest: true,
                 guestOfPersonId: guests.first
             });
@@ -173,7 +180,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
             const db = yield* DbService;
             const running = yield* seedGame('finish-running-fc');
             const cancelled = yield* seedGame('finish-cancelled-fc');
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, cancelled.sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, cancelled.sessionId));
             const before = yield* runMaintenance(new Date('2026-12-04T19:30:00Z'));
             const after = yield* runMaintenance(afterTheGame);
             const outcomes = yield* outcomesOf(cancelled.sessionId);
@@ -192,7 +199,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
             const played = yield* seedGame('close-played-fc');
             const cancelled = yield* seedGame('close-cancelled-fc');
             const later = yield* seedGame('close-later-fc');
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, cancelled.sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, cancelled.sessionId));
             yield* db
                 .update(session)
                 .set({ startsAt: new Date('2027-01-01T18:00:00Z'), endsAt: null })
@@ -227,7 +234,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
             const { communityId, sessionId } = yield* seedBareGame('scrub-fc');
             const kept = { _tag: 'create_session', chatId: '-100', topicId: 7 };
             const receipt = { sessionId };
-            const propose = (status: 'proposed' | 'confirmed' | 'rejected' | 'failed', createdAt: string) =>
+            const propose = (status: PendingActionStatusEnum, createdAt: string) =>
                 db
                     .insert(pendingAction)
                     .values({
@@ -242,13 +249,18 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
                         expiresAt: new Date(createdAt)
                     })
                     .returning({ id: pendingAction.id });
-            const statuses = ['proposed', 'confirmed', 'rejected', 'failed'] as const;
+            const statuses = [
+                PendingActionStatusEnum.PROPOSED,
+                PendingActionStatusEnum.CONFIRMED,
+                PendingActionStatusEnum.REJECTED,
+                PendingActionStatusEnum.FAILED
+            ] as const;
 
             for (const status of statuses) {
                 yield* propose(status, '2026-11-04T21:59:00Z');
             }
 
-            const [recent] = yield* propose('confirmed', '2026-11-04T22:01:00Z');
+            const [recent] = yield* propose(PendingActionStatusEnum.CONFIRMED, '2026-11-04T22:01:00Z');
             yield* runMaintenance(afterTheGame);
             yield* runMaintenance(afterTheGame);
             const rows = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));

@@ -1,13 +1,13 @@
 import { bigint, text, jsonb, index } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { community } from '../../community/table/community.table.ts';
 import { comms } from '../constant/comms.constant.ts';
 import { pendingActionStatusEnum } from '../constant/pending-action-status-enum.constant.ts';
+import { PendingActionStatusEnum } from '../enum/pending-action-status.enum.ts';
 
 import type { ActionIdType } from '@rondo/contracts';
 
@@ -21,7 +21,7 @@ export const pendingAction = comms.table(
         kind: text('kind').notNull(),
         payload: jsonb('payload').notNull(),
         summary: text('summary').notNull(),
-        status: enumColumn(pendingActionStatusEnum, 'status').notNull().default('proposed'),
+        status: pendingActionStatusEnum('status').notNull().default(PendingActionStatusEnum.PROPOSED),
         result: jsonb('result'),
         createdAt: createdAt(),
         expiresAt: instant('expires_at').notNull(),

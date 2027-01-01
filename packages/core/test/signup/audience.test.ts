@@ -1,6 +1,26 @@
 import { expect, layer } from '@effect/vitest';
+import {
+    type SessionIdType,
+    ChatPurposeEnum,
+    MembershipStatusEnum,
+    SignupRoleEnum,
+    SignupStatusEnum,
+    VenueKindEnum
+} from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, extraction, importedPoll, ingestRun, messageRef, signup, sourceRef } from '@rondo/db';
+import {
+    DbService,
+    extraction,
+    importedPoll,
+    ingestRun,
+    messageRef,
+    signup,
+    sourceRef,
+    ImportedPollKindEnum,
+    IngestSourceEnum,
+    MessagePurposeEnum,
+    SourceRefKindEnum
+} from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -13,8 +33,6 @@ import { PollAudienceService } from '../../src/signup/service/poll-audience.serv
 import { GameHistoryService } from '../../src/suggestion/service/game-history.service.ts';
 import { CoreTestLayer, linkGroup, seedCommunity, seedConfig, teamsActionAsOwner } from '../../src/testing.ts';
 import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
-
-import type { SessionIdType } from '@rondo/contracts';
 
 const importSentAt = new Date('2026-11-16T10:00:00Z');
 const pollPostedAt = new Date('2026-12-01T10:00:00Z');
@@ -29,7 +47,7 @@ const record = recordingTest(() => {
 });
 
 const pollRef = (chatId: bigint, messageId: number, entityId: SessionIdType) =>
-    ({ chatId, messageId, entityId, purpose: 'poll', entityType: 'session' }) as const;
+    ({ chatId, messageId, entityId, purpose: MessagePurposeEnum.POLL, entityType: 'session' }) as const;
 
 layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', it => {
     it.effect('adds a second chat on /link and keeps the first as the default', () =>
@@ -37,9 +55,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             const communityService = yield* CommunityService;
 
             const { communityId } = yield* seedCommunity(seedConfig('audience-link'));
-            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: 'main' });
-            yield* linkGroup(communityId, { chatId: second, title: 'Second', purpose: 'other' });
-            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: 'main', topicId: 9 });
+            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: ChatPurposeEnum.MAIN });
+            yield* linkGroup(communityId, { chatId: second, title: 'Second', purpose: ChatPurposeEnum.OTHER });
+            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: ChatPurposeEnum.MAIN, topicId: 9 });
             const chats = yield* communityService.linkedChatsOf(communityId);
             const fallback = yield* communityService.mainGroupOf(communityId);
 
@@ -57,8 +75,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('audience-forward'));
-            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: 'main' });
-            yield* linkGroup(communityId, { chatId: second, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: ChatPurposeEnum.MAIN });
+            yield* linkGroup(communityId, { chatId: second, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const start = recorder.calls.length;
             const created = yield* confirmAsOwner(communityId, {
                 _tag: 'create_session',
@@ -78,8 +96,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             const forwarded = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: String(main) });
             const again = yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: String(main) });
             const audience = yield* pollAudienceService.audience(sessionId);
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 8101n, firstName: 'Voter' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId, role: 'field', status: 'in' });
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 8101n, firstName: 'Voter' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId, role: SignupRoleEnum.FIELD, status: SignupStatusEnum.IN });
             const beforeNotice = recorder.calls.length;
             yield* confirmAsOwner(communityId, { _tag: 'update_session', sessionId, localTime: '20:00', notify: true });
             const teams = yield* teamsActionAsOwner({ communityId, sessionId }, null);
@@ -111,8 +133,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             const sessionService = yield* SessionService;
 
             const { communityId } = yield* seedCommunity(seedConfig('audience-refused'));
-            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: 'main' });
-            yield* linkGroup(communityId, { chatId: second, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: main, title: 'Main', purpose: ChatPurposeEnum.MAIN });
+            yield* linkGroup(communityId, { chatId: second, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
@@ -147,8 +169,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('audience-filter'));
             const { communityId: other } = yield* seedCommunity(seedConfig('audience-filter-other'));
-            yield* linkGroup(communityId, { chatId: -7101, title: 'Main', purpose: 'main' });
-            yield* linkGroup(other, { chatId: -7102, title: 'Foreign', purpose: 'main' });
+            yield* linkGroup(communityId, { chatId: -7101, title: 'Main', purpose: ChatPurposeEnum.MAIN });
+            yield* linkGroup(other, { chatId: -7102, title: 'Foreign', purpose: ChatPurposeEnum.MAIN });
             const base = {
                 communityId,
                 timezone: 'Europe/Vienna',
@@ -200,7 +222,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             );
             const [run] = yield* db
                 .insert(ingestRun)
-                .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
+                .values({ communityId, source: IngestSourceEnum.TELEGRAM_JSON, fileSha256: 'sha', parserVersion: '2' })
                 .returning();
             const posts = [
                 { session: 0, chatId: null },
@@ -217,7 +239,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
                         chatId,
                         messageId: index,
                         sentAt: importSentAt,
-                        kind: 'poll' as const
+                        kind: SourceRefKindEnum.POLL
                     }))
                 )
                 .returning();
@@ -230,15 +252,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             );
             const chatsOf = () =>
                 gameHistoryService
-                    .football(communityId, '2026-11-01', ['training'])
+                    .football(communityId, '2026-11-01', [VenueKindEnum.TRAINING])
                     .pipe(
                         Effect.map(history =>
                             history.toSorted((left, right) => left.localDate.localeCompare(right.localDate)).map(past => past.chatIds)
                         )
                     );
             const unlinked = yield* chatsOf();
-            yield* linkGroup(communityId, { chatId: main - 20, title: 'Main', purpose: 'main' });
-            yield* linkGroup(communityId, { chatId: second - 10, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: main - 20, title: 'Main', purpose: ChatPurposeEnum.MAIN });
+            yield* linkGroup(communityId, { chatId: second - 10, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const linked = yield* chatsOf();
 
             expect(unlinked).toEqual([[], [String(second)], [String(second)]]);
@@ -267,8 +289,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('one game, one poll, several chats', i
             );
             const poll = { communityId, messageId: 1, postedAt: pollPostedAt, answers: 2 };
             yield* db.insert(importedPoll).values([
-                { ...poll, pollId: 'planned-1', sessionId: requiredId(sessionIds[0]), kind: 'participation' },
-                { ...poll, pollId: 'planned-2', sessionId: requiredId(sessionIds[1]), kind: 'reserve' }
+                { ...poll, pollId: 'planned-1', sessionId: requiredId(sessionIds[0]), kind: ImportedPollKindEnum.PARTICIPATION },
+                { ...poll, pollId: 'planned-2', sessionId: requiredId(sessionIds[1]), kind: ImportedPollKindEnum.RESERVE }
             ]);
             const planned = yield* gameHistoryService.planned(communityId, '2026-12-01');
 

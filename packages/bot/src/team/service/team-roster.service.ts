@@ -1,5 +1,12 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { PersonIdSchema, type SessionIdType, type PersonIdType, type DraftStateSchema } from '@rondo/contracts';
+import {
+    PersonIdSchema,
+    SessionStatusEnum,
+    SignupStatusEnum,
+    type SessionIdType,
+    type PersonIdType,
+    type DraftStateSchema
+} from '@rondo/contracts';
 import {
     TelegramAccountService,
     type TeamInputsInterface,
@@ -113,7 +120,7 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                         name: null,
                         isOverLimit: tap.args[2] === '1'
                     });
-                    const seated = added.filter(guest => guest.status === 'in').map(guest => guest.personId);
+                    const seated = added.filter(guest => guest.status === SignupStatusEnum.IN).map(guest => guest.personId);
 
                     return yield* afterRoster(context, state, synced => {
                         const sizes = synced.teams.map(members => members.length);
@@ -129,7 +136,7 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                     if (!isDefined(first)) {
                         return state;
                     }
-                    if (tap.op === 'o' && context.inputs.game.status === 'played') {
+                    if (tap.op === 'o' && context.inputs.game.status === SessionStatusEnum.PLAYED) {
                         yield* signupService.toggleNoShow(rosterChange(context), first);
 
                         // A new draft records this tap even though only attendance changed

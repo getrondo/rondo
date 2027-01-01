@@ -1,4 +1,15 @@
-import { session, DbService, activity, community, messageRef, venue, pendingAction } from '@rondo/db';
+import { type CommunityIdType, SessionStatusEnum, SportEnum, type VenueKindEnum } from '@rondo/contracts';
+import {
+    session,
+    DbService,
+    activity,
+    community,
+    messageRef,
+    venue,
+    pendingAction,
+    PendingActionStatusEnum,
+    VenueStatusEnum
+} from '@rondo/db';
 import { sql, and, desc, eq, gte, inArray, asc, notInArray, isNotNull, or } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -9,7 +20,6 @@ import { localTimeOf } from '../../session/util/local-time-of.util.ts';
 
 import type { PastGameInterface } from '../interface/past-game.interface.ts';
 import type { PlannedGameInterface } from '../interface/planned-game.interface.ts';
-import type { CommunityIdType, VenueKindEnum } from '@rondo/contracts';
 
 const historyLimit = 600;
 
@@ -31,7 +41,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
         const football = Effect.fn('GameHistoryService.football')(function* (
             communityId: CommunityIdType,
             since: string,
-            kinds: readonly `${VenueKindEnum}`[]
+            kinds: readonly VenueKindEnum[]
         ) {
             const rows = yield* db
                 .select({
@@ -54,7 +64,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                 .where(
                     and(
                         eq(session.communityId, communityId),
-                        eq(activity.sport, 'football'),
+                        eq(activity.sport, SportEnum.FOOTBALL),
                         gte(session.localDate, since),
                         inArray(venue.kind, [...kinds])
                     )
@@ -87,9 +97,9 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                 .where(
                     and(
                         eq(session.communityId, communityId),
-                        eq(activity.sport, 'football'),
+                        eq(activity.sport, SportEnum.FOOTBALL),
                         gte(session.localDate, from),
-                        notInArray(session.status, [...closedStatuses, 'draft'])
+                        notInArray(session.status, [...closedStatuses, SessionStatusEnum.DRAFT])
                     )
                 )
                 .orderBy(asc(session.startsAt));
@@ -99,7 +109,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
 
         const venueChoices = Effect.fn('GameHistoryService.venueChoices')(function* (
             communityId: CommunityIdType,
-            kinds: readonly `${VenueKindEnum}`[]
+            kinds: readonly VenueKindEnum[]
         ) {
             return yield* db
                 .select({
@@ -109,7 +119,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                     located: sql<boolean>`${or(isNotNull(venue.address), isNotNull(venue.lat), isNotNull(venue.mapUrl))}`
                 })
                 .from(venue)
-                .where(and(eq(venue.communityId, communityId), eq(venue.status, 'active'), inArray(venue.kind, [...kinds])))
+                .where(and(eq(venue.communityId, communityId), eq(venue.status, VenueStatusEnum.ACTIVE), inArray(venue.kind, [...kinds])))
                 .orderBy(asc(venue.name));
         });
 
@@ -121,7 +131,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                     and(
                         eq(pendingAction.requestedByTgUserId, tgUserId),
                         inArray(pendingAction.kind, ['create_session', 'announce_session']),
-                        eq(pendingAction.status, 'confirmed')
+                        eq(pendingAction.status, PendingActionStatusEnum.CONFIRMED)
                     )
                 )
                 .orderBy(desc(pendingAction.decidedAt))
@@ -138,7 +148,7 @@ export class GameHistoryService extends Context.Service<GameHistoryService>()('@
                     and(
                         eq(pendingAction.requestedByTgUserId, tgUserId),
                         eq(pendingAction.kind, 'create_session'),
-                        eq(pendingAction.status, 'confirmed')
+                        eq(pendingAction.status, PendingActionStatusEnum.CONFIRMED)
                     )
                 );
 

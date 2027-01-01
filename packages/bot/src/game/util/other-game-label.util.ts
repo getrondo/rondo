@@ -14,7 +14,7 @@ import type { DraftSchema, LocaleEnum } from '@rondo/contracts';
 export const otherGameLabel = (
     data: NewGameDataInterface,
     draft: typeof DraftSchema.cases.new.Type,
-    locale: `${LocaleEnum}`
+    locale: LocaleEnum
 ): { readonly label: string; readonly full: string; readonly cut: boolean } | null => {
     const other = candidatesOf(data).find(candidate => candidate.localDate !== draft.localDate);
 

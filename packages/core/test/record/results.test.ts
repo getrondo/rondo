@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { LocaleEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, auditLog, lineupEntry, rating, ratingEvent, session, team } from '@rondo/db';
+import { DbService, auditLog, lineupEntry, rating, ratingEvent, session, team, EntryResolutionEnum, RatingModelEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -41,7 +42,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
             const input = {
                 communityId,
                 sessionId,
-                locale: 'uk' as const,
+                locale: LocaleEnum.UK,
                 actorPersonId: null,
                 approval: ownerApproval,
                 privateChatId: null,
@@ -66,7 +67,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                 })
                 .pipe(Effect.flip);
             const stored = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(asc(team.ordinal));
-            const learned = yield* db.select().from(rating).where(eq(rating.model, 'openskill_pl'));
+            const learned = yield* db.select().from(rating).where(eq(rating.model, RatingModelEnum.OPENSKILL_PL));
             const events = yield* db.select().from(ratingEvent).where(eq(ratingEvent.sessionId, sessionId));
             const [audit] = yield* db
                 .select({ diff: auditLog.diff })
@@ -101,7 +102,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                 const input = {
                     communityId,
                     sessionId,
-                    locale: 'uk' as const,
+                    locale: LocaleEnum.UK,
                     actorPersonId: null,
                     approval: ownerApproval,
                     privateChatId: null,
@@ -114,7 +115,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                 yield* db.insert(rating).values({
                     personId: absent,
                     activityId: requiredId(game?.activityId),
-                    model: 'openskill_pl',
+                    model: RatingModelEnum.OPENSKILL_PL,
                     mu: 40,
                     sigma: 2,
                     games: 30
@@ -131,12 +132,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                 const [games] = yield* db
                     .select({ games: rating.games })
                     .from(rating)
-                    .where(and(eq(rating.personId, absent), eq(rating.model, 'openskill_pl')));
+                    .where(and(eq(rating.personId, absent), eq(rating.model, RatingModelEnum.OPENSKILL_PL)));
                 yield* teamPreferenceService.setSeedRating({ communityId, personId: absent, tier: 'new', actorPersonId: null });
                 const learned = yield* db
                     .select()
                     .from(rating)
-                    .where(and(eq(rating.personId, absent), eq(rating.model, 'openskill_pl')));
+                    .where(and(eq(rating.personId, absent), eq(rating.model, RatingModelEnum.OPENSKILL_PL)));
 
                 expect(event?.muBefore).toBe(40);
                 expect(again.isCorrection).toBe(true);
@@ -161,7 +162,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                     teamOrdinal: (index % 2) + 1,
                     position: index + 1,
                     personId,
-                    resolvedBy: 'manual' as const
+                    resolvedBy: EntryResolutionEnum.MANUAL
                 })),
                 {
                     sessionId,
@@ -170,7 +171,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                     position: 9,
                     guestOfPersonId: people[0],
                     isGuest: true,
-                    resolvedBy: 'manual' as const
+                    resolvedBy: EntryResolutionEnum.MANUAL as const
                 }
             ]);
             const shown = yield* squadService.storedTeams(sessionId);
@@ -199,7 +200,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
             const input = {
                 communityId,
                 sessionId,
-                locale: 'uk' as const,
+                locale: LocaleEnum.UK,
                 actorPersonId: null,
                 approval: ownerApproval,
                 privateChatId: null,
@@ -225,7 +226,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('record results', it => {
                     now: afterKickoff
                 })
                 .pipe(Effect.flip);
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             const cancelled = yield* resultService
                 .record({
                     communityId,

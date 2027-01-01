@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { DbService, lineupDelivery, session, teamDraft, messageRef } from '@rondo/db';
+import { DbService, lineupDelivery, session, teamDraft, messageRef, LineupDeliveryStatusEnum, MessagePurposeEnum } from '@rondo/db';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -49,10 +49,13 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
                         : { _tag: 'text', html: delivery.html, hasLinkPreview: false }
                 })
                 .pipe(
-                    Effect.map(({ messageId }) => ({
-                        messageId,
-                        status: isDefined(delivery.messageId) ? ('edited' as const) : ('sent' as const)
-                    }))
+                    Effect.map(
+                        ({ messageId }) =>
+                            ({
+                                messageId,
+                                status: isDefined(delivery.messageId) ? 'edited' : LineupDeliveryStatusEnum.SENT
+                            }) as const
+                    )
                 );
         });
 
@@ -105,10 +108,10 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
                 if (!(yield* isGameOpen(sessionId))) {
                     yield* db
                         .update(lineupDelivery)
-                        .set({ status: isDefined(delivery.messageId) ? 'sent' : 'refused' })
+                        .set({ status: isDefined(delivery.messageId) ? LineupDeliveryStatusEnum.SENT : LineupDeliveryStatusEnum.REFUSED })
                         .where(where);
 
-                    return outcome('refused', { code: 'game_over' });
+                    return outcome(LineupDeliveryStatusEnum.REFUSED, { code: 'game_over' });
                 }
 
                 return null;
@@ -117,30 +120,42 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
             const send = sendOne(delivery, approval).pipe(
                 Effect.map(done =>
                     answered(
-                        { status: 'sent', messageId: done.messageId, text: delivery.text, topicId: delivery.topicId },
+                        {
+                            status: LineupDeliveryStatusEnum.SENT,
+                            messageId: done.messageId,
+                            text: delivery.text,
+                            topicId: delivery.topicId
+                        },
                         outcome(done.status, null)
                     )
                 ),
                 Effect.catchTags({
                     ActionFailedError: ({ failure }) =>
                         Effect.succeed(
-                            answered({ status: isDefined(delivery.messageId) ? 'sent' : 'refused' }, outcome('refused', failure))
+                            answered(
+                                {
+                                    status: isDefined(delivery.messageId) ? LineupDeliveryStatusEnum.SENT : LineupDeliveryStatusEnum.REFUSED
+                                },
+                                outcome(LineupDeliveryStatusEnum.REFUSED, failure)
+                            )
                         ),
                     TelegramApiError: error => {
                         if (notModified.test(error.description)) {
-                            return Effect.succeed(answered({ status: 'sent', text: delivery.text }, outcome('edited', null)));
+                            return Effect.succeed(
+                                answered({ status: LineupDeliveryStatusEnum.SENT, text: delivery.text }, outcome('edited', null))
+                            );
                         }
 
-                        const status = error.isUncertain ? 'uncertain' : 'refused';
+                        const status = error.isUncertain ? LineupDeliveryStatusEnum.UNCERTAIN : LineupDeliveryStatusEnum.REFUSED;
                         const isGone = notFound.test(error.description);
                         const failure: typeof ActionFailureSchema.Type = isGone ? { code: 'message_gone' } : failureOf(error);
-                        const isKept = status === 'refused' && isDefined(delivery.messageId) && !isGone;
+                        const isKept = status === LineupDeliveryStatusEnum.REFUSED && isDefined(delivery.messageId) && !isGone;
 
                         // A refused send as a new message keeps the id of the message that is still in the group
                         return Effect.logWarning('lineup_delivery_failed', causeCodes(error), { isUncertain: error.isUncertain }).pipe(
                             Effect.as(
                                 answered(
-                                    { status: isKept ? 'sent' : status, ...(isGone ? { messageId: null } : {}) },
+                                    { status: isKept ? LineupDeliveryStatusEnum.SENT : status, ...(isGone ? { messageId: null } : {}) },
                                     outcome(status, failure)
                                 )
                             )
@@ -165,7 +180,7 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
                             .where(where)
                             .returning({ chatId: lineupDelivery.chatId });
 
-                        if (isNotEmptyArray(rows) && (result.status === 'sent' || result.status === 'edited')) {
+                        if (isNotEmptyArray(rows) && (result.status === LineupDeliveryStatusEnum.SENT || result.status === 'edited')) {
                             yield* onPosted;
                         }
 
@@ -173,12 +188,14 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
                     })
                 );
 
-                return isNotEmptyArray(saved) ? result : outcome('uncertain', null);
+                return isNotEmptyArray(saved) ? result : outcome(LineupDeliveryStatusEnum.UNCERTAIN, null);
             });
 
             return yield* delivered.pipe(
                 Effect.catchCause(cause =>
-                    Effect.logError('lineup_receipt_failed', causeCodes(cause), { sessionId }).pipe(Effect.as(outcome('uncertain', null)))
+                    Effect.logError('lineup_receipt_failed', causeCodes(cause), { sessionId }).pipe(
+                        Effect.as(outcome(LineupDeliveryStatusEnum.UNCERTAIN, null))
+                    )
                 )
             );
         });
@@ -206,7 +223,7 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
                     .values({
                         chatId: input.chatId,
                         messageId: input.messageId,
-                        purpose: 'lineup',
+                        purpose: MessagePurposeEnum.LINEUP,
                         entityType: 'session',
                         entityId: origin.sessionId
                     })

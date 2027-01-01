@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { requireStored, DbService, lineupDelivery, signup, teamDraft } from '@rondo/db';
+import { LocaleEnum, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
+import { requireStored, DbService, lineupDelivery, signup, teamDraft, LineupDeliveryStatusEnum } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -10,13 +11,15 @@ import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import * as Random from 'effect/Random';
 
-import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
-import { SignupService } from '../../src/signup/service/signup.service.ts';
-import { LineupPlanService } from '../../src/team/service/lineup-plan.service.ts';
-import { LineupPublishService } from '../../src/team/service/lineup-publish.service.ts';
-import { TeamDraftService } from '../../src/team/service/team-draft.service.ts';
-import { TeamScheduleService } from '../../src/team/service/team-schedule.service.ts';
-import { swapPlayers } from '../../src/team/util/swap-players.util.ts';
+import {
+    TelegramAccountService,
+    SignupService,
+    LineupPlanService,
+    LineupPublishService,
+    TeamDraftService,
+    TeamScheduleService,
+    swapPlayers
+} from '../../src/index.ts';
 import { LocalPostgresLayer, raceDatabaseUrl, linkGroup, seedGame } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
@@ -37,9 +40,9 @@ const gameWithPlayers = Effect.fn('test.gameWithPlayers')(function* (slug: strin
         const personId = yield* telegramAccountService.syncMember(
             communityId,
             { id: BigInt(base + index), firstName: `Race${index}` },
-            'active'
+            MembershipStatusEnum.ACTIVE
         );
-        yield* db.insert(signup).values({ sessionId, personId, status: 'in' });
+        yield* db.insert(signup).values({ sessionId, personId, status: SignupStatusEnum.IN });
     }
 
     return { communityId, sessionId };
@@ -57,7 +60,7 @@ const plannedGame = Effect.fn('test.plannedGame')(function* (slug: string) {
     yield* linkGroup(game.communityId, { chatId: Number(raceChat) });
     const input = {
         ...game,
-        locale: 'uk' as const,
+        locale: LocaleEnum.UK,
         actorPersonId: null,
         approval: ownerApproval,
         privateChatId: null,
@@ -119,7 +122,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
                 const posts = yield* db
                     .select()
                     .from(lineupDelivery)
-                    .where(and(eq(lineupDelivery.sessionId, sessionId), eq(lineupDelivery.status, 'sent')));
+                    .where(and(eq(lineupDelivery.sessionId, sessionId), eq(lineupDelivery.status, LineupDeliveryStatusEnum.SENT)));
                 const proposals = yield* Effect.all(
                     Array.from({ length: racers }, () => teamScheduleService.claimProposal(sessionId, now)),
                     { concurrency: 'unbounded' }
@@ -213,7 +216,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
             const out = yield* db
                 .select({ personId: signup.personId })
                 .from(signup)
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, 'out')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.status, SignupStatusEnum.OUT)));
 
             expect(changes.filter(change => change._tag === 'changed')).toHaveLength(1);
             expect(out).toHaveLength(1);

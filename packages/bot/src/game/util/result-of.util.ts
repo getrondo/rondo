@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { type SessionViewInterface, teamName } from '@rondo/core';
 
 import { menuCallback } from '../../@generic/util/menu-callback.util.ts';
@@ -23,7 +24,10 @@ export const resultOf = ({
     readonly isChoosing: boolean;
 }): { readonly line: string; readonly rows: MenuButtonInterface[][] } | null => {
     const stored = result.teams;
-    const hasStarted = game.startsAt.getTime() <= user.now.getTime() && game.status !== 'cancelled' && game.status !== 'moved';
+    const hasStarted =
+        game.startsAt.getTime() <= user.now.getTime() &&
+        game.status !== SessionStatusEnum.CANCELLED &&
+        game.status !== SessionStatusEnum.MOVED;
     const isRanked = stored.some(entry => isDefined(entry.rank));
     const isCorrectable = !isRanked || user.now.getTime() <= game.startsAt.getTime() + 12 * 60 * 60_000;
     const base = { sessionId: game.id, version: 0, page: 0 };

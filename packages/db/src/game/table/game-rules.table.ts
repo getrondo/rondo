@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { smallint, index, check } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { updatedAt } from '../../@generic/util/updated-at.util.ts';
@@ -20,7 +19,7 @@ export const gameRules = play.table(
         fieldCount: smallint('field_count').notNull(),
         minutes: smallint('minutes').notNull(),
         goalLimit: smallint('goal_limit'),
-        drawRule: enumColumn(drawRuleEnum, 'draw_rule').notNull(),
+        drawRule: drawRuleEnum('draw_rule').notNull(),
         updatedBy: ref('updated_by', () => person.id),
         updatedAt: updatedAt()
     },

@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, uniqueIndex } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
@@ -22,7 +21,7 @@ export const sourceRef = ingest.table(
         chatId: bigint('chat_id', { mode: 'number' }),
         messageId: bigint('message_id', { mode: 'number' }).notNull(),
         sentAt: instant('sent_at').notNull(),
-        kind: enumColumn(sourceRefKindEnum, 'kind').notNull()
+        kind: sourceRefKindEnum('kind').notNull()
     },
     t => [uniqueIndex('source_ref_message_kind_uq').on(t.communityId, sql`coalesce(${t.chatId}, 0)`, t.messageId, t.kind)]
 );

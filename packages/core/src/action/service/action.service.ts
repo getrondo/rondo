@@ -71,11 +71,7 @@ export class ActionService extends Context.Service<ActionService>()('@rondo/core
             }
 
             if ('venueId' in action && isDefined(action.venueId)) {
-                const found = yield* venueService.require(communityId, action.venueId);
-
-                if (action._tag !== 'update_venue' && found.status !== 'active') {
-                    return yield* ActionFailedError.make({ failure: { code: 'venue_unused' } });
-                }
+                yield* venueService.require(communityId, action.venueId, action._tag !== 'update_venue');
             }
 
             return action;

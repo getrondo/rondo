@@ -1,7 +1,8 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, type PersonIdType, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService } from '@rondo/core';
-import { DbService, signup, rating, attendance, person } from '@rondo/db';
+import { DbService, signup, rating, attendance, person, AttendanceOutcomeEnum, RatingModelEnum } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -17,8 +18,6 @@ import { openEditor } from '../@generic/util/open-editor.util.ts';
 import { playerData } from '../@generic/util/player-data.util.ts';
 import { teamLabels } from '../@generic/util/team-labels.util.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
-
-import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 
 const seats = Effect.fn('test.seats')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
@@ -103,12 +102,16 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const db = yield* DbService;
             const { sessionId, communityId } = yield* teamsGame('teams-remove', { groupChatId: -3102, adminId: 312, players: 12 });
             const admin = conversation(recorder, adminNumbered(312));
-            const waiting = yield* telegramAccountService.syncMember(communityId, { id: 31_299n, firstName: 'Waiting' }, 'active');
+            const waiting = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 31_299n, firstName: 'Waiting' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* openEditor(admin);
             const host = (yield* draftTeams(sessionId)).teams[1]?.[0] ?? '';
             yield* admin.type(`${host} +1`);
-            yield* db.update(signup).set({ status: 'in' }).where(eq(signup.sessionId, sessionId));
-            yield* db.insert(signup).values({ sessionId, personId: waiting, status: 'waitlisted' });
+            yield* db.update(signup).set({ status: SignupStatusEnum.IN }).where(eq(signup.sessionId, sessionId));
+            yield* db.insert(signup).values({ sessionId, personId: waiting, status: SignupStatusEnum.WAITLISTED });
             yield* admin.press(playerData(admin.screen(), host));
             yield* admin.press(buttonData(admin.screen(), '➡️ до Червоних'));
             const moveAsk = admin.screen();
@@ -157,7 +160,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const stored = yield* db
                 .select({ mu: rating.mu })
                 .from(rating)
-                .where(and(eq(rating.model, 'organizer_seed')));
+                .where(and(eq(rating.model, RatingModelEnum.ORGANIZER_SEED)));
             yield* admin.press(buttonData(cycled, '⬅️ К составам'));
             const withLevels = admin.screen().text;
 
@@ -178,8 +181,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
                 const telegramAccountService = yield* TelegramAccountService;
 
                 const { sessionId, communityId } = yield* teamsGame('teams-paste', { groupChatId: -3104, adminId: 314, players: 8 });
-                yield* telegramAccountService.syncMember(communityId, { id: 31_490n, firstName: 'Lev' }, 'active');
-                const chosen = yield* telegramAccountService.syncMember(communityId, { id: 31_491n, firstName: 'Lev' }, 'active');
+                yield* telegramAccountService.syncMember(communityId, { id: 31_490n, firstName: 'Lev' }, MembershipStatusEnum.ACTIVE);
+                const chosen = yield* telegramAccountService.syncMember(
+                    communityId,
+                    { id: 31_491n, firstName: 'Lev' },
+                    MembershipStatusEnum.ACTIVE
+                );
                 const admin = conversation(recorder, adminNumbered(314));
                 yield* openEditor(admin);
                 yield* admin.type('🔵 Andriy, Bohdan +1, Vasyl, Hryhoriy, Nobody\n🔴 Dmytro, Yevhen, Zakhar, Ivan, Lev');
@@ -207,9 +214,17 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
 
             const db = yield* DbService;
             const { communityId, sessionId } = yield* teamsGame('teams-seats-full', { groupChatId: -3601, adminId: 361, players: 22 });
-            const waiting = yield* telegramAccountService.syncMember(communityId, { id: 936_101n, firstName: 'Queued' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId: waiting, status: 'waitlisted' });
-            const late = yield* telegramAccountService.syncMember(communityId, { id: 936_102n, firstName: 'Latecomer' }, 'active');
+            const waiting = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 936_101n, firstName: 'Queued' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId: waiting, status: SignupStatusEnum.WAITLISTED });
+            const late = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 936_102n, firstName: 'Latecomer' },
+                MembershipStatusEnum.ACTIVE
+            );
             const admin = conversation(recorder, adminNumbered(361));
             yield* testClock.setNow(Date.parse('2026-11-27T17:00:00Z'));
             yield* openEditor(admin);
@@ -249,7 +264,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const marks = yield* db
                 .select()
                 .from(attendance)
-                .where(and(eq(attendance.sessionId, sessionId), eq(attendance.outcome, 'no_show')));
+                .where(and(eq(attendance.sessionId, sessionId), eq(attendance.outcome, AttendanceOutcomeEnum.NO_SHOW)));
 
             expect(asked).toEqual(expect.arrayContaining(['🚫 Не прийшов на гру', '🗑 Відмовився заздалегідь']));
             expect((yield* draftTeams(sessionId)).teams.flat()).toContain(absent);
@@ -262,7 +277,11 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             const telegramAccountService = yield* TelegramAccountService;
 
             const { communityId, sessionId } = yield* teamsGame('teams-seats-paste', { groupChatId: -3603, adminId: 363, players: 22 });
-            const late = yield* telegramAccountService.syncMember(communityId, { id: 936_301n, firstName: 'Pasted' }, 'active');
+            const late = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 936_301n, firstName: 'Pasted' },
+                MembershipStatusEnum.ACTIVE
+            );
             const admin = conversation(recorder, adminNumbered(363));
             yield* openEditor(admin);
             yield* admin.type('🔴 Bohdan, Vasyl, Hryhoriy, Pasted\n🔵 Dmytro, Yevhen, Zakhar, Ivan');
@@ -305,10 +324,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
                 const known = yield* telegramAccountService.syncMember(
                     communityId,
                     { id: 3_640_001n, firstName: 'Volodymyr', lastName: 'Kostenko' },
-                    'active'
+                    MembershipStatusEnum.ACTIVE
                 );
-                yield* telegramAccountService.syncMember(communityId, { id: 3_640_002n, firstName: 'Oleh' }, 'active');
-                yield* telegramAccountService.syncMember(communityId, { id: 3_640_003n, firstName: 'Oleh' }, 'active');
+                yield* telegramAccountService.syncMember(communityId, { id: 3_640_002n, firstName: 'Oleh' }, MembershipStatusEnum.ACTIVE);
+                yield* telegramAccountService.syncMember(communityId, { id: 3_640_003n, firstName: 'Oleh' }, MembershipStatusEnum.ACTIVE);
                 const admin = conversation(recorder, adminNumbered(364));
                 const typeName = (name: string) =>
                     Effect.gen(function* () {

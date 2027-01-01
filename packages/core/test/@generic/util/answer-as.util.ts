@@ -1,10 +1,9 @@
 import { isDefined } from '@rnw-community/shared';
+import { type ActionIdType, LocaleEnum } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 
 import { DecisionService } from '../../../src/action/service/decision.service.ts';
 import { CommunityService } from '../../../src/community/service/community.service.ts';
-
-import type { ActionIdType } from '@rondo/contracts';
 
 export const answerAs = Effect.fn('Testing.answerAs')(function* (
     actionId: ActionIdType,
@@ -26,7 +25,7 @@ export const answerAs = Effect.fn('Testing.answerAs')(function* (
                     communityId,
                     timezone: 'Europe/Vienna',
                     group,
-                    groupLocale: 'uk' as const,
+                    groupLocale: LocaleEnum.UK,
                     actorPersonId: null,
                     requester
                 }))

@@ -1,5 +1,5 @@
 import { isString } from '@rnw-community/shared';
-import { gamePost, DbService } from '@rondo/db';
+import { gamePost, DbService, GamePostKindEnum, LineupDeliveryStatusEnum } from '@rondo/db';
 import { eq, and, type SQL, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -15,14 +15,14 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
 
         const markStale = Effect.fn('GamePostService.markStale')(function* (
             game: SessionIdType | SQL,
-            kind: 'record' | 'list' | 'both' = 'record'
+            kind: GamePostKindEnum | 'both' = GamePostKindEnum.RECORD
         ) {
             const changed = yield* db
                 .update(gamePost)
                 .set({ shown: null })
                 .where(
                     and(
-                        eq(gamePost.status, 'sent'),
+                        eq(gamePost.status, LineupDeliveryStatusEnum.SENT),
                         isString(game) ? eq(gamePost.sessionId, game) : game,
                         ...(kind === 'both' ? [] : [eq(gamePost.kind, kind)])
                     )
@@ -30,7 +30,7 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
                 .returning({ id: gamePost.sessionId, kind: gamePost.kind });
             const lists = yield* ChangedLists;
             for (const row of changed) {
-                if (row.kind === 'list') {
+                if (row.kind === GamePostKindEnum.LIST) {
                     lists?.add(row.id);
                 }
             }
@@ -48,7 +48,7 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
         union select session_id from play.team_member where person_id = ${people}
         union select session_id from play.lineup_entry where person_id = ${people}
     )${games === 'all' ? sql`` : sql` and ${gamePost.refreshAt} is not null`}`,
-                'list'
+                GamePostKindEnum.LIST
             );
         });
 

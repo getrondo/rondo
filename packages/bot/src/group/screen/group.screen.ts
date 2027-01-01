@@ -11,7 +11,7 @@ import type * as Effect from 'effect/Effect';
 
 type LinkedChat = Effect.Success<ReturnType<CommunityService['Service']['linkedChatsOf']>>[number];
 
-export const groupScreen = (locale: `${LocaleEnum}`, chat: LinkedChat, header: string): ScreenInterface => {
+export const groupScreen = (locale: LocaleEnum, chat: LinkedChat, header: string): ScreenInterface => {
     const button = (text: string, op: string) => ({ text, callback_data: groupCallback.build(op, chat.chatId) });
     const example = menuText(locale, 'groupMentionExample');
     const mention = chat.isMentioning

@@ -1,4 +1,5 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
+import { type TeamColorIdType, type CommunityIdType, type CommunitySettingsSchema, RecordSourceEnum } from '@rondo/contracts';
 import { teamBadges } from '@rondo/core';
 import {
     requireStored,
@@ -11,7 +12,10 @@ import {
     teamColor,
     competition,
     squad,
-    opponent
+    opponent,
+    CompetitionKindEnum,
+    FixtureStatusEnum,
+    PriceScopeEnum
 } from '@rondo/db';
 import { and, eq, sql, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -22,7 +26,6 @@ import { lookupId } from '../util/lookup-id.util.ts';
 
 import type { LoadContextInterface } from '../interface/load-context.interface.ts';
 import type { ReferenceIdsInterface } from '../interface/reference-ids.interface.ts';
-import type { TeamColorIdType, CommunityIdType, CommunitySettingsSchema } from '@rondo/contracts';
 
 // A bib emoji such as 💷 is its colour (red): one row per colour, whatever an older config calls it
 const colourOf = (emoji: string, name: string): string =>
@@ -37,7 +40,7 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                 .delete(fixture)
                 .where(
                     and(
-                        eq(fixture.source, 'import'),
+                        eq(fixture.source, RecordSourceEnum.IMPORT),
                         sql`${fixture.squadId} in (select id from league.squad where community_id = ${communityId})`
                     )
                 );
@@ -142,7 +145,7 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                 yield* db.insert(priceRule).values(
                     plan.prices.map(price => ({
                         communityId,
-                        scope: isDefined(price.venueKey) ? ('venue' as const) : ('community' as const),
+                        scope: isDefined(price.venueKey) ? PriceScopeEnum.VENUE : PriceScopeEnum.COMMUNITY,
                         scopeId: lookupId(venueIdByKey, price.venueKey),
                         appliesTo: price.appliesTo,
                         amountCents: price.amountCents,
@@ -171,7 +174,7 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                             communityId,
                             name: item.competition ?? '',
                             season: item.season,
-                            kind: 'league' as const,
+                            kind: CompetitionKindEnum.LEAGUE,
                             level: item.competition
                         }))
                     )
@@ -223,8 +226,8 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                             home: item.home,
                             goalsFor: item.goalsFor,
                             goalsAgainst: item.goalsAgainst,
-                            status: 'played',
-                            source: 'import'
+                            status: FixtureStatusEnum.PLAYED,
+                            source: RecordSourceEnum.IMPORT
                         })
                     )
                 ),

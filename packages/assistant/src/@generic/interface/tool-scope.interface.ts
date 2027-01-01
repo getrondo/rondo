@@ -6,6 +6,6 @@ export interface ToolScopeInterface {
     readonly tool: Effect.Success<ReturnType<typeof toolRuntime>>;
     readonly communityId: typeof CommunityIdSchema.Type;
     readonly tgUserId: bigint;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly proposals: { readonly action: typeof ActionSchema.Type; readonly summary: string }[];
 }

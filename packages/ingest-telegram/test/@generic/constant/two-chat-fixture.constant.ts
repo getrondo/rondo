@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { VoteChoiceEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, community, session, lineupEntry } from '@rondo/db';
 import { eq, asc } from 'drizzle-orm';
@@ -54,7 +55,7 @@ const snapshotOf = (
             votersOf(index).map(userId => ({
                 pollId,
                 userId,
-                choice: 'yes' as const,
+                choice: VoteChoiceEnum.YES,
                 votedAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-01T09:00:00Z'))
             }))
         )

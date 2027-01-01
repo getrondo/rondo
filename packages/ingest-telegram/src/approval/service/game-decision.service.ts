@@ -1,12 +1,11 @@
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
+import { type GameDecisionRowSchema, SessionStatusEnum } from '@rondo/contracts';
 import { RosterService } from '@rondo/core';
 import { DbService, session, community, activity, sessionChange } from '@rondo/db';
 import { sql, eq, and } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-
-import type { GameDecisionRowSchema } from '@rondo/contracts';
 
 type GameDecision = typeof GameDecisionRowSchema.Type;
 
@@ -64,11 +63,12 @@ export class GameDecisionService extends Context.Service<GameDecisionService>()(
                                 .set({
                                     status,
                                     reviewReason: null,
-                                    cancelReason: status === 'played' ? null : sql`coalesce(${session.cancelReason}, 'organizer')`
+                                    cancelReason:
+                                        status === SessionStatusEnum.PLAYED ? null : sql`coalesce(${session.cancelReason}, 'organizer')`
                                 })
                                 .where(eq(session.id, game.id));
                             yield* db.insert(sessionChange).values({ sessionId: game.id, at: decidedAt, diff: { decision: status } });
-                            yield* rosterService.sync(status === 'cancelled' || game.hasSquad ? [game.id] : []);
+                            yield* rosterService.sync(status === SessionStatusEnum.CANCELLED || game.hasSquad ? [game.id] : []);
                             changed += 1;
                         }
                     }

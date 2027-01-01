@@ -15,6 +15,7 @@ import { teamsText } from '../util/teams-text.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
 
+const decodeAwaiting = Schema.decodeUnknownOption(Schema.Enum(AwaitingEnum));
 const decodePaste = Schema.decodeUnknownOption(PasteSchema);
 export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (
     user: MenuUserInterface,
@@ -52,7 +53,7 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (
 
     const answered = tap.op === 'U' ? paste.value : choose(paste.value, index, member?.candidates[Number(second)]?.personId ?? null);
     // The answer is taken, and the paste cleared or its next question stored, in one transaction: a retried tap finds nothing to answer
-    const awaiting = Object.values(AwaitingEnum).find(value => value === state.value.awaiting) ?? null;
+    const awaiting = Option.getOrNull(decodeAwaiting(state.value.awaiting));
     const withPaste = (next: typeof PasteSchema.Type | null) => ({
         ...state.value,
         awaiting,

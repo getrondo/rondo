@@ -1,8 +1,10 @@
+import { BadgeColourEnum } from '@rondo/contracts';
+
 export const teamBadges = [
-    { colour: 'red', badge: '🔴', aliases: ['💷'] },
-    { colour: 'blue', badge: '🔵', aliases: ['💶'] },
-    { colour: 'green', badge: '🟢', aliases: ['💵'] },
-    { colour: 'yellow', badge: '🟡', aliases: ['💴'] },
-    { colour: 'white', badge: '⚪', aliases: ['💸'] },
-    { colour: 'orange', badge: '🟠', aliases: [] }
+    { colour: BadgeColourEnum.RED, badge: '🔴', aliases: ['💷'] },
+    { colour: BadgeColourEnum.BLUE, badge: '🔵', aliases: ['💶'] },
+    { colour: BadgeColourEnum.GREEN, badge: '🟢', aliases: ['💵'] },
+    { colour: BadgeColourEnum.YELLOW, badge: '🟡', aliases: ['💴'] },
+    { colour: BadgeColourEnum.WHITE, badge: '⚪', aliases: ['💸'] },
+    { colour: BadgeColourEnum.ORANGE, badge: '🟠', aliases: [] }
 ] as const;

@@ -1,4 +1,13 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
+import {
+    LocaleEnum,
+    type AliasIdType,
+    type VenueIdType,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType,
+    type ActionSchema
+} from '@rondo/contracts';
 import { DbService, person, personAlias, telegramAccount, telegramChat, venue } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -18,8 +27,6 @@ import { PollTemplateService } from '../../signup/service/poll-template.service.
 import { previewOf } from '../../signup/util/preview-of.util.ts';
 import { actionWords } from '../constant/action-words.constant.ts';
 
-import type { AliasIdType, VenueIdType, SessionIdType, CommunityIdType, PersonIdType, ActionSchema, LocaleEnum } from '@rondo/contracts';
-
 const noVenue = {
     venueName: null,
     venueShortName: null,
@@ -32,9 +39,9 @@ const noVenue = {
 
 type GameSize = Pick<typeof ActionSchema.cases.update_session.Type, 'capacityMin' | 'capacityMax' | 'fieldsPlanned'>;
 
-const sizeOf = (locale: `${LocaleEnum}`, { fieldsPlanned, capacityMin, capacityMax }: GameSize): string[] => [
+const sizeOf = (locale: LocaleEnum, { fieldsPlanned, capacityMin, capacityMax }: GameSize): string[] => [
     ...(isDefined(fieldsPlanned) ? [countOf(locale, 'field', fieldsPlanned)] : []),
-    ...(isDefined(capacityMin) ? [`${locale === 'uk' ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),
+    ...(isDefined(capacityMin) ? [`${locale === LocaleEnum.UK ? 'мінімум' : 'минимум'} ${countOf(locale, 'place', capacityMin)}`] : []),
     ...(isDefined(capacityMax) ? [countOf(locale, 'place', capacityMax)] : [])
 ];
 
@@ -104,13 +111,13 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                 : display;
         });
 
-        const sessionLabel = Effect.fn('ActionSummaryService.sessionLabel')(function* (locale: `${LocaleEnum}`, sessionId: SessionIdType) {
+        const sessionLabel = Effect.fn('ActionSummaryService.sessionLabel')(function* (locale: LocaleEnum, sessionId: SessionIdType) {
             const found = yield* sessionService.get(sessionId);
 
             return Option.match(found, { onNone: () => sessionId, onSome: value => formatSessionLabel(locale, value) });
         });
 
-        const chatTitle = Effect.fn('ActionSummaryService.chatTitle')(function* (chatId: string, locale: `${LocaleEnum}`) {
+        const chatTitle = Effect.fn('ActionSummaryService.chatTitle')(function* (chatId: string, locale: LocaleEnum) {
             if (/^\d+$/u.test(chatId)) {
                 return actionWords[locale].self;
             }
@@ -128,7 +135,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         // A topic has no name the bot could know, its number tells two topics apart
         const placeOfPoll = Effect.fn('ActionSummaryService.placeOfPoll')(function* (
             { chatId, topicId }: { readonly chatId?: string | undefined; readonly topicId?: number | null | undefined },
-            locale: `${LocaleEnum}`,
+            locale: LocaleEnum,
             original = true
         ) {
             const topic = isDefined(topicId) ? ` 🧵 ${topicId}` : '';
@@ -141,7 +148,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
 
         const describeCreate = Effect.fn('ActionSummaryService.describeCreate')(function* (
             action: typeof ActionSchema.cases.create_session.Type,
-            locale: `${LocaleEnum}`,
+            locale: LocaleEnum,
             communityId: CommunityIdType
         ) {
             const word = actionWords[locale];
@@ -158,7 +165,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
             return `${summary} ${word.announce}${yield* placeOfPoll(action, locale)}:\n\n${previewOf(poll)}`;
         });
 
-        const closureText = Effect.fn('ActionSummaryService.closureText')(function* (action: ClosingAction, locale: `${LocaleEnum}`) {
+        const closureText = Effect.fn('ActionSummaryService.closureText')(function* (action: ClosingAction, locale: LocaleEnum) {
             const { hasPoll, isBlocked, where } = yield* pollPostService.closureOutlook(action.closes);
             const isForced = action._tag === 'close_poll' || (action._tag === 'delete_session' && action.isClosure === true);
 
@@ -169,7 +176,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
 
         const describe = Effect.fn('ActionSummaryService.describe')(function* (
             action: typeof ActionSchema.Type,
-            locale: `${LocaleEnum}`,
+            locale: LocaleEnum,
             communityId: CommunityIdType
         ) {
             const word = actionWords[locale];

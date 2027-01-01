@@ -11,7 +11,7 @@ import type { PostTeamInterface } from '../interface/post-team.interface.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 
 interface LineupPost {
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly title: string;
     readonly teams: readonly PostTeamInterface[];
     readonly showHandles: boolean;

@@ -1,6 +1,5 @@
 import { uuid, text, jsonb, index } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
@@ -16,7 +15,7 @@ export const auditLog = audit.table(
         id: id(),
         at: instant('at').notNull().defaultNow(),
         actorPersonId: ref('actor_person_id', () => person.id),
-        actorKind: enumColumn(actorKindEnum, 'actor_kind').notNull(),
+        actorKind: actorKindEnum('actor_kind').notNull(),
         communityId: uuid('community_id').$type<CommunityIdType>(),
         action: text('action').notNull(),
         entityType: text('entity_type').notNull(),

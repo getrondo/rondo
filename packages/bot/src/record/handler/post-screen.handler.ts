@@ -1,4 +1,5 @@
 import { PostDeliveryService, GroupSettingsService, SessionService, ActionFailedError, postStateOf } from '@rondo/core';
+import { GamePostKindEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -54,7 +55,7 @@ export const postScreen = Effect.fn('Bot.postScreen')(function* ({
     }
 
     const state = yield* postDeliveryService
-        .posts('record', renderRecord)
+        .posts(GamePostKindEnum.RECORD, renderRecord)
         .publishPost({
             sessionId,
             target,

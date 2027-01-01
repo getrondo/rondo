@@ -1,7 +1,8 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, MembershipStatusEnum, RecordSourceEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { GameRecordService, PersonService, PersonMergeService, ErasureService, ResultService, TelegramAccountService } from '@rondo/core';
-import { DbService, gamePost, attendance } from '@rondo/db';
+import { DbService, gamePost, attendance, AttendanceOutcomeEnum } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -16,8 +17,6 @@ import { conversation } from '../@generic/util/conversation.util.ts';
 import { gameGroup } from '../@generic/util/game-group.util.ts';
 import { matchNight } from '../@generic/util/match-night.util.ts';
 import { postedNight } from '../@generic/util/posted-night.util.ts';
-
-import type { SessionIdType } from '@rondo/contracts';
 
 const repairStalePost = Effect.fn('Test.repairStalePost')(function* (sessionId: SessionIdType, afterMinutes = 60) {
     const db = yield* DbService;
@@ -113,7 +112,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;
             const { group, playerNumbered, people, sessionId } = yield* postedNight(recorder, 'record-absent', { adminId: 514, teams: 3 });
-            yield* db.insert(attendance).values({ sessionId, personId: requiredId(people[0]), outcome: 'no_show', source: 'manual' });
+            yield* db.insert(attendance).values({
+                sessionId,
+                personId: requiredId(people[0]),
+                outcome: AttendanceOutcomeEnum.NO_SHOW,
+                source: RecordSourceEnum.MANUAL
+            });
             yield* group.tap(playerNumbered(0), 'Червоні');
 
             expect(group.post().text).toContain('Хто сьогодні переміг?');
@@ -190,7 +194,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the record
             const telegramAccountService = yield* TelegramAccountService;
 
             const { group, communityId, sessionId } = yield* postedNight(recorder, 'record-stranger', { adminId: 505, teams: 3 });
-            yield* telegramAccountService.syncMember(communityId, { id: 99_505n, firstName: 'Stranger' }, 'active');
+            yield* telegramAccountService.syncMember(communityId, { id: 99_505n, firstName: 'Stranger' }, MembershipStatusEnum.ACTIVE);
             yield* group.tap(99_505, 'Сині');
             yield* group.tap(99_506, 'Сині');
             expect(group.toast()).toContain('ті, хто грав');

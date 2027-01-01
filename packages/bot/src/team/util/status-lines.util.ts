@@ -1,4 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
+import { LineupDeliveryStatusEnum } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
 
 import { isUnsure } from './is-unsure.util.ts';
@@ -13,10 +14,10 @@ import type { PlannedDeliveryType } from '../type/planned-delivery.type.ts';
 export const statusLines = (user: MenuUserInterface, view: EditorViewInterface): string[] => {
     const after = view.after ?? { receipts: [], refused: [], isRefresh: false };
     const isOld = (delivery: PlannedDeliveryType) =>
-        delivery.stored === 'sent' && delivery.isDue && !after.refused.includes(delivery.chatId);
+        delivery.stored === LineupDeliveryStatusEnum.SENT && delivery.isDue && !after.refused.includes(delivery.chatId);
     const sent = view.plan.deliveries.filter(
         delivery =>
-            delivery.stored === 'sent' &&
+            delivery.stored === LineupDeliveryStatusEnum.SENT &&
             !isOld(delivery) &&
             !after.receipts.includes(delivery.chatId) &&
             !after.refused.includes(delivery.chatId)
@@ -40,6 +41,8 @@ export const statusLines = (user: MenuUserInterface, view: EditorViewInterface):
                     : teamsText(user.locale, 'oldInGroup', { title: escapeHtml(delivery.title ?? '') })
             ),
         ...(isNotEmptyArray(sent) ? [teamsText(user.locale, 'sent', { where: where(sent) })] : []),
-        ...(!view.plan.deliveries.some(delivery => delivery.stored === 'sent') && isQuiet ? [teamsText(user.locale, 'quiet')] : [])
+        ...(!view.plan.deliveries.some(delivery => delivery.stored === LineupDeliveryStatusEnum.SENT) && isQuiet
+            ? [teamsText(user.locale, 'quiet')]
+            : [])
     ];
 };

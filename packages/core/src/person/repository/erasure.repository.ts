@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { type CommunityIdType, type PersonIdType, AliasKindEnum } from '@rondo/contracts';
 import {
     DbService,
     personAlias,
@@ -9,7 +10,8 @@ import {
     teamDraft,
     adminState,
     assistantMessage,
-    pendingAction
+    pendingAction,
+    LineupDeliveryStatusEnum
 } from '@rondo/db';
 import { or, sql, type AnyColumn, and, eq, not, type SQL, isNotNull, inArray, isNull, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -20,8 +22,6 @@ import * as Layer from 'effect/Layer';
 import { erasedName } from '../constant/erased-name.constant.ts';
 import { erasedKey } from '../util/erased-key.util.ts';
 import { isErasedKey } from '../util/is-erased-key.util.ts';
-
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const minSearchedLength = 3;
 
@@ -44,7 +44,7 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
                 .from(personAlias)
                 .where(
                     and(
-                        eq(personAlias.kind, 'nickname'),
+                        eq(personAlias.kind, AliasKindEnum.NICKNAME),
                         not(isErasedKey(personAlias.aliasNorm)),
                         sql`(${personAlias.personId} ${isOwn}
                     or exists (select 1 from identity.alias_link link where link.alias_id = ${personAlias.id} and link.status = 'approved' and link.person_id ${isOwn})
@@ -146,8 +146,8 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
                 .where(and(eq(teamDraft.communityId, communityId), isNotNull(teamDraft.publishToken)));
             yield* db
                 .update(lineupDelivery)
-                .set({ status: 'uncertain', token: sql`gen_random_uuid()` })
-                .where(and(eq(lineupDelivery.status, 'claimed'), sql`${lineupDelivery.sessionId} in ${games}`));
+                .set({ status: LineupDeliveryStatusEnum.UNCERTAIN, token: sql`gen_random_uuid()` })
+                .where(and(eq(lineupDelivery.status, LineupDeliveryStatusEnum.CLAIMED), sql`${lineupDelivery.sessionId} in ${games}`));
             // The text only says whether an edit is due, and a name in it may be short or escaped
             yield* db
                 .update(lineupDelivery)

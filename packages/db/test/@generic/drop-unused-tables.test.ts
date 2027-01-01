@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, layer } from '@effect/vitest';
-import { CommunityIdSchema } from '@rondo/contracts';
+import { CommunityIdSchema, MembershipStatusEnum } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/effect-postgres/migrator';
 import * as Effect from 'effect/Effect';
@@ -62,7 +62,7 @@ layer(Layer.unwrap(Effect.map(openPglite(), pgliteLayer)), { timeout: 120_000 })
             );
             const communityId = yield* Schema.decodeUnknownEffect(CommunityIdSchema)(home.rows[0]?.id);
             yield* db.insert(membership).values([
-                { communityId, personId: kept, status: 'left' },
+                { communityId, personId: kept, status: MembershipStatusEnum.LEFT },
                 { communityId, personId: merged }
             ]);
 

@@ -1,11 +1,11 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { DrawRuleEnum } from '@rondo/contracts';
 
 import { restingTeams } from './resting-teams.util.ts';
 
 import type { RecordedMatchInterface } from '../interface/recorded-match.interface.ts';
 import type { NextTeamsType } from '../type/next-teams.type.ts';
 import type { PairType } from '../type/pair.type.ts';
-import type { DrawRuleEnum } from '@rondo/contracts';
 
 type RotationMatch = Pick<RecordedMatchInterface, 'teams' | 'field' | 'score' | 'leaves'> & {
     readonly id: RecordedMatchInterface['id'] | null;
@@ -20,10 +20,10 @@ const streakOf = (matches: readonly RotationMatch[], team: number): number => {
     return matches.length - 1 - missed;
 };
 
-const leaverOfDraw = (rule: `${DrawRuleEnum}`, earlier: readonly RotationMatch[], match: RotationMatch): number | null => {
+const leaverOfDraw = (rule: DrawRuleEnum, earlier: readonly RotationMatch[], match: RotationMatch): number | null => {
     const [left, right] = match.teams;
 
-    if (rule === 'second_draw_leaves') {
+    if (rule === DrawRuleEnum.SECOND_DRAW_LEAVES) {
         const drew = match.teams.filter(team => {
             const previous = earlier.findLast(({ teams }) => teams.includes(team));
 
@@ -33,7 +33,7 @@ const leaverOfDraw = (rule: `${DrawRuleEnum}`, earlier: readonly RotationMatch[]
         return drew.length === 1 ? (drew[0] ?? null) : null;
     }
 
-    if (rule === 'longest_leaves') {
+    if (rule === DrawRuleEnum.LONGEST_LEAVES) {
         const sameField = earlier.filter(({ field }) => field === match.field);
         const difference = streakOf(sameField, left) - streakOf(sameField, right);
 
@@ -84,7 +84,7 @@ export const nextTeams = (input: {
     readonly teams: readonly number[];
     readonly matches: readonly RotationMatch[];
     readonly match: RotationMatch;
-    readonly rule: `${DrawRuleEnum}`;
+    readonly rule: DrawRuleEnum;
     readonly fieldCount: number;
 }): NextTeamsType => {
     const { match, matches, rule } = input;
@@ -97,7 +97,7 @@ export const nextTeams = (input: {
         return { kind: 'pair', teams: round };
     }
 
-    if (isDraw(match) && rule === 'until_loss' && !isDefined(match.leaves)) {
+    if (isDraw(match) && rule === DrawRuleEnum.UNTIL_LOSS && !isDefined(match.leaves)) {
         return { kind: 'play_on' };
     }
 
@@ -105,7 +105,7 @@ export const nextTeams = (input: {
         return { kind: 'pair', teams: match.teams };
     }
 
-    if (isDraw(match) && rule === 'both_leave' && isDefined(second)) {
+    if (isDraw(match) && rule === DrawRuleEnum.BOTH_LEAVE && isDefined(second)) {
         return { kind: 'pair', teams: [comes, second] };
     }
 

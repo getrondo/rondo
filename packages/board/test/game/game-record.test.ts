@@ -1,13 +1,12 @@
 import { expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { type EntryBodySchema, DrawRuleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
 import { nextTeams } from '../../src/game/util/next-teams.util.ts';
 import { foldRecord, standingsOf, type EntryType, type PairType, type RecordedMatchInterface } from '../../src/index.ts';
-
-import type { EntryBodySchema } from '@rondo/contracts';
 
 const teams = [1, 2, 3];
 
@@ -235,7 +234,9 @@ it.effect('forgets who left when a drawn match goes on', () =>
         const { matches } = foldRecord(drawn, teams);
         const [match] = matches;
         expect(matches).toMatchObject([{ score: [2, 1], leaves: null }]);
-        expect(isDefined(match) ? nextTeams({ teams, matches, match, rule: 'players_decide', fieldCount: 1 }) : null).toMatchObject({
+        expect(
+            isDefined(match) ? nextTeams({ teams, matches, match, rule: DrawRuleEnum.PLAYERS_DECIDE, fieldCount: 1 }) : null
+        ).toMatchObject({
             teams: [1, 3]
         });
     })
@@ -262,7 +263,7 @@ it.effect('sends the loser off, whatever the draw rule', () =>
     Effect.sync(() => {
         const match = played('m1', [1, 2], [0, 1]);
 
-        for (const rule of ['players_decide', 'until_loss', 'second_draw_leaves', 'longest_leaves', 'penalties', 'both_leave'] as const) {
+        for (const rule of Object.values(DrawRuleEnum)) {
             expect(nextTeams({ teams: [1, 2, 3], matches: [match], match, rule, fieldCount: 1 })).toStrictEqual({
                 kind: 'pair',
                 teams: [2, 3]
@@ -276,14 +277,14 @@ it.effect('follows the draw rule of the game and asks when the rule cannot decid
         const first = played('m1', [1, 2], [1, 1]);
         const next = (rule: Parameters<typeof nextTeams>[0]['rule'], matches: readonly RecordedMatchInterface[], playing = teams) =>
             nextTeams({ teams: playing, matches, match: matches.at(-1) ?? first, rule, fieldCount: 1 });
-        expect(next('until_loss', [first])).toStrictEqual({ kind: 'play_on' });
-        expect(next('players_decide', [first])).toStrictEqual({ kind: 'ask' });
-        expect(next('players_decide', [{ ...first, leaves: 2 }])).toStrictEqual({ kind: 'pair', teams: [1, 3] });
-        expect(next('second_draw_leaves', [first])).toStrictEqual({ kind: 'ask' });
+        expect(next(DrawRuleEnum.UNTIL_LOSS, [first])).toStrictEqual({ kind: 'play_on' });
+        expect(next(DrawRuleEnum.PLAYERS_DECIDE, [first])).toStrictEqual({ kind: 'ask' });
+        expect(next(DrawRuleEnum.PLAYERS_DECIDE, [{ ...first, leaves: 2 }])).toStrictEqual({ kind: 'pair', teams: [1, 3] });
+        expect(next(DrawRuleEnum.SECOND_DRAW_LEAVES, [first])).toStrictEqual({ kind: 'ask' });
         const second = [{ ...first, leaves: 2 }, played('m2', [1, 3], [0, 0])];
-        expect(next('second_draw_leaves', second)).toStrictEqual({ kind: 'pair', teams: [3, 2] });
-        expect(next('longest_leaves', second)).toStrictEqual({ kind: 'pair', teams: [3, 2] });
-        expect(next('both_leave', [first], [1, 2, 3, 4])).toStrictEqual({ kind: 'pair', teams: [3, 4] });
+        expect(next(DrawRuleEnum.SECOND_DRAW_LEAVES, second)).toStrictEqual({ kind: 'pair', teams: [3, 2] });
+        expect(next(DrawRuleEnum.LONGEST_LEAVES, second)).toStrictEqual({ kind: 'pair', teams: [3, 2] });
+        expect(next(DrawRuleEnum.BOTH_LEAVE, [first], [1, 2, 3, 4])).toStrictEqual({ kind: 'pair', teams: [3, 4] });
     })
 );
 
@@ -291,7 +292,13 @@ it.effect('fills two pitches from one bench', () =>
     Effect.sync(() => {
         const matches = [played('m1', [1, 2], [1, 0]), { ...played('m2', [3, 4], [0, 2]), field: 2 as const }];
         expect(
-            nextTeams({ teams: [1, 2, 3, 4, 5], matches, match: played('m1', [1, 2], [1, 0]), rule: 'players_decide', fieldCount: 2 })
+            nextTeams({
+                teams: [1, 2, 3, 4, 5],
+                matches,
+                match: played('m1', [1, 2], [1, 0]),
+                rule: DrawRuleEnum.PLAYERS_DECIDE,
+                fieldCount: 2
+            })
         ).toStrictEqual({
             kind: 'pair',
             teams: [1, 5]

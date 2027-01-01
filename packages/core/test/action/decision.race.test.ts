@@ -1,6 +1,13 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { SessionIdSchema, type ActionIdType, type SessionIdType, type CommunityIdType, type ActionSchema } from '@rondo/contracts';
+import {
+    SessionIdSchema,
+    type ActionIdType,
+    type SessionIdType,
+    type CommunityIdType,
+    type ActionSchema,
+    LocaleEnum
+} from '@rondo/contracts';
 import { DbService, pendingAction, pollForward, session, signup, telegramPoll } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -10,13 +17,15 @@ import * as Option from 'effect/Option';
 import * as Random from 'effect/Random';
 import * as Schema from 'effect/Schema';
 
-import { ActionSummaryService } from '../../src/action/service/action-summary.service.ts';
-import { DecisionService } from '../../src/action/service/decision.service.ts';
-import { ProposalService } from '../../src/action/service/proposal.service.ts';
-import { SessionDeletionService } from '../../src/schedule/service/session-deletion.service.ts';
-import { SessionService } from '../../src/session/service/session.service.ts';
-import { PollAudienceService } from '../../src/signup/service/poll-audience.service.ts';
-import { VoteService } from '../../src/signup/service/vote.service.ts';
+import {
+    ActionSummaryService,
+    DecisionService,
+    ProposalService,
+    SessionDeletionService,
+    SessionService,
+    PollAudienceService,
+    VoteService
+} from '../../src/index.ts';
 import { LocalPostgresLayer, raceDatabaseUrl, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
@@ -26,7 +35,7 @@ const rounds = 12;
 const retryToken = '00000000-0000-4000-8000-000000000003';
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 const withoutGroup = (id: CommunityIdType) =>
-    Effect.succeed({ communityId: id, timezone: 'Europe/Vienna', group: Option.none(), groupLocale: 'uk' as const, actorPersonId: null });
+    Effect.succeed({ communityId: id, timezone: 'Europe/Vienna', group: Option.none(), groupLocale: LocaleEnum.UK, actorPersonId: null });
 const confirmAll = Effect.fn('test.confirmAll')(function* (actionIds: readonly ActionIdType[]) {
     const decisionService = yield* DecisionService;
 
@@ -100,7 +109,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('admin act
                 title: null,
                 announce: false
             };
-            const summary = yield* actionSummaryService.describe(action, 'uk', communityId);
+            const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, communityId);
             const actionId = yield* proposalService.propose({ communityId, tgUserId: 42n, action, summary });
             const outcomes = yield* confirmAll(Array.from({ length: racers }, () => actionId));
             const games = yield* db.select().from(session).where(eq(session.communityId, communityId));

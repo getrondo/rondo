@@ -1,14 +1,13 @@
 import { isDefined } from '@rnw-community/shared';
+import { type VenueIdType, type CommunityIdType, ChatPurposeEnum, SessionStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { AccessService, TelegramAccountService, SessionService, addDays } from '@rondo/core';
 import { seedCommunity, seedConfig, linkGroup } from '@rondo/core/testing';
-import { DbService, session, messageRef } from '@rondo/db';
+import { DbService, session, messageRef, MessagePurposeEnum } from '@rondo/db';
 import { eq, and, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { testClock } from './test-clock.constant.ts';
-
-import type { VenueIdType, CommunityIdType } from '@rondo/contracts';
 
 const grantOrganizer = Effect.fn('test.grantOrganizer')(function* (communityId: CommunityIdType, tgUserId: number) {
     const accessService = yield* AccessService;
@@ -43,7 +42,7 @@ const seedSeason = Effect.fn('test.seedSeason')(function* (
 
     for (const game of played) {
         const sessionId = yield* sessionService.create({ ...base, ...game, fieldsPlanned: 1 });
-        yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+        yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
     }
 
     yield* grantOrganizer(communityId, options.adminId);
@@ -73,18 +72,22 @@ const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
     const sessionService = yield* SessionService;
 
     const db = yield* DbService;
-    yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: 'other' });
+    yield* linkGroup(communityId, { chatId: chats.second, title: 'Second', purpose: ChatPurposeEnum.OTHER });
     const base = { communityId, timezone: 'Europe/Vienna', title: null, actorPersonId: null, fieldsPlanned: 1 };
     const wednesdays = [1, 2, 3, 4].map(week => addDays('2026-11-25', -7 * week));
     let messageId = 70_000;
 
     for (const localDate of wednesdays) {
         const sessionId = yield* sessionService.create({ ...base, localDate, localTime: '20:00', venueId: chats.venueId, capacityMax: 16 });
-        yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+        yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
         messageId += 1;
-        yield* db
-            .insert(messageRef)
-            .values({ chatId: BigInt(chats.second), messageId, purpose: 'poll', entityType: 'session', entityId: sessionId });
+        yield* db.insert(messageRef).values({
+            chatId: BigInt(chats.second),
+            messageId,
+            purpose: MessagePurposeEnum.POLL,
+            entityType: 'session',
+            entityId: sessionId
+        });
     }
 
     const fridays = yield* db
@@ -95,9 +98,13 @@ const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
     for (const friday of fridays) {
         for (const chatId of [chats.main, chats.second]) {
             messageId += 1;
-            yield* db
-                .insert(messageRef)
-                .values({ chatId: BigInt(chatId), messageId, purpose: 'poll', entityType: 'session', entityId: friday.id });
+            yield* db.insert(messageRef).values({
+                chatId: BigInt(chatId),
+                messageId,
+                purpose: MessagePurposeEnum.POLL,
+                entityType: 'session',
+                entityId: friday.id
+            });
         }
     }
 });

@@ -119,7 +119,7 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
 
         const askApprover = Effect.fn('DecisionOutcomeService.askApprover')(function* (
             request: ApprovalRequestType,
-            locale: `${LocaleEnum}`,
+            locale: LocaleEnum,
             isRefresh = false
         ) {
             const delivery = yield* sendRequest(request).pipe(

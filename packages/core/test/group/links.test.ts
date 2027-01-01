@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { ChatPurposeEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { DbService, community, membership, telegramChat } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,12 +24,16 @@ layer(CoreTestLayer, { timeout: 60_000 })('settings of the groups', it => {
             const db = yield* DbService;
             const slug = 'settings-fc';
             const { communityId } = yield* seedCommunity(seedConfig(slug));
-            const personId = yield* telegramAccountService.syncMember(communityId, { id: 8841n, firstName: 'Approver' }, 'active');
+            const personId = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 8841n, firstName: 'Approver' },
+                MembershipStatusEnum.ACTIVE
+            );
             yield* accessService.grant({ communityId, personId, grantedBy: null });
             yield* telegramAccountService.upsert({ id: 8842n, firstName: 'Stranger' });
             const chats = [
-                { chatId: -8841, title: 'Main', purpose: 'main' as const, weekdays: ['mon' as const] },
-                { chatId: -8842, title: 'Second', purpose: 'other' as const, weekdays: ['wed' as const], topicId: 3 }
+                { chatId: -8841, title: 'Main', purpose: ChatPurposeEnum.MAIN as const, weekdays: ['mon' as const] },
+                { chatId: -8842, title: 'Second', purpose: ChatPurposeEnum.OTHER as const, weekdays: ['wed' as const], topicId: 3 }
             ];
             const foreign = yield* groupSettingsService.load({ slug, approverTgUserId: 8842, chats }).pipe(Effect.flip);
             yield* groupSettingsService.load({ slug, approverTgUserId: 8841, chats });

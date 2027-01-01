@@ -1,5 +1,17 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { pollVote, session, importedPoll, telegramAccount, telegramPoll, DbService, attendance, teamMember, lineupEntry } from '@rondo/db';
+import { type CommunityIdType, type PersonIdType, VoteChoiceEnum } from '@rondo/contracts';
+import {
+    pollVote,
+    session,
+    importedPoll,
+    telegramAccount,
+    telegramPoll,
+    DbService,
+    attendance,
+    teamMember,
+    lineupEntry,
+    ImportedPollKindEnum
+} from '@rondo/db';
 import { desc, eq, or, and, sql, asc, inArray, gt } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -9,15 +21,14 @@ import { hasYes } from '../util/has-yes.util.ts';
 
 import type { PersonGameInterface } from '../interface/person-game.interface.ts';
 import type { PersonPollInterface } from '../interface/person-poll.interface.ts';
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const voteOf = (polls: readonly PersonPollInterface[]): PersonGameInterface['vote'] => {
     if (hasYes({ polls })) {
-        return 'yes';
+        return VoteChoiceEnum.YES;
     }
 
-    if (polls.some(({ choice }) => choice === 'no')) {
-        return 'no';
+    if (polls.some(({ choice }) => choice === VoteChoiceEnum.NO)) {
+        return VoteChoiceEnum.NO;
     }
 
     return isNotEmptyArray(polls) ? 'unreadable' : 'none';
@@ -32,7 +43,7 @@ export class ParticipationRepository extends Context.Service<ParticipationReposi
                 .selectDistinctOn([pollVote.pollId], {
                     pollId: pollVote.pollId,
                     source: sql<PersonPollInterface['source']>`case when ${telegramPoll.pollId} is null then 'imported' else 'bot' end`,
-                    kind: sql<PersonPollInterface['kind']>`coalesce(${importedPoll.kind}, 'participation')`,
+                    kind: sql`coalesce(${importedPoll.kind}, 'participation')`.mapWith(importedPoll.kind),
                     answers: sql<number>`coalesce(${importedPoll.answers}, jsonb_array_length(${telegramPoll.options}))::int`,
                     choice: pollVote.choice,
                     sessionId: sql<string | null>`coalesce(${importedPoll.sessionId}, ${telegramPoll.sessionId})`.mapWith(
@@ -85,7 +96,7 @@ export class ParticipationRepository extends Context.Service<ParticipationReposi
 
             return games.map(({ sessionId, localDate, status, squadPosted: isPosted }): PersonGameInterface => {
                 const ofGame = polls.filter(poll => poll.sessionId === sessionId);
-                const participation = ofGame.filter(({ kind }) => kind === 'participation');
+                const participation = ofGame.filter(({ kind }) => kind === ImportedPollKindEnum.PARTICIPATION);
                 const entry = entryBySession.get(sessionId);
                 const recorded = attendanceBySession.get(sessionId);
                 const absent = isPosted ? ('not_named' as const) : ('not_posted' as const);
@@ -95,7 +106,7 @@ export class ParticipationRepository extends Context.Service<ParticipationReposi
                     localDate,
                     status,
                     polls: participation,
-                    reserve: ofGame.filter(({ kind }) => kind === 'reserve'),
+                    reserve: ofGame.filter(({ kind }) => kind === ImportedPollKindEnum.RESERVE),
                     vote: voteOf(participation),
                     squad: isDefined(entry) || inTeam.has(sessionId) ? 'named' : absent,
                     squadEntryId: entry?.entryId ?? null,

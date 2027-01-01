@@ -69,7 +69,7 @@ const playerRows = (view: EditorViewInterface, base: TeamsBaseInterface, labels:
     );
 };
 
-const fixedColourName = (locale: `${LocaleEnum}`, view: EditorViewInterface, personId: PersonIdType): string | null => {
+const fixedColourName = (locale: LocaleEnum, view: EditorViewInterface, personId: PersonIdType): string | null => {
     const badge = badgeOfColour(view.inputs.affinities.get(personId)?.fixed);
 
     return isDefined(badge) ? teamName(locale, badge.badge, 0) : null;
@@ -129,18 +129,18 @@ const pageRow = (user: MenuUserInterface, view: EditorViewInterface): MenuButton
     ];
 };
 
-const ofTeam: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, string>>>> = {
+const ofTeam: Readonly<Record<LocaleEnum, Readonly<Record<string, string>>>> = {
     uk: { '🔴': 'Червоних', '🔵': 'Синіх', '🟢': 'Зелених', '🟡': 'Жовтих', '⚪': 'Білих', '🟠': 'Помаранчевих' },
     ru: { '🔴': 'Красных', '🔵': 'Синих', '🟢': 'Зелёных', '🟡': 'Жёлтых', '⚪': 'Белых', '🟠': 'Оранжевых' }
 };
 
 // «Червоних 6», «в Червоних»: the plural form a count or a place takes, else the team's own name
-const teamOf = (locale: `${LocaleEnum}`, badge: string, fallback: string): string => ofTeam[locale][badge] ?? fallback;
+const teamOf = (locale: LocaleEnum, badge: string, fallback: string): string => ofTeam[locale][badge] ?? fallback;
 
-const teamOfAt = (locale: `${LocaleEnum}`, view: EditorViewInterface, team: number): string =>
+const teamOfAt = (locale: LocaleEnum, view: EditorViewInterface, team: number): string =>
     teamOf(locale, badgeAt(view, team), teamAt(locale, view, team));
 
-const countsOf = (locale: `${LocaleEnum}`, view: EditorViewInterface, counts: readonly number[]): string =>
+const countsOf = (locale: LocaleEnum, view: EditorViewInterface, counts: readonly number[]): string =>
     counts.map((count, team) => `${teamOfAt(locale, view, team)} ${count}`).join(', ');
 
 const keepersLine = (user: MenuUserInterface, view: EditorViewInterface): string[] => {
@@ -201,12 +201,12 @@ const textOf = (user: MenuUserInterface, view: EditorViewInterface, isUneven: bo
     ].join('\n');
 };
 
-const towards: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, string>>>> = {
+const towards: Readonly<Record<LocaleEnum, Readonly<Record<string, string>>>> = {
     uk: { '🔴': 'до Червоних', '🔵': 'до Синіх', '🟢': 'до Зелених', '🟡': 'до Жовтих', '⚪': 'до Білих', '🟠': 'до Помаранчевих' },
     ru: { '🔴': 'к Красным', '🔵': 'к Синим', '🟢': 'к Зелёным', '🟡': 'к Жёлтым', '⚪': 'к Белым', '🟠': 'к Оранжевым' }
 };
 
-const towardsTeam = (locale: `${LocaleEnum}`, badge: string): string => `➡️ ${towards[locale][badge] ?? badge}`;
+const towardsTeam = (locale: LocaleEnum, badge: string): string => `➡️ ${towards[locale][badge] ?? badge}`;
 
 const titleRow = (user: MenuUserInterface, view: EditorViewInterface, base: TeamsBaseInterface): MenuButtonInterface[] => {
     const { teams } = view.row.state;

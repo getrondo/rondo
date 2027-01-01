@@ -1,13 +1,13 @@
 import { isEmptyArray, isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type CommunityIdType, type PersonIdType, resolveLocale } from '@rondo/contracts';
-import { DbService, community, roleGrant, telegramAccount } from '@rondo/db';
+import { DbService, community, roleGrant, telegramAccount, RoleEnum } from '@rondo/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as Config from 'effect/Config';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
-const adminRoles = ['owner', 'organizer'] as const;
+const adminRoles = [RoleEnum.OWNER, RoleEnum.ORGANIZER] as const;
 
 const parseIds = (raw: string): ReadonlySet<bigint> =>
     new Set(
@@ -58,15 +58,18 @@ export class AccessService extends Context.Service<AccessService>()('@rondo/core
                     and(
                         eq(roleGrant.communityId, input.communityId),
                         eq(roleGrant.personId, input.personId),
-                        eq(roleGrant.role, 'organizer'),
+                        eq(roleGrant.role, RoleEnum.ORGANIZER),
                         sql`${roleGrant.valid} @> now()`
                     )
                 );
 
             if (isEmptyArray(existing)) {
-                yield* db
-                    .insert(roleGrant)
-                    .values({ communityId: input.communityId, personId: input.personId, role: 'organizer', grantedBy: input.grantedBy });
+                yield* db.insert(roleGrant).values({
+                    communityId: input.communityId,
+                    personId: input.personId,
+                    role: RoleEnum.ORGANIZER,
+                    grantedBy: input.grantedBy
+                });
             }
         });
 

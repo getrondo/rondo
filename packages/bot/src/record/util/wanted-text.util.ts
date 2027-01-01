@@ -5,11 +5,11 @@ import { recordText } from './record-text.util.ts';
 import { scoreLabel } from './score-label.util.ts';
 import { teamLabel } from './team-label.util.ts';
 
-import type { LocaleEnum, EntryBodySchema } from '@rondo/contracts';
+import type { EntryBodySchema, LocaleEnum } from '@rondo/contracts';
 import type { GameViewInterface } from '@rondo/core';
 
 // What the record would say if this change counted
-export const wantedText = (locale: `${LocaleEnum}`, view: GameViewInterface, body: typeof EntryBodySchema.Type): string => {
+export const wantedText = (locale: LocaleEnum, view: GameViewInterface, body: typeof EntryBodySchema.Type): string => {
     switch (body.kind) {
         case 'winner': {
             return teamLabel(locale, view, body.team);

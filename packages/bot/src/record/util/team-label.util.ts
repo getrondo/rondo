@@ -5,7 +5,7 @@ import { recordText } from './record-text.util.ts';
 
 import type { LocaleEnum } from '@rondo/contracts';
 
-export const teamLabel = (locale: `${LocaleEnum}`, view: GameViewInterface, ordinal: number): string => {
+export const teamLabel = (locale: LocaleEnum, view: GameViewInterface, ordinal: number): string => {
     const badge = badgeOf(view, ordinal);
 
     return ordinal === 0

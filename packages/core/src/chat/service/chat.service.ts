@@ -76,8 +76,7 @@ export class ChatService extends Context.Service<ChatService>()('@rondo/core/Cha
                         : Effect.succeed(false);
                 }
                 default: {
-                    approval satisfies never;
-                    return Effect.succeed(false);
+                    return approval satisfies never;
                 }
             }
         };
@@ -246,8 +245,7 @@ export class ChatService extends Context.Service<ChatService>()('@rondo/core/Cha
                     return sent(content.messageId, poll.id, Predicate.isNumber(poll.total_voter_count) ? poll.total_voter_count : null);
                 }
                 default: {
-                    content satisfies never;
-                    return yield* Effect.die(new Error('unknown content'));
+                    return content satisfies never;
                 }
             }
         });

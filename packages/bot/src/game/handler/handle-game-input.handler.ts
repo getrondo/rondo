@@ -97,7 +97,7 @@ const typedOf = ({
             return null;
         }
         default: {
-            return null;
+            return draft.view satisfies never;
         }
     }
 };

@@ -1,4 +1,4 @@
-import { isDefined } from '@rnw-community/shared';
+import { isDefined, isNumber } from '@rnw-community/shared';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import { recorded } from '../constant/recorded.constant.ts';
 import { updates } from '../constant/updates.constant.ts';
 
+import { adminNumbered } from './admin-numbered.util.ts';
 import { deliver } from './deliver.util.ts';
 
 import type { PersonInterface } from '../interface/person.interface.ts';
@@ -25,7 +26,8 @@ const buttonsOf = (message: ShownMessage) => message.buttons.flat();
 const find = (label: string, message: ShownMessage) =>
     buttonsOf(message).find(button => button.text === label) ?? buttonsOf(message).find(button => button.text.includes(label));
 
-export const conversation = (recorder: TelegramRecorderInterface, user: PersonInterface) => {
+export const conversation = (recorder: TelegramRecorderInterface, person: PersonInterface | number, languageCode?: string) => {
+    const user = isNumber(person) ? adminNumbered(person, languageCode) : person;
     const chat = { id: user.id, type: 'private' as const, first_name: user.first_name };
     const messages = () => {
         const shown = new Map<number, ShownMessage>();

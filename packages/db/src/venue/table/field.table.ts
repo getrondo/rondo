@@ -1,6 +1,5 @@
 import { text, smallint, integer, boolean, index } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { surfaceEnum } from '../constant/surface-enum.constant.ts';
@@ -16,7 +15,7 @@ export const field = venueSchema.table(
         id: id().$type<FieldIdType>(),
         venueId: requiredRef('venue_id', () => venue.id),
         label: text('label').notNull(),
-        surface: enumColumn(surfaceEnum, 'surface'),
+        surface: surfaceEnum('surface'),
         formatMax: smallint('format_max'),
         lengthM: integer('length_m'),
         widthM: integer('width_m'),

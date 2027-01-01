@@ -6,9 +6,6 @@ import { SportEnum } from '../../session/enum/sport.enum.ts';
 
 export const GameDecisionRowSchema = Schema.Struct({
     date: CalendarDateSchema,
-    sport: Schema.Enum<Record<string, `${SportEnum}`>>(SportEnum),
-    status: Schema.Literals<readonly [`${SessionStatusEnum.PLAYED}`, `${SessionStatusEnum.CANCELLED}`]>([
-        SessionStatusEnum.PLAYED,
-        SessionStatusEnum.CANCELLED
-    ])
+    sport: Schema.Enum(SportEnum),
+    status: Schema.Literals([SessionStatusEnum.PLAYED, SessionStatusEnum.CANCELLED])
 });

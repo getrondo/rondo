@@ -1,6 +1,20 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type CommunityIdType, RecordSourceEnum } from '@rondo/contracts';
 import { insertMany } from '@rondo/core';
-import { DbService, session, lineupEntry, sourceRef, extraction, sessionChange, teamMember, signup, attendance, team } from '@rondo/db';
+import {
+    DbService,
+    session,
+    lineupEntry,
+    sourceRef,
+    extraction,
+    sessionChange,
+    teamMember,
+    signup,
+    attendance,
+    team,
+    AssignedByEnum,
+    EntryResolutionEnum
+} from '@rondo/db';
 import { and, eq, sql, notExists, gt, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -17,9 +31,9 @@ import type { ReferenceIdsInterface } from '../interface/reference-ids.interface
 import type { SessionContextInterface } from '../interface/session-context.interface.ts';
 import type { SessionLineupInterface } from '../interface/session-lineup.interface.ts';
 import type { LiveMessagesType } from '../type/live-messages.type.ts';
-import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
-const isManualIn = (sessionId: typeof session.id) => and(eq(lineupEntry.sessionId, sessionId), eq(lineupEntry.resolvedBy, 'manual'));
+const isManualIn = (sessionId: typeof session.id) =>
+    and(eq(lineupEntry.sessionId, sessionId), eq(lineupEntry.resolvedBy, EntryResolutionEnum.MANUAL));
 
 export class SessionRepository extends Context.Service<SessionRepository>()('@rondo/ingest-telegram/SessionRepository', {
     make: Effect.gen(function* () {
@@ -30,7 +44,7 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
                 .selectDistinct({ sessionId: teamMember.sessionId })
                 .from(teamMember)
                 .innerJoin(session, eq(session.id, teamMember.sessionId))
-                .where(and(eq(session.communityId, communityId), eq(teamMember.assignedBy, 'balancer')));
+                .where(and(eq(session.communityId, communityId), eq(teamMember.assignedBy, AssignedByEnum.BALANCER)));
         });
 
         const manualLineups = Effect.fn('SessionRepository.manualLineups')(function* (communityId: CommunityIdType) {
@@ -38,7 +52,7 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
                 .selectDistinct({ sessionId: lineupEntry.sessionId })
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))
-                .where(and(eq(session.communityId, communityId), eq(lineupEntry.resolvedBy, 'manual')));
+                .where(and(eq(session.communityId, communityId), eq(lineupEntry.resolvedBy, EntryResolutionEnum.MANUAL)));
         });
 
         const existingSessions = Effect.fn('SessionRepository.existingSessions')(function* (
@@ -107,20 +121,23 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
             currentIds: ReadonlySet<SessionIdType>,
             withoutSquad: ReadonlySet<SessionIdType>
         ) {
-            const imported = yield* db.$count(session, and(eq(session.communityId, communityId), eq(session.source, 'import')));
+            const imported = yield* db.$count(
+                session,
+                and(eq(session.communityId, communityId), eq(session.source, RecordSourceEnum.IMPORT))
+            );
             const stored = yield* db
                 .select({ id: session.id, date: session.localDate })
                 .from(session)
                 .where(
                     and(
                         eq(session.communityId, communityId),
-                        eq(session.source, 'import'),
+                        eq(session.source, RecordSourceEnum.IMPORT),
                         notExists(db.select().from(lineupEntry).where(isManualIn(session.id))),
                         notExists(
                             db
                                 .select()
                                 .from(teamMember)
-                                .where(and(eq(teamMember.sessionId, session.id), eq(teamMember.assignedBy, 'balancer')))
+                                .where(and(eq(teamMember.sessionId, session.id), eq(teamMember.assignedBy, AssignedByEnum.BALANCER)))
                         ),
                         notExists(db.select().from(sessionChange).where(eq(sessionChange.sessionId, session.id))),
                         notExists(db.select().from(signup).where(eq(signup.sessionId, session.id))),
@@ -128,7 +145,7 @@ export class SessionRepository extends Context.Service<SessionRepository>()('@ro
                             db
                                 .select()
                                 .from(attendance)
-                                .where(and(eq(attendance.sessionId, session.id), eq(attendance.source, 'manual')))
+                                .where(and(eq(attendance.sessionId, session.id), eq(attendance.source, RecordSourceEnum.MANUAL)))
                         )
                     )
                 );

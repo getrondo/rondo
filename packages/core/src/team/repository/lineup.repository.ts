@@ -1,5 +1,15 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { requireStored, DbService, lineupDelivery, team, teamColor, teamDraft, teamMember } from '@rondo/db';
+import {
+    requireStored,
+    DbService,
+    lineupDelivery,
+    team,
+    teamColor,
+    teamDraft,
+    teamMember,
+    AssignedByEnum,
+    LineupDeliveryStatusEnum
+} from '@rondo/db';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -22,15 +32,19 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
 
         const colourIdOf = Effect.fn('LineupRepository.colourIdOf')(function* (communityId: CommunityIdType, colour: string) {
             const rows = yield* db.select().from(teamColor).where(eq(teamColor.communityId, communityId));
-            const found = rows.find(row => badgeOfRow(row)?.colour === colour);
+            const badge = badgeOfColour(colour);
+            if (!isDefined(badge)) {
+                return null;
+            }
+            const found = rows.find(row => badgeOfRow(row)?.colour === badge.colour);
 
-            if (isDefined(found) || !isDefined(badgeOfColour(colour))) {
-                return found?.id ?? null;
+            if (isDefined(found)) {
+                return found.id;
             }
 
             const [created] = yield* db
                 .insert(teamColor)
-                .values({ communityId, name: colour, emoji: badgeOfColour(colour)?.badge ?? null })
+                .values({ communityId, name: colour, emoji: badge.badge })
                 .onConflictDoUpdate({ target: [teamColor.communityId, teamColor.name], set: { name: colour } })
                 .returning({ id: teamColor.id });
 
@@ -63,7 +77,7 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
                             sessionId,
                             personId: member.personId,
                             isGk: member.isGk,
-                            assignedBy: 'balancer' as const
+                            assignedBy: AssignedByEnum.BALANCER
                         }))
                     );
                 }
@@ -78,7 +92,13 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
             if (!isDefined(delivery.stored)) {
                 const [inserted] = yield* db
                     .insert(lineupDelivery)
-                    .values({ sessionId, chatId: delivery.chatId, topicId: delivery.topicId, status: 'claimed', updatedAt: now })
+                    .values({
+                        sessionId,
+                        chatId: delivery.chatId,
+                        topicId: delivery.topicId,
+                        status: LineupDeliveryStatusEnum.CLAIMED,
+                        updatedAt: now
+                    })
                     .onConflictDoNothing()
                     .returning({ token: lineupDelivery.token });
 
@@ -87,7 +107,7 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
 
             const [claimed] = yield* db
                 .update(lineupDelivery)
-                .set({ status: 'claimed', token: sql`gen_random_uuid()`, updatedAt: now })
+                .set({ status: LineupDeliveryStatusEnum.CLAIMED, token: sql`gen_random_uuid()`, updatedAt: now })
                 .where(
                     and(
                         eq(lineupDelivery.sessionId, sessionId),
@@ -110,13 +130,21 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
 
         const interrupt = Effect.fn('LineupRepository.interrupt')(function* (sessionId: SessionIdType, claims: readonly ClaimInterface[]) {
             for (const [index, { token, delivery }] of claims.entries()) {
-                const previous = delivery.stored === 'sent' ? 'sent' : 'refused';
-                const unknown = index === 0 || delivery.stored === 'claimed' || delivery.stored === 'uncertain';
+                const previous =
+                    delivery.stored === LineupDeliveryStatusEnum.SENT ? LineupDeliveryStatusEnum.SENT : LineupDeliveryStatusEnum.REFUSED;
+                const unknown =
+                    index === 0 ||
+                    delivery.stored === LineupDeliveryStatusEnum.CLAIMED ||
+                    delivery.stored === LineupDeliveryStatusEnum.UNCERTAIN;
                 yield* db
                     .update(lineupDelivery)
-                    .set({ status: unknown ? 'uncertain' : previous })
+                    .set({ status: unknown ? LineupDeliveryStatusEnum.UNCERTAIN : previous })
                     .where(
-                        and(eq(lineupDelivery.sessionId, sessionId), eq(lineupDelivery.token, token), eq(lineupDelivery.status, 'claimed'))
+                        and(
+                            eq(lineupDelivery.sessionId, sessionId),
+                            eq(lineupDelivery.token, token),
+                            eq(lineupDelivery.status, LineupDeliveryStatusEnum.CLAIMED)
+                        )
                     );
             }
         });

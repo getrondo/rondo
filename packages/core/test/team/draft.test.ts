@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { type PersonIdType, MembershipStatusEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { DbService, signup } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -14,8 +15,6 @@ import { toggleKeeper } from '../../src/team/util/toggle-keeper.util.ts';
 import { undo } from '../../src/team/util/undo.util.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
-
-import type { PersonIdType } from '@rondo/contracts';
 
 layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
     it.effect('opens one draft per game, applies a tap once, tells a double tap from another admin and undoes', () =>
@@ -57,10 +56,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
             yield* db
                 .update(signup)
-                .set({ status: 'out' })
+                .set({ status: SignupStatusEnum.OUT })
                 .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(people[5]))));
-            const late = yield* telegramAccountService.syncMember(communityId, { id: 82_100n, firstName: 'Late' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId: late, status: 'in' });
+            const late = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 82_100n, firstName: 'Late' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId: late, status: SignupStatusEnum.IN });
             const reopened = yield* teamDraftService.open(communityId, sessionId, null);
             const placed = rebalanced(reopened.inputs, reopened.row.state);
             const moved = playersOf(row.state).filter(
@@ -87,8 +90,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
             const db = yield* DbService;
             const { communityId, sessionId } = yield* playedGame('draft-late-keeper', 8, 89_990);
             yield* teamDraftService.open(communityId, sessionId, null);
-            const keeper = yield* telegramAccountService.syncMember(communityId, { id: 89_999n, firstName: 'Late keeper' }, 'active');
-            yield* db.insert(signup).values({ sessionId, personId: keeper, status: 'in', role: 'gk' });
+            const keeper = yield* telegramAccountService.syncMember(
+                communityId,
+                { id: 89_999n, firstName: 'Late keeper' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId, personId: keeper, status: SignupStatusEnum.IN, role: SignupRoleEnum.GK });
             const { row } = yield* teamDraftService.open(communityId, sessionId, null);
 
             expect(row.state.keepers).toContain(keeper);
@@ -103,13 +110,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('team draft', it => {
             const former = requiredId(people[0]);
             const changed = requiredId(people[2]);
             const opened = yield* teamDraftService.open(communityId, sessionId, null);
-            const role = (personId: PersonIdType, value: 'gk' | 'field') =>
+            const role = (personId: PersonIdType, value: SignupRoleEnum) =>
                 db
                     .update(signup)
                     .set({ role: value })
                     .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, personId)));
-            yield* role(former, 'field');
-            yield* role(changed, 'gk');
+            yield* role(former, SignupRoleEnum.FIELD);
+            yield* role(changed, SignupRoleEnum.GK);
             const voted = yield* teamDraftService.open(communityId, sessionId, null);
             yield* teamDraftService.change({ sessionId, version: voted.row.version, key: 'k', actorPersonId: null }, state =>
                 Effect.succeed(toggleKeeper(state, changed))

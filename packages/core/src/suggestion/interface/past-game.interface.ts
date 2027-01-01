@@ -7,6 +7,6 @@ export interface PastGameInterface {
     readonly fieldsPlanned: number | null;
     readonly capacityMin?: number | null;
     readonly capacityMax: number | null;
-    readonly status: `${SessionStatusEnum}`;
+    readonly status: SessionStatusEnum;
     readonly chatIds?: readonly string[];
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { SessionStatusEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 
 import { dayChoices } from '../../src/suggestion/util/day-choices.util.ts';
@@ -24,7 +25,7 @@ const played = (
     venueId: isDefined(venueId) ? testId.venue(venueId) : null,
     capacityMax: places,
     fieldsPlanned: 1,
-    status: 'played'
+    status: SessionStatusEnum.PLAYED
 });
 
 const history: readonly PastGameInterface[] = [
@@ -41,8 +42,8 @@ const history: readonly PastGameInterface[] = [
     played({ localDate: '2026-11-17', localTime: '20:00' }, null, null),
     played({ localDate: '2026-11-19', localTime: '20:00' }, null, null),
     played({ localDate: '2026-11-12', localTime: '20:00' }, null, null),
-    { ...played({ localDate: '2026-11-21', localTime: '10:00' }, 'lake', 10), status: 'cancelled' },
-    { ...played({ localDate: '2026-11-14', localTime: '10:00' }, 'lake', 10), status: 'cancelled' },
+    { ...played({ localDate: '2026-11-21', localTime: '10:00' }, 'lake', 10), status: SessionStatusEnum.CANCELLED },
+    { ...played({ localDate: '2026-11-14', localTime: '10:00' }, 'lake', 10), status: SessionStatusEnum.CANCELLED },
     played({ localDate: '2026-06-05', localTime: '18:00' }, 'old', 30),
     played({ localDate: '2026-06-12', localTime: '18:00' }, 'old', 30)
 ];

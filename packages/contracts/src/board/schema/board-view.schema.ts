@@ -16,7 +16,7 @@ export const BoardViewSchema = Schema.Struct({
     rules: Schema.Struct({
         minutes: Schema.Int,
         goalLimit: Schema.NullOr(Schema.Int),
-        drawRule: Schema.Enum<Record<string, `${DrawRuleEnum}`>>(DrawRuleEnum),
+        drawRule: Schema.Enum(DrawRuleEnum),
         fieldCount: Schema.Int
     }),
     entries: Schema.Array(entry)

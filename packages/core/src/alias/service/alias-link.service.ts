@@ -1,6 +1,17 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { PersonIdSchema, type LineupEntryIdType, type AliasIdType, type CommunityIdType, type PersonIdType } from '@rondo/contracts';
-import { requireStored, DbService, lineupEntry, personAlias, session, person } from '@rondo/db';
+import {
+    PersonIdSchema,
+    type LineupEntryIdType,
+    type AliasIdType,
+    type CommunityIdType,
+    type PersonIdType,
+    AliasKindEnum,
+    AliasLinkStatusEnum,
+    AliasResolutionEnum,
+    RecordSourceEnum,
+    VoteChoiceEnum
+} from '@rondo/contracts';
+import { requireStored, DbService, lineupEntry, personAlias, session, person, EntryResolutionEnum } from '@rondo/db';
 import { and, asc, eq, sql, ne, desc, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -49,7 +60,10 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                 return alias.guestPersonId;
             }
 
-            const [created] = yield* db.insert(person).values({ displayName: alias.alias, source: 'import' }).returning({ id: person.id });
+            const [created] = yield* db
+                .insert(person)
+                .values({ displayName: alias.alias, source: RecordSourceEnum.IMPORT })
+                .returning({ id: person.id });
             const guestPersonId = yield* requireStored(created?.id);
             yield* db.update(personAlias).set({ guestPersonId }).where(eq(personAlias.id, alias.id));
 
@@ -79,7 +93,7 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                 Effect.gen(function* () {
                     const alias = yield* requireAlias(input.communityId, input.aliasId);
 
-                    if (alias.kind === 'placeholder') {
+                    if (alias.kind === AliasKindEnum.PLACEHOLDER) {
                         return yield* ActionFailedError.make({ failure: { code: 'nickname_shared' } });
                     }
 
@@ -105,10 +119,15 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                     yield* aliasDecisionService.record({
                         alias,
                         personId: input.personId,
-                        status: 'approved',
+                        status: AliasLinkStatusEnum.APPROVED,
                         actorPersonId: input.actorPersonId
                     });
-                    yield* aliasService.assign({ alias, personId: input.personId, resolution: 'confirmed', resolvedBy: 'alias' });
+                    yield* aliasService.assign({
+                        alias,
+                        personId: input.personId,
+                        resolution: AliasResolutionEnum.CONFIRMED,
+                        resolvedBy: EntryResolutionEnum.ALIAS
+                    });
                     yield* auditService.record({
                         ...input,
                         action: 'alias.link',
@@ -138,13 +157,18 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                         yield* aliasDecisionService.record({
                             alias,
                             personId: only,
-                            status: 'rejected',
+                            status: AliasLinkStatusEnum.REJECTED,
                             actorPersonId: input.actorPersonId
                         });
                     }
 
-                    const personId = alias.kind === 'placeholder' ? null : yield* guestPersonOf(alias);
-                    yield* aliasService.assign({ alias, personId, resolution: 'guest', resolvedBy: 'guest' });
+                    const personId = alias.kind === AliasKindEnum.PLACEHOLDER ? null : yield* guestPersonOf(alias);
+                    yield* aliasService.assign({
+                        alias,
+                        personId,
+                        resolution: AliasResolutionEnum.GUEST,
+                        resolvedBy: EntryResolutionEnum.GUEST
+                    });
                     yield* auditService.record({
                         ...input,
                         action: 'alias.unlink',
@@ -217,7 +241,11 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                         return yield* ActionFailedError.make({ failure: { code: 'same_lineup' } });
                     }
 
-                    return yield* assignEntry(input, entry, { personId: input.personId, resolvedBy: 'manual', action: 'entry.link' });
+                    return yield* assignEntry(input, entry, {
+                        personId: input.personId,
+                        resolvedBy: EntryResolutionEnum.MANUAL,
+                        action: 'entry.link'
+                    });
                 })
             );
         });
@@ -228,20 +256,20 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                 Effect.gen(function* () {
                     const { entry, alias } = yield* requireEntry(input);
 
-                    const isAutomatic = entry.resolvedBy === 'vote' || entry.resolvedBy === 'alias';
+                    const isAutomatic = entry.resolvedBy === EntryResolutionEnum.VOTE || entry.resolvedBy === EntryResolutionEnum.ALIAS;
 
-                    if (entry.resolvedBy !== 'manual' && !isAutomatic) {
+                    if (entry.resolvedBy !== EntryResolutionEnum.MANUAL && !isAutomatic) {
                         return yield* ActionFailedError.make({ failure: { code: 'entry_not_linked' } });
                     }
 
                     const automatic = isAutomatic ? alias?.guestPersonId : alias?.personId;
-                    const personId = alias?.kind === 'placeholder' ? null : (automatic ?? null);
+                    const personId = alias?.kind === AliasKindEnum.PLACEHOLDER ? null : (automatic ?? null);
                     const isTaken = isDefined(personId) && (yield* isInLineup(entry, personId));
-                    const automaticResolution = isDefined(alias) ? aliasResolution(alias) : 'guest';
+                    const automaticResolution = isDefined(alias) ? aliasResolution(alias) : EntryResolutionEnum.GUEST;
 
                     return yield* assignEntry(input, entry, {
                         personId: isTaken ? null : personId,
-                        resolvedBy: isAutomatic ? 'manual' : automaticResolution,
+                        resolvedBy: isAutomatic ? EntryResolutionEnum.MANUAL : automaticResolution,
                         action: 'entry.unlink'
                     });
                 })
@@ -273,12 +301,12 @@ export class AliasLinkService extends Context.Service<AliasLinkService>()('@rond
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))
                 .leftJoin(personAlias, eq(personAlias.id, lineupEntry.aliasId))
-                .leftJoin(vote, and(eq(vote.sessionId, lineupEntry.sessionId), eq(vote.choice, 'yes')))
+                .leftJoin(vote, and(eq(vote.sessionId, lineupEntry.sessionId), eq(vote.choice, VoteChoiceEnum.YES)))
                 .where(
                     and(
                         eq(session.communityId, communityId),
                         eq(lineupEntry.isGuest, false),
-                        inArray(lineupEntry.resolvedBy, ['guest', 'vote'])
+                        inArray(lineupEntry.resolvedBy, [EntryResolutionEnum.GUEST, EntryResolutionEnum.VOTE])
                     )
                 )
                 .groupBy(lineupEntry.id, session.localDate, personAlias.id)

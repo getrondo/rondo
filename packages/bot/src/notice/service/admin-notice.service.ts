@@ -19,7 +19,7 @@ const dayMs = 24 * 60 * 60_000;
 const noticesPerDay = 3;
 type OwnerNotice = 'ownerDroppedUpdates' | 'ownerNoApprover' | 'ownerMaintenanceFailed' | 'ownerTeamsFailed';
 
-type ScreenIn = (locale: `${LocaleEnum}`) => ScreenInterface;
+type ScreenIn = (locale: LocaleEnum) => ScreenInterface;
 
 export class AdminNoticeService extends Context.Service<AdminNoticeService>()('@rondo/bot/AdminNoticeService', {
     make: Effect.gen(function* () {
@@ -83,7 +83,7 @@ export class AdminNoticeService extends Context.Service<AdminNoticeService>()('@
                 Effect.catchCause(cause => Effect.logError('owner_notice_failed', failureDetails(cause), { notice }))
             );
 
-        const sendTo = (tgUserId: bigint, locale: `${LocaleEnum}`, screenIn: ScreenIn) =>
+        const sendTo = (tgUserId: bigint, locale: LocaleEnum, screenIn: ScreenIn) =>
             showScreen(Number(tgUserId), null, screenIn(locale)).pipe(
                 Effect.as(true),
                 Effect.catchTag('TelegramApiError', error =>
@@ -101,7 +101,7 @@ export class AdminNoticeService extends Context.Service<AdminNoticeService>()('@
 
         const tellRequester = Effect.fn('AdminNoticeService.tellRequester')(function* (
             { requestedBy, summary }: { readonly requestedBy: bigint; readonly summary: string },
-            words: (locale: `${LocaleEnum}`) => string
+            words: (locale: LocaleEnum) => string
         ) {
             const recipients = yield* accessService.recipientsOf([requestedBy]);
             yield* Effect.all(

@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, pendingAction, pollForward, pollVote, session, telegramPoll } from '@rondo/db';
+import { SessionStatusEnum } from '@rondo/contracts';
+import { DbService, pendingAction, pollForward, pollVote, session, telegramPoll, PendingActionStatusEnum } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -44,14 +45,14 @@ layer(CoreTestLayer, { timeout: 60_000 })('poll diagnostics', it => {
             const closures = yield* PollClosureService;
             const { communityId, sessionId } = yield* helped('poll-closure-invalid', -9411, 9411);
             yield* db.insert(telegramPoll).values({ pollId: 'invalid-closure', sessionId, chatId: -9411n, messageId: 1, options: ['in'] });
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* db.insert(pendingAction).values({
                 communityId,
                 requestedByTgUserId: 42n,
                 kind: 'cancel_session',
                 payload: { sessionId },
                 summary: '',
-                status: 'confirmed',
+                status: PendingActionStatusEnum.CONFIRMED,
                 expiresAt: votedAt
             });
             const messages: unknown[] = [];

@@ -1,10 +1,10 @@
 import { isNotEmptyString } from '@rnw-community/shared';
+import { RankingEnum } from '@rondo/contracts';
 import {
     ProposalService,
     VoteService,
     SeatService,
     LinkEvidenceService,
-    rankings,
     SessionService,
     VenueService,
     ParticipationService,
@@ -13,7 +13,7 @@ import {
     coverageText,
     type DateRangeInterface
 } from '@rondo/core';
-import { DbService } from '@rondo/db';
+import { DbService, AssistantRoleEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -98,12 +98,16 @@ export class AssistantService extends Context.Service<AssistantService>()('@rond
             top_players: scope.tool({
                 description:
                     'Players ranked by one data point in a date range. by: participation (default, distinct games with a yes vote), squads (named in a posted line-up) or attendance (recorded). Never add them.',
-                inputSchema: Schema.Struct({ ...Range.fields, by: optionalNullable(Schema.Literals(rankings)), limit: Limit }),
+                inputSchema: Schema.Struct({
+                    ...Range.fields,
+                    by: optionalNullable(Schema.Literals(Object.values(RankingEnum))),
+                    limit: Limit
+                }),
                 execute: input =>
                     withCoverage(
                         scope,
                         participationService.topPlayers(scope.communityId, input, {
-                            by: input.by ?? 'participation',
+                            by: input.by ?? RankingEnum.PARTICIPATION,
                             limit: input.limit ?? 10
                         }),
                         input
@@ -166,7 +170,7 @@ export class AssistantService extends Context.Service<AssistantService>()('@rond
                 const scope: ToolScopeInterface = { communityId, tgUserId, locale: request.locale, proposals: [], tool };
                 const text = yield* gateway.generate({
                     instructions: buildSystemPrompt(request.prompt),
-                    messages: [...history, { role: 'user', content: request.userText }],
+                    messages: [...history, { role: AssistantRoleEnum.USER, content: request.userText }],
                     tools: { ...readTools(scope), ...proposals.tools(scope) },
                     maxOutputTokens: assistantModel.maxOutputTokens
                 });
@@ -186,8 +190,8 @@ export class AssistantService extends Context.Service<AssistantService>()('@rond
             const save = Effect.gen(function* () {
                 const saved = yield* Effect.all(writes, { concurrency: 1 });
                 yield* conversation.append(tgUserId, [
-                    { role: 'user', content: request.userText },
-                    { role: 'assistant', content: isNotEmptyString(text) ? text : '…' }
+                    { role: AssistantRoleEnum.USER, content: request.userText },
+                    { role: AssistantRoleEnum.ASSISTANT, content: isNotEmptyString(text) ? text : '…' }
                 ]);
 
                 return { text, proposals: saved };

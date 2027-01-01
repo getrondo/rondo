@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
-import { PollOptionsSchema } from '@rondo/contracts';
-import { DbService, pendingAction, pollVote, telegramPoll } from '@rondo/db';
+import { PollOptionsSchema, LocaleEnum } from '@rondo/contracts';
+import { DbService, pendingAction, pollVote, telegramPoll, PendingActionStatusEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -70,7 +70,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('stored actions and ballots', it => {
             const { sessionId, communityId } = yield* seedGame('decided');
             const action = { _tag: 'close_poll', sessionId } as const;
             const actionId = yield* proposalService.propose({ communityId, tgUserId: 7n, action, summary: 'close' });
-            yield* db.update(pendingAction).set({ status: 'rejected' }).where(eq(pendingAction.id, actionId));
+            yield* db.update(pendingAction).set({ status: PendingActionStatusEnum.REJECTED }).where(eq(pendingAction.id, actionId));
             yield* proposalService.removeTexts(cutoff);
             const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
             expect(row?.payload).toStrictEqual(action);
@@ -80,7 +80,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('stored actions and ballots', it => {
                 tgUserId: 7n,
                 confirm: true,
                 context: () =>
-                    Effect.succeed({ communityId, timezone: 'UTC', actorPersonId: null, group: Option.none(), groupLocale: 'uk' as const })
+                    Effect.succeed({ communityId, timezone: 'UTC', actorPersonId: null, group: Option.none(), groupLocale: LocaleEnum.UK })
             });
             expect(outcome._tag).toBe('missing');
         })

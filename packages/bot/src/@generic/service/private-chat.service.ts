@@ -56,7 +56,7 @@ const clearPrivateKeyboard = Effect.fn('PrivateChatService.clearPrivateKeyboard'
 
 const telegramMessageLimit = 4000;
 
-const confirmationKeyboard = (locale: `${LocaleEnum}`, actionId: ActionIdType) => ({
+const confirmationKeyboard = (locale: LocaleEnum, actionId: ActionIdType) => ({
     inline_keyboard: [
         [
             { text: text(locale, 'confirm'), callback_data: actionCallback.build(actionId, 'y') },
@@ -67,7 +67,7 @@ const confirmationKeyboard = (locale: `${LocaleEnum}`, actionId: ActionIdType) =
 
 const sendProposal = Effect.fn('PrivateChatService.sendProposal')(function* (
     chatId: number,
-    locale: `${LocaleEnum}`,
+    locale: LocaleEnum,
     proposal: { readonly actionId: ActionIdType; readonly summary: string }
 ) {
     yield* sendPrivate(chatId, `${proposal.summary}\n\n${text(locale, 'confirmQuestion')}`.slice(0, telegramMessageLimit), {

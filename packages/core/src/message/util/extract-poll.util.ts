@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { type CommunitySettingsSchema, SportEnum, VoteChoiceEnum } from '@rondo/contracts';
 import * as Option from 'effect/Option';
 
 import { instantToLocalDate } from '../../@generic/util/instant-to-local-date.util.ts';
@@ -13,20 +14,19 @@ import { withoutNumericDates } from './without-numeric-dates.util.ts';
 
 import type { PollFactInterface } from '../interface/poll-fact.interface.ts';
 import type { TelegramMessageType } from '../type/telegram-message.type.ts';
-import type { SportEnum, CommunitySettingsSchema } from '@rondo/contracts';
 
-const sportPatterns: readonly (readonly [`${SportEnum}`, RegExp])[] = [
-    ['basketball', /баскет/iu],
-    ['beach_volleyball', /пляж|beach/iu],
-    ['volleyball', /волейб/iu],
-    ['table_tennis', /теннис|теніс|пинг/iu],
-    ['boxing', /бокс/iu],
-    ['futsal', /футзал|школ|зал(?!ь)/iu]
+const sportPatterns: readonly (readonly [SportEnum, RegExp])[] = [
+    [SportEnum.BASKETBALL, /баскет/iu],
+    [SportEnum.BEACH_VOLLEYBALL, /пляж|beach/iu],
+    [SportEnum.VOLLEYBALL, /волейб/iu],
+    [SportEnum.TABLE_TENNIS, /теннис|теніс|пинг/iu],
+    [SportEnum.BOXING, /бокс/iu],
+    [SportEnum.FUTSAL, /футзал|школ|зал(?!ь)/iu]
 ];
 
 const gameSignal = /[+✔✅➕]|буду|игр|гра[єюи]|поле|матч|футбол|чел|мест/iu;
 
-const detectSport = (text: string): `${SportEnum}` => sportPatterns.find(([, regex]) => regex.test(text))?.[0] ?? 'football';
+const detectSport = (text: string): SportEnum => sportPatterns.find(([, regex]) => regex.test(text))?.[0] ?? SportEnum.FOOTBALL;
 
 const capacityOf = (text: string): number | undefined => {
     const match = /(\d{2})\s*(?:чел|мест|осіб|людей)/iu.exec(text) ?? /максимум\s*(\d{2})|(\d{2})\s*максимум/iu.exec(text);
@@ -82,8 +82,8 @@ const buildPollFact = (
         isGame:
             isDated && !(isDateChoice && isDeadlineOnly(title)) && (isDefined(venueOf(everything)) || isDefined(findLocalTime(everything))),
         isDateChoice,
-        joinDates: isPlusPoll || (poll.answers.length > 2 && choices.includes('yes')) ? joinDates : [],
-        yesVoters: choices.reduce((total, choice, index) => total + (choice === 'yes' ? (poll.voters?.[index] ?? 0) : 0), 0),
+        joinDates: isPlusPoll || (poll.answers.length > 2 && choices.includes(VoteChoiceEnum.YES)) ? joinDates : [],
+        yesVoters: choices.reduce((total, choice, index) => total + (choice === VoteChoiceEnum.YES ? (poll.voters?.[index] ?? 0) : 0), 0),
         title,
         confidence
     };

@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { type CommunityIdType, type PersonIdType, RankingEnum, RecordSourceEnum, VoteChoiceEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, attendance, auditLog, lineupEntry, person, personAlias, pollVote, session } from '@rondo/db';
+import { DbService, attendance, auditLog, lineupEntry, person, personAlias, pollVote, session, EntryResolutionEnum } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -16,8 +17,6 @@ import { StatisticService } from '../../src/statistic/service/statistic.service.
 import { CoreTestLayer, seedConfig } from '../../src/testing.ts';
 import { seedAliases } from '../@generic/util/seed-aliases.util.ts';
 
-import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
-
 const nextLineupAt = new Date('2026-05-11T15:00:00Z');
 const firstVote = new Date('2026-05-01T00:00:00Z');
 const laterVote = new Date('2026-05-02T10:00:00Z');
@@ -27,7 +26,7 @@ const range = { from: '2026-01-01', to: '2026-12-31' };
 const gamesOf = Effect.fn('test.gamesOf')(function* (communityId: CommunityIdType) {
     const participationService = yield* ParticipationService;
 
-    const leaders = yield* participationService.topPlayers(communityId, range, { by: 'attendance', limit: 50 });
+    const leaders = yield* participationService.topPlayers(communityId, range, { by: RankingEnum.ATTENDANCE, limit: 50 });
     return Object.fromEntries(leaders.map(({ name, games }) => [name, games]));
 });
 
@@ -123,7 +122,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
                     pollId: `shared-${id}`,
                     tgUserId: 121n,
                     sessionId: id,
-                    choice: 'yes' as const,
+                    choice: VoteChoiceEnum.YES,
                     votedAt: firstVote
                 }))
             );
@@ -160,8 +159,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
     );
 
     it.effect.each([
-        { resolvedBy: 'vote' as const, orgId: 180n },
-        { resolvedBy: 'alias' as const, orgId: 320n }
+        { resolvedBy: EntryResolutionEnum.VOTE, orgId: 180n },
+        { resolvedBy: EntryResolutionEnum.ALIAS, orgId: 320n }
     ])('keeps an entry linked by $resolvedBy and undone by an admin as a manual record', ({ resolvedBy, orgId }) =>
         recordTelegram(function* () {
             const aliasLinkService = yield* AliasLinkService;
@@ -187,8 +186,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             const db = yield* DbService;
             const { communityId, account, organizer, sessionId } = yield* seedAliases('votes-fc', 170n, '🟢Я, Гонзо\n🔵Олег, Семён');
             yield* db.insert(pollVote).values([
-                { pollId: 'votes-1', tgUserId: 171n, sessionId, choice: 'yes', votedAt: laterVote },
-                { pollId: 'votes-1', tgUserId: 170n, sessionId, choice: 'yes', votedAt: earlierVote }
+                { pollId: 'votes-1', tgUserId: 171n, sessionId, choice: VoteChoiceEnum.YES, votedAt: laterVote },
+                { pollId: 'votes-1', tgUserId: 170n, sessionId, choice: VoteChoiceEnum.YES, votedAt: earlierVote }
             ]);
             const voters = yield* voteService.signedUp(sessionId);
 
@@ -204,7 +203,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             const statisticService = yield* StatisticService;
             const db = yield* DbService;
             const { communityId } = yield* seedAliases('orphan-fc', 200n, '🟢Я, Гонзо\n🔵Олег, Семён');
-            const [orphan] = yield* db.insert(person).values({ displayName: 'Сирота', source: 'import' }).returning({ id: person.id });
+            const [orphan] = yield* db
+                .insert(person)
+                .values({ displayName: 'Сирота', source: RecordSourceEnum.IMPORT })
+                .returning({ id: person.id });
             const name = { communityId, personId: orphan?.id, guestPersonId: orphan?.id, alias: 'Сирота', aliasNorm: 'сирота' };
             const [nickname] = yield* db.insert(personAlias).values(name).returning({ id: personAlias.id });
             yield* db.delete(personAlias).where(eq(personAlias.id, requiredId(nickname?.id)));
@@ -278,8 +280,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('alias links', it => {
             const { account, sessionId } = yield* seedAliases('hidden-yes-fc', 340n, '🟢Я, Гонзо\n🔵Олег, Семён');
             const vote = { tgUserId: 341n, sessionId };
             yield* db.insert(pollVote).values([
-                { ...vote, pollId: 'hidden-1', choice: 'yes', votedAt: earlierVote },
-                { ...vote, pollId: 'hidden-2', choice: 'other', votedAt: laterVote }
+                { ...vote, pollId: 'hidden-1', choice: VoteChoiceEnum.YES, votedAt: earlierVote },
+                { ...vote, pollId: 'hidden-2', choice: VoteChoiceEnum.OTHER, votedAt: laterVote }
             ]);
 
             const signed = yield* voteService.signedUp(sessionId);

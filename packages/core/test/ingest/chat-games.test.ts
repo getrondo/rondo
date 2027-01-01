@@ -12,7 +12,12 @@ import {
     sourceRef,
     team,
     teamDraft,
-    teamMember
+    teamMember,
+    AssignedByEnum,
+    IngestSourceEnum,
+    MessagePurposeEnum,
+    RatingModelEnum,
+    SourceRefKindEnum
 } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -117,7 +122,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
                 .insert(team)
                 .values({ sessionId, ordinal: 1, publishedAt: new Date('2026-05-13T10:00:00Z') })
                 .returning();
-            yield* db.insert(teamMember).values({ teamId: requiredId(published?.id), sessionId, personId, assignedBy: 'balancer' });
+            yield* db
+                .insert(teamMember)
+                .values({ teamId: requiredId(published?.id), sessionId, personId, assignedBy: AssignedByEnum.BALANCER });
             yield* post(
                 { chatId: matchChat, messageId: 12, sentAt: '2026-05-13T15:00:00Z' },
                 { text: 'Составы на сегодня, North:\n🟢Я, Иван\n🔵Олег, Семён' }
@@ -159,7 +166,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             yield* db.insert(messageRef).values({
                 chatId: BigInt(cancelChat),
                 messageId: 6,
-                purpose: 'poll',
+                purpose: MessagePurposeEnum.POLL,
                 entityType: 'session',
                 entityId: requiredId(saturday?.id)
             });
@@ -236,11 +243,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const importedRef = Effect.fn('test.importedRef')(function* (
                 entityId: SessionIdType,
                 chatId: number | null,
-                kind: 'poll' | 'lineup'
+                kind: SourceRefKindEnum.POLL | SourceRefKindEnum.LINEUP
             ) {
                 const [run] = yield* db
                     .insert(ingestRun)
-                    .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
+                    .values({ communityId, source: IngestSourceEnum.TELEGRAM_JSON, fileSha256: 'sha', parserVersion: '2' })
                     .returning();
                 const [ref] = yield* db
                     .insert(sourceRef)
@@ -269,9 +276,9 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const bare = yield* gameOn('2026-05-13');
             const polled = yield* gameOn('2026-05-20');
             const squadOnly = yield* gameOn('2026-05-27');
-            yield* importedRef(polled, null, 'poll');
-            yield* importedRef(squadOnly, null, 'lineup');
-            yield* importedRef(squadOnly, -950, 'poll');
+            yield* importedRef(polled, null, SourceRefKindEnum.POLL);
+            yield* importedRef(squadOnly, null, SourceRefKindEnum.LINEUP);
+            yield* importedRef(squadOnly, -950, SourceRefKindEnum.POLL);
             const unposted = yield* post({ chatId: -950, messageId: 8, sentAt: '2026-05-13T08:00:00Z' }, { text: 'Сегодня отмена, дождь' });
             const foreign = yield* post({ chatId: -950, messageId: 9, sentAt: '2026-05-20T08:00:00Z' }, { text: 'Сегодня отмена, дождь' });
             const cancelOn = (messageId: number, date: string) =>
@@ -341,7 +348,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
                 db
                     .select()
                     .from(messageRef)
-                    .where(and(eq(messageRef.entityId, sessionId), eq(messageRef.purpose, 'lineup')));
+                    .where(and(eq(messageRef.entityId, sessionId), eq(messageRef.purpose, MessagePurposeEnum.LINEUP)));
             const snapshot = Effect.all([entries(), teams(), version(), refs()], { concurrency: 1 });
             const attempt = (messageId: number) =>
                 Effect.gen(function* () {
@@ -358,7 +365,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             yield* db.insert(ratingEvent).values({
                 personId: player,
                 activityId: requiredId(activityRow?.activityId),
-                model: 'openskill_pl',
+                model: RatingModelEnum.OPENSKILL_PL,
                 sessionId,
                 muBefore: 25,
                 muAfter: 26,

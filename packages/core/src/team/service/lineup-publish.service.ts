@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { DbService } from '@rondo/db';
+import { DbService, LineupDeliveryStatusEnum } from '@rondo/db';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -31,7 +31,10 @@ interface PublishOutcome {
 }
 
 const waitingOutcome = (delivery: LineupPlanInterface['deliveries'][number]): DeliveryOutcomeInterface => {
-    const quiet = delivery.stored === 'claimed' || delivery.stored === 'uncertain' ? 'uncertain' : 'unchanged';
+    const quiet =
+        delivery.stored === LineupDeliveryStatusEnum.CLAIMED || delivery.stored === LineupDeliveryStatusEnum.UNCERTAIN
+            ? LineupDeliveryStatusEnum.UNCERTAIN
+            : 'unchanged';
 
     return {
         chatId: delivery.chatId,
@@ -50,7 +53,8 @@ interface Squad {
 
 type SquadOutcome = 'stored' | 'taken' | 'closed' | 'changed';
 
-const isPosted = (outcome: DeliveryOutcomeInterface): boolean => outcome.status === 'sent' || outcome.status === 'edited';
+const isPosted = (outcome: DeliveryOutcomeInterface): boolean =>
+    outcome.status === LineupDeliveryStatusEnum.SENT || outcome.status === 'edited';
 
 export class LineupPublishService extends Context.Service<LineupPublishService>()('@rondo/core/LineupPublishService', {
     make: Effect.gen(function* () {

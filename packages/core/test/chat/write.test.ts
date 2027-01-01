@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, layer } from '@effect/vitest';
 import { isNumber } from '@rnw-community/shared';
+import { ChatPurposeEnum, LocaleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 import { DbService, pendingAction, person, telegramPoll } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
@@ -10,11 +11,16 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import { ChatService } from '../../src/chat/service/chat.service.ts';
-import { ProposalService, DecisionService, AccessService, GroupSettingsService } from '../../src/index.ts';
-import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
-import { NoticeService } from '../../src/schedule/service/notice.service.ts';
-import { SessionService } from '../../src/session/service/session.service.ts';
+import {
+    ChatService,
+    ProposalService,
+    DecisionService,
+    AccessService,
+    GroupSettingsService,
+    TelegramAccountService,
+    NoticeService,
+    SessionService
+} from '../../src/index.ts';
 import { CoreTestLayer, linkGroup, proposeAs, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 import { answerAs } from '../@generic/util/answer-as.util.ts';
@@ -149,11 +155,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
 
             const { communityId } = yield* seedCommunity(seedConfig('gate-lookup'));
             yield* linkGroup(communityId, { chatId: -8891, title: 'First' });
-            yield* linkGroup(communityId, { chatId: -8893, title: 'Third', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -8893, title: 'Third', purpose: ChatPurposeEnum.OTHER });
             const outsideBigint = -(2n ** 70n);
             const targets = [-8891n, outsideBigint, -8893n].map(chatId => ({ chatId, topicId: null }));
             const before = recorder.calls.length;
-            const failure = yield* Effect.flip(noticeService.deliver({ targets, approval: ownerApproval, html: 'Notice', locale: 'uk' }));
+            const failure = yield* Effect.flip(
+                noticeService.deliver({ targets, approval: ownerApproval, html: 'Notice', locale: LocaleEnum.UK })
+            );
 
             expect(failure).toMatchObject({ failure: { code: 'notice_missed', chats: '❓', sent: '«First», «Third»' } });
             expect(recorder.calls.slice(before).map(call => call.payload.chat_id)).toEqual([-8891, -8893]);
@@ -167,7 +175,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
             const db = yield* DbService;
             const { communityId } = yield* seedCommunity(seedConfig('gate-notice-fc'));
             yield* linkGroup(communityId, { chatId: -8821, title: 'First' });
-            yield* linkGroup(communityId, { chatId: -8822, title: 'Second', purpose: 'other' });
+            yield* linkGroup(communityId, { chatId: -8822, title: 'Second', purpose: ChatPurposeEnum.OTHER });
             const sessionId = yield* gameOf(communityId, '2026-12-04');
             yield* confirmAsOwner(communityId, { _tag: 'announce_session', sessionId });
             yield* confirmAsOwner(communityId, { _tag: 'forward_poll', sessionId, chatId: '-8822' });
@@ -186,7 +194,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('every write to a group', it => {
                         communityId: id,
                         timezone: 'Europe/Vienna',
                         group: Option.none(),
-                        groupLocale: 'uk',
+                        groupLocale: LocaleEnum.UK,
                         actorPersonId: null
                     })
             });

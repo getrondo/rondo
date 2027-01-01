@@ -1,5 +1,5 @@
 import { isNotEmptyString, isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { venue, requireStored, DbService, venueAlias, session, gamePost } from '@rondo/db';
+import { venue, requireStored, DbService, venueAlias, session, gamePost, GamePostKindEnum, VenueStatusEnum } from '@rondo/db';
 import { eq, asc, and, sql, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -40,7 +40,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
                     indoor: venue.indoor
                 })
                 .from(venue)
-                .where(and(eq(venue.communityId, communityId), eq(venue.status, 'active')))
+                .where(and(eq(venue.communityId, communityId), eq(venue.status, VenueStatusEnum.ACTIVE)))
                 .orderBy(asc(venue.name));
         });
 
@@ -68,7 +68,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
                 .select({ id: venue.id, name: venue.name, kind: venue.kind, alias: venueAlias.aliasNorm })
                 .from(venue)
                 .leftJoin(venueAlias, eq(venueAlias.venueId, venue.id))
-                .where(and(eq(venue.communityId, communityId), eq(venue.status, 'active')));
+                .where(and(eq(venue.communityId, communityId), eq(venue.status, VenueStatusEnum.ACTIVE)));
             const known = [...new Map(rows.map(row => [row.id, row])).values()].map(({ id, name, kind }) => ({
                 key: id,
                 name,
@@ -94,7 +94,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
                         .where(and(eq(session.id, sessionId), eq(session.communityId, communityId), isNull(session.venueId)))
                         .returning({ id: session.id });
                     if (isNotEmptyArray(attached)) {
-                        yield* gamePostService.markStale(sessionId, 'list');
+                        yield* gamePostService.markStale(sessionId, GamePostKindEnum.LIST);
                     }
                 })
             );
@@ -142,13 +142,24 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
             );
         });
 
-        const require = Effect.fn('VenueService.require')(function* (communityId: CommunityIdType, venueId: VenueIdType) {
+        const require = Effect.fn('VenueService.require')(function* (
+            communityId: CommunityIdType,
+            venueId: VenueIdType,
+            mustBeActive = false
+        ) {
             const [row] = yield* db
                 .select({ id: venue.id, status: venue.status })
                 .from(venue)
                 .where(and(eq(venue.id, venueId), eq(venue.communityId, communityId)));
 
-            return isDefined(row) ? row : yield* ActionFailedError.make({ failure: { code: 'venue_not_found' } });
+            if (!isDefined(row)) {
+                return yield* ActionFailedError.make({ failure: { code: 'venue_not_found' } });
+            }
+            if (mustBeActive && row.status !== VenueStatusEnum.ACTIVE) {
+                return yield* ActionFailedError.make({ failure: { code: 'venue_unused' } });
+            }
+
+            return row;
         });
 
         const update = Effect.fn('VenueService.update')(function* (input: {
@@ -178,7 +189,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
             const aliases = [...(isNotEmptyString(columns.name) ? [before.name] : []), ...(isNotEmptyString(alias) ? [alias] : [])]
                 .map(entry => normalizeVenueName(entry))
                 .filter(entry => isNotEmptyString(entry));
-            const status = isDefined(active) ? { status: active ? ('active' as const) : ('inactive' as const) } : {};
+            const status = isDefined(active) ? { status: active ? VenueStatusEnum.ACTIVE : VenueStatusEnum.INACTIVE } : {};
             const name = tidyVenueName(columns.name ?? before.name);
 
             if (!isNotEmptyString(name)) {
@@ -201,7 +212,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
                     if (name !== before.name) {
                         yield* gamePostService.markStale(
                             sql`${gamePost.sessionId} in (select id from scheduling.session where venue_id = ${before.id}::uuid)`,
-                            'list'
+                            GamePostKindEnum.LIST
                         );
                     }
                     yield* auditService.record({

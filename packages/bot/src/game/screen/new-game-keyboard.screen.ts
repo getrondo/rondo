@@ -114,7 +114,7 @@ const listRows = ({ draft, data, locale, button }: KeyboardInputInterface): Rows
             return [];
         }
         default: {
-            return [];
+            return draft.view satisfies never;
         }
     }
 };
@@ -127,7 +127,7 @@ export const newGameKeyboard = ({
 }: {
     readonly draft: typeof DraftSchema.cases.new.Type;
     readonly data: NewGameDataInterface;
-    readonly locale: `${LocaleEnum}`;
+    readonly locale: LocaleEnum;
     readonly revision: number;
 }): RowsType => {
     const button: NewGameButtonType = (text, op, arg) => ({ text, callback_data: newGameCallback.build(revision, op, arg) });

@@ -1,6 +1,7 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type CommunitySettingsSchema, ChatPurposeEnum } from '@rondo/contracts';
 import { instantToLocalDate } from '@rondo/core';
-import { DbService, telegramChat, community, messageRef, lineupEntry, teamMember, telegramPoll, session } from '@rondo/db';
+import { DbService, telegramChat, community, messageRef, lineupEntry, teamMember, telegramPoll, session, AssignedByEnum } from '@rondo/db';
 import { eq, and, notInArray, asc, sql, or, exists, gt } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -13,7 +14,6 @@ import { LiveCommunityError } from '../error/live-community.error.ts';
 import { UnknownChatError } from '../error/unknown-chat.error.ts';
 
 import type { ChatContentInterface } from '../../export/interface/chat-content.interface.ts';
-import type { CommunitySettingsSchema } from '@rondo/contracts';
 
 const StoredChatsSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ chat_id: Schema.FiniteFromString })) });
 
@@ -54,7 +54,9 @@ export class LiveChatService extends Context.Service<LiveChatService>()('@rondo/
                 .select({ chatId: telegramChat.chatId })
                 .from(telegramChat)
                 .innerJoin(community, eq(community.id, telegramChat.communityId))
-                .where(and(eq(community.slug, slug), eq(telegramChat.purpose, 'main'), notInArray(telegramChat.chatId, others)))
+                .where(
+                    and(eq(community.slug, slug), eq(telegramChat.purpose, ChatPurposeEnum.MAIN), notInArray(telegramChat.chatId, others))
+                )
                 .orderBy(asc(telegramChat.createdAt), asc(telegramChat.chatId))
                 .limit(1);
 
@@ -125,7 +127,9 @@ export class LiveChatService extends Context.Service<LiveChatService>()('@rondo/
                             db
                                 .select()
                                 .from(teamMember)
-                                .where(and(eq(teamMember.sessionId, messageRef.entityId), eq(teamMember.assignedBy, 'balancer')))
+                                .where(
+                                    and(eq(teamMember.sessionId, messageRef.entityId), eq(teamMember.assignedBy, AssignedByEnum.BALANCER))
+                                )
                         )
                     )}`,
                     sessionId: messageRef.entityId

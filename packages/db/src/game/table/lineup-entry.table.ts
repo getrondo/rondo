@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, smallint, text, boolean, uniqueIndex, index, check } from 'drizzle-orm/pg-core';
 
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
 import { requiredRef } from '../../@generic/util/required-ref.util.ts';
@@ -28,7 +27,7 @@ export const lineupEntry = play.table(
         tgUserId: bigint('tg_user_id', { mode: 'bigint' }).references(() => telegramAccount.tgUserId, { onDelete: 'set null' }),
         personId: ref('person_id', () => person.id, 'restrict'),
         guestOfPersonId: ref('guest_of_person_id', () => person.id, 'restrict'),
-        resolvedBy: enumColumn(entryResolutionEnum, 'resolved_by').notNull(),
+        resolvedBy: entryResolutionEnum('resolved_by').notNull(),
         isGk: boolean('is_gk').notNull().default(false),
         isNewcomer: boolean('is_newcomer').notNull().default(false),
         isGuest: boolean('is_guest').notNull().default(false),

@@ -1,23 +1,23 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
-    type PersonIdType,
     SessionIdSchema,
-    type SessionIdType,
     BoardRequestSchema,
-    type LocaleEnum,
-    type BoardViewSchema,
     resolveLocale,
+    type PersonIdType,
+    type SessionIdType,
+    type BoardViewSchema,
     type BoardAnswerSchema,
-    type GameLinkSchema
+    type GameLinkSchema,
+    type LocaleEnum
 } from '@rondo/contracts';
 import {
-    type GameViewInterface,
     formatSessionLabel,
     teamName,
     GameRecordService,
     TelegramAccountService,
     ActionFailedError,
-    digestOf
+    digestOf,
+    type GameViewInterface
 } from '@rondo/core';
 import { verifyInitData } from '@rondo/telegram';
 import * as Config from 'effect/Config';
@@ -33,7 +33,7 @@ import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);
 
-const boardOf = (view: GameViewInterface, me: PersonIdType, locale: `${LocaleEnum}`): typeof BoardViewSchema.Type => ({
+const boardOf = (view: GameViewInterface, me: PersonIdType, locale: LocaleEnum): typeof BoardViewSchema.Type => ({
     title: formatSessionLabel(locale, view.game),
     me,
     isAdmin: view.admins.has(me),

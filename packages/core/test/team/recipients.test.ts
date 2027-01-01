@@ -1,6 +1,7 @@
 import { expect, layer } from '@effect/vitest';
+import { LocaleEnum, MembershipStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
-import { DbService, importedPoll, messageRef, signup, teamDraft, telegramChat } from '@rondo/db';
+import { DbService, importedPoll, messageRef, signup, teamDraft, telegramChat, ImportedPollKindEnum } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -51,8 +52,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
             const db = yield* DbService;
             const game = yield* twoGroupGame('delivery-assistant-joiner', [-7961, -7962], 79_600);
             const action = yield* teamsActionAsOwner({ communityId: game.communityId, sessionId: game.sessionId }, null);
-            const newcomer = yield* telegramAccountService.syncMember(game.communityId, { id: 79_699n, firstName: 'Newcomer' }, 'active');
-            yield* db.insert(signup).values({ sessionId: game.sessionId, personId: newcomer, status: 'in' });
+            const newcomer = yield* telegramAccountService.syncMember(
+                game.communityId,
+                { id: 79_699n, firstName: 'Newcomer' },
+                MembershipStatusEnum.ACTIVE
+            );
+            yield* db.insert(signup).values({ sessionId: game.sessionId, personId: newcomer, status: SignupStatusEnum.IN });
             const done = yield* confirmAsOwner(game.communityId, action);
 
             expect(done).toMatchObject({ _tag: 'failed' });
@@ -66,7 +71,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
             const db = yield* DbService;
             const game = yield* twoGroupGame('delivery-unlinked', [-7971, -7972], 79_700);
             yield* db.delete(telegramChat).where(eq(telegramChat.communityId, game.communityId));
-            const plan = yield* lineupPlanService.plan({ ...game, locale: 'uk', privateChatId: 4242, fallback: Option.none() });
+            const plan = yield* lineupPlanService.plan({ ...game, locale: LocaleEnum.UK, privateChatId: 4242, fallback: Option.none() });
 
             expect(plan.deliveries.map(delivery => delivery.chatId)).toEqual([4242n]);
         })
@@ -85,13 +90,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
                 chatId: -7989,
                 messageId: 1,
                 postedAt: postedLater,
-                kind: 'participation',
+                kind: ImportedPollKindEnum.PARTICIPATION,
                 answers: 2
             });
             const fallback = Option.some({ chatId: -7981n, topicId: null });
-            const unlinked = yield* lineupPlanService.plan({ ...game, locale: 'uk', privateChatId: 4244, fallback });
+            const unlinked = yield* lineupPlanService.plan({ ...game, locale: LocaleEnum.UK, privateChatId: 4244, fallback });
             yield* db.update(importedPoll).set({ chatId: -7982 }).where(eq(importedPoll.pollId, 'imported-elsewhere'));
-            const linked = yield* lineupPlanService.plan({ ...game, locale: 'uk', privateChatId: 4244, fallback });
+            const linked = yield* lineupPlanService.plan({ ...game, locale: LocaleEnum.UK, privateChatId: 4244, fallback });
 
             yield* db.insert(importedPoll).values({
                 pollId: 'imported-second',
@@ -100,10 +105,10 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
                 chatId: -7981,
                 messageId: 2,
                 postedAt: postedEarlier,
-                kind: 'participation',
+                kind: ImportedPollKindEnum.PARTICIPATION,
                 answers: 2
             });
-            const both = yield* lineupPlanService.plan({ ...game, locale: 'uk', privateChatId: 4244, fallback });
+            const both = yield* lineupPlanService.plan({ ...game, locale: LocaleEnum.UK, privateChatId: 4244, fallback });
 
             expect(new Set(both.deliveries.map(delivery => delivery.chatId))).toEqual(new Set([-7981n, -7982n]));
             expect(unlinked.deliveries.map(delivery => delivery.chatId)).toEqual([4244n]);
@@ -127,7 +132,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('team recipients', it => {
                 { ordinal: 1, players: [...(teams[1] ?? [])].map(personId => ({ personId, displayName: '', isGk: false })) },
                 { ordinal: 2, players: [...(teams[0] ?? [])].map(personId => ({ personId, displayName: '', isGk: false })) }
             ]);
-            const summary = yield* actionSummaryService.describe(action, 'uk', game.communityId);
+            const summary = yield* actionSummaryService.describe(action, LocaleEnum.UK, game.communityId);
 
             expect(summary).toContain('Надішлю в «Group 1» і в «Group 2»:');
             expect(summary).toContain('Player0');

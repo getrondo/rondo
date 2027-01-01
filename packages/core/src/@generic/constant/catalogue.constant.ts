@@ -55,4 +55,4 @@ export const catalogue = {
         dayWord: 'День',
         placeWord: 'Место'
     }
-} as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
+} as const satisfies Record<LocaleEnum, Record<string, string>>;

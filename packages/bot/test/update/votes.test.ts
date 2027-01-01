@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { type SessionIdType, SessionStatusEnum, SignupStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService } from '@rondo/core';
 import { DbService, telegramAccount, signup, session, membership } from '@rondo/db';
@@ -13,7 +14,6 @@ import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
 
-import type { SessionIdType } from '@rondo/contracts';
 import type { Update } from 'grammy/types';
 
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
@@ -98,10 +98,10 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('votes thro
             yield* deliver(answer('unknown-poll', 9501, [0]));
             const repeated = { update_id: 987_654, ...answer(pollId, 9502, [0]) };
             yield* deliver(repeated);
-            yield* db.update(signup).set({ status: 'out' }).where(eq(signup.sessionId, sessionId));
+            yield* db.update(signup).set({ status: SignupStatusEnum.OUT }).where(eq(signup.sessionId, sessionId));
             yield* deliver(repeated);
             const repeatedOnce = yield* statusesOf(sessionId);
-            yield* db.update(session).set({ status: 'cancelled' }).where(eq(session.id, sessionId));
+            yield* db.update(session).set({ status: SessionStatusEnum.CANCELLED }).where(eq(session.id, sessionId));
             yield* deliver(answer(pollId, 9503, [0]));
 
             expect(repeatedOnce).toEqual(['9502:out']);

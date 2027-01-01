@@ -1,7 +1,6 @@
 import { uuid, index } from 'drizzle-orm/pg-core';
 
 import { daterange } from '../../@generic/constant/daterange.constant.ts';
-import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
 import { instant } from '../../@generic/util/instant.util.ts';
 import { ref } from '../../@generic/util/ref.util.ts';
@@ -23,8 +22,8 @@ export const aliasLink = identity.table(
         aliasId: requiredRef('alias_id', () => personAlias.id),
         personId: requiredRef('person_id', () => person.id),
         during: daterange('during').notNull(),
-        method: enumColumn(aliasLinkMethodEnum, 'method').notNull(),
-        status: enumColumn(aliasLinkStatusEnum, 'status').notNull(),
+        method: aliasLinkMethodEnum('method').notNull(),
+        status: aliasLinkStatusEnum('status').notNull(),
         decidedBy: ref('decided_by', () => person.id),
         decidedAt: instant('decided_at')
     },

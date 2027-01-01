@@ -1,27 +1,48 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
-import { DbService, attendance, importedPoll, lineupEntry, pollVote, session, signup, telegramPoll } from '@rondo/db';
+import {
+    type SessionIdType,
+    LocaleEnum,
+    MembershipStatusEnum,
+    RankingEnum,
+    RecordSourceEnum,
+    SessionStatusEnum,
+    VoteChoiceEnum
+} from '@rondo/contracts';
+import {
+    DbService,
+    attendance,
+    importedPoll,
+    lineupEntry,
+    pollVote,
+    session,
+    signup,
+    telegramPoll,
+    AttendanceOutcomeEnum,
+    EntryResolutionEnum,
+    ImportedPollKindEnum
+} from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import { countLabel } from '../../src/@generic/util/count-label.util.ts';
-import { IngestService } from '../../src/ingest/service/ingest.service.ts';
-import { TelegramAccountService } from '../../src/person/service/telegram-account.service.ts';
-import { SessionService } from '../../src/session/service/session.service.ts';
-import { VoteService } from '../../src/signup/service/vote.service.ts';
+import {
+    IngestService,
+    TelegramAccountService,
+    SessionService,
+    VoteService,
+    ParticipationService,
+    StatisticService,
+    coverageText
+} from '../../src/index.ts';
 import { ParticipationRepository } from '../../src/statistic/repository/participation.repository.ts';
-import { ParticipationService } from '../../src/statistic/service/participation.service.ts';
-import { StatisticService } from '../../src/statistic/service/statistic.service.ts';
-import { coverageText } from '../../src/statistic/util/coverage-text.util.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
 
-import type { SessionIdType } from '@rondo/contracts';
-
-const gameLabels = (locale: 'uk' | 'ru') => [1, 2, 5, 11, 21, 22, 112].map(count => countLabel(locale, 'games', count));
+const gameLabels = (locale: LocaleEnum) => [1, 2, 5, 11, 21, 22, 112].map(count => countLabel(locale, 'games', count));
 
 const pollOf = (pollId: string, sessionId: SessionIdType, options: readonly string[]) => ({
     pollId,
@@ -51,7 +72,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
     const personId = yield* telegramAccountService.syncMember(
         communityId,
         { id: player + base, firstName: 'Player', username: `player${base}` },
-        'active'
+        MembershipStatusEnum.ACTIVE
     );
     let messageId = 0;
     const addGame = Effect.fn('test.addGame')(function* (localDate: string) {
@@ -67,7 +88,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
             title: null,
             actorPersonId: null
         });
-        yield* db.update(session).set({ status: 'played' }).where(eq(session.id, sessionId));
+        yield* db.update(session).set({ status: SessionStatusEnum.PLAYED }).where(eq(session.id, sessionId));
 
         return sessionId;
     });
@@ -87,14 +108,14 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
     });
     const addPoll = Effect.fn('test.addPoll')(function* (input: {
         readonly sessionId: SessionIdType | null;
-        readonly choice: 'yes' | 'no' | 'other';
-        readonly kind?: 'participation' | 'reserve' | 'other';
+        readonly choice: VoteChoiceEnum;
+        readonly kind?: ImportedPollKindEnum;
         readonly answers?: number;
         readonly postedAt?: string;
     }) {
         messageId += 1;
         const pollId = `${slug}-${messageId}`;
-        const kind = input.kind ?? 'participation';
+        const kind = input.kind ?? ImportedPollKindEnum.PARTICIPATION;
         const postedAt = fixtureDate(input.postedAt ?? '2026-05-01T10:00:00Z');
         yield* db
             .insert(importedPoll)
@@ -102,7 +123,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
         yield* db.insert(pollVote).values({
             pollId,
             tgUserId: player + base,
-            sessionId: kind === 'participation' ? input.sessionId : null,
+            sessionId: kind === ImportedPollKindEnum.PARTICIPATION ? input.sessionId : null,
             choice: input.choice,
             votedAt: postedAt
         });
@@ -120,8 +141,8 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
 
                 const { communityId, personId, addGame, addPoll } = yield* seeded('polls-fc', 1000n);
                 const sessionId = yield* addGame('2026-05-04');
-                yield* addPoll({ sessionId, choice: 'yes' });
-                yield* addPoll({ sessionId, choice: 'yes', answers: 4 });
+                yield* addPoll({ sessionId, choice: VoteChoiceEnum.YES });
+                yield* addPoll({ sessionId, choice: VoteChoiceEnum.YES, answers: 4 });
                 const { total } = yield* participationService.statistics(communityId, personId);
 
                 expect(total.polls).toEqual({
@@ -147,10 +168,10 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                 yield* addGame('2026-05-04');
                 yield* postSquad('2026-05-04', username);
                 const withNo = yield* addGame('2026-05-11');
-                yield* addPoll({ sessionId: withNo, choice: 'no' });
+                yield* addPoll({ sessionId: withNo, choice: VoteChoiceEnum.NO });
                 yield* postSquad('2026-05-11', username);
                 const outside = yield* addGame('2026-05-18');
-                yield* addPoll({ sessionId: outside, choice: 'yes' });
+                yield* addPoll({ sessionId: outside, choice: VoteChoiceEnum.YES });
                 yield* postSquad('2026-05-18', 'Гонзо');
                 const polls = yield* participationRepository.pollsFor(communityId, personId);
                 const games = yield* participationRepository.gamesFor(communityId, personId, polls);
@@ -183,9 +204,14 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
 
                 const { communityId, personId, addGame, addPoll } = yield* seeded('unreadable-fc', 3000n);
                 const sessionId = yield* addGame('2026-05-04');
-                yield* addPoll({ sessionId, choice: 'other', answers: 5 });
-                yield* addPoll({ sessionId, choice: 'yes', kind: 'reserve' });
-                yield* addPoll({ sessionId: null, choice: 'yes', kind: 'other', postedAt: '2025-03-01T10:00:00Z' });
+                yield* addPoll({ sessionId, choice: VoteChoiceEnum.OTHER, answers: 5 });
+                yield* addPoll({ sessionId, choice: VoteChoiceEnum.YES, kind: ImportedPollKindEnum.RESERVE });
+                yield* addPoll({
+                    sessionId: null,
+                    choice: VoteChoiceEnum.YES,
+                    kind: ImportedPollKindEnum.OTHER,
+                    postedAt: '2025-03-01T10:00:00Z'
+                });
                 const answers = yield* participationRepository.pollsFor(communityId, personId);
                 const games = yield* participationRepository.gamesFor(communityId, personId, answers);
 
@@ -208,11 +234,11 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
 
                 const { communityId, personId, addGame, addPoll, postSquad } = yield* seeded('ranking-fc', 4000n);
                 const sessionId = yield* addGame('2026-05-04');
-                yield* addPoll({ sessionId, choice: 'yes' });
-                yield* addPoll({ sessionId, choice: 'yes' });
+                yield* addPoll({ sessionId, choice: VoteChoiceEnum.YES });
+                yield* addPoll({ sessionId, choice: VoteChoiceEnum.YES });
                 yield* postSquad('2026-05-04', 'Гонзо');
                 const byPolls = yield* participationService.topPlayers(communityId, range, { limit: 5 });
-                const bySquads = yield* participationService.topPlayers(communityId, range, { by: 'squads', limit: 5 });
+                const bySquads = yield* participationService.topPlayers(communityId, range, { by: RankingEnum.SQUADS, limit: 5 });
                 const history = yield* statisticService.playerHistory(communityId, personId);
                 const coverage = yield* statisticService.coverage(communityId, range);
 
@@ -221,15 +247,15 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                 expect(bySquads.map(({ personId: id }) => id)).not.toContain(personId);
                 expect(history).toMatchObject({ name: 'Player', total: { games: { withYesVote: 1, namedInSquad: 0 } } });
                 expect(coverage).toEqual({ playedGames: 1, gamesWithSquad: 1, gamesWithPoll: 1 });
-                expect(coverageText('uk', coverage)).toBe('Усього 1 гра: з опитуванням — 1, з опублікованим складом — 1.');
+                expect(coverageText(LocaleEnum.UK, coverage)).toBe('Усього 1 гра: з опитуванням — 1, з опублікованим складом — 1.');
             })
         );
 
         it.effect('uses the right plural forms', () =>
             Effect.sync(() => {
-                expect(gameLabels('uk')).toEqual(['1 гра', '2 гри', '5 ігор', '11 ігор', '21 гра', '22 гри', '112 ігор']);
-                expect(gameLabels('ru')).toEqual(['1 игра', '2 игры', '5 игр', '11 игр', '21 игра', '22 игры', '112 игр']);
-                expect(countLabel('ru', 'polls', 3)).toBe('3 опроса');
+                expect(gameLabels(LocaleEnum.UK)).toEqual(['1 гра', '2 гри', '5 ігор', '11 ігор', '21 гра', '22 гри', '112 ігор']);
+                expect(gameLabels(LocaleEnum.RU)).toEqual(['1 игра', '2 игры', '5 игр', '11 игр', '21 игра', '22 игры', '112 игр']);
+                expect(countLabel(LocaleEnum.RU, 'polls', 3)).toBe('3 опроса');
             })
         );
 
@@ -238,7 +264,11 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                 const participationService = yield* ParticipationService;
 
                 const { communityId, personId, addGame, addPoll, postSquad, username } = yield* seeded('combinations-fc', 5000n);
-                const combine = Effect.fn('test.combine')(function* (date: string, choice: 'yes' | 'no' | null, squad: string | null) {
+                const combine = Effect.fn('test.combine')(function* (
+                    date: string,
+                    choice: VoteChoiceEnum.YES | VoteChoiceEnum.NO | null,
+                    squad: string | null
+                ) {
                     const sessionId = yield* addGame(date);
 
                     if (isDefined(choice)) {
@@ -249,15 +279,15 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                         yield* postSquad(date, squad);
                     }
                 });
-                yield* combine('2025-05-05', 'yes', null);
-                yield* combine('2026-05-04', 'yes', username);
-                yield* combine('2026-05-11', 'yes', null);
-                yield* combine('2026-05-18', 'yes', null);
-                yield* combine('2026-05-25', 'yes', 'Гонзо');
-                yield* combine('2026-06-01', 'no', username);
-                yield* combine('2026-06-08', 'no', username);
+                yield* combine('2025-05-05', VoteChoiceEnum.YES, null);
+                yield* combine('2026-05-04', VoteChoiceEnum.YES, username);
+                yield* combine('2026-05-11', VoteChoiceEnum.YES, null);
+                yield* combine('2026-05-18', VoteChoiceEnum.YES, null);
+                yield* combine('2026-05-25', VoteChoiceEnum.YES, 'Гонзо');
+                yield* combine('2026-06-01', VoteChoiceEnum.NO, username);
+                yield* combine('2026-06-08', VoteChoiceEnum.NO, username);
                 yield* combine('2026-06-15', null, username);
-                yield* combine('2026-06-22', 'no', null);
+                yield* combine('2026-06-22', VoteChoiceEnum.NO, null);
                 const { total, years } = yield* participationService.statistics(communityId, personId);
 
                 expect(total.games).toEqual({
@@ -286,7 +316,7 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                 const { communityId, personId, addGame } = yield* seeded('bot-poll-fc', 6000n);
                 const game = yield* addGame('2026-05-04');
                 const older = yield* addGame('2026-05-11');
-                yield* db.update(session).set({ status: 'open' }).where(eq(session.communityId, communityId));
+                yield* db.update(session).set({ status: SessionStatusEnum.OPEN }).where(eq(session.communityId, communityId));
 
                 yield* db
                     .insert(telegramPoll)
@@ -331,17 +361,22 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                     const id = yield* addGame(date);
                     sessionIds.push(id);
                 }
-                const outcomes = ['attended', 'late', 'left_early', 'no_show'] as const;
+                const outcomes = [
+                    AttendanceOutcomeEnum.ATTENDED,
+                    AttendanceOutcomeEnum.LATE,
+                    AttendanceOutcomeEnum.LEFT_EARLY,
+                    AttendanceOutcomeEnum.NO_SHOW
+                ] as const;
                 yield* db.insert(attendance).values(
                     sessionIds.map((sessionId, index) => ({
                         sessionId,
                         personId,
-                        outcome: outcomes[index] ?? 'attended',
-                        source: 'manual' as const
+                        outcome: outcomes[index] ?? AttendanceOutcomeEnum.ATTENDED,
+                        source: RecordSourceEnum.MANUAL
                     }))
                 );
                 const { total } = yield* participationService.statistics(communityId, personId);
-                const ranking = yield* participationService.topPlayers(communityId, range, { by: 'attendance', limit: 5 });
+                const ranking = yield* participationService.topPlayers(communityId, range, { by: RankingEnum.ATTENDANCE, limit: 5 });
 
                 expect(total.games.attendanceRecorded).toBe(3);
                 expect(ranking.map(({ games }) => games)).toEqual([3]);
@@ -356,7 +391,7 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                 const sessionId = yield* addGame('2026-05-04');
                 yield* db
                     .insert(lineupEntry)
-                    .values({ sessionId, messageId: 1, teamOrdinal: 1, position: 1, raw: 'Кто-то', resolvedBy: 'guest' });
+                    .values({ sessionId, messageId: 1, teamOrdinal: 1, position: 1, raw: 'Кто-то', resolvedBy: EntryResolutionEnum.GUEST });
 
                 const coverage = yield* statisticService.coverage(communityId, range);
                 expect(coverage).toMatchObject({ playedGames: 1, gamesWithSquad: 1 });

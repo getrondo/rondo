@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { LocaleEnum } from '@rondo/contracts';
 import { testId } from '@rondo/contracts/testing';
 
 import { buildSystemPrompt } from '../../src/assistant/prompt/build-system.prompt.ts';
@@ -9,7 +10,7 @@ describe('system prompt', () => {
         timezone: 'Europe/Vienna',
         today: '2026-12-04',
         weekday: 'Friday',
-        locale: 'uk',
+        locale: LocaleEnum.UK,
         adminName: 'Alex',
         adminPersonId: testId.person('person-1')
     } as const;
@@ -29,6 +30,6 @@ describe('system prompt', () => {
 
     it('answers in the admin locale', () => {
         expect(buildSystemPrompt(context)).toContain('Always answer in Ukrainian');
-        expect(buildSystemPrompt({ ...context, locale: 'ru' })).toContain('Always answer in Russian');
+        expect(buildSystemPrompt({ ...context, locale: LocaleEnum.RU })).toContain('Always answer in Russian');
     });
 });

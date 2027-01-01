@@ -1,12 +1,13 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
+import { type LocaleEnum, SignupRoleEnum, SignupStatusEnum } from '@rondo/contracts';
 import {
-    type SessionViewInterface,
     countOf,
     text as message,
     minimumOf,
     isClosed,
     queueOf,
     formatSessionLabel,
+    type SessionViewInterface,
     type SeatService
 } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
@@ -24,10 +25,12 @@ import type { ScreenInterface } from '../../@generic/interface/screen.interface.
 import type { CardHeaderInterface } from '../interface/card-header.interface.ts';
 import type { CardStateInterface } from '../interface/card-state.interface.ts';
 import type { resultOf } from '../util/result-of.util.ts';
-import type { LocaleEnum } from '@rondo/contracts';
 import type * as Effect from 'effect/Effect';
+import type * as Predicate from 'effect/Predicate';
 
-const closedText: Readonly<Record<`${LocaleEnum}`, Readonly<Record<string, string>>>> = {
+type ClosedStatus = Predicate.Refinement.Out<typeof isClosed>;
+
+const closedText: Readonly<Record<LocaleEnum, Record<ClosedStatus, string>>> = {
     uk: { played: 'Зіграно', cancelled: 'Скасовано', moved: 'Перенесено' },
     ru: { played: 'Сыграно', cancelled: 'Отменено', moved: 'Перенесено' }
 };
@@ -99,12 +102,12 @@ export const gameCardScreen = ({
     readonly recording: ScreenInterface['keyboard'];
 }) => {
     const { page } = details;
-    const signed = roster.filter(entry => entry.status === 'in' && entry.role === 'field');
+    const signed = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.FIELD);
     const state = { ...details, signed: signed.length };
-    const isUpcoming = game.localDate >= user.today && ['open', 'full', 'locked', 'draft'].includes(game.status);
+    const isUpcoming = game.localDate >= user.today && !isClosed(game.status);
     const waiting = queueOf(roster);
-    const keepers = roster.filter(entry => entry.status === 'in' && entry.role === 'gk');
-    const closed = closedText[user.locale][game.status];
+    const keepers = roster.filter(entry => entry.status === SignupStatusEnum.IN && entry.role === SignupRoleEnum.GK);
+    const closed = isClosed(game.status) ? closedText[user.locale][game.status] : null;
 
     const shown = signed.slice(page * namesPerPage, page * namesPerPage + namesPerPage);
     const title = `⚽ <b>${escapeHtml(formatSessionLabel(user.locale, game))}</b>`;

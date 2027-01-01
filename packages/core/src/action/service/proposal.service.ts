@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type CommunityIdType, ActionSchema, type ActionResultSchema } from '@rondo/contracts';
-import { requireStored, DbService, pendingAction } from '@rondo/db';
+import { requireStored, DbService, pendingAction, PendingActionStatusEnum } from '@rondo/db';
 import { and, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -107,7 +107,13 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
             const passed = yield* db
                 .update(pendingAction)
                 .set({ approverTgUserId: approver.tgUserId, expiresAt })
-                .where(and(eq(pendingAction.id, id), eq(pendingAction.status, 'proposed'), isNull(pendingAction.approverTgUserId)))
+                .where(
+                    and(
+                        eq(pendingAction.id, id),
+                        eq(pendingAction.status, PendingActionStatusEnum.PROPOSED),
+                        isNull(pendingAction.approverTgUserId)
+                    )
+                )
                 .returning({ id: pendingAction.id });
 
             if (!isNotEmptyArray(passed)) {
@@ -144,8 +150,8 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
             if (yield* isRequestOver(proposed, action, { context, now })) {
                 yield* db
                     .update(pendingAction)
-                    .set({ status: 'expired', decidedAt: now })
-                    .where(and(eq(pendingAction.id, proposed.id), eq(pendingAction.status, 'proposed')));
+                    .set({ status: PendingActionStatusEnum.EXPIRED, decidedAt: now })
+                    .where(and(eq(pendingAction.id, proposed.id), eq(pendingAction.status, PendingActionStatusEnum.PROPOSED)));
                 return { _tag: 'expired' } as const;
             }
 
@@ -161,8 +167,8 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
             const { id, requestedByTgUserId: requestedBy, approverTgUserId, expiresAt } = proposed;
             const replaced = yield* db
                 .update(pendingAction)
-                .set({ status: 'expired', result: { told: true } })
-                .where(and(eq(pendingAction.id, id), eq(pendingAction.status, 'proposed')))
+                .set({ status: PendingActionStatusEnum.EXPIRED, result: { told: true } })
+                .where(and(eq(pendingAction.id, id), eq(pendingAction.status, PendingActionStatusEnum.PROPOSED)))
                 .returning({ id: pendingAction.id });
 
             if (!isNotEmptyArray(replaced)) {
@@ -205,7 +211,7 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 .where(
                     and(
                         eq(pendingAction.communityId, communityId),
-                        eq(pendingAction.status, 'proposed'),
+                        eq(pendingAction.status, PendingActionStatusEnum.PROPOSED),
                         ne(pendingAction.kind, 'close_poll')
                     )
                 );
@@ -217,8 +223,8 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 if (touched.some(chat => chat.chatId === chatId)) {
                     yield* db
                         .update(pendingAction)
-                        .set({ status: 'expired' })
-                        .where(and(eq(pendingAction.id, row.id), eq(pendingAction.status, 'proposed')));
+                        .set({ status: PendingActionStatusEnum.EXPIRED })
+                        .where(and(eq(pendingAction.id, row.id), eq(pendingAction.status, PendingActionStatusEnum.PROPOSED)));
                 }
             }
         });
@@ -226,8 +232,8 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
         const expireStale = Effect.fn('ProposalService.expireStale')(function* (now: Date) {
             yield* db
                 .update(pendingAction)
-                .set({ status: 'expired' })
-                .where(and(eq(pendingAction.status, 'proposed'), lt(pendingAction.expiresAt, now)));
+                .set({ status: PendingActionStatusEnum.EXPIRED })
+                .where(and(eq(pendingAction.status, PendingActionStatusEnum.PROPOSED), lt(pendingAction.expiresAt, now)));
         });
 
         // Requests that ended without an answer, each handed out once to tell who asked
@@ -235,7 +241,13 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
             return yield* db
                 .update(pendingAction)
                 .set({ result: { told: true } })
-                .where(and(eq(pendingAction.status, 'expired'), isNotNull(pendingAction.approverTgUserId), isNull(pendingAction.result)))
+                .where(
+                    and(
+                        eq(pendingAction.status, PendingActionStatusEnum.EXPIRED),
+                        isNotNull(pendingAction.approverTgUserId),
+                        isNull(pendingAction.result)
+                    )
+                )
                 .returning({ requestedBy: pendingAction.requestedByTgUserId, summary: pendingAction.summary });
         });
 
@@ -250,7 +262,11 @@ export class ProposalService extends Context.Service<ProposalService>()('@rondo/
                 .update(pendingAction)
                 .set({ summary: '', payload: kept })
                 .where(
-                    and(ne(pendingAction.status, 'proposed'), ne(pendingAction.summary, ''), lt(pendingAction.createdAt, createdBefore))
+                    and(
+                        ne(pendingAction.status, PendingActionStatusEnum.PROPOSED),
+                        ne(pendingAction.summary, ''),
+                        lt(pendingAction.createdAt, createdBefore)
+                    )
                 );
         });
 

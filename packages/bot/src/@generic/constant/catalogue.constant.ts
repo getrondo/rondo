@@ -3,4 +3,4 @@ import { menuTextUk } from './menu-text-uk.constant.ts';
 
 import type { LocaleEnum } from '@rondo/contracts';
 
-export const catalogue = { uk: menuTextUk, ru: menuTextRu } as const satisfies Record<`${LocaleEnum}`, Record<string, string>>;
+export const catalogue = { uk: menuTextUk, ru: menuTextRu } as const satisfies Record<LocaleEnum, Record<string, string>>;

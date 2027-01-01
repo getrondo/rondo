@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { type SessionIdType, type PasteSchema, type DraftSchema, type DraftStateSchema, SignupStatusEnum } from '@rondo/contracts';
 import {
     TelegramAccountService,
     TeamDraftService,
@@ -30,7 +31,6 @@ import { TeamRosterService } from './team-roster.service.ts';
 import { TeamViewService } from './team-view.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { SessionIdType, PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contracts';
 
 interface TypedTeams {
     readonly draft: typeof DraftSchema.cases.teams.Type;
@@ -93,7 +93,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
                     actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
                 };
                 const added = yield* signupService.addGuests(change, guest);
-                const seated = added.filter(entry => entry.status === 'in').map(entry => entry.personId);
+                const seated = added.filter(entry => entry.status === SignupStatusEnum.IN).map(entry => entry.personId);
                 yield* changeLatest(user, sessionId, state => {
                     const hostTeam = isDefined(guest.hostPersonId) ? teamIndexOf(state, guest.hostPersonId) : -1;
                     const sizes = state.teams.map(members => members.length);

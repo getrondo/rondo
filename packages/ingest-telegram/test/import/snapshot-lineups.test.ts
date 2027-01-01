@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { AliasLinkMethodEnum, AliasLinkStatusEnum, MembershipStatusEnum } from '@rondo/contracts';
 import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
@@ -12,7 +13,10 @@ import {
     session,
     telegramAccount,
     membership,
-    community
+    community,
+    AssignedByEnum,
+    ChatKindEnum,
+    MessagePurposeEnum
 } from '@rondo/db';
 import { eq, and } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -37,13 +41,15 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const published = first.entries.find(({ localDate }) => localDate === '2025-05-03')?.entry;
             const sessionId = requiredId(published?.sessionId);
             yield* db.delete(lineupEntry).where(eq(lineupEntry.sessionId, sessionId));
-            yield* db.update(teamMember).set({ assignedBy: 'balancer' }).where(eq(teamMember.sessionId, sessionId));
+            yield* db.update(teamMember).set({ assignedBy: AssignedByEnum.BALANCER }).where(eq(teamMember.sessionId, sessionId));
             const before = yield* db.select().from(teamMember).where(eq(teamMember.sessionId, sessionId));
-            yield* db.insert(telegramChat).values({ chatId: -902n, communityId: first.communityId, kind: 'supergroup', title: 'Pub' });
+            yield* db
+                .insert(telegramChat)
+                .values({ chatId: -902n, communityId: first.communityId, kind: ChatKindEnum.SUPERGROUP, title: 'Pub' });
             yield* db.insert(messageRef).values({
                 chatId: -902n,
                 messageId: published?.messageId ?? 0,
-                purpose: 'lineup',
+                purpose: MessagePurposeEnum.LINEUP,
                 entityType: 'session',
                 entityId: sessionId
             });
@@ -61,7 +67,9 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const db = yield* DbService;
             const slug = 'balanced-fc';
             const first = yield* load(slug);
-            const linked = first.entries.find(({ entry, localDate }) => entry.resolvedBy === 'vote' && localDate === '2025-05-05')?.entry;
+            const linked = first.entries.find(
+                ({ entry, localDate }) => Object.is(entry.resolvedBy, 'vote') && localDate === '2025-05-05'
+            )?.entry;
             const sessionId = requiredId(linked?.sessionId);
             const striker = yield* accountPerson(ids.striker);
             const other = yield* accountPerson(ids.other);
@@ -75,18 +83,20 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                     teamId: requiredId(teams[index]?.id),
                     sessionId,
                     personId,
-                    assignedBy: 'balancer' as const
+                    assignedBy: AssignedByEnum.BALANCER
                 }))
             );
             const membersOf = () => db.select().from(teamMember).where(eq(teamMember.sessionId, sessionId)).orderBy(teamMember.personId);
             const before = yield* membersOf();
             yield* load(slug);
             const unreferenced = yield* membersOf();
-            yield* db.insert(telegramChat).values({ chatId: -903n, communityId: first.communityId, kind: 'supergroup', title: 'Bal' });
+            yield* db
+                .insert(telegramChat)
+                .values({ chatId: -903n, communityId: first.communityId, kind: ChatKindEnum.SUPERGROUP, title: 'Bal' });
             yield* db.insert(messageRef).values({
                 chatId: -903n,
                 messageId: 777_777,
-                purpose: 'lineup',
+                purpose: MessagePurposeEnum.LINEUP,
                 entityType: 'session',
                 entityId: sessionId
             });
@@ -122,8 +132,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                     aliasId: requiredId(alias?.id),
                     personId: other,
                     during: '[2025-05-01,2025-05-03)',
-                    method: 'owner_list',
-                    status: 'approved'
+                    method: AliasLinkMethodEnum.OWNER_LIST,
+                    status: AliasLinkStatusEnum.APPROVED
                 }
             ]);
             const pinned = yield* load(slug);
@@ -138,8 +148,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 aliasId: requiredId(alias?.id),
                 personId: striker,
                 during: '(,)',
-                method: 'admin',
-                status: 'rejected'
+                method: AliasLinkMethodEnum.ADMIN,
+                status: AliasLinkStatusEnum.REJECTED
             });
             const blocked = yield* load(slug);
 
@@ -180,7 +190,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const links = yield* db
                 .select(linkColumns)
                 .from(aliasLink)
-                .where(and(eq(aliasLink.communityId, first.communityId), eq(aliasLink.status, 'approved')));
+                .where(and(eq(aliasLink.communityId, first.communityId), eq(aliasLink.status, AliasLinkStatusEnum.APPROVED)));
             const shared = yield* db
                 .select()
                 .from(lineupEntry)
@@ -189,7 +199,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
 
             expect(loaded).toMatchObject({ rows: 5, stored: 5 });
             expect(again.stored).toBe(0);
-            expect(links.every(link => link.decidedAt?.getTime() === decidedAt.getTime() && link.method === 'owner_list')).toBe(true);
+            expect(links).toHaveLength(5);
+            expect(links).toMatchObject(links.map(() => ({ decidedAt, method: 'owner_list' })));
             const pinned = yield* db
                 .select({ resolvedBy: lineupEntry.resolvedBy })
                 .from(lineupEntry)
@@ -257,7 +268,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 .where(eq(telegramAccount.tgUserId, BigInt(ids.striker)));
             yield* db
                 .update(membership)
-                .set({ status: 'left' })
+                .set({ status: MembershipStatusEnum.LEFT })
                 .where(and(eq(membership.communityId, communityId), eq(membership.personId, striker)));
             yield* load(slug);
             const [kept] = yield* accountOf(ids.striker);
@@ -286,7 +297,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
             const few = messages.slice(0, 4);
             const refused = yield* Effect.flip(load(slug, few, false));
             const kept = requiredId(first.entries.find(({ localDate }) => localDate === '2025-05-07')?.entry.sessionId);
-            yield* db.update(teamMember).set({ assignedBy: 'balancer' }).where(eq(teamMember.sessionId, kept));
+            yield* db.update(teamMember).set({ assignedBy: AssignedByEnum.BALANCER }).where(eq(teamMember.sessionId, kept));
             yield* load(slug, few, true);
             const left = yield* db.select({ id: session.id }).from(session).where(eq(session.communityId, first.communityId));
 
@@ -318,7 +329,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('loading a snapshot', it => {
                 const links = yield* db
                     .select(linkColumns)
                     .from(aliasLink)
-                    .where(and(eq(aliasLink.communityId, communityId), eq(aliasLink.status, 'approved')));
+                    .where(and(eq(aliasLink.communityId, communityId), eq(aliasLink.status, AliasLinkStatusEnum.APPROVED)));
                 const gonzo = entries
                     .filter(({ entry }) => entry.aliasId === alias('гонзо')?.id && !entry.isGuest)
                     .map(({ entry, localDate }) => `${localDate} ${entry.resolvedBy} ${entry.personId}`);

@@ -1,5 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, aliasLink, lineupEntry } from '@rondo/db';
+import { type PersonIdType, AliasLinkMethodEnum, AliasLinkStatusEnum, AliasResolutionEnum } from '@rondo/contracts';
+import { DbService, aliasLink, lineupEntry, EntryResolutionEnum } from '@rondo/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -9,12 +10,11 @@ import * as Layer from 'effect/Layer';
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 
 import type { AliasType } from '../type/alias.type.ts';
-import type { PersonIdType, AliasLinkStatusEnum } from '@rondo/contracts';
 
 interface Decision {
     readonly alias: Pick<AliasType, 'id' | 'communityId'>;
     readonly personId: PersonIdType;
-    readonly status: `${AliasLinkStatusEnum}`;
+    readonly status: AliasLinkStatusEnum;
     readonly actorPersonId: PersonIdType | null;
 }
 
@@ -33,7 +33,7 @@ export class AliasDecisionService extends Context.Service<AliasDecisionService>(
                 aliasId: alias.id,
                 personId,
                 during: always,
-                method: 'admin',
+                method: AliasLinkMethodEnum.ADMIN,
                 status,
                 decidedBy: actorPersonId,
                 decidedAt
@@ -48,13 +48,13 @@ export class AliasDecisionService extends Context.Service<AliasDecisionService>(
                     and(
                         eq(lineupEntry.aliasId, alias.id),
                         eq(lineupEntry.isGuest, false),
-                        inArray(lineupEntry.resolvedBy, ['vote', 'alias'])
+                        inArray(lineupEntry.resolvedBy, [EntryResolutionEnum.VOTE, EntryResolutionEnum.ALIAS])
                     )
                 );
             const approvals = yield* db
                 .selectDistinct({ personId: aliasLink.personId })
                 .from(aliasLink)
-                .where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.status, 'approved')));
+                .where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.status, AliasLinkStatusEnum.APPROVED)));
 
             return new Set([...entries, ...approvals].map(({ personId }) => personId).filter(personId => isDefined(personId)));
         });
@@ -64,11 +64,17 @@ export class AliasDecisionService extends Context.Service<AliasDecisionService>(
             personId: PersonIdType
         ) {
             const persons = [...(yield* linkedPersonsOf(alias))].filter(other => other !== personId);
-            const isWhole = persons.every(other => other === alias.personId) && alias.resolution === 'vote';
+            const isWhole = persons.every(other => other === alias.personId) && alias.resolution === AliasResolutionEnum.VOTE;
             const approved = yield* db
                 .select({ id: aliasLink.id })
                 .from(aliasLink)
-                .where(and(eq(aliasLink.aliasId, alias.id), eq(aliasLink.status, 'approved'), ne(aliasLink.personId, personId)));
+                .where(
+                    and(
+                        eq(aliasLink.aliasId, alias.id),
+                        eq(aliasLink.status, AliasLinkStatusEnum.APPROVED),
+                        ne(aliasLink.personId, personId)
+                    )
+                );
 
             if (isNotEmptyArray(approved) || (isNotEmptyArray(persons) && !isWhole)) {
                 return yield* ActionFailedError.make({ failure: { code: 'other_period' } });

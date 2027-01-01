@@ -17,7 +17,7 @@ import type { PlannedDeliveryType } from '../type/planned-delivery.type.ts';
 import type { LocaleEnum } from '@rondo/contracts';
 import type { PlannedDeliveryInterface } from '@rondo/core';
 
-const sendLabel = (locale: `${LocaleEnum}`, deliveries: readonly PlannedDeliveryType[], isUpdate: boolean): string => {
+const sendLabel = (locale: LocaleEnum, deliveries: readonly PlannedDeliveryType[], isUpdate: boolean): string => {
     if (isUpdate && deliveries.every(delivery => delivery.chatId > 0n)) {
         return teamsText(locale, 'updateMe');
     }

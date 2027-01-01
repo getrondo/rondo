@@ -4,6 +4,8 @@ Rondo's relational model, derived from 3.5 years of real community history (see
 [community analysis](../research/community-analysis.md)) and the [epics](../epics/README.md).
 PostgreSQL 18 is the single source of truth. The schema is code: Drizzle tables in `packages/db/src/*/table/` and their Postgres schemas and enums in `packages/db/src/*/constant/`, migrations in `packages/db/drizzle/`.
 
+Drizzle takes TypeScript enums directly from contracts for shared codes and from the database module for private codes. PostgreSQL stores the labels in declaration order. `packages/db/test/@generic/stored-enums.test.ts` pins the released labels and their order. Poll votes still use a text column typed with `VoteChoiceEnum`.
+
 ## Design principles
 
 | Principle                                  | How                                                                                                                                                                                                                                                            |
