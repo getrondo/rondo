@@ -25,6 +25,8 @@ import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts
 import { postScreenIn } from '../screen/post-screen-in.screen.ts';
 import { recordPost } from '../screen/record-post.screen.ts';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 const askForMs = 6 * 60 * 60_000;
 
 export class RecordPostService extends Context.Service<RecordPostService>()('@rondo/bot/RecordPostService', {
@@ -40,7 +42,10 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
         const { tellApprover } = yield* AdminNoticeService;
         const { boardLinkOf } = yield* BoardService;
         // The group that has the post or may have it, else the one that got the poll of this game, otherwise the main one
-        const postTargetOf = Effect.fn('RecordPostService.postTargetOf')(function* (communityId: string, sessionId: string) {
+        const postTargetOf = Effect.fn('RecordPostService.postTargetOf')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType
+        ) {
             const linked = yield* communityService.linkedChatsOf(communityId);
             const row = yield* postDeliveryService.rowOf(sessionId);
             const holder = row?.status === 'refused' ? null : linked.find(({ chatId }) => chatId === row?.chatId);
@@ -59,7 +64,10 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             return isDefined(target) ? target : yield* ActionFailedError.make({ failure: { code: 'no_group' } });
         });
 
-        const offerPost = Effect.fn('RecordPostService.offerPost')(function* (game: { readonly id: string; readonly communityId: string }) {
+        const offerPost = Effect.fn('RecordPostService.offerPost')(function* (game: {
+            readonly id: SessionIdType;
+            readonly communityId: CommunityIdType;
+        }) {
             const target = yield* postTargetOf(game.communityId, game.id).pipe(refusedAsNone);
 
             if (Option.isNone(target) || (yield* squadService.storedTeams(game.id)).length < 2) {
@@ -76,7 +84,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             }
         });
 
-        const renderRecord = Effect.fn('RecordPostService.renderRecord')(function* (sessionId: string) {
+        const renderRecord = Effect.fn('RecordPostService.renderRecord')(function* (sessionId: SessionIdType) {
             const view = yield* gameRecordService.load(sessionId);
             const locale = yield* communityService.groupLocaleOf(view.game.communityId);
             const boardLink = yield* boardLinkOf(sessionId);
@@ -84,7 +92,7 @@ export class RecordPostService extends Context.Service<RecordPostService>()('@ro
             return { communityId: view.game.communityId, content: recordPost(locale, view, boardLink), refreshAt: null };
         });
 
-        const refreshPost = Effect.fn('RecordPostService.refreshPost')(function* (sessionId: string, deadline?: Date) {
+        const refreshPost = Effect.fn('RecordPostService.refreshPost')(function* (sessionId: SessionIdType, deadline?: Date) {
             yield* postDeliveryService.posts('record', renderRecord).refreshPost(sessionId, deadline);
         });
 

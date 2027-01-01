@@ -3,16 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, layer } from '@effect/vitest';
+import { CommunityIdSchema } from '@rondo/contracts';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/effect-postgres/migrator';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
 
 import { migrationsFolder } from '../../src/@generic/constant/migrations-folder.constant.ts';
 import { pgliteLayer } from '../../src/@generic/layer/pglite.layer.ts';
 import { openPglite } from '../../src/@generic/provider/open-pglite.provider.ts';
-import { DbService, membership, person } from '../../src/index.ts';
+import { requireStored, DbService, membership, person } from '../../src/index.ts';
 import { runMigrations } from '../../src/migration.ts';
 
 const dropMigration = '20261125162626_drop_unused_tables';
@@ -52,12 +54,13 @@ layer(Layer.unwrap(Effect.map(openPglite(), pgliteLayer)), { timeout: 120_000 })
                 .insert(person)
                 .values([{ displayName: 'Kept' }, { displayName: 'Merged' }])
                 .returning({ id: person.id });
-            const [kept = '', merged = ''] = people.map(({ id }) => id);
+            const kept = yield* requireStored(people[0]?.id);
+            const merged = yield* requireStored(people[1]?.id);
             // The schema of today has columns the table of that migration does not have
             const home = yield* db.execute<{ readonly id: string }>(
                 sql`insert into org.community (id, slug, name) values (gen_random_uuid(), 'home', 'Home') returning id`
             );
-            const communityId = home.rows[0]?.id ?? '';
+            const communityId = yield* Schema.decodeUnknownEffect(CommunityIdSchema)(home.rows[0]?.id);
             yield* db.insert(membership).values([
                 { communityId, personId: kept, status: 'left' },
                 { communityId, personId: merged }

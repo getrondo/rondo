@@ -11,6 +11,7 @@ import {
     aliasesIn
 } from '@rondo/core';
 import {
+    requireStored,
     DbService,
     telegramAccount,
     person,
@@ -23,12 +24,14 @@ import {
     attendance
 } from '@rondo/db';
 import { sql, inArray, eq, isNotNull, and, isNull, not, notExists } from 'drizzle-orm';
+import * as Arr from 'effect/Array';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
 import type { ImportPlanInterface } from '../../plan/interface/import-plan.interface.ts';
 import type { LoadContextInterface } from '../interface/load-context.interface.ts';
+import type { PersonIdType, CommunityIdType } from '@rondo/contracts';
 
 const unnamed = 'Deleted account';
 
@@ -123,8 +126,8 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
                     )
                     .returning({ id: person.id });
 
-                for (const [index, { tgUserId }] of batch.entries()) {
-                    const personId = people[index]?.id ?? '';
+                const created = yield* requireStored(people.length === batch.length ? people : null);
+                for (const [tgUserId, personId] of Arr.zipWith(batch, created, (account, row) => [account.tgUserId, row.id] as const)) {
                     personIdByAccount.set(tgUserId, personId);
                     yield* db
                         .update(telegramAccount)
@@ -134,10 +137,10 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
             }
 
             if (isDefined(snapshot)) {
-                const activeByPerson = new Map<string, boolean>();
+                const activeByPerson = new Map<PersonIdType, boolean>();
 
                 for (const { tgUserId, member } of accounts) {
-                    const personId = personIdByAccount.get(tgUserId) ?? '';
+                    const personId = yield* requireStored(personIdByAccount.get(tgUserId));
                     activeByPerson.set(personId, member || activeByPerson.get(personId) === true);
                 }
 
@@ -159,7 +162,7 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
         });
 
         const maskErased = Effect.fn('PersonImportService.maskErased')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             plan: ImportPlanInterface,
             snapshot: TelegramSnapshotInterface | undefined
         ) {
@@ -255,7 +258,7 @@ export class PersonImportService extends Context.Service<PersonImportService>()(
             return aliases.length;
         });
 
-        const removeUnusedNicknames = Effect.fn('PersonImportService.removeUnusedNicknames')(function* (communityId: string) {
+        const removeUnusedNicknames = Effect.fn('PersonImportService.removeUnusedNicknames')(function* (communityId: CommunityIdType) {
             const removed = yield* db
                 .delete(personAlias)
                 .where(

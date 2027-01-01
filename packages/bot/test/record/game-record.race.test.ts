@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { layer, expect } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
+import { testId } from '@rondo/contracts/testing';
 import { GameRecordService } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -26,12 +27,13 @@ layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('the recor
                 teams: 2
             });
             const now = new Date(testClock.kickOff);
+            const matchId = testId.match(randomUUID());
             const phones = people.slice(0, 4).map(personId => ({
                 personId,
                 entries: [0, 1, 2].map((): Parameters<typeof gameRecordService.addEntries>[0]['entries'][number] => ({
-                    id: randomUUID(),
+                    id: testId.entry(randomUUID()),
                     happenedAt: now,
-                    body: { kind: 'goal', matchId: sessionId, teams: [1, 2], side: 0, field: 1 }
+                    body: { kind: 'goal', matchId, teams: [1, 2], side: 0, field: 1 }
                 }))
             }));
             const sends = [...phones, ...phones, ...phones].map(phone => gameRecordService.addEntries({ ...phone, sessionId, now }));

@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService } from '@rondo/core';
 import { seedGame as seedBareGame, CoreTestLayer } from '@rondo/core/testing';
 import {
@@ -21,6 +22,8 @@ import * as Layer from 'effect/Layer';
 import { BotLayer } from '../../src/update/layer/bot.layer.ts';
 import { runMaintenance } from '../../src/update/task/run-maintenance.task.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const afterTheGame = new Date('2026-12-04T22:00:00Z');
 
 const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
@@ -32,7 +35,9 @@ const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
         Array.from([1n, 2n, 3n], id => telegramAccountService.syncMember(communityId, { id, firstName: `P${id}` }, 'active')),
         { concurrency: 1 }
     );
-    const [first = '', second = '', third = ''] = people;
+    const first = requiredId(people[0]);
+    const second = requiredId(people[1]);
+    const third = requiredId(people[2]);
     yield* db.insert(signup).values([
         { sessionId, personId: first, status: 'in' },
         { sessionId, personId: second, status: 'in' },
@@ -42,14 +47,14 @@ const seedGame = Effect.fn('test.seedGame')(function* (slug: string) {
     return { sessionId, first, second, third };
 });
 
-const outcomesOf = Effect.fn('test.outcomesOf')(function* (sessionId: string) {
+const outcomesOf = Effect.fn('test.outcomesOf')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
     const rows = yield* db.select().from(attendance).where(eq(attendance.sessionId, sessionId));
 
     return new Map(rows.map(row => [row.personId, row.outcome]));
 });
 
-const addPoll = Effect.fn('test.addPoll')(function* (sessionId: string, pollId: string, messageId: number) {
+const addPoll = Effect.fn('test.addPoll')(function* (sessionId: SessionIdType, pollId: string, messageId: number) {
     const db = yield* DbService;
     yield* db.insert(telegramPoll).values({ pollId, chatId: 100n, messageId, sessionId, options: ['in', 'out'] });
 });
@@ -129,7 +134,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
             const refused = yield* seedGame('finish-refused-fc');
             const [draft] = yield* db.insert(team).values({ sessionId: refused.sessionId, ordinal: 1 }).returning();
             yield* db.insert(teamMember).values({
-                teamId: draft?.id ?? '',
+                teamId: requiredId(draft?.id),
                 sessionId: refused.sessionId,
                 personId: refused.third,
                 assignedBy: 'balancer'
@@ -139,7 +144,7 @@ layer(BotLayer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60_000 })('ni
                 .values({ sessionId: published.sessionId, ordinal: 1, publishedAt: afterTheGame })
                 .returning();
             yield* db.insert(teamMember).values({
-                teamId: stored?.id ?? '',
+                teamId: requiredId(stored?.id),
                 sessionId: published.sessionId,
                 personId: published.third,
                 assignedBy: 'balancer'

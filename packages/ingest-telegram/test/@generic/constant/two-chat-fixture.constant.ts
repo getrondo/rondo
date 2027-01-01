@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, community, session, lineupEntry } from '@rondo/db';
 import { eq, asc } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
@@ -99,7 +100,7 @@ const load = Effect.fn('test.load')(function* (
             : []
     });
     const [home] = yield* db.select().from(community).where(eq(community.slug, slug));
-    const communityId = home?.id ?? '';
+    const communityId = requiredId(home?.id);
     const inCommunity = eq(session.communityId, communityId);
     const inOrder = [asc(session.localDate), asc(lineupEntry.teamOrdinal), asc(lineupEntry.position)];
     const entries = yield* db

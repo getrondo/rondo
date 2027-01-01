@@ -5,6 +5,8 @@ import * as Effect from 'effect/Effect';
 
 import { TelegramAccountService } from '../../person/service/telegram-account.service.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 interface LinkedGroup {
     readonly chatId: number;
     readonly title?: string;
@@ -14,7 +16,7 @@ interface LinkedGroup {
     readonly isMentioning?: boolean;
 }
 
-const setApprover = Effect.fn('Testing.setApprover')(function* (communityId: string, tgUserId: bigint) {
+const setApprover = Effect.fn('Testing.setApprover')(function* (communityId: CommunityIdType, tgUserId: bigint) {
     const telegramAccountService = yield* TelegramAccountService;
 
     const db = yield* DbService;
@@ -29,7 +31,7 @@ const setApprover = Effect.fn('Testing.setApprover')(function* (communityId: str
 
 // A group the approver has linked and switched on
 export const linkGroup = Effect.fn('Testing.linkGroup')(function* (
-    communityId: string,
+    communityId: CommunityIdType,
     { chatId, ...group }: LinkedGroup,
     approver?: number
 ) {

@@ -1,5 +1,5 @@
 import { isNotEmptyArray } from '@rnw-community/shared';
-import { AwaitingEnum, type DraftSchema } from '@rondo/contracts';
+import { type SessionIdType, AwaitingEnum, type DraftSchema } from '@rondo/contracts';
 import {
     TelegramAccountService,
     LineupPlanService,
@@ -92,7 +92,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
 
         const loadView = Effect.fn('TeamViewService.loadView')(function* (
             user: MenuUserInterface,
-            sessionId: string,
+            sessionId: SessionIdType,
             options: ViewOptions & { readonly place?: boolean; readonly offerLevels?: boolean } = {}
         ) {
             const actor = yield* telegramAccountService.personIdOf(user.tgUserId);
@@ -116,7 +116,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             user: MenuUserInterface,
             messageId: number | null,
             content: {
-                readonly sessionId: string;
+                readonly sessionId: SessionIdType;
                 readonly screen: ScreenInterface;
                 readonly draft?: Partial<typeof DraftSchema.cases.teams.Type>;
             }
@@ -152,7 +152,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
             notes
         }: {
             readonly user: MenuUserInterface;
-            readonly sessionId: string;
+            readonly sessionId: SessionIdType;
             readonly messageId: number | null;
             readonly notes: readonly string[];
         }) {

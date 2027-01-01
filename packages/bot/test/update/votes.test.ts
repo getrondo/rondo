@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService } from '@rondo/core';
 import { DbService, telegramAccount, signup, session, membership } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
@@ -12,11 +13,12 @@ import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
 import type { Update } from 'grammy/types';
 
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
 
-const statusesOf = Effect.fn('test.statusesOf')(function* (sessionId: string) {
+const statusesOf = Effect.fn('test.statusesOf')(function* (sessionId: SessionIdType) {
     const db = yield* DbService;
     const rows = yield* db
         .select({ tgUserId: telegramAccount.tgUserId, status: signup.status })
@@ -57,7 +59,7 @@ const record = recordingTest(() => {
             .from(session)
             .where(and(eq(session.communityId, communityId), eq(session.localDate, '2026-11-27')));
 
-        return { communityId, admin, pollId: recorded.lastPollId(recorder, chatId), sessionId: game?.id ?? '' };
+        return { communityId, admin, pollId: recorded.lastPollId(recorder, chatId), sessionId: requiredId(game?.id) };
     });
 
     return { recorder, postedGame };

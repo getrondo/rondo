@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, layer } from '@effect/vitest';
 import { isNumber } from '@rnw-community/shared';
+import { testId } from '@rondo/contracts/testing';
 import { DbService, pendingAction, person, telegramPoll } from '@rondo/db';
 import { refusal, makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -26,13 +27,13 @@ const text = { _tag: 'text', html: 'hello', hasLinkPreview: false } as const;
 const contents = [
     text,
     { _tag: 'edit', messageId: 1, html: 'hello' },
-    { _tag: 'forward', fromChatId: 42n, messageId: 1, sessionId: randomUUID() },
+    { _tag: 'forward', fromChatId: 42n, messageId: 1, sessionId: testId.session(randomUUID()) },
     { _tag: 'pin', messageId: 1 },
     { _tag: 'stop_poll', messageId: 1 },
     {
         _tag: 'poll',
         poll: { question: 'q', answers: ['a', 'b'], place: null, route: null, description: null, descriptionText: null },
-        sessionId: randomUUID()
+        sessionId: testId.session(randomUUID())
     }
 ] as const;
 
@@ -50,7 +51,7 @@ const write = Effect.fn('test.write')(function* (
         );
 });
 
-const gameOf = (communityId: string, localDate: string) =>
+const gameOf = (communityId: Parameters<typeof proposeAs>[0], localDate: string) =>
     Effect.gen(function* () {
         const sessionService = yield* SessionService;
         return yield* sessionService.create({

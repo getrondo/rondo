@@ -15,11 +15,13 @@ import { SessionService } from '../../src/session/service/session.service.ts';
 import { proposeAs, linkGroup, LocalPostgresLayer, raceDatabaseUrl, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { answerAs } from '../@generic/util/answer-as.util.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 const racers = 8;
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
 const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 
-const gameOf = (communityId: string) =>
+const gameOf = (communityId: CommunityIdType) =>
     Effect.gen(function* () {
         const sessionService = yield* SessionService;
         const now = yield* DateTime.now;

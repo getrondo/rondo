@@ -1,10 +1,12 @@
 import { describe, expect, it } from '@effect/vitest';
+import { testId } from '@rondo/contracts/testing';
 
 import { pairKey } from '../../src/balance/util/pair-key.util.ts';
 import { solveTeams } from '../../src/balance/util/solve-teams.util.ts';
 
 import type { SolverInputInterface } from '../../src/balance/interface/solver-input.interface.ts';
 import type { SolverPlayerInterface } from '../../src/balance/interface/solver-player.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 const sets = (proposals: ReturnType<typeof solveTeams>) => proposals.map(proposal => proposal.teams.map(team => team.toSorted().join(',')));
 
@@ -19,7 +21,7 @@ const randomFrom = (seed: number) => {
 };
 
 const player = (id: string, strength = 25, extra: Partial<SolverPlayerInterface> = {}): SolverPlayerInterface => ({
-    id,
+    id: testId.person(id),
     strength,
     uncertainty: 5,
     isGk: false,
@@ -71,7 +73,7 @@ const differing = (left: readonly (readonly string[])[], right: readonly (readon
         .filter(id => !right.some(team => team.includes(id) && team.every(member => (left[teamOf(left, id)] ?? []).includes(member))))
         .length;
 
-const hardMisses = (input: SolverInputInterface, teams: readonly (readonly string[])[]): number => {
+const hardMisses = (input: SolverInputInterface, teams: readonly (readonly PersonIdType[])[]): number => {
     const sizes = teams.map(team => team.length);
     const keepers = new Set(input.players.filter(entry => entry.isGk).map(entry => entry.id));
     const gks = teams.map(team => team.filter(id => keepers.has(id)).length);
@@ -94,18 +96,18 @@ describe('solveTeams', () => {
         const players = Array.from({ length: 12 }, (_, index) => player(`k${index}`, keeperStrength(index), { isGk: index < 3 }));
         const threeLocked = inputOf(players, 3, {
             locks: new Map([
-                ['k3', 0],
-                ['k4', 0],
-                ['k5', 0]
+                [testId.person('k3'), 0],
+                [testId.person('k4'), 0],
+                [testId.person('k5'), 0]
             ])
         });
         const spread = solveTeams(threeLocked);
         const lockedKeepers = solveTeams(
             inputOf(players, 2, {
                 locks: new Map([
-                    ['k0', 0],
-                    ['k1', 0],
-                    ['k2', 0]
+                    [testId.person('k0'), 0],
+                    [testId.person('k1'), 0],
+                    [testId.person('k2'), 0]
                 ]),
                 proposals: 1
             })
@@ -172,7 +174,7 @@ describe('solveTeams', () => {
         const unknown = Array.from({ length: 4 }, (_, index) => player(`u${index}`, 25, { uncertainty: 8.3 }));
         const [best] = solveTeams(inputOf([...known, ...unknown], 4, { proposals: 1 }));
         const host = player('host', 30);
-        const guest = player('guest', 25, { hostId: 'host' });
+        const guest = player('guest', 25, { hostId: testId.person('host') });
         const field = Array.from({ length: 10 }, (_, index) => player(`f${index}`, 20 + index));
         const [hosted] = solveTeams(inputOf([host, guest, ...field], 2, { proposals: 1 }));
         const short = Array.from({ length: 13 }, (_, index) =>

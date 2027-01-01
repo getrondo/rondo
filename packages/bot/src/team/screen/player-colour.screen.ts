@@ -12,10 +12,11 @@ import { teamsText } from '../util/teams-text.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
-export const playerColourScreen = (user: MenuUserInterface, view: EditorViewInterface, personId: string): ScreenInterface => {
-    const position = playersOf(view.row.state).indexOf(personId);
-    const fixed = view.inputs.affinities.get(personId)?.fixed;
+export const playerColourScreen = (user: MenuUserInterface, view: EditorViewInterface, personId: PersonIdType | null): ScreenInterface => {
+    const position = isDefined(personId) ? playersOf(view.row.state).indexOf(personId) : -1;
+    const fixed = isDefined(personId) ? view.inputs.affinities.get(personId)?.fixed : null;
 
     return {
         text: [teamHeader(user, view), teamsText(user.locale, 'playerColourTitle', { name: escapeHtml(playerName(view, personId)) })].join(

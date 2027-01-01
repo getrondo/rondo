@@ -5,7 +5,7 @@ import type { RecordedMatchInterface } from '../interface/recorded-match.interfa
 // Teams off every pitch, the one that rested longest first
 export const restingTeams = (
     teams: readonly number[],
-    matches: readonly RecordedMatchInterface[],
+    matches: readonly Pick<RecordedMatchInterface, 'field' | 'teams'>[],
     fieldCount: number
 ): readonly number[] => {
     const fields = Array.from({ length: fieldCount }, (_field, index) => index + 1);

@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { DbService, attendance, person, signup, signupEvent } from '@rondo/db';
+import { requireStored, DbService, attendance, person, signup, signupEvent } from '@rondo/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -15,12 +15,8 @@ import { SessionService } from '../../session/service/session.service.ts';
 
 import { SeatService } from './seat.service.ts';
 
-interface RosterChange {
-    readonly communityId: string;
-    readonly sessionId: string;
-    readonly actorPersonId: string | null;
-}
-
+import type { RosterChangeInterface } from '../interface/roster-change.interface.ts';
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 export class SignupService extends Context.Service<SignupService>()('@rondo/core/SignupService', {
     make: Effect.gen(function* () {
         const seatService = yield* SeatService;
@@ -31,7 +27,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         const gamePostService = yield* GamePostService;
         const personService = yield* PersonService;
 
-        const lockedGame = Effect.fn('SignupService.lockedGame')(function* (change: RosterChange) {
+        const lockedGame = Effect.fn('SignupService.lockedGame')(function* (change: RosterChangeInterface) {
             yield* sessionService.require(change.communityId, change.sessionId);
             const locked = yield* seatService.lockSession(change.sessionId);
 
@@ -39,8 +35,8 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         });
 
         const setStatus = Effect.fn('SignupService.setStatus')(function* (
-            change: RosterChange,
-            personId: string,
+            change: RosterChangeInterface,
+            personId: PersonIdType,
             status: 'in' | 'out' | 'waitlisted'
         ) {
             const [previous] = yield* db
@@ -58,10 +54,11 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                 .values({ sessionId: change.sessionId, personId, status })
                 .onConflictDoUpdate({ target: [signup.sessionId, signup.personId], set: { status } })
                 .returning({ id: signup.id });
+            const signupId = yield* requireStored(stored?.id);
 
             if (previous?.status !== status) {
                 yield* db.insert(signupEvent).values({
-                    signupId: stored?.id ?? '',
+                    signupId,
                     fromStatus: previous?.status ?? null,
                     toStatus: status,
                     actorPersonId: change.actorPersonId
@@ -70,9 +67,9 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         });
 
         const addGuests = Effect.fn('SignupService.addGuests')(function* (
-            change: RosterChange,
+            change: RosterChangeInterface,
             guest: {
-                readonly hostPersonId: string | null;
+                readonly hostPersonId: PersonIdType | null;
                 readonly count: number;
                 readonly name: string | null;
                 readonly isOverLimit?: boolean;
@@ -119,7 +116,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                                     : isNull(signup.guestOfPersonId)
                             )
                         );
-                    const added: { readonly personId: string; readonly status: 'in' | 'waitlisted' }[] = [];
+                    const added: { readonly personId: PersonIdType; readonly status: 'in' | 'waitlisted' }[] = [];
 
                     for (let index = 0; index < Math.max(1, Math.min(guest.count, 9)); index += 1) {
                         const hostName = host?.displayName ?? squadHost?.displayName;
@@ -127,7 +124,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                         const typed = guest.name?.trim() ?? '';
                         const displayName = isNotEmptyString(typed) && guest.count === 1 ? typed : numbered;
                         const [created] = yield* db.insert(person).values({ displayName, source: 'manual' }).returning({ id: person.id });
-                        const personId = created?.id ?? '';
+                        const personId = yield* requireStored(created?.id);
                         const taken = yield* seatService.taken(change.sessionId);
                         const status =
                             guest.isOverLimit === true || !isDefined(game.capacityMax) || taken < game.capacityMax ? 'in' : 'waitlisted';
@@ -135,9 +132,8 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
                             .insert(signup)
                             .values({ sessionId: change.sessionId, personId, status, isGuest: true, guestOfPersonId: guest.hostPersonId })
                             .returning({ id: signup.id });
-                        yield* db
-                            .insert(signupEvent)
-                            .values({ signupId: stored?.id ?? '', toStatus: status, actorPersonId: change.actorPersonId });
+                        const signupId = yield* requireStored(stored?.id);
+                        yield* db.insert(signupEvent).values({ signupId, toStatus: status, actorPersonId: change.actorPersonId });
                         added.push({ personId, status });
                     }
 
@@ -156,14 +152,14 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
             );
         });
 
-        const markNoShow = Effect.fn('SignupService.markNoShow')(function* (change: RosterChange, personId: string) {
+        const markNoShow = Effect.fn('SignupService.markNoShow')(function* (change: RosterChangeInterface, personId: PersonIdType) {
             return yield* db
                 .insert(attendance)
                 .values({ sessionId: change.sessionId, personId, outcome: 'no_show', source: 'manual', recordedBy: change.actorPersonId })
                 .onConflictDoUpdate({ target: [attendance.sessionId, attendance.personId], set: { outcome: 'no_show', source: 'manual' } });
         });
 
-        const markedNoShows = Effect.fn('SignupService.markedNoShows')(function* (sessionId: string) {
+        const markedNoShows = Effect.fn('SignupService.markedNoShows')(function* (sessionId: SessionIdType) {
             const rows = yield* db
                 .select({ personId: attendance.personId })
                 .from(attendance)
@@ -173,7 +169,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         });
 
         // After the game a no-show is attendance only: the sign-up stays and nobody moves up
-        const toggleNoShow = Effect.fn('SignupService.toggleNoShow')(function* (change: RosterChange, personId: string) {
+        const toggleNoShow = Effect.fn('SignupService.toggleNoShow')(function* (change: RosterChangeInterface, personId: PersonIdType) {
             if ((yield* markedNoShows(change.sessionId)).has(personId)) {
                 const row = and(eq(attendance.sessionId, change.sessionId), eq(attendance.personId, personId));
                 const guests = yield* db
@@ -192,7 +188,7 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
             yield* gamePostService.markStale(change.sessionId, 'both');
         });
 
-        const guestsOf = Effect.fn('SignupService.guestsOf')(function* (sessionId: string, hostPersonId: string) {
+        const guestsOf = Effect.fn('SignupService.guestsOf')(function* (sessionId: SessionIdType, hostPersonId: PersonIdType) {
             return yield* db
                 .select({ personId: signup.personId })
                 .from(signup)
@@ -207,8 +203,8 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
         });
 
         const remove = Effect.fn('SignupService.remove')(function* (
-            change: RosterChange,
-            removal: { readonly personId: string; readonly withGuests: boolean; readonly isNoShow: boolean }
+            change: RosterChangeInterface,
+            removal: { readonly personId: PersonIdType; readonly withGuests: boolean; readonly isNoShow: boolean }
         ) {
             return yield* db.transaction(() =>
                 Effect.gen(function* () {
@@ -239,7 +235,11 @@ export class SignupService extends Context.Service<SignupService>()('@rondo/core
             );
         });
 
-        const join = Effect.fn('SignupService.join')(function* (change: RosterChange, personIds: readonly string[], isOverLimit = false) {
+        const join = Effect.fn('SignupService.join')(function* (
+            change: RosterChangeInterface,
+            personIds: readonly PersonIdType[],
+            isOverLimit = false
+        ) {
             if (!isNotEmptyArray(personIds)) {
                 return { joined: [], waiting: [] };
             }

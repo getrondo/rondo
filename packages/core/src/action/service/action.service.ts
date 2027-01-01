@@ -20,11 +20,11 @@ import { SessionActionService } from './session-action.service.ts';
 
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
-import type { ActionResultSchema, ActionSchema } from '@rondo/contracts';
+import type { PersonIdType, CommunityIdType, ActionResultSchema, ActionSchema } from '@rondo/contracts';
 
 type ExecutionResult = Exclude<typeof ActionResultSchema.Type, { readonly failure: unknown } | { readonly told: true }>;
 
-const peopleIn = (action: typeof ActionSchema.Type): readonly string[] => {
+const peopleIn = (action: typeof ActionSchema.Type): readonly PersonIdType[] => {
     if (action._tag === 'merge_people') {
         return [action.fromPersonId, action.intoPersonId];
     }
@@ -54,7 +54,10 @@ export class ActionService extends Context.Service<ActionService>()('@rondo/core
         const pollService = yield* PollService;
         const accessService = yield* AccessService;
 
-        const requireScope = Effect.fn('ActionService.requireScope')(function* (action: typeof ActionSchema.Type, communityId: string) {
+        const requireScope = Effect.fn('ActionService.requireScope')(function* (
+            action: typeof ActionSchema.Type,
+            communityId: CommunityIdType
+        ) {
             if (!(yield* personService.belongTo(communityId, peopleIn(action)))) {
                 return yield* ActionFailedError.make({ failure: { code: 'person_not_found' } });
             }

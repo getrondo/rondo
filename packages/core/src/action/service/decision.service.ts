@@ -20,17 +20,17 @@ import { ActionService } from './action.service.ts';
 import { ProposalService } from './proposal.service.ts';
 
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
-import type { ActionFailureSchema } from '@rondo/contracts';
+import type { ActionIdType, CommunityIdType, ActionFailureSchema } from '@rondo/contracts';
 
 // The approver decides a request that was passed on to them, and the requester no longer
 const decidedBy = (tgUserId: bigint) =>
     sql`coalesce(${pendingAction.approverTgUserId}, ${pendingAction.requestedByTgUserId}) = ${tgUserId}`;
 
 // Who asked takes a request back, also after it was refreshed under another id
-const latestOf = (actionId: string) =>
+const latestOf = (actionId: ActionIdType) =>
     sql`coalesce((select old.result ->> 'fresh' from ${pendingAction} old where old.id = ${actionId}::uuid), ${actionId})`;
 
-const withdrawnBy = (tgUserId: bigint, actionId: string) =>
+const withdrawnBy = (tgUserId: bigint, actionId: ActionIdType) =>
     and(eq(pendingAction.requestedByTgUserId, tgUserId), sql`${pendingAction.id}::text = ${latestOf(actionId)}`);
 
 export class DecisionService extends Context.Service<DecisionService>()('@rondo/core/DecisionService', {
@@ -40,7 +40,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
         const db = yield* DbService;
 
         const failProposal = Effect.fn('DecisionService.failProposal')(function* (
-            actionId: string,
+            actionId: ActionIdType,
             failure: typeof ActionFailureSchema.Type
         ) {
             yield* db
@@ -51,7 +51,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
             return failure;
         });
 
-        const reportCutOff = Effect.fn('DecisionService.reportCutOff')(function* (actionId: string, tgUserId: bigint, now: Date) {
+        const reportCutOff = Effect.fn('DecisionService.reportCutOff')(function* (actionId: ActionIdType, tgUserId: bigint, now: Date) {
             const uncertain: typeof ActionFailureSchema.Type = { code: 'result_uncertain' };
             const decided = and(eq(pendingAction.id, actionId), decidedBy(tgUserId));
             const [cutOff] = yield* db
@@ -92,10 +92,13 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
         });
 
         const decide = Effect.fn('DecisionService.decide')(function* <Requirements>(input: {
-            readonly actionId: string;
+            readonly actionId: ActionIdType;
             readonly tgUserId: bigint;
             readonly confirm: boolean;
-            readonly context: (communityId: string, requester: bigint) => Effect.Effect<ActionContextInterface, never, Requirements>;
+            readonly context: (
+                communityId: CommunityIdType,
+                requester: bigint
+            ) => Effect.Effect<ActionContextInterface, never, Requirements>;
             readonly now?: Date;
         }) {
             const now = input.now ?? (yield* DateTime.nowAsDate);
@@ -199,7 +202,7 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
         });
 
         // A request that never reached the approver is closed, so nothing waits for an answer that cannot come
-        const closeUnheard = (actionId: string, code: 'approver_unreachable' | 'unexpected' = 'approver_unreachable') =>
+        const closeUnheard = (actionId: ActionIdType, code: 'approver_unreachable' | 'unexpected' = 'approver_unreachable') =>
             failProposal(actionId, { code });
 
         return { decide, closeUnheard };

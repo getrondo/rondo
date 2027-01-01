@@ -5,6 +5,8 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 const isPublished = (sessionId: typeof teamMember.sessionId | typeof lineupEntry.sessionId) =>
     sql`exists (select 1 from play.team_member published where published.session_id = ${sessionId} and published.assigned_by = 'balancer')`;
 
@@ -12,7 +14,7 @@ export class RosterService extends Context.Service<RosterService>()('@rondo/core
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const alignGuests = Effect.fn('RosterService.alignGuests')(function* (communityId: string) {
+        const alignGuests = Effect.fn('RosterService.alignGuests')(function* (communityId: CommunityIdType) {
             yield* db.execute(sql`
         update play.lineup_entry guest set guest_of_person_id = coalesce((
             select (array_agg(host.person_id))[1] from play.lineup_entry host
@@ -24,7 +26,7 @@ export class RosterService extends Context.Service<RosterService>()('@rondo/core
     `);
         });
 
-        const sync = Effect.fn('RosterService.sync')(function* (sessionIds: readonly string[]) {
+        const sync = Effect.fn('RosterService.sync')(function* (sessionIds: readonly SessionIdType[]) {
             if (!isNotEmptyArray(sessionIds)) {
                 return;
             }

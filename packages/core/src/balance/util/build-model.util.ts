@@ -5,9 +5,10 @@ import { pairKey } from './pair-key.util.ts';
 import type { SolverInputInterface } from '../interface/solver-input.interface.ts';
 import type { SolverModelInterface } from '../interface/solver-model.interface.ts';
 import type { WeightsInterface } from '../interface/weights.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
-const anchorOf = (input: SolverInputInterface, ids: readonly string[]): (number | null)[] => {
-    const teamOf = new Map<string, number>();
+const anchorOf = (input: SolverInputInterface, ids: readonly PersonIdType[]): (number | null)[] => {
+    const teamOf = new Map<PersonIdType, number>();
 
     for (const [team, members] of (input.anchor ?? []).entries()) {
         for (const member of members) {
@@ -21,7 +22,7 @@ const anchorOf = (input: SolverInputInterface, ids: readonly string[]): (number 
 export const buildModel = (
     input: SolverInputInterface,
     weights: WeightsInterface,
-    previous: readonly (readonly (readonly string[])[])[]
+    previous: readonly (readonly (readonly PersonIdType[])[])[]
 ): SolverModelInterface => {
     const players = input.players.toSorted((left, right) => left.id.localeCompare(right.id));
     const ids = players.map(player => player.id);
@@ -34,18 +35,22 @@ export const buildModel = (
         pair[second * size + first] = (pair[second * size + first] ?? 0) + value;
     };
 
-    for (let first = 0; first < size; first += 1) {
+    for (const [first, left] of ids.entries()) {
         for (let second = first + 1; second < size; second += 1) {
-            const key = pairKey(ids[first] ?? '', ids[second] ?? '');
+            const right = ids[second];
+            if (!isDefined(right)) {
+                continue;
+            }
+            const key = pairKey(left, right);
             // A colour an admin fixed must outweigh the habit of playing together
-            const isFixed = [first, second].some(index => input.homes?.get(ids[index] ?? '')?.isFixed === true);
+            const isFixed = [left, right].some(id => input.homes?.get(id)?.isFixed === true);
             const habit = isFixed ? 0 : (input.habits.get(key) ?? 0);
             add(first, second, -weights.habit * habit + weights.variety * (input.recent.get(key) ?? 0));
         }
     }
 
     for (const [index, player] of players.entries()) {
-        const host = indexOf.get(player.hostId ?? '');
+        const host = isDefined(player.hostId) ? indexOf.get(player.hostId) : null;
 
         if (isDefined(host)) {
             add(index, host, -weights.host);

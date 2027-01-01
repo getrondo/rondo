@@ -18,7 +18,7 @@ import { PollTemplateService } from '../../signup/service/poll-template.service.
 import { previewOf } from '../../signup/util/preview-of.util.ts';
 import { actionWords } from '../constant/action-words.constant.ts';
 
-import type { ActionSchema, LocaleEnum } from '@rondo/contracts';
+import type { AliasIdType, VenueIdType, SessionIdType, CommunityIdType, PersonIdType, ActionSchema, LocaleEnum } from '@rondo/contracts';
 
 const noVenue = {
     venueName: null,
@@ -53,7 +53,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         const pollTemplateService = yield* PollTemplateService;
         const pollPostService = yield* PollPostService;
 
-        const nameOfPerson = Effect.fn('ActionSummaryService.nameOfPerson')(function* (personId: string) {
+        const nameOfPerson = Effect.fn('ActionSummaryService.nameOfPerson')(function* (personId: PersonIdType) {
             const [row] = yield* db
                 .select({ name: person.displayName, username: telegramAccount.username })
                 .from(person)
@@ -63,15 +63,15 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
             return isDefined(row?.username) ? `${row.name} (@${row.username})` : (row?.name ?? personId);
         });
 
-        const nickname = Effect.fn('ActionSummaryService.nickname')(function* (aliasId: string) {
+        const nickname = Effect.fn('ActionSummaryService.nickname')(function* (aliasId: AliasIdType) {
             const [row] = yield* db.select({ alias: personAlias.alias }).from(personAlias).where(eq(personAlias.id, aliasId));
 
             return row?.alias ?? aliasId;
         });
 
         const displayOfVenue = Effect.fn('ActionSummaryService.displayOfVenue')(function* (
-            venueId: string | null | undefined,
-            communityId: string
+            venueId: VenueIdType | null | undefined,
+            communityId: CommunityIdType
         ) {
             if (!isDefined(venueId)) {
                 return noVenue;
@@ -94,8 +94,8 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         });
 
         const requireDisplay = Effect.fn('ActionSummaryService.requireDisplay')(function* (
-            venueId: string | null | undefined,
-            communityId: string
+            venueId: VenueIdType | null | undefined,
+            communityId: CommunityIdType
         ) {
             const display = yield* displayOfVenue(venueId, communityId);
 
@@ -104,7 +104,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
                 : display;
         });
 
-        const sessionLabel = Effect.fn('ActionSummaryService.sessionLabel')(function* (locale: `${LocaleEnum}`, sessionId: string) {
+        const sessionLabel = Effect.fn('ActionSummaryService.sessionLabel')(function* (locale: `${LocaleEnum}`, sessionId: SessionIdType) {
             const found = yield* sessionService.get(sessionId);
 
             return Option.match(found, { onNone: () => sessionId, onSome: value => formatSessionLabel(locale, value) });
@@ -142,7 +142,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         const describeCreate = Effect.fn('ActionSummaryService.describeCreate')(function* (
             action: typeof ActionSchema.cases.create_session.Type,
             locale: `${LocaleEnum}`,
-            communityId: string
+            communityId: CommunityIdType
         ) {
             const word = actionWords[locale];
             const display = yield* requireDisplay(action.venueId, communityId);
@@ -170,7 +170,7 @@ export class ActionSummaryService extends Context.Service<ActionSummaryService>(
         const describe = Effect.fn('ActionSummaryService.describe')(function* (
             action: typeof ActionSchema.Type,
             locale: `${LocaleEnum}`,
-            communityId: string
+            communityId: CommunityIdType
         ) {
             const word = actionWords[locale];
 

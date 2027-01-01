@@ -16,11 +16,14 @@ import { LineupDeliveryService } from './lineup-delivery.service.ts';
 import { LineupPlanService } from './lineup-plan.service.ts';
 import { TeamDraftService } from './team-draft.service.ts';
 
-import type { ApprovalType } from '../../chat/type/approval.type.ts';
+import type { RosterChangeInterface } from '../../signup/interface/roster-change.interface.ts';
 import type { ClaimInterface } from '../interface/claim.interface.ts';
 import type { DeliveryOutcomeInterface } from '../interface/delivery-outcome.interface.ts';
 import type { LineupPlanInterface } from '../interface/lineup-plan.interface.ts';
 import type { PlanInputInterface } from '../interface/plan-input.interface.ts';
+
+type Delivery = Parameters<LineupDeliveryService['Service']['deliver']>[0];
+type Publication = RosterChangeInterface & Pick<Delivery, 'approval'>;
 
 interface PublishOutcome {
     readonly deliveries: readonly DeliveryOutcomeInterface[];
@@ -98,7 +101,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
 
         // Runs in the transaction of the first receipt, so a posted line-up and its squad are never one without the other
         const storeApproved = Effect.fn('LineupPublishService.storeApproved')(function* (
-            input: { readonly communityId: string; readonly sessionId: string; readonly actorPersonId: string | null },
+            input: RosterChangeInterface,
             { plan, token, before }: Squad
         ) {
             const now = yield* DateTime.nowAsDate;
@@ -138,7 +141,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
         });
 
         const deliverAll = Effect.fn('LineupPublishService.deliverAll')(function* (
-            input: Parameters<typeof storeApproved>[0] & { readonly approval: ApprovalType | null },
+            input: Publication,
             squad: Squad,
             claims: readonly ClaimInterface[]
         ) {
@@ -167,14 +170,7 @@ export class LineupPublishService extends Context.Service<LineupPublishService>(
                 : delivered;
         });
 
-        const publish = Effect.fn('LineupPublishService.publish')(function* (
-            input: PlanInputInterface & {
-                readonly version: number;
-                readonly fingerprint: string;
-                readonly actorPersonId: string | null;
-                readonly approval: ApprovalType | null;
-            }
-        ) {
+        const publish = Effect.fn('LineupPublishService.publish')(function* (input: Parameters<typeof startPublish>[0] & Publication) {
             const { plan, claims, token, before } = yield* db.withCommunityLock({ id: input.communityId }, startPublish(input));
             const delivered = isDefined(token)
                 ? yield* deliverAll(input, { plan, token, before }, claims).pipe(

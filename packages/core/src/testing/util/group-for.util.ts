@@ -6,7 +6,9 @@ import { CommunityService } from '../../community/service/community.service.ts';
 
 import { linkGroup } from './link-group.util.ts';
 
-export const groupFor = Effect.fn('Testing.groupFor')(function* (communityId: string, chatId?: bigint) {
+import type { CommunityIdType } from '@rondo/contracts';
+
+export const groupFor = Effect.fn('Testing.groupFor')(function* (communityId: CommunityIdType, chatId?: bigint) {
     const communityService = yield* CommunityService;
 
     const linked = yield* communityService.mainGroupOf(communityId);

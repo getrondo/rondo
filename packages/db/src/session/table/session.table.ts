@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { date, smallint, text, numeric, index, check } from 'drizzle-orm/pg-core';
+import { uuid, date, smallint, text, numeric, index, check } from 'drizzle-orm/pg-core';
 
 import { createdAt } from '../../@generic/util/created-at.util.ts';
 import { enumColumn } from '../../@generic/util/enum-column.util.ts';
@@ -20,14 +20,16 @@ import { sessionStatusEnum } from '../constant/session-status-enum.constant.ts';
 
 import { series } from './series.table.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 export const session = scheduling.table(
     'session',
     {
-        id: id(),
+        id: id().$type<SessionIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         activityId: requiredRef('activity_id', () => activity.id, 'restrict'),
-        seriesId: ref('series_id').references(() => series.id, { onDelete: 'set null' }),
-        venueId: ref('venue_id').references(() => venue.id, { onDelete: 'set null' }),
+        seriesId: ref('series_id', () => series.id),
+        venueId: ref('venue_id', () => venue.id),
         kind: enumColumn(sessionKindEnum, 'kind').notNull().default('casual'),
         localDate: date('local_date', { mode: 'string' }).notNull(),
         startsAt: instant('starts_at').notNull(),
@@ -42,7 +44,7 @@ export const session = scheduling.table(
         cancelCutoffAt: instant('cancel_cutoff_at'),
         cancelReason: enumColumn(cancelReasonEnum, 'cancel_reason'),
         reviewReason: enumColumn(sessionReviewEnum, 'review_reason'),
-        movedToSessionId: ref('moved_to_session_id'),
+        movedToSessionId: uuid('moved_to_session_id').$type<SessionIdType>(),
         title: text('title'),
         source: enumColumn(recordSourceEnum, 'source').notNull().default('bot'),
         confidence: numeric('confidence', { precision: 3, scale: 2, mode: 'number' }),

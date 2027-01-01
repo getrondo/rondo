@@ -51,7 +51,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
             readonly before: SessionViewInterface;
             readonly patch: SessionPatchInterface;
             readonly timezone: string;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: typeof sessionChange.$inferSelect.actorPersonId;
         }) {
             yield* db.transaction(() =>
                 Effect.gen(function* () {
@@ -96,7 +96,7 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
             );
         });
 
-        const playersOf = Effect.fn('ScheduleService.playersOf')(function* (sessionId: string) {
+        const playersOf = Effect.fn('ScheduleService.playersOf')(function* (sessionId: SessionViewInterface['id']) {
             const lineup = yield* db
                 .select({ personId: lineupEntry.personId })
                 .from(lineupEntry)
@@ -123,7 +123,10 @@ export class ScheduleService extends Context.Service<ScheduleService>()('@rondo/
             return { players, excluded: [...excluded] };
         });
 
-        const finishSession = Effect.fn('ScheduleService.finishSession')(function* (sessionId: string, startedBefore: Date) {
+        const finishSession = Effect.fn('ScheduleService.finishSession')(function* (
+            sessionId: SessionViewInterface['id'],
+            startedBefore: Date
+        ) {
             const locked = yield* db
                 .select({ id: session.id })
                 .from(session)

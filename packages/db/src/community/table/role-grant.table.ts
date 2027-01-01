@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index } from 'drizzle-orm/pg-core';
+import { uuid, index } from 'drizzle-orm/pg-core';
 
 import { tstzrange } from '../../@generic/constant/tstzrange.constant.ts';
 import { createdAt } from '../../@generic/util/created-at.util.ts';
@@ -22,11 +22,11 @@ export const roleGrant = org.table(
         personId: requiredRef('person_id', () => person.id),
         role: enumColumn(roleEnum, 'role').notNull(),
         scopeType: enumColumn(scopeTypeEnum, 'scope_type').notNull().default('community'),
-        scopeId: ref('scope_id'),
+        scopeId: uuid('scope_id'),
         valid: tstzrange('valid')
             .notNull()
             .default(sql`'(,)'`),
-        grantedBy: ref('granted_by').references(() => person.id, { onDelete: 'set null' }),
+        grantedBy: ref('granted_by', () => person.id),
         createdAt: createdAt()
     },
     t => [index('role_grant_person_idx').on(t.communityId, t.personId)]

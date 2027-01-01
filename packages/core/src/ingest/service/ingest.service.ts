@@ -20,14 +20,14 @@ import { HandSquadService } from './hand-squad.service.ts';
 import type { LineupFactInterface } from '../../message/interface/lineup-fact.interface.ts';
 import type { PollFactInterface } from '../../message/interface/poll-fact.interface.ts';
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
-import type { CancelReasonEnum, CommunitySettingsSchema } from '@rondo/contracts';
+import type { SessionIdType, CommunityIdType, PersonIdType, CancelReasonEnum, CommunitySettingsSchema } from '@rondo/contracts';
 
 interface GroupMessage {
     readonly chatId: bigint;
     readonly isMain: boolean;
     readonly messageId: number;
     readonly sentAt: Date;
-    readonly senderPersonId: string;
+    readonly senderPersonId: PersonIdType;
     readonly senderTgUserId: bigint;
     readonly senderName: string;
     readonly isTrusted: boolean;
@@ -39,8 +39,8 @@ interface LiveIngestResult {
     readonly poll: boolean;
     readonly lineup: boolean;
     readonly isSquadSkipped?: boolean;
-    readonly cancellation?: { readonly sessionId: string; readonly reason: `${CancelReasonEnum}` };
-    readonly unknownPlace?: { readonly sessionId: string; readonly text: string };
+    readonly cancellation?: { readonly sessionId: SessionIdType; readonly reason: `${CancelReasonEnum}` };
+    readonly unknownPlace?: { readonly sessionId: SessionIdType; readonly text: string };
 }
 
 const minutesOf = (time: string): number => {
@@ -50,7 +50,7 @@ const minutesOf = (time: string): number => {
 };
 
 interface IngestContext {
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly config: typeof CommunitySettingsSchema.fields.ingest.schema.Type;
 }
 
@@ -87,7 +87,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             });
         });
 
-        const recordAuthor = Effect.fn('IngestService.recordAuthor')(function* (communityId: string, message: GroupMessage) {
+        const recordAuthor = Effect.fn('IngestService.recordAuthor')(function* (communityId: CommunityIdType, message: GroupMessage) {
             yield* db.transaction(transaction =>
                 Effect.gen(function* () {
                     const [sender] = yield* transaction
@@ -125,7 +125,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
         });
 
         const venueIdFor = Effect.fn('IngestService.venueIdFor')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             config: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
             venueKey: string | undefined
         ) {
@@ -140,13 +140,13 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             return found?.status === 'active' ? found.id : null;
         });
 
-        const footballOn = Effect.fn('IngestService.footballOn')(function* (communityId: string, localDate: string) {
+        const footballOn = Effect.fn('IngestService.footballOn')(function* (communityId: CommunityIdType, localDate: string) {
             const sessions = yield* sessionService.list(communityId, { from: localDate, to: localDate });
 
             return sessions.filter(({ sport }) => sport === 'football');
         });
 
-        const gamesOn = Effect.fn('IngestService.gamesOn')(function* (communityId: string, localDate: string) {
+        const gamesOn = Effect.fn('IngestService.gamesOn')(function* (communityId: CommunityIdType, localDate: string) {
             const sessions = yield* footballOn(communityId, localDate);
 
             return sessions.filter(({ status }) => status !== 'cancelled');
@@ -171,7 +171,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             if (isNotEmptyArray(others)) {
                 yield* Effect.logWarning('ingest_game_ambiguous', { communityId });
 
-                return Option.none<string>();
+                return Option.none<SessionIdType>();
             }
 
             if (isDefined(match)) {
@@ -183,7 +183,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
             }
 
             if (!canCreate) {
-                return Option.none<string>();
+                return Option.none<SessionIdType>();
             }
 
             const created = yield* sessionService.create({
@@ -203,7 +203,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
         const rememberMessage = Effect.fn('IngestService.rememberMessage')(function* (
             message: GroupMessage,
             purpose: 'poll' | 'lineup',
-            sessionId: string
+            sessionId: SessionIdType
         ) {
             yield* db
                 .insert(messageRef)
@@ -243,7 +243,7 @@ export class IngestService extends Context.Service<IngestService>()('@rondo/core
         });
 
         const groupMessage = Effect.fn('IngestService.groupMessage')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             importedConfig: typeof CommunitySettingsSchema.fields.ingest.schema.Type,
             message: GroupMessage
         ) {

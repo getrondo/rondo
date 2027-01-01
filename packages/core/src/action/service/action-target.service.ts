@@ -15,7 +15,7 @@ import { instantOf } from '../../session/util/instant-of.util.ts';
 import { localTimeOf } from '../../session/util/local-time-of.util.ts';
 
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
-import type { ActionSchema } from '@rondo/contracts';
+import type { CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 type Place = Pick<ActionContextInterface, 'communityId' | 'group'>;
 
@@ -138,7 +138,7 @@ export class ActionTargetService extends Context.Service<ActionTargetService>()(
 
         const plannedKickoff = Effect.fn('ActionTargetService.plannedKickoff')(function* (
             action: typeof ActionSchema.Type,
-            communityId: string
+            communityId: CommunityIdType
         ) {
             if (action._tag === 'create_session') {
                 return Option.some({ localDate: action.localDate, localTime: action.localTime });

@@ -6,13 +6,13 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
-import type { ClosesSchema } from '@rondo/contracts';
+import type { SessionIdType, ClosesSchema } from '@rondo/contracts';
 
 export class PollPostService extends Context.Service<PollPostService>()('@rondo/core/PollPostService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const hasOpenPoll = Effect.fn('PollPostService.hasOpenPoll')(function* (sessionId: string) {
+        const hasOpenPoll = Effect.fn('PollPostService.hasOpenPoll')(function* (sessionId: SessionIdType) {
             const rows = yield* db
                 .select({ pollId: telegramPoll.pollId })
                 .from(telegramPoll)
@@ -23,7 +23,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
         });
 
         // Groups the poll of a game is in: the original, recorded copies and forwards that may have arrived
-        const chatsOf = Effect.fn('PollPostService.chatsOf')(function* (sessionId: string) {
+        const chatsOf = Effect.fn('PollPostService.chatsOf')(function* (sessionId: SessionIdType) {
             const copies = yield* db
                 .select({ chatId: messageRef.chatId })
                 .from(messageRef)
@@ -41,7 +41,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
             return [...new Set(chatIds)].filter(chatId => chatId < 0n);
         });
 
-        const openOf = Effect.fn('PollPostService.openOf')(function* (sessionId: string) {
+        const openOf = Effect.fn('PollPostService.openOf')(function* (sessionId: SessionIdType) {
             const [poll] = yield* db
                 .select()
                 .from(telegramPoll)
@@ -50,7 +50,7 @@ export class PollPostService extends Context.Service<PollPostService>()('@rondo/
             return Option.fromNullishOr(poll);
         });
 
-        const closureOf = Effect.fn('PollPostService.closureOf')(function* (sessionId: string) {
+        const closureOf = Effect.fn('PollPostService.closureOf')(function* (sessionId: SessionIdType) {
             const poll = yield* openOf(sessionId);
             const chatIds = Option.isSome(poll) ? yield* chatsOf(sessionId) : [];
 

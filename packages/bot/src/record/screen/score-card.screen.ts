@@ -11,6 +11,7 @@ import type { MenuButtonInterface } from '../../@generic/interface/menu-button.i
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { CardUserInterface } from '../interface/card-user.interface.ts';
 import type { PairType } from '@rondo/board';
+import type { MatchIdType } from '@rondo/contracts';
 
 const numbers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -23,7 +24,7 @@ const numberRows = (dataOf: (value: number) => string): MenuButtonInterface[][] 
 export const scoreCard = (
     view: GameViewInterface,
     { locale }: CardUserInterface,
-    { teams, first, matchId }: { readonly teams: PairType; readonly first: number | null; readonly matchId: string }
+    { teams, first, matchId }: { readonly teams: PairType; readonly first: number | null; readonly matchId: MatchIdType }
 ): ScreenInterface => {
     const pair = `${teams[0]}-${teams[1]}`;
     const shownPair = isDefined(first)

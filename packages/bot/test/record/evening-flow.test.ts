@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { GameRecordService, winnerOf } from '@rondo/core';
 import { DbService, gameEntry } from '@rondo/db';
 import { recordTelegram, refusal } from '@rondo/telegram/testing';
@@ -69,7 +70,7 @@ layer(MenuTestLayer, { timeout: 120_000, excludeTestServices: true })('an evenin
             yield* openOverview(admin);
             yield* admin.tap('✅ Надіслати в «Games»');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             yield* runTeamsTick(new Date(testClock.kickOff - 60 * 60_000));
             expect(group.posts()).toBe(1);
             expect(group.post().text).toContain('Хто грає · 12');

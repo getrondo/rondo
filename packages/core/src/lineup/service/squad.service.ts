@@ -11,12 +11,13 @@ import { badgeOfRow } from '../../@generic/util/badge-of-row.util.ts';
 import { primaryAccount } from '../../person/util/primary-account.util.ts';
 
 import type { TeamPlacementInterface } from '../interface/team-placement.interface.ts';
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
 
 export class SquadService extends Context.Service<SquadService>()('@rondo/core/SquadService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const publishedPlacement = Effect.fn('SquadService.publishedPlacement')(function* (sessionId: string) {
+        const publishedPlacement = Effect.fn('SquadService.publishedPlacement')(function* (sessionId: SessionIdType) {
             const rows = yield* db
                 .select({
                     personId: teamMember.personId,
@@ -40,7 +41,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
             }));
         });
 
-        const forSession = Effect.fn('SquadService.forSession')(function* (sessionId: string) {
+        const forSession = Effect.fn('SquadService.forSession')(function* (sessionId: SessionIdType) {
             const posted = yield* db
                 .select({
                     ordinal: team.ordinal,
@@ -67,7 +68,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
         });
 
         // A «no» counts only when it is newer than the posted squad: a squad typed later overrules an older one
-        const outAfter = Effect.fn('SquadService.outAfter')(function* (sessionId: string) {
+        const outAfter = Effect.fn('SquadService.outAfter')(function* (sessionId: SessionIdType) {
             const [posted] = yield* db
                 .select({ at: max(team.publishedAt) })
                 .from(team)
@@ -80,7 +81,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
             return new Set(outs.flatMap(row => (!isDefined(posted?.at) || row.at > posted.at ? [row.personId] : [])));
         });
 
-        const storedTeams = Effect.fn('SquadService.storedTeams')(function* (sessionId: string) {
+        const storedTeams = Effect.fn('SquadService.storedTeams')(function* (sessionId: SessionIdType) {
             const squad = yield* forSession(sessionId);
             const rows = yield* db
                 .select({ ordinal: team.ordinal, rank: team.rank, emoji: teamColor.emoji, colour: teamColor.name })
@@ -99,7 +100,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
         });
 
         // A short mark of the stored squad and its badges, carried by result buttons
-        const fingerprint = Effect.fn('SquadService.fingerprint')(function* (sessionId: string) {
+        const fingerprint = Effect.fn('SquadService.fingerprint')(function* (sessionId: SessionIdType) {
             const teams = yield* storedTeams(sessionId);
             const squad = yield* forSession(sessionId);
             const shown = teams.map(entry => [
@@ -115,7 +116,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
         });
 
         // Squad members without a «yes» who still play: no sign-up in a game without a bot poll, or a «no» older than the squad
-        const unsigned = Effect.fn('SquadService.unsigned')(function* (sessionId: string) {
+        const unsigned = Effect.fn('SquadService.unsigned')(function* (sessionId: SessionIdType) {
             const polls = yield* db
                 .select({ pollId: telegramPoll.pollId })
                 .from(telegramPoll)
@@ -126,7 +127,7 @@ export class SquadService extends Context.Service<SquadService>()('@rondo/core/S
                 .from(signup)
                 .where(eq(signup.sessionId, sessionId));
             const later = yield* outAfter(sessionId);
-            const isUnsigned = (personId: string): boolean => {
+            const isUnsigned = (personId: PersonIdType): boolean => {
                 const found = signed.find(row => row.personId === personId);
 
                 return isDefined(found) ? found.status === 'out' && !later.has(personId) : !isNotEmptyArray(polls);

@@ -15,6 +15,7 @@ import { isErasedKey } from '../util/is-erased-key.util.ts';
 
 import type { LineupFactInterface } from '../../message/interface/lineup-fact.interface.ts';
 import type { LineupMemberInterface } from '../../message/interface/lineup-member.interface.ts';
+import type { CommunityIdType } from '@rondo/contracts';
 
 const maskMember = (
     member: LineupMemberInterface,
@@ -42,7 +43,7 @@ export class NicknameMaskService extends Context.Service<NicknameMaskService>()(
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const load = Effect.fn('NicknameMaskService.load')(function* (communityId: string) {
+        const load = Effect.fn('NicknameMaskService.load')(function* (communityId: CommunityIdType) {
             const stored = yield* db
                 .select({ key: personAlias.aliasNorm })
                 .from(personAlias)
@@ -56,7 +57,7 @@ export class NicknameMaskService extends Context.Service<NicknameMaskService>()(
         });
 
         const maskLineups = Effect.fn('NicknameMaskService.maskLineups')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             lineups: readonly LineupFactInterface[]
         ) {
             const keyOf = yield* load(communityId);
@@ -67,7 +68,7 @@ export class NicknameMaskService extends Context.Service<NicknameMaskService>()(
             }));
         });
 
-        const scrubEntries = Effect.fn('NicknameMaskService.scrubEntries')(function* (communityId: string) {
+        const scrubEntries = Effect.fn('NicknameMaskService.scrubEntries')(function* (communityId: CommunityIdType) {
             yield* db.execute(sql`
         update play.lineup_entry entry set raw = null from scheduling.session game, identity.person erased
         where game.id = entry.session_id and game.community_id = ${communityId}::uuid and erased.anonymized_at is not null

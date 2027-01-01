@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { community, session, venue, activity, type DatabaseType, DbService, sessionChange, attendance } from '@rondo/db';
+import { community, session, venue, activity, type DatabaseType, requireStored, DbService, sessionChange, attendance } from '@rondo/db';
 import { eq, asc, between, and, ne, isNull, notInArray, isNotNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -16,7 +16,7 @@ import { localTimeOf } from '../util/local-time-of.util.ts';
 
 import type { CreateSessionInputInterface } from '../interface/create-session-input.interface.ts';
 import type { SessionViewInterface } from '../interface/session-view.interface.ts';
-import type { CancelReasonEnum } from '@rondo/contracts';
+import type { VenueIdType, SessionIdType, CommunityIdType, PersonIdType, CancelReasonEnum } from '@rondo/contracts';
 
 const selection = {
     id: session.id,
@@ -60,24 +60,39 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
         const auditService = yield* AuditService;
         const gamePostService = yield* GamePostService;
 
-        const get = Effect.fn('SessionService.get')(function* (sessionId: string) {
+        const get = Effect.fn('SessionService.get')(function* (sessionId: SessionIdType) {
             const [row] = yield* baseQuery(db).where(eq(session.id, sessionId));
 
             return Option.fromNullishOr(row).pipe(Option.map(found => toView(found)));
         });
 
-        const findInCommunity = Effect.fn('SessionService.findInCommunity')(function* (communityId: string, sessionId: string) {
+        const findInCommunity = Effect.fn('SessionService.findInCommunity')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType
+        ) {
             return yield* get(sessionId).pipe(Effect.map(Option.filter(target => target.communityId === communityId)));
         });
 
-        const require = Effect.fn('SessionService.require')(function* (communityId: string, sessionId: string) {
+        const require = Effect.fn('SessionService.require')(function* (communityId: CommunityIdType, sessionId: SessionIdType) {
             const found = yield* findInCommunity(communityId, sessionId);
 
             return Option.isSome(found) ? found.value : yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
         });
 
+        const requireActivityId = Effect.fn('SessionService.requireActivityId')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType
+        ) {
+            const [row] = yield* db
+                .select({ activityId: session.activityId })
+                .from(session)
+                .where(and(eq(session.id, sessionId), eq(session.communityId, communityId)));
+
+            return isDefined(row) ? row.activityId : yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
+        });
+
         const list = Effect.fn('SessionService.list')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             range: { readonly from: string; readonly to: string }
         ) {
             const rows = yield* baseQuery(db)
@@ -87,22 +102,22 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
             return rows.map(row => toView(row));
         });
 
-        const footballActivity = Effect.fn('SessionService.footballActivity')(function* (communityId: string) {
+        const footballActivity = Effect.fn('SessionService.footballActivity')(function* (communityId: CommunityIdType) {
             yield* db.insert(activity).values({ communityId, sport: 'football', name: 'football' }).onConflictDoNothing();
             const [row] = yield* db
                 .select({ id: activity.id })
                 .from(activity)
                 .where(and(eq(activity.communityId, communityId), eq(activity.sport, 'football')));
 
-            return row?.id ?? '';
+            return yield* requireStored(row?.id);
         });
 
         const findSameGame = Effect.fn('SessionService.findSameGame')(function* (input: {
-            readonly communityId: string;
+            readonly communityId: CommunityIdType;
             readonly timezone: string;
             readonly localDate: string;
             readonly localTime: string;
-            readonly venueId: string | null;
+            readonly venueId: VenueIdType | null;
         }) {
             const activityId = yield* footballActivity(input.communityId);
             const [found] = yield* db
@@ -143,7 +158,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                     source: 'bot'
                 })
                 .returning({ id: session.id });
-            const sessionId = row?.id ?? '';
+            const sessionId = yield* requireStored(row?.id);
             yield* auditService.record({
                 communityId: input.communityId,
                 actorPersonId: input.actorPersonId,
@@ -159,7 +174,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
         const cancel = Effect.fn('SessionService.cancel')(function* (
             target: SessionViewInterface,
             reason: `${CancelReasonEnum}`,
-            actorPersonId: string | null
+            actorPersonId: PersonIdType | null
         ) {
             yield* db.transaction(() =>
                 Effect.gen(function* () {
@@ -189,7 +204,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
             );
         });
 
-        const toReview = Effect.fn('SessionService.toReview')(function* (communityId: string) {
+        const toReview = Effect.fn('SessionService.toReview')(function* (communityId: CommunityIdType) {
             return yield* db
                 .select({ sessionId: session.id, localDate: session.localDate, reviewReason: session.reviewReason })
                 .from(session)
@@ -197,7 +212,7 @@ export class SessionService extends Context.Service<SessionService>()('@rondo/co
                 .orderBy(asc(session.localDate));
         });
 
-        return { get, findInCommunity, require, list, footballActivity, findSameGame, create, cancel, toReview };
+        return { get, findInCommunity, require, requireActivityId, list, footballActivity, findSameGame, create, cancel, toReview };
     })
 }) {
     static readonly layer = Layer.effect(SessionService, SessionService.make);

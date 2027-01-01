@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, resolveLocale } from '@rondo/contracts';
 import {
     LineupDeliveryService,
     PollAudienceService,
@@ -28,7 +28,7 @@ import { proposeUnknownPlace } from './propose-unknown-place.handler.ts';
 
 const topicOf = (message: MessageType): number | null => (message.is_topic_message === true ? (message.message_thread_id ?? null) : null);
 
-const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: string, message: MessageType, body: string) {
+const recordBotCopy = Effect.fn('Bot.recordBotCopy')(function* (communityId: CommunityIdType, message: MessageType, body: string) {
     const lineupDeliveryService = yield* LineupDeliveryService;
     const pollAudienceService = yield* PollAudienceService;
 

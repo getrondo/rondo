@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { GameHistoryService } from '@rondo/core';
 import { messageRef, DbService, ingestRun, sourceRef, extraction, signup } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
@@ -14,9 +15,14 @@ import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 const voter = (id: number) => ({ id, is_bot: false as const, first_name: `Voter ${id}` });
 
-const importPosts = Effect.fn('test.importPosts')(function* (communityId: string, posted: readonly (typeof messageRef.$inferSelect)[]) {
+const importPosts = Effect.fn('test.importPosts')(function* (
+    communityId: CommunityIdType,
+    posted: readonly (typeof messageRef.$inferSelect)[]
+) {
     const db = yield* DbService;
     const [run] = yield* db
         .insert(ingestRun)
@@ -27,7 +33,7 @@ const importPosts = Effect.fn('test.importPosts')(function* (communityId: string
         const [ref] = yield* db
             .insert(sourceRef)
             .values({
-                runId: run?.id ?? '',
+                runId: requiredId(run?.id),
                 communityId,
                 chatId: Number(chatId),
                 messageId,
@@ -35,7 +41,7 @@ const importPosts = Effect.fn('test.importPosts')(function* (communityId: string
                 kind: 'poll'
             })
             .returning();
-        yield* db.insert(extraction).values({ sourceRefId: ref?.id ?? '', entityType: 'scheduling.session', entityId });
+        yield* db.insert(extraction).values({ sourceRefId: requiredId(ref?.id), entityType: 'scheduling.session', entityId });
     }
 });
 
@@ -84,7 +90,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('one poll, 
             const signups = yield* db
                 .select()
                 .from(signup)
-                .where(eq(signup.sessionId, game?.id ?? ''));
+                .where(eq(signup.sessionId, requiredId(game?.id)));
 
             expect(main.buttons[0]?.map(button => button.text)).toEqual(['✅ Надіслати в обидві групи']);
             expect(callsTo(-4011, 'sendPoll')).toHaveLength(1);

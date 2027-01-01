@@ -19,9 +19,11 @@ import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const gameLabels = (locale: 'uk' | 'ru') => [1, 2, 5, 11, 21, 22, 112].map(count => countLabel(locale, 'games', count));
 
-const pollOf = (pollId: string, sessionId: string, options: readonly string[]) => ({
+const pollOf = (pollId: string, sessionId: SessionIdType, options: readonly string[]) => ({
     pollId,
     chatId: -6000n,
     isMain: true,
@@ -84,7 +86,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, base: bigint) {
         });
     });
     const addPoll = Effect.fn('test.addPoll')(function* (input: {
-        readonly sessionId: string | null;
+        readonly sessionId: SessionIdType | null;
         readonly choice: 'yes' | 'no' | 'other';
         readonly kind?: 'participation' | 'reserve' | 'other';
         readonly answers?: number;
@@ -324,7 +326,7 @@ layer(ParticipationRepository.layer.pipe(Layer.provideMerge(CoreTestLayer)), { t
                 const participationService = yield* ParticipationService;
                 const db = yield* DbService;
                 const { communityId, personId, addGame } = yield* seeded('outcomes-fc', 8000n);
-                const sessionIds: string[] = [];
+                const sessionIds: SessionIdType[] = [];
                 for (const date of ['2026-05-04', '2026-05-11', '2026-05-18', '2026-05-25']) {
                     const id = yield* addGame(date);
                     sessionIds.push(id);

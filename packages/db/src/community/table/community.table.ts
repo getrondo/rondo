@@ -9,8 +9,10 @@ import { localeEnum } from '../../person/constant/locale-enum.constant.ts';
 import { telegramAccount } from '../../person/table/telegram-account.table.ts';
 import { org } from '../constant/org.constant.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 export const community = org.table('community', {
-    id: id(),
+    id: id().$type<CommunityIdType>(),
     slug: text('slug').notNull().unique(),
     name: text('name').notNull(),
     timezone: text('timezone').notNull().default('Europe/Vienna'),

@@ -5,10 +5,12 @@ import { requiredRef } from '../../@generic/util/required-ref.util.ts';
 import { community } from '../../community/table/community.table.ts';
 import { play } from '../constant/play.constant.ts';
 
+import type { TeamColorIdType } from '@rondo/contracts';
+
 export const teamColor = play.table(
     'team_color',
     {
-        id: id(),
+        id: id().$type<TeamColorIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         name: text('name').notNull(),
         emoji: text('emoji'),

@@ -11,12 +11,13 @@ import type { MenuButtonInterface } from '../../@generic/interface/menu-button.i
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { CardUserInterface } from '../interface/card-user.interface.ts';
 import type { PairType } from '@rondo/board';
+import type { MatchIdType } from '@rondo/contracts';
 
 // With a goal limit only a few results can happen, so one tap names the whole score
 export const resultCard = (
     view: GameViewInterface,
     { locale }: CardUserInterface,
-    { teams, matchId, limit }: { readonly teams: PairType; readonly matchId: string; readonly limit: number }
+    { teams, matchId, limit }: { readonly teams: PairType; readonly matchId: MatchIdType; readonly limit: number }
 ): ScreenInterface => {
     const pair = `${teams[0]}-${teams[1]}`;
     const steps = Array.from({ length: limit + 1 }, (_step, index) => limit - index);

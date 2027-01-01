@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@effect/vitest';
+import { testId } from '@rondo/contracts/testing';
 
 import { actionCallback } from '../../src/@generic/util/action-callback.util.ts';
 import { gameCallback } from '../../src/@generic/util/game-callback.util.ts';
@@ -13,7 +14,7 @@ const id = '00000000-0000-0000-0000-000000000001';
 
 const short = 'AAAAAAAAAAAAAAAAAAAAAQ';
 
-const base = { sessionId: id, version: 123_456, page: 2 };
+const base = { sessionId: testId.session(id), version: 123_456, page: 2 };
 
 describe('Telegram callback data', () => {
     it('round trips every family within the 64 byte button limit', () => {
@@ -21,9 +22,9 @@ describe('Telegram callback data', () => {
         const create = newGameCallback.build(42, 'vs', short);
         const game = gameCallback.build('pa', short, -1_000_000_000_000, '', 'f');
         const group = groupCallback.build('p:0', -123);
-        const record = recordCallback.build(id, 's', '1-2', 10, 12, short);
+        const record = recordCallback.build(base.sessionId, 's', '1-2', 10, 12, short);
         const teams = teamsCallback.build(base, 'J', [short, 1]);
-        const action = actionCallback.build(id, 'y');
+        const action = actionCallback.build(testId.action(id), 'y');
         expect(parseMenuTap(menu)).toEqual({ family: 'm', screen: 'g', id: short, args: ['2'] });
         expect(parseMenuTap(create)).toEqual({ family: 'n', revision: '42', op: 'vs', arg: short });
         expect(parseMenuTap(game)).toEqual({ family: 'c', op: 'pa', id: short, args: ['-1000000000000', '', 'f'] });

@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DecisionService, SessionService, TelegramAccountService } from '@rondo/core';
 import { linkGroup, CoreTestLayer, seedCommunity, seedConfig } from '@rondo/core/testing';
 import { DbService, pendingAction, personAlias } from '@rondo/db';
@@ -10,14 +11,16 @@ import * as Option from 'effect/Option';
 import { askAssistant } from '../@generic/util/ask-assistant.util.ts';
 import { toolModel } from '../@generic/util/tool-model.util.ts';
 
-const ask = Effect.fn('Testing.ask')(function* (communityId: string, toolName: string, input: Readonly<Record<string, unknown>>) {
+import type { CommunityIdType } from '@rondo/contracts';
+
+const ask = Effect.fn('Testing.ask')(function* (communityId: CommunityIdType, toolName: string, input: Readonly<Record<string, unknown>>) {
     const db = yield* DbService;
     const model = toolModel({ toolName, input });
     const reply = yield* askAssistant(communityId, model);
     const [row] = yield* db
         .select()
         .from(pendingAction)
-        .where(eq(pendingAction.id, reply.proposals[0]?.actionId ?? ''));
+        .where(eq(pendingAction.id, requiredId(reply.proposals[0]?.actionId)));
 
     return { kind: row?.kind, payload: row?.payload, tools: model.doGenerateCalls[0]?.tools };
 });
@@ -31,7 +34,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
 
             const db = yield* DbService;
             const { communityId, venueIdByName } = yield* seedCommunity(seedConfig('tools-fc'));
-            const venueId = venueIdByName.get('Park Field') ?? '';
+            const venueId = requiredId(venueIdByName.get('Park Field'));
             const sessionId = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
@@ -45,7 +48,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
             const personId = yield* telegramAccountService.syncMember(communityId, { id: 5001n, firstName: 'Player' }, 'active');
             const otherId = yield* telegramAccountService.syncMember(communityId, { id: 5002n, firstName: 'Other' }, 'active');
             const [alias] = yield* db.insert(personAlias).values({ communityId, alias: 'Nick', aliasNorm: 'nick' }).returning();
-            const aliasId = alias?.id ?? '';
+            const aliasId = requiredId(alias?.id);
             const cases: readonly [string, Readonly<Record<string, unknown>>, Readonly<Record<string, unknown>>][] = [
                 [
                     'propose_create_session',
@@ -117,7 +120,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('assistant proposals', it => {
             const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.communityId, communityId));
             yield* linkGroup(communityId, { chatId: -9501, title: 'Games', topicId: 8 });
             const outcome = yield* decisionService.decide({
-                actionId: row?.id ?? '',
+                actionId: requiredId(row?.id),
                 tgUserId: 42n,
                 confirm: true,
                 context: id =>

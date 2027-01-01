@@ -4,10 +4,10 @@ import { DecisionService } from '../../../src/action/service/decision.service.ts
 import { groupFor } from '../../../src/testing/util/group-for.util.ts';
 import { proposeAs } from '../../../src/testing/util/propose-as.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 export const confirmAsOwner = Effect.fn('Testing.confirmAsOwner')(function* (
-    communityId: string,
+    communityId: CommunityIdType,
     action: typeof ActionSchema.Type,
     chatId?: bigint
 ) {

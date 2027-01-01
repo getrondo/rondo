@@ -7,11 +7,12 @@ import { teamsText } from '../util/teams-text.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 export const moveScreen = (
     user: MenuUserInterface,
     view: EditorViewInterface,
-    move: { readonly personId: string; readonly team: number; readonly guests: number }
+    move: { readonly personId: PersonIdType; readonly team: number; readonly guests: number }
 ): ScreenInterface => {
     const { index, base, name, label } = playerPrompt(view, move.personId);
 

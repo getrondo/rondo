@@ -1,4 +1,13 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import {
+    PersonIdSchema,
+    SessionIdSchema,
+    type LineupEntryIdType,
+    type AliasIdType,
+    type SessionIdType,
+    type CommunityIdType,
+    type PersonIdType
+} from '@rondo/contracts';
 import { DbService, lineupEntry, personAlias } from '@rondo/db';
 import { and, eq, sql, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -19,12 +28,13 @@ import { withLinks } from '../util/with-links.util.ts';
 import { AliasService } from './alias.service.ts';
 import { LinkEvidenceService } from './link-evidence.service.ts';
 
-import type { LinkDecisionsInterface } from '../interface/link-decisions.interface.ts';
 import type { LinkEvidenceInterface } from '../interface/link-evidence.interface.ts';
 
-const ExtendedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: Schema.String, person_id: Schema.String })) });
+type LinkDecisions = Parameters<typeof sharedAssignments>[1];
 
-const entriesIn = (evidence: LinkEvidenceInterface, aliasId: string, sessionIds: readonly string[]) => {
+const ExtendedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: SessionIdSchema, person_id: PersonIdSchema })) });
+
+const entriesIn = (evidence: LinkEvidenceInterface, aliasId: AliasIdType, sessionIds: readonly SessionIdType[]) => {
     const sessions = new Set(sessionIds);
 
     return evidence.entries.filter(entry => entry.aliasId === aliasId && isOpen(entry) && sessions.has(entry.sessionId));
@@ -43,7 +53,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
         const aliasService = yield* AliasService;
         const linkEvidenceService = yield* LinkEvidenceService;
 
-        const release = Effect.fn('VoteLinkService.release')(function* (communityId: string) {
+        const release = Effect.fn('VoteLinkService.release')(function* (communityId: CommunityIdType) {
             const inCommunity = sql`select id from identity.person_alias where community_id = ${communityId}::uuid`;
 
             yield* db
@@ -71,7 +81,10 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             return linked.flatMap(({ personId }) => (isDefined(personId) ? [personId] : []));
         });
 
-        const assignEntries = Effect.fn('VoteLinkService.assignEntries')(function* (entryIds: readonly string[], personId: string) {
+        const assignEntries = Effect.fn('VoteLinkService.assignEntries')(function* (
+            entryIds: readonly LineupEntryIdType[],
+            personId: PersonIdType
+        ) {
             if (isNotEmptyArray(entryIds)) {
                 yield* db
                     .update(lineupEntry)
@@ -82,8 +95,8 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
 
         const linkNicknames = Effect.fn('VoteLinkService.linkNicknames')(function* (
             evidence: LinkEvidenceInterface,
-            decisions: LinkDecisionsInterface,
-            { communityId, isMain }: { readonly communityId: string; readonly isMain: boolean }
+            decisions: LinkDecisions,
+            { communityId, isMain }: { readonly communityId: CommunityIdType; readonly isMain: boolean }
         ) {
             const open = yield* linkEvidenceService.openAliases(communityId);
             const confirmed = yield* db
@@ -104,8 +117,8 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
                         !decisions.isRejected(aliasId, personId, sessionIds)
                 );
             const allowed = new Set(firstAliasPerPerson(candidates));
-            const touched: string[] = [];
-            const linked = new Map<string, string>();
+            const touched: SessionIdType[] = [];
+            const linked = new Map<LineupEntryIdType, PersonIdType>();
             let aliases = 0;
             let segmentLinks = 0;
 
@@ -158,8 +171,8 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
 
         const linkSharedNickname = Effect.fn('VoteLinkService.linkSharedNickname')(function* (
             evidence: LinkEvidenceInterface,
-            decisions: LinkDecisionsInterface,
-            aliasId: string
+            decisions: LinkDecisions,
+            aliasId: AliasIdType
         ) {
             const assignments = sharedAssignments(evidence, decisions, aliasId);
             for (const { entry, personId } of assignments) {
@@ -171,7 +184,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             return new Map(assignments.map(({ entry, personId }) => [entry.id, personId]));
         });
 
-        const linkChats = Effect.fn('VoteLinkService.linkChats')(function* (communityId: string, isMain: boolean) {
+        const linkChats = Effect.fn('VoteLinkService.linkChats')(function* (communityId: CommunityIdType, isMain: boolean) {
             const everything = yield* linkEvidenceService.load(communityId, isMain);
             const loaded = isMain ? everything : withoutMain(everything);
             const decisions = yield* linkEvidenceService.decisions(communityId);
@@ -192,7 +205,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             return { aliases, segments, sharedEntries };
         });
 
-        const extendLinks = Effect.fn('VoteLinkService.extendLinks')(function* (communityId: string) {
+        const extendLinks = Effect.fn('VoteLinkService.extendLinks')(function* (communityId: CommunityIdType) {
             const result = yield* db.execute(sql`
         with linked as (
             select entry.alias_id, entry.person_id, game.local_date
@@ -235,7 +248,7 @@ export class VoteLinkService extends Context.Service<VoteLinkService>()('@rondo/
             return rows.length;
         });
 
-        const link = Effect.fn('VoteLinkService.link')(function* (communityId: string, hasOtherChats: boolean) {
+        const link = Effect.fn('VoteLinkService.link')(function* (communityId: CommunityIdType, hasOtherChats: boolean) {
             const main = yield* linkChats(communityId, true);
 
             if (!hasOtherChats) {

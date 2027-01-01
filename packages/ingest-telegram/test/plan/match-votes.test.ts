@@ -1,7 +1,10 @@
 import { describe, it, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { testId } from '@rondo/contracts/testing';
 import { matchSet, type SquadInterface, type AliasGameInterface, matchSegments, indexVotes, suggestLinks, isCertainSet } from '@rondo/core';
 import * as Option from 'effect/Option';
+
+import type { PersonIdType, SessionIdType } from '@rondo/contracts';
 
 const accountsOf = (found: ReturnType<typeof matchSet>): readonly string[] =>
     found.pipe(
@@ -12,18 +15,18 @@ const accountsOf = (found: ReturnType<typeof matchSet>): readonly string[] =>
 const dayOf = (day: number): string => new Date(Date.UTC(2025, 0, 1) + day * 24 * 60 * 60_000).toISOString().slice(0, 10);
 
 const squadsOf = (days: readonly number[], yesOn: (day: number) => readonly string[]): SquadInterface[] =>
-    days.map(day => ({ sessionId: `g${day}`, date: dayOf(day), yes: new Set(yesOn(day)) }));
+    days.map(day => ({ sessionId: testId.session(`g${day}`), date: dayOf(day), yes: new Set(yesOn(day).map(id => testId.person(id))) }));
 
 const range = (from: number, count: number): number[] => Array.from({ length: count }, (_, index) => from + index);
 
 const certain = (
     squads: readonly SquadInterface[],
     daysByAlias: Readonly<Record<string, readonly number[]>>,
-    otherGames: ReadonlySet<string> = new Set()
+    otherGames: ReadonlySet<SessionIdType> = new Set()
 ) => {
     const timelines = new Map(
         Object.entries(daysByAlias).map(([aliasId, days]) => [
-            aliasId,
+            testId.alias(aliasId),
             squads
                 .filter(({ sessionId }) => days.includes(Number(sessionId.slice(1))))
                 .map((squad): AliasGameInterface => Object.assign(squad, { players: 1 }))
@@ -36,7 +39,9 @@ const certain = (
     };
 
     return (aliasId: string) =>
-        matchSegments(indexVotes(evidence), aliasId).matches.map(({ personId, sessionIds }) => [personId, sessionIds.length] as const);
+        matchSegments(indexVotes(evidence), testId.alias(aliasId)).matches.map(
+            ({ personId, sessionIds }) => [personId, sessionIds.length] as const
+        );
 };
 
 const everyone = (days: number, playerOn: (day: number) => string | null) =>
@@ -115,7 +120,7 @@ describe('matching one nickname to one account', () => {
             certain(
                 squadsOf(range(0, 10), () => ['p1']),
                 { gonzo: range(0, 10) },
-                new Set(['g3'])
+                new Set([testId.session('g3')])
             )('gonzo')
         ).toEqual([]);
     });
@@ -229,19 +234,22 @@ describe('suggestions', () => {
     const evidence = {
         squads,
         timelines: new Map([
-            ['early', squadsOf(range(0, 6), day => (day === 3 ? ['p2'] : ['p1', 'p2'])).map(squad => Object.assign(squad, { players: 1 }))]
+            [
+                testId.alias('early'),
+                squadsOf(range(0, 6), day => (day === 3 ? ['p2'] : ['p1', 'p2'])).map(squad => Object.assign(squad, { players: 1 }))
+            ]
         ]),
-        gamesUnderOtherName: (personId: string) =>
+        gamesUnderOtherName: (personId: PersonIdType) =>
             new Set(
                 range(0, 12)
                     .filter(day => playersByDay(day).includes(personId))
-                    .map(day => `g${day}`)
+                    .map(day => testId.session(`g${day}`))
             )
     };
 
     it('finds a player under another nickname before their own nickname starts', () => {
         expect(
-            suggestLinks(evidence, new Map([['p1', { first: dayOf(3), last: dayOf(11) }]])).map(
+            suggestLinks(evidence, new Map([[testId.person('p1'), { first: dayOf(3), last: dayOf(11) }]])).map(
                 ({ aliasId, personId, games, shared, from, to }) => [aliasId, personId, games, shared, from, to]
             )
         ).toEqual([['early', 'p1', 3, 3, dayOf(0), dayOf(2)]]);

@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { DbService, lineupDelivery, person, session, team, teamDraft, teamMember } from '@rondo/db';
+import { requireStored, DbService, lineupDelivery, person, session, team, teamDraft, teamMember } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -27,10 +27,7 @@ const cutoff = new Date('2021-01-01T00:00:00Z');
 
 const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 
-interface Game {
-    readonly communityId: string;
-    readonly sessionId: string;
-}
+type Game = Parameters<typeof planForGroups>[0];
 
 const game = Effect.fn('test.game')(function* (slug: string) {
     const base = yield* Random.nextIntBetween(1_000_000_000, 2_000_000_000);
@@ -43,7 +40,7 @@ const resultOf = Effect.fn('test.resultOf')(function* (target: Game) {
     return yield* resultService.record({ ...target, winner: 1, actorPersonId: null, now: afterKickoff });
 });
 
-const teamOfPlayer = Effect.fn('test.teamOfPlayer')(function* (target: Game, personId: string) {
+const teamOfPlayer = Effect.fn('test.teamOfPlayer')(function* (target: Game, personId: typeof person.$inferSelect.id) {
     const db = yield* DbService;
     const rows = yield* db
         .select({ ordinal: team.ordinal, personId: teamMember.personId })
@@ -127,7 +124,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
                 _tag: 'Success',
                 success: { deliveries: [{ status: 'sent' }, { status: 'refused', failure: { code: 'game_over' } }] }
             });
-            const cancelledTeam = yield* teamOfPlayer(target, row.state.teams[0]?.[0] ?? '');
+            const cancelledTeam = yield* teamOfPlayer(target, yield* requireStored(row.state.teams[0]?.[0]));
             expect(cancelledTeam).toBeNull();
         })
     );
@@ -158,14 +155,14 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
                     )
                 );
                 yield* Deferred.await(isSecond);
-                const ordinal = yield* teamOfPlayer(target, row.state.teams[0]?.[0] ?? '');
+                const ordinal = yield* teamOfPlayer(target, yield* requireStored(row.state.teams[0]?.[0]));
                 yield* Fiber.interrupt(fiber);
                 yield* db.update(teamDraft).set({ publishAt: epoch }).where(eq(teamDraft.sessionId, target.sessionId));
                 const retried = yield* publishPlanned(target);
 
                 expect(ordinal).toBe(1);
                 expect(retried.deliveries[0]?.status).toBe('unchanged');
-                const retriedTeam = yield* teamOfPlayer(target, row.state.teams[0]?.[0] ?? '');
+                const retriedTeam = yield* teamOfPlayer(target, yield* requireStored(row.state.teams[0]?.[0]));
                 expect(retriedTeam).toBe(1);
             })
     );
@@ -183,7 +180,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
 
             expect(retried.deliveries.map(delivery => delivery.status)).toEqual(['edited', 'edited']);
             expect(receipts.map(receipt => receipt.status)).toEqual(['sent', 'sent']);
-            const storedTeam = yield* teamOfPlayer(target, row.state.teams[1]?.[0] ?? '');
+            const storedTeam = yield* teamOfPlayer(target, yield* requireStored(row.state.teams[1]?.[0]));
             expect(storedTeam).toBe(2);
         })
     );
@@ -197,7 +194,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('a line-up
                 const db = yield* DbService;
                 const target = yield* game('publish-erase');
                 const { row } = yield* teamDraftService.open(target.communityId, target.sessionId, null);
-                const personId = row.state.teams[0]?.[0] ?? '';
+                const personId = yield* requireStored(row.state.teams[0]?.[0]);
                 const [erasedPlayer] = yield* db.select({ name: person.displayName }).from(person).where(eq(person.id, personId));
                 const callsBefore = recorder.calls.length;
                 const tokenOf = db

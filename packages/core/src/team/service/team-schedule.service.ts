@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { resolveLocale } from '@rondo/contracts';
+import { type SessionIdType, type CommunityIdType, type PersonIdType, resolveLocale } from '@rondo/contracts';
 import { DbService, auditLog, roleGrant, session, team, teamDraft, telegramAccount } from '@rondo/db';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -21,7 +21,7 @@ const takeOverMs = 15 * minute;
 const lastCallMs = 15 * minute;
 
 // A job that was cut off leaves its claim behind: without a reached admin it is taken over
-const isProposable = (sessionId: string, now: Date) =>
+const isProposable = (sessionId: SessionIdType, now: Date) =>
     and(
         eq(teamDraft.sessionId, sessionId),
         or(
@@ -55,21 +55,21 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 .limit(50);
         });
 
-        const hasStoredTeams = Effect.fn('TeamScheduleService.hasStoredTeams')(function* (sessionId: string) {
+        const hasStoredTeams = Effect.fn('TeamScheduleService.hasStoredTeams')(function* (sessionId: SessionIdType) {
             const [row] = yield* db.select({ id: team.id }).from(team).where(eq(team.sessionId, sessionId)).limit(1);
 
             return isDefined(row);
         });
 
-        const canPropose = Effect.fn('TeamScheduleService.canPropose')(function* (sessionId: string, now: Date) {
+        const canPropose = Effect.fn('TeamScheduleService.canPropose')(function* (sessionId: SessionIdType, now: Date) {
             const found = yield* db.select({ id: teamDraft.sessionId }).from(teamDraft).where(isProposable(sessionId, now));
 
             return isNotEmptyArray(found);
         });
 
         const recordProposalReached = Effect.fn('TeamScheduleService.recordProposalReached')(function* (
-            communityId: string,
-            sessionId: string,
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
             at: Date
         ) {
             yield* db
@@ -77,7 +77,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 .values({ actorKind: 'bot', communityId, action: 'teams.proposed', entityType: 'session', entityId: sessionId, at });
         });
 
-        const claimProposal = Effect.fn('TeamScheduleService.claimProposal')(function* (sessionId: string, now: Date) {
+        const claimProposal = Effect.fn('TeamScheduleService.claimProposal')(function* (sessionId: SessionIdType, now: Date) {
             const claimed = yield* db
                 .update(teamDraft)
                 .set({ proposedAt: now })
@@ -87,11 +87,14 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
             return isNotEmptyArray(claimed);
         });
 
-        const releaseProposal = Effect.fn('TeamScheduleService.releaseProposal')(function* (sessionId: string) {
+        const releaseProposal = Effect.fn('TeamScheduleService.releaseProposal')(function* (sessionId: SessionIdType) {
             yield* db.update(teamDraft).set({ proposedAt: null }).where(eq(teamDraft.sessionId, sessionId));
         });
 
-        const claimFewNotice = Effect.fn('TeamScheduleService.claimFewNotice')(function* (communityId: string, sessionId: string) {
+        const claimFewNotice = Effect.fn('TeamScheduleService.claimFewNotice')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType
+        ) {
             const inserted = yield* db.withCommunityLock(
                 { id: communityId },
                 db.execute(sql`
@@ -105,7 +108,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
             return isNotEmptyArray(inserted.rows);
         });
 
-        const claimNotice = Effect.fn('TeamScheduleService.claimNotice')(function* (sessionId: string, now: Date, startsAt: Date) {
+        const claimNotice = Effect.fn('TeamScheduleService.claimNotice')(function* (sessionId: SessionIdType, now: Date, startsAt: Date) {
             const isLastCall = now.getTime() >= startsAt.getTime() - lastCallMs;
             const claimed = yield* db
                 .update(teamDraft)
@@ -126,7 +129,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
         });
 
         const releaseNotice = Effect.fn('TeamScheduleService.releaseNotice')(function* (
-            sessionId: string,
+            sessionId: SessionIdType,
             claimedAt: Date,
             previous: Date | null
         ) {
@@ -136,7 +139,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 .where(and(eq(teamDraft.sessionId, sessionId), eq(teamDraft.notifiedAt, claimedAt)));
         });
 
-        const pendingNotices = Effect.fn('TeamScheduleService.pendingNotices')(function* (sessionIds: readonly string[]) {
+        const pendingNotices = Effect.fn('TeamScheduleService.pendingNotices')(function* (sessionIds: readonly SessionIdType[]) {
             if (!isNotEmptyArray(sessionIds)) {
                 return [];
             }
@@ -152,7 +155,7 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
                 );
         });
 
-        const communityAdmins = Effect.fn('TeamScheduleService.communityAdmins')(function* (communityId: string) {
+        const communityAdmins = Effect.fn('TeamScheduleService.communityAdmins')(function* (communityId: CommunityIdType) {
             const granted = yield* db
                 .selectDistinctOn([telegramAccount.personId], {
                     tgUserId: telegramAccount.tgUserId,
@@ -176,8 +179,8 @@ export class TeamScheduleService extends Context.Service<TeamScheduleService>()(
         });
 
         const claimLevelsOffer = Effect.fn('TeamScheduleService.claimLevelsOffer')(function* (
-            communityId: string,
-            personId: string | null,
+            communityId: CommunityIdType,
+            personId: PersonIdType | null,
             now: Date
         ) {
             if (!isDefined(personId)) {

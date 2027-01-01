@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { ActionSummaryService, ProposalService, SessionService } from '@rondo/core';
 import { DbService, membership, person, telegramAccount, session, venue, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
@@ -189,7 +190,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('members an
             yield* db
                 .update(signup)
                 .set({ status: 'in' })
-                .where(eq(signup.sessionId, game?.id ?? ''));
+                .where(eq(signup.sessionId, requiredId(game?.id)));
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('🕖 Час');

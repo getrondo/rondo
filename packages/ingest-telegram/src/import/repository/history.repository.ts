@@ -1,7 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { type PollPostFactInterface, type DirectoryInterface, insertMany, chunks } from '@rondo/core';
-import { DbService, pollVote, session, importedPoll, telegramPoll, ingestRun, sourceRef, extraction } from '@rondo/db';
+import { requireStored, DbService, pollVote, session, importedPoll, telegramPoll, ingestRun, sourceRef, extraction } from '@rondo/db';
 import { eq, and, inArray, ne } from 'drizzle-orm';
+import * as Arr from 'effect/Array';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -15,6 +16,7 @@ import { TooManyRemovedGamesError } from '../error/too-many-removed-games.error.
 
 import type { PlannedSessionInterface } from '../../plan/interface/planned-session.interface.ts';
 import type { LoadContextInterface } from '../interface/load-context.interface.ts';
+import type { SourceRefIdType, SessionIdType } from '@rondo/contracts';
 
 const firstPosts = (
     posts: readonly PollPostFactInterface[],
@@ -37,7 +39,7 @@ const firstPosts = (
 
 interface ProvenanceInput {
     readonly fileSha256: string;
-    readonly sessionIds: readonly string[];
+    readonly sessionIds: readonly SessionIdType[];
     readonly stats: Record<string, unknown>;
 }
 
@@ -45,7 +47,7 @@ const lineupConfidence = 0.95;
 
 const cancellationConfidence = 0.75;
 
-const referencesOf = (planned: PlannedSessionInterface, sessionId: string) => [
+const referencesOf = (planned: PlannedSessionInterface, sessionId: SessionIdType) => [
     ...planned.pollMessageIds.map(messageId => ({ messageId, kind: 'poll' as const, sessionId, confidence: planned.confidence })),
     ...(isDefined(planned.lineup)
         ? [{ messageId: planned.lineup.messageId, kind: 'lineup' as const, sessionId, confidence: lineupConfidence }]
@@ -62,13 +64,13 @@ export class HistoryRepository extends Context.Service<HistoryRepository>()('@ro
         const insertVotes = Effect.fn('HistoryRepository.insertVotes')(function* (
             { communityId, config, plan, snapshot, allowRemoval }: LoadContextInterface,
             directory: DirectoryInterface,
-            sessionIds: readonly string[]
+            sessionIds: readonly SessionIdType[]
         ) {
             if (!isDefined(snapshot)) {
                 return 0;
             }
 
-            const pollSessions = (messageIdsOf: (index: number) => readonly number[]): Map<string, string> =>
+            const pollSessions = (messageIdsOf: (index: number) => readonly number[]): Map<string, SessionIdType> =>
                 new Map(
                     sessionIds.flatMap((sessionId, index) =>
                         messageIdsOf(index).flatMap(messageId => {
@@ -157,8 +159,8 @@ export class HistoryRepository extends Context.Service<HistoryRepository>()('@ro
                     stats
                 })
                 .returning({ id: ingestRun.id });
-            const runId = run?.id ?? '';
-            const refs = plan.sessions.flatMap((planned, index) => referencesOf(planned, sessionIds[index] ?? ''));
+            const runId = yield* requireStored(run?.id);
+            const refs = Arr.zipWith(plan.sessions, sessionIds, referencesOf).flat();
             const unique = [...new Map(refs.map(ref => [`${ref.messageId}|${ref.kind}`, ref])).values()];
             const sentAtById = new Map([
                 ...plan.facts.pollPosts.map(post => [post.messageId, post.postedAt] as const),
@@ -166,7 +168,7 @@ export class HistoryRepository extends Context.Service<HistoryRepository>()('@ro
                 ...plan.facts.lineups.map(lineup => [lineup.messageId, lineup.postedAt] as const),
                 ...plan.facts.cancellations.map(cancellation => [cancellation.messageId, cancellation.postedAt] as const)
             ]);
-            const sourceRefIds: string[] = [];
+            const sourceRefIds: SourceRefIdType[] = [];
 
             for (const batch of chunks(unique)) {
                 const rows = yield* db
@@ -182,12 +184,13 @@ export class HistoryRepository extends Context.Service<HistoryRepository>()('@ro
                         )
                     )
                     .returning({ id: sourceRef.id });
-                sourceRefIds.push(...rows.map(row => row.id));
+                const stored = yield* requireStored(rows.length === batch.length ? rows : null);
+                sourceRefIds.push(...stored.map(row => row.id));
             }
 
             yield* insertMany(
-                unique.map((ref, index) => ({
-                    sourceRefId: sourceRefIds[index] ?? '',
+                Arr.zipWith(unique, sourceRefIds, (ref, sourceRefId) => ({
+                    sourceRefId,
                     entityType: sessionEntity,
                     entityId: ref.sessionId,
                     confidence: ref.confidence

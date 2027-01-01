@@ -10,11 +10,12 @@ import { teamsText } from '../util/teams-text.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 export const joinersScreen = (
     user: MenuUserInterface,
     view: EditorViewInterface,
-    candidates: readonly { readonly personId: string; readonly displayName: string }[]
+    candidates: readonly { readonly personId: PersonIdType; readonly displayName: string }[]
 ): ScreenInterface => ({
     text: [teamHeader(user, view), teamsText(user.locale, isNotEmptyArray(candidates) ? 'joinTitle' : 'noJoiners')].join('\n'),
     keyboard: [

@@ -9,10 +9,12 @@ import { community } from '../../community/table/community.table.ts';
 import { comms } from '../constant/comms.constant.ts';
 import { pendingActionStatusEnum } from '../constant/pending-action-status-enum.constant.ts';
 
+import type { ActionIdType } from '@rondo/contracts';
+
 export const pendingAction = comms.table(
     'pending_action',
     {
-        id: id(),
+        id: id().$type<ActionIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         requestedByTgUserId: bigint('requested_by_tg_user_id', { mode: 'bigint' }).notNull(),
         approverTgUserId: bigint('approver_tg_user_id', { mode: 'bigint' }),

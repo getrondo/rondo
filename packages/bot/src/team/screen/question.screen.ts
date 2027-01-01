@@ -7,12 +7,13 @@ import { teamsText } from '../util/teams-text.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
+import type { TeamsBaseInterface } from '../../@generic/interface/teams-base.interface.ts';
 import type { PasteSchema } from '@rondo/contracts';
 
 export const questionScreen = (
     user: MenuUserInterface,
     paste: typeof PasteSchema.Type,
-    base: { readonly sessionId: string; readonly version: number; readonly page: number }
+    base: TeamsBaseInterface
 ): ScreenInterface | null => {
     const { ambiguous, unknown } = openQuestion(paste);
     const member = paste.teams.flatMap(team => team.members)[ambiguous];

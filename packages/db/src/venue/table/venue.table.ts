@@ -11,10 +11,12 @@ import { venueKindEnum } from '../constant/venue-kind-enum.constant.ts';
 import { venueSchema } from '../constant/venue-schema.constant.ts';
 import { venueStatusEnum } from '../constant/venue-status-enum.constant.ts';
 
+import type { VenueIdType } from '@rondo/contracts';
+
 export const venue = venueSchema.table(
     'venue',
     {
-        id: id(),
+        id: id().$type<VenueIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         name: text('name').notNull(),
         shortName: text('short_name'),

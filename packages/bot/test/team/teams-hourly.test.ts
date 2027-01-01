@@ -14,6 +14,8 @@ import { conversation } from '../@generic/util/conversation.util.ts';
 import { deliver } from '../@generic/util/deliver.util.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const at = (time: string) => new Date(`2026-11-27T${time}:00Z`);
 
 const tick = Effect.fn('test.tick')(function* (time: string) {
@@ -21,7 +23,7 @@ const tick = Effect.fn('test.tick')(function* (time: string) {
     return yield* runTeamsTick(at(time));
 });
 
-const startAt = Effect.fn('test.startAt')(function* (sessionId: string, time: string) {
+const startAt = Effect.fn('test.startAt')(function* (sessionId: SessionIdType, time: string) {
     const db = yield* DbService;
     yield* db
         .update(session)

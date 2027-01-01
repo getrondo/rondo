@@ -9,12 +9,14 @@ import { play } from '../constant/play.constant.ts';
 
 import { teamColor } from './team-color.table.ts';
 
+import type { TeamIdType } from '@rondo/contracts';
+
 export const team = play.table(
     'team',
     {
-        id: id(),
+        id: id().$type<TeamIdType>(),
         sessionId: requiredRef('session_id', () => session.id),
-        colorId: ref('color_id').references(() => teamColor.id, { onDelete: 'set null' }),
+        colorId: ref('color_id', () => teamColor.id),
         ordinal: smallint('ordinal').notNull(),
         label: text('label'),
         predictedStrength: doublePrecision('predicted_strength'),

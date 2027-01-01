@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { SessionService } from '@rondo/core';
 import { DbService, lineupEntry } from '@rondo/db';
 import { recordingTest, makeRecorder, refusal } from '@rondo/telegram/testing';
@@ -36,7 +37,7 @@ const record = recordingTest(() => {
             yield* vote(recorded.lastPollId(recorder, groupChatId), adminId);
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
 
-            return { admin, sessionId: game?.id ?? '', communityId };
+            return { admin, sessionId: requiredId(game?.id), communityId };
         });
 
     return { recorder, voters, postedGame };

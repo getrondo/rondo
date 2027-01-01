@@ -8,7 +8,9 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
 import {
+    requireStored,
     DbService,
+    type fixture,
     activity,
     aliasLink,
     auditLog,
@@ -31,16 +33,18 @@ import { testDbLayer } from '../../src/testing.ts';
 import { booking } from '../../src/venue/table/booking.table.ts';
 import { field } from '../../src/venue/table/field.table.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 const seedCommunity = Effect.fn('test.seedCommunity')(function* (slug: string) {
     const db = yield* DbService;
     const [row] = yield* db.insert(community).values({ slug, name: slug }).returning({ id: community.id });
 
-    return row?.id ?? '';
+    return yield* requireStored(row?.id);
 });
 
 const postTxn = Effect.fn('test.postTxn')(function* (
-    communityId: string,
-    entries: readonly { accountId: string | undefined; amountCents: number }[]
+    communityId: CommunityIdType,
+    entries: readonly Pick<typeof ledgerEntry.$inferInsert, 'accountId' | 'amountCents'>[]
 ) {
     const db = yield* DbService;
 
@@ -52,17 +56,25 @@ const postTxn = Effect.fn('test.postTxn')(function* (
                     .insert(ledgerTxn)
                     .values({ communityId, occurredAt, kind: 'payment' })
                     .returning({ id: ledgerTxn.id });
+                const txnId = yield* requireStored(txn?.id);
                 yield* tx
                     .insert(ledgerEntry)
-                    .values(
-                        entries.map(entry => ({ txnId: txn?.id ?? '', accountId: entry.accountId ?? '', amountCents: entry.amountCents }))
-                    );
+                    .values(entries.map(entry => ({ txnId, accountId: entry.accountId, amountCents: entry.amountCents })));
             })
         )
     );
 });
 
 layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
+    it.effect('fixture inserts reject an opponent id in the squad column and a plain string in both', () =>
+        Effect.sync(() => {
+            type Fixture = typeof fixture.$inferInsert;
+            const swapped: Fixture['opponentId'] extends Fixture['squadId'] ? true : false = false;
+            const plain: string extends Fixture['squadId' | 'opponentId'] ? true : false = false;
+            expect([swapped, plain]).toEqual([false, false]);
+        })
+    );
+
     it.effect('rejects overlapping bookings on the same field', () =>
         Effect.gen(function* () {
             const db = yield* DbService;
@@ -70,9 +82,9 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
             const [venueRow] = yield* db.insert(venue).values({ communityId, name: 'Arena' }).returning({ id: venue.id });
             const [fieldRow] = yield* db
                 .insert(field)
-                .values({ venueId: venueRow?.id ?? '', label: '1' })
+                .values({ venueId: yield* requireStored(venueRow?.id), label: '1' })
                 .returning({ id: field.id });
-            const fieldId = fieldRow?.id ?? '';
+            const fieldId = yield* requireStored(fieldRow?.id);
 
             yield* db.insert(booking).values({ fieldId, during: '[2026-01-05 18:00+00,2026-01-05 19:30+00)', status: 'confirmed' });
             const overlap = yield* Effect.exit(
@@ -98,10 +110,12 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                     { communityId, kind: 'cash_box', name: 'Cash' }
                 ])
                 .returning({ id: account.id });
+            const receivableId = yield* requireStored(receivable?.id);
+            const cashId = yield* requireStored(cash?.id);
             const post = (amounts: readonly number[]) =>
                 postTxn(communityId, [
-                    { accountId: receivable?.id, amountCents: amounts[0] ?? 0 },
-                    { accountId: cash?.id, amountCents: amounts[1] ?? 0 }
+                    { accountId: receivableId, amountCents: amounts[0] ?? 0 },
+                    { accountId: cashId, amountCents: amounts[1] ?? 0 }
                 ]);
 
             const balanced = yield* post([-1000, 1000]);
@@ -125,17 +139,18 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                     { communityId: otherId, kind: 'cash_box', name: 'Foreign' }
                 ])
                 .returning({ id: account.id });
-            const post = (credit: string | undefined) =>
+            const homeId = yield* requireStored(home?.id);
+            const post = (credit: typeof account.$inferSelect.id) =>
                 postTxn(communityId, [
-                    { accountId: home?.id, amountCents: -500 },
+                    { accountId: homeId, amountCents: -500 },
                     { accountId: credit, amountCents: 500 }
                 ]);
 
-            const local = yield* post(sameCurrency?.id);
+            const local = yield* requireStored(sameCurrency?.id).pipe(Effect.flatMap(post));
             expect(Exit.isSuccess(local)).toBe(true);
-            const crossCommunity = yield* post(foreign?.id);
+            const crossCommunity = yield* requireStored(foreign?.id).pipe(Effect.flatMap(post));
             expect(Exit.isFailure(crossCommunity)).toBe(true);
-            const crossCurrency = yield* post(otherCurrency?.id);
+            const crossCurrency = yield* requireStored(otherCurrency?.id).pipe(Effect.flatMap(post));
             expect(Exit.isFailure(crossCurrency)).toBe(true);
         })
     );
@@ -218,7 +233,9 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                 .insert(person)
                 .values(['Guest', 'Linked', 'Undone'].map(displayName => ({ displayName })))
                 .returning({ id: person.id });
-            const [guest = '', linked = '', undone = ''] = people.map(({ id }) => id);
+            const guest = yield* requireStored(people[0]?.id);
+            const linked = yield* requireStored(people[1]?.id);
+            const undone = yield* requireStored(people[2]?.id);
             const aliases = yield* db
                 .insert(personAlias)
                 .values([
@@ -228,7 +245,8 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                     { communityId, alias: 'Я', aliasNorm: 'я', kind: 'self', personId: linked, resolution: 'confirmed' }
                 ])
                 .returning({ id: personAlias.id });
-            const [confirmedId = '', undoneId = ''] = aliases.map(({ id }) => id);
+            const confirmedId = yield* requireStored(aliases[0]?.id);
+            const undoneId = yield* requireStored(aliases[1]?.id);
             const undo = (entityId: string, from: string) =>
                 db.insert(auditLog).values({
                     communityId,
@@ -302,24 +320,26 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                 .values({ communityId, sport: 'football', name: 'Football' })
                 .returning({ id: activity.id });
             const [personRow] = yield* db.insert(person).values({ displayName: 'Player' }).returning({ id: person.id });
+            const activityId = yield* requireStored(activityRow?.id);
             const sessionOf = () =>
                 db
                     .insert(session)
                     .values({
                         communityId,
-                        activityId: activityRow?.id ?? '',
+                        activityId,
                         localDate: '2026-12-01',
                         startsAt: DateTime.toDateUtc(DateTime.makeUnsafe('2026-12-01T18:00:00Z'))
                     })
                     .returning({ id: session.id });
             const [kept] = yield* sessionOf();
             const [gone] = yield* sessionOf();
-            for (const sessionId of [kept?.id ?? '', gone?.id ?? '']) {
+            const goneId = yield* requireStored(gone?.id);
+            for (const sessionId of [yield* requireStored(kept?.id), goneId]) {
                 const [signupRow] = yield* db
                     .insert(signup)
-                    .values({ sessionId, personId: personRow?.id ?? '', status: 'in' })
+                    .values({ sessionId, personId: yield* requireStored(personRow?.id), status: 'in' })
                     .returning({ id: signup.id });
-                yield* db.insert(signupEvent).values({ signupId: signupRow?.id ?? '', toStatus: 'in' });
+                yield* db.insert(signupEvent).values({ signupId: yield* requireStored(signupRow?.id), toStatus: 'in' });
             }
             const direct = yield* Effect.exit(
                 db.transaction(() =>
@@ -328,7 +348,7 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                         .pipe(Effect.andThen(db.execute(sql`delete from scheduling.signup_event`)))
                 )
             );
-            const cascaded = yield* Effect.exit(db.delete(session).where(eq(session.id, gone?.id ?? '')));
+            const cascaded = yield* Effect.exit(db.delete(session).where(eq(session.id, goneId)));
             const left = yield* db.select({ signupId: signupEvent.signupId }).from(signupEvent);
 
             expect(Exit.isFailure(direct)).toBe(true);
@@ -371,13 +391,15 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                     ]
                 }
             };
-            const [moneyId = '', withRedId = ''] = (yield* db
+            const communities = yield* db
                 .insert(community)
                 .values([
                     { slug: 'money-red', name: 'Money', settings },
                     { slug: 'money-red-taken', name: 'Taken', settings }
                 ])
-                .returning({ id: community.id })).map(({ id }) => id);
+                .returning({ id: community.id });
+            const moneyId = yield* requireStored(communities[0]?.id);
+            const withRedId = yield* requireStored(communities[1]?.id);
             const [activityRow] = yield* db
                 .insert(activity)
                 .values({ communityId: moneyId, sport: 'football', name: 'Football' })
@@ -398,22 +420,24 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                 .insert(session)
                 .values({
                     communityId: withRedId,
-                    activityId: takenActivity?.id ?? '',
+                    activityId: yield* requireStored(takenActivity?.id),
                     localDate: '2026-01-03',
                     startsAt: DateTime.toDateUtc(DateTime.makeUnsafe('2026-01-03T18:00:00Z'))
                 })
                 .returning({ id: session.id });
-            yield* db.insert(team).values({ sessionId: takenGame?.id ?? '', ordinal: 1, colorId: takenOrange?.id });
+            const takenGameId = yield* requireStored(takenGame?.id);
+            yield* db.insert(team).values({ sessionId: takenGameId, ordinal: 1, colorId: takenOrange?.id });
             const [game] = yield* db
                 .insert(session)
                 .values({
                     communityId: moneyId,
-                    activityId: activityRow?.id ?? '',
+                    activityId: yield* requireStored(activityRow?.id),
                     localDate: '2026-01-02',
                     startsAt: DateTime.toDateUtc(DateTime.makeUnsafe('2026-01-02T18:00:00Z'))
                 })
                 .returning({ id: session.id });
-            yield* db.insert(team).values({ sessionId: game?.id ?? '', ordinal: 1, colorId: orange?.id });
+            const gameId = yield* requireStored(game?.id);
+            yield* db.insert(team).values({ sessionId: gameId, ordinal: 1, colorId: orange?.id });
             const badges = readFileSync(
                 fileURLToPath(new URL('../../drizzle/20261125115337_team_badges/migration.sql', import.meta.url)),
                 'utf8'
@@ -429,17 +453,11 @@ layer(testDbLayer, { timeout: 60_000 })('database invariants', it => {
                 .select({ communityId: teamColor.communityId, name: teamColor.name, emoji: teamColor.emoji })
                 .from(teamColor)
                 .orderBy(teamColor.name);
-            const [squad] = yield* db
-                .select({ colorId: team.colorId })
-                .from(team)
-                .where(eq(team.sessionId, game?.id ?? ''));
+            const [squad] = yield* db.select({ colorId: team.colorId }).from(team).where(eq(team.sessionId, gameId));
             const [stored] = yield* db.select({ settings: community.settings }).from(community).where(eq(community.id, moneyId));
 
             expect(colours.filter(colour => colour.communityId === moneyId)).toEqual([{ communityId: moneyId, name: 'red', emoji: '💷' }]);
-            const [takenSquad] = yield* db
-                .select({ colorId: team.colorId })
-                .from(team)
-                .where(eq(team.sessionId, takenGame?.id ?? ''));
+            const [takenSquad] = yield* db.select({ colorId: team.colorId }).from(team).where(eq(team.sessionId, takenGameId));
 
             expect(colours.filter(colour => colour.communityId === withRedId).map(({ name }) => name)).toEqual(['red']);
             expect(squad?.colorId).toBe(orange?.id);

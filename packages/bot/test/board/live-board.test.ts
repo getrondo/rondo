@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { layer, expect } from '@effect/vitest';
 import { emptyPhone, fieldView, recordOf, addGoal, creditGoal, endMatch, undoLast, receive } from '@rondo/board';
+import { testId, requiredId } from '@rondo/contracts/testing';
 import { GameRecordService, winnerOf } from '@rondo/core';
 import { recordTelegram } from '@rondo/telegram/testing';
 import * as ConfigProvider from 'effect/ConfigProvider';
@@ -15,7 +16,7 @@ import { testClock } from '../@generic/constant/test-clock.constant.ts';
 import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { postedNight } from '../@generic/util/posted-night.util.ts';
 
-import type { PhoneSchema } from '@rondo/contracts';
+import type { EntryIdType, SessionIdType, PersonIdType, PhoneSchema } from '@rondo/contracts';
 
 const token = '1:board';
 
@@ -54,7 +55,7 @@ const tap = (now = testClock.kickOff) => ({
     }
 });
 
-const phoneOf = (tgUserId: number, sessionId: string) => {
+const phoneOf = (tgUserId: number, sessionId: SessionIdType) => {
     let phone: typeof PhoneSchema.Type = emptyPhone;
     const boardNow = () => phone.board ?? Effect.runSync(Effect.die('no board'));
 
@@ -63,12 +64,12 @@ const phoneOf = (tgUserId: number, sessionId: string) => {
         view: () => fieldView(phone, boardNow(), 1),
         record: () => recordOf(boardNow(), phone.pending),
         goal: (side: 0 | 1) => {
-            const goalId = tap().newId();
+            const goalId = testId.entry(tap().newId());
             phone = addGoal(1, side, goalId)(phone, boardNow(), tap());
 
             return goalId;
         },
-        credit: (goalId: string, scorerId: string) => {
+        credit: (goalId: EntryIdType, scorerId: PersonIdType) => {
             phone = creditGoal(phone, tap(), { goalId, scorerId, assistId: null });
         },
         end: (leaves?: number) => {
@@ -120,7 +121,7 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             expect(JSON.stringify(recorder.calls.at(-2))).toContain(`https://board.test/game?g=${toShortId(sessionId)}`);
 
             const goalId = phone.goal(0);
-            phone.credit(goalId, people[1] ?? '');
+            phone.credit(goalId, requiredId(people[1]));
             phone.goal(0);
             phone.end();
             expect(phone.view().teams).toStrictEqual([1, 3]);
@@ -223,14 +224,14 @@ layer(testLayer, { timeout: 60_000, excludeTestServices: true })('the live board
             const { sessionId, playerNumbered, people } = yield* postedNight(recorder, 'board-full', { adminId: 704, teams: 2 });
             const now = new Date(testClock.kickOff);
             const entries = Array.from({ length: 999 }, () => ({
-                id: tap().newId(),
+                id: testId.entry(tap().newId()),
                 happenedAt: now,
-                body: { kind: 'total' as const, playerId: people[0] ?? '', goals: 1 }
+                body: { kind: 'total' as const, playerId: requiredId(people[0]), goals: 1 }
             }));
-            yield* gameRecordService.addEntries({ sessionId, personId: people[0] ?? '', now, entries });
+            yield* gameRecordService.addEntries({ sessionId, personId: requiredId(people[0]), now, entries });
             const phone = phoneOf(playerNumbered(0), sessionId);
             yield* phone.sync();
-            phone.credit(phone.goal(0), people[1] ?? '');
+            phone.credit(phone.goal(0), requiredId(people[1]));
 
             expect(yield* phone.sync().pipe(Effect.flip)).toMatchObject({ failure: { code: 'record_full' } });
             expect(phone.now().pending).toHaveLength(2);

@@ -9,10 +9,12 @@ import { sportEnum } from '../constant/sport-enum.constant.ts';
 
 import { community } from './community.table.ts';
 
+import type { ActivityIdType } from '@rondo/contracts';
+
 export const activity = org.table(
     'activity',
     {
-        id: id(),
+        id: id().$type<ActivityIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         sport: enumColumn(sportEnum, 'sport').notNull(),
         name: text('name').notNull(),

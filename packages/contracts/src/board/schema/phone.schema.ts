@@ -1,6 +1,8 @@
 import * as Schema from 'effect/Schema';
 
 import { EntryBodySchema } from '../../record/schema/entry-body.schema.ts';
+import { EntryIdSchema } from '../../record/schema/entry.id-schema.ts';
+import { MatchIdSchema } from '../../record/schema/match.id-schema.ts';
 
 import { BoardAnswerSchema } from './board-answer.schema.ts';
 import { BoardRequestSchema } from './board-request.schema.ts';
@@ -10,8 +12,8 @@ const clock = Schema.Struct({ startedAt: Schema.NullOr(Schema.Int), spentMs: Sch
 const slot = Schema.Struct({ clock, pair: Schema.NullOr(pair) });
 const { field } = EntryBodySchema.cases.goal.fields;
 const done = Schema.Union([
-    Schema.Struct({ kind: Schema.Literal('goal'), goalId: Schema.String, team: Schema.Int, field }),
-    Schema.Struct({ kind: Schema.Literal('end'), matchId: Schema.String, teams: pair, field, clock })
+    Schema.Struct({ kind: Schema.Literal('goal'), goalId: EntryIdSchema, team: Schema.Int, field }),
+    Schema.Struct({ kind: Schema.Literal('end'), matchId: MatchIdSchema, teams: pair, field, clock })
 ]);
 
 export const PhoneSchema = Schema.Struct({

@@ -1,4 +1,4 @@
-import { text, jsonb, index } from 'drizzle-orm/pg-core';
+import { uuid, text, jsonb, index } from 'drizzle-orm/pg-core';
 
 import { enumColumn } from '../../@generic/util/enum-column.util.ts';
 import { id } from '../../@generic/util/id.util.ts';
@@ -8,14 +8,16 @@ import { person } from '../../person/table/person.table.ts';
 import { actorKindEnum } from '../constant/actor-kind-enum.constant.ts';
 import { audit } from '../constant/audit.constant.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 export const auditLog = audit.table(
     'log',
     {
         id: id(),
         at: instant('at').notNull().defaultNow(),
-        actorPersonId: ref('actor_person_id').references(() => person.id, { onDelete: 'set null' }),
+        actorPersonId: ref('actor_person_id', () => person.id),
         actorKind: enumColumn(actorKindEnum, 'actor_kind').notNull(),
-        communityId: ref('community_id'),
+        communityId: uuid('community_id').$type<CommunityIdType>(),
         action: text('action').notNull(),
         entityType: text('entity_type').notNull(),
         entityId: text('entity_id').notNull(),

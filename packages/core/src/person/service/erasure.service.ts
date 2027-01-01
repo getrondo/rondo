@@ -17,12 +17,14 @@ import { ErasureRepository } from '../repository/erasure.repository.ts';
 import { NicknameMaskService } from './nickname-mask.service.ts';
 import { PersonService } from './person.service.ts';
 
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
+
 interface Erasure {
-    readonly communityId: string;
-    readonly personId: string;
+    readonly communityId: CommunityIdType;
+    readonly personId: PersonIdType;
 }
 
-const mergedInto = (personId: string) => sql`(
+const mergedInto = (personId: PersonIdType) => sql`(
     with recursive merged as (
         select ${personId}::uuid as id union select gone.id from identity.person gone join merged on gone.merged_into_person_id = merged.id
     ) select id from merged

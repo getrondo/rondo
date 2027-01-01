@@ -12,16 +12,17 @@ import { PersonService } from '../../person/service/person.service.ts';
 import type { AliasType } from '../../person/type/alias.type.ts';
 import type { DirectoryInterface } from '../interface/directory.interface.ts';
 import type { SeenAliasInterface } from '../interface/seen-alias.interface.ts';
+import type { LineupEntryIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 interface EnsureAliasesInput {
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly source: 'bot' | 'import';
     readonly aliases: readonly SeenAliasInterface[];
 }
 
 interface AliasAssignment {
     readonly alias: AliasType;
-    readonly personId: string | null;
+    readonly personId: PersonIdType | null;
     readonly resolution: AliasType['resolution'];
     readonly resolvedBy: 'alias' | 'vote' | 'guest';
 }
@@ -36,7 +37,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
         const rosterService = yield* RosterService;
         const personService = yield* PersonService;
 
-        const directory = Effect.fn('AliasService.directory')(function* (communityId: string) {
+        const directory = Effect.fn('AliasService.directory')(function* (communityId: CommunityIdType) {
             const accounts = yield* db.select().from(telegramAccount);
             const aliases = yield* db.select().from(personAlias).where(eq(personAlias.communityId, communityId));
 
@@ -91,7 +92,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
             }
         });
 
-        const countOccurrences = Effect.fn('AliasService.countOccurrences')(function* (communityId: string) {
+        const countOccurrences = Effect.fn('AliasService.countOccurrences')(function* (communityId: CommunityIdType) {
             yield* db
                 .update(personAlias)
                 .set({
@@ -100,7 +101,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                 .where(eq(personAlias.communityId, communityId));
         });
 
-        const markShared = Effect.fn('AliasService.markShared')(function* (communityId: string) {
+        const markShared = Effect.fn('AliasService.markShared')(function* (communityId: CommunityIdType) {
             const repeated = db
                 .select({ aliasId: lineupEntry.aliasId, sessionId: lineupEntry.sessionId })
                 .from(lineupEntry)
@@ -121,7 +122,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                 .from(repeated)
                 .groupBy(repeated.aliasId)
                 .having(gte(count(), minRepeats));
-            const aliasIds = rows.map(({ aliasId }) => aliasId ?? '');
+            const aliasIds = rows.flatMap(({ aliasId }) => aliasId ?? []);
 
             if (!isNotEmptyArray(aliasIds)) {
                 return;
@@ -169,7 +170,7 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
         });
 
         // One player is named once per game: fixed entries first, then approvals from the narrowest, then everything else
-        const applyApproved = Effect.fn('AliasService.applyApproved')(function* (communityId: string) {
+        const applyApproved = Effect.fn('AliasService.applyApproved')(function* (communityId: CommunityIdType) {
             const inScope = and(eq(session.communityId, communityId), eq(lineupEntry.isGuest, false));
             const columns = {
                 id: lineupEntry.id,
@@ -200,7 +201,11 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
             const named = yield* db
                 .select({
                     ...columns,
-                    guestPersonId: sql<string | null>`case when ${personAlias.kind} <> 'placeholder' then ${personAlias.guestPersonId} end`
+                    guestPersonId: sql<
+                        string | null
+                    >`case when ${personAlias.kind} <> 'placeholder' then ${personAlias.guestPersonId} end`.mapWith(
+                        personAlias.guestPersonId
+                    )
                 })
                 .from(lineupEntry)
                 .innerJoin(session, eq(session.id, lineupEntry.sessionId))
@@ -208,11 +213,11 @@ export class AliasService extends Context.Service<AliasService>()('@rondo/core/A
                 .where(and(inScope, isNotNull(lineupEntry.personId)));
             const isFixed = new Set<string>(fixed);
             const playing = new Set(named.filter(row => isFixed.has(row.resolvedBy)).map(row => `${row.sessionId}|${row.personId}`));
-            const pinned = new Map<string, (typeof approvals)[number]>();
+            const pinned = new Map<LineupEntryIdType, (typeof approvals)[number]>();
 
-            const blocked = new Set<string>();
+            const blocked = new Set<LineupEntryIdType>();
             const slots = new Map(approvals.map(row => [row.id, `${row.sessionId}|${row.aliasId}`]));
-            const isOnlySlot = (id: string) => [...slots].every(([other, slot]) => other === id || slot !== slots.get(id));
+            const isOnlySlot = (id: LineupEntryIdType) => [...slots].every(([other, slot]) => other === id || slot !== slots.get(id));
 
             for (const row of approvals) {
                 const player = `${row.sessionId}|${row.approved}`;

@@ -17,7 +17,7 @@ import type { ApprovalType } from '../../chat/type/approval.type.ts';
 import type { ClaimInterface } from '../interface/claim.interface.ts';
 import type { DeliveryOutcomeInterface } from '../interface/delivery-outcome.interface.ts';
 import type { PlannedDeliveryInterface } from '../interface/planned-delivery.interface.ts';
-import type { ActionFailureSchema } from '@rondo/contracts';
+import type { SessionIdType, CommunityIdType, ActionFailureSchema } from '@rondo/contracts';
 
 const notModified = /message is not modified/iu;
 
@@ -30,7 +30,7 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
         const db = yield* DbService;
         const chatService = yield* ChatService;
 
-        const isGameOpen = Effect.fn('LineupDeliveryService.isGameOpen')(function* (sessionId: string) {
+        const isGameOpen = Effect.fn('LineupDeliveryService.isGameOpen')(function* (sessionId: SessionIdType) {
             const [game] = yield* db.select({ status: session.status }).from(session).where(eq(session.id, sessionId));
 
             return isDefined(game) && !isClosed(game.status);
@@ -64,8 +64,8 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
             approval,
             onPosted
         }: {
-            readonly communityId: string;
-            readonly sessionId: string;
+            readonly communityId: CommunityIdType;
+            readonly sessionId: SessionIdType;
             readonly claim: ClaimInterface;
             readonly publishToken: string;
             readonly approval: ApprovalType | null;
@@ -184,7 +184,7 @@ export class LineupDeliveryService extends Context.Service<LineupDeliveryService
         });
 
         const recordCopy = Effect.fn('LineupDeliveryService.recordCopy')(function* (input: {
-            readonly communityId: string;
+            readonly communityId: CommunityIdType;
             readonly chatId: bigint;
             readonly messageId: number;
             readonly text: string;

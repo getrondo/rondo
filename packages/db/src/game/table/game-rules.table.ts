@@ -14,16 +14,14 @@ import { play } from '../constant/play.constant.ts';
 export const gameRules = play.table(
     'game_rules',
     {
-        sessionId: ref('session_id')
-            .primaryKey()
-            .references(() => session.id, { onDelete: 'cascade' }),
+        sessionId: requiredRef('session_id', () => session.id).primaryKey(),
         communityId: requiredRef('community_id', () => community.id),
         teamCount: smallint('team_count').notNull(),
         fieldCount: smallint('field_count').notNull(),
         minutes: smallint('minutes').notNull(),
         goalLimit: smallint('goal_limit'),
         drawRule: enumColumn(drawRuleEnum, 'draw_rule').notNull(),
-        updatedBy: ref('updated_by').references(() => person.id, { onDelete: 'set null' }),
+        updatedBy: ref('updated_by', () => person.id),
         updatedAt: updatedAt()
     },
     t => [

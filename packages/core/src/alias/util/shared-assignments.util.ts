@@ -1,3 +1,4 @@
+import * as Arr from 'effect/Array';
 import * as Option from 'effect/Option';
 
 import { isCertainSet } from './is-certain-set.util.ts';
@@ -8,11 +9,12 @@ import { splitByGaps } from './split-by-gaps.util.ts';
 import type { AliasGameInterface } from '../interface/alias-game.interface.ts';
 import type { LinkDecisionsInterface } from '../interface/link-decisions.interface.ts';
 import type { LinkEvidenceInterface } from '../interface/link-evidence.interface.ts';
+import type { AliasIdType, PersonIdType } from '@rondo/contracts';
 
 interface AssignmentInput {
     readonly evidence: LinkEvidenceInterface;
-    readonly aliasId: string;
-    readonly personIds: readonly string[];
+    readonly aliasId: AliasIdType;
+    readonly personIds: readonly PersonIdType[];
     readonly segment: readonly AliasGameInterface[];
 }
 
@@ -22,13 +24,13 @@ const gameAssignments = ({ evidence, aliasId, personIds, segment }: AssignmentIn
         const playing = personIds.filter(personId => yes?.has(personId) === true);
         const entries = evidence.entries.filter(entry => entry.aliasId === aliasId && entry.sessionId === sessionId);
         return entries.every(entry => isOpen(entry)) && playing.length === entries.length
-            ? entries.map((entry, index) => ({ entry, personId: playing[index] ?? '' }))
+            ? Arr.zipWith(entries, playing, (entry, personId) => ({ entry, personId }))
             : [];
     });
 
-export const sharedAssignments = (evidence: LinkEvidenceInterface, decisions: LinkDecisionsInterface, aliasId: string) =>
+export const sharedAssignments = (evidence: LinkEvidenceInterface, decisions: LinkDecisionsInterface, aliasId: AliasIdType) =>
     splitByGaps(evidence.sharedTimelines.get(aliasId) ?? []).flatMap(segment => {
-        const isPossible = (personId: string): boolean => {
+        const isPossible = (personId: PersonIdType): boolean => {
             const otherGames = evidence.gamesUnderOtherName(personId, aliasId);
 
             return (

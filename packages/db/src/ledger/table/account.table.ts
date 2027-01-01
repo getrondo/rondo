@@ -10,13 +10,15 @@ import { person } from '../../person/table/person.table.ts';
 import { accountKindEnum } from '../constant/account-kind-enum.constant.ts';
 import { finance } from '../constant/finance.constant.ts';
 
+import type { AccountIdType } from '@rondo/contracts';
+
 export const account = finance.table(
     'account',
     {
-        id: id(),
+        id: id().$type<AccountIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         kind: enumColumn(accountKindEnum, 'kind').notNull(),
-        personId: ref('person_id').references(() => person.id, { onDelete: 'restrict' }),
+        personId: ref('person_id', () => person.id, 'restrict'),
         name: text('name').notNull(),
         currency: text('currency').notNull().default('EUR'),
         createdAt: createdAt()

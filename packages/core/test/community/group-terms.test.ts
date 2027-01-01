@@ -16,11 +16,11 @@ import { confirmAsOwner } from '../@generic/util/confirm-as-owner.util.ts';
 import { helpedGroup } from '../@generic/util/helped-group.util.ts';
 import { helped } from '../@generic/util/helped.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { SessionIdType, ActionSchema } from '@rondo/contracts';
 
 const epoch = new Date(0);
 
-const cancelOf = (sessionId: string, notify = false): typeof ActionSchema.Type => ({
+const cancelOf = (sessionId: SessionIdType, notify = false): typeof ActionSchema.Type => ({
     _tag: 'cancel_session',
     sessionId,
     reason: 'weather',

@@ -1,5 +1,6 @@
 import { layer, expect } from '@effect/vitest';
 import { isNotEmptyArray, isEmptyString } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { type TelegramMessageType, type CoreServicesType, AliasLinkService, TelegramAccountService } from '@rondo/core';
 import { seedConfig, LocalPostgresLayer, raceDatabaseUrl, seedCommunity } from '@rondo/core/testing';
 import { DbService, personAlias } from '@rondo/db';
@@ -15,6 +16,8 @@ import * as Schedule from 'effect/Schedule';
 
 import { ImportLayer } from '../../src/import/layer/import.layer.ts';
 import { ImportService } from '../../src/import/service/import.service.ts';
+
+import type { CommunityIdType } from '@rondo/contracts';
 
 const days = Array.from({ length: 12 }, (_, index) => `2025-05-${String(index + 1).padStart(2, '0')}`);
 
@@ -93,7 +96,7 @@ const duringImport = Effect.fn('test.duringImport')(function* <Value, Failure>(
     return { waited: Exit.isSuccess(waited), change: yield* Fiber.join(changing) };
 });
 
-const aliasNamed = Effect.fn('test.aliasNamed')(function* (communityId: string, aliasNorm: string) {
+const aliasNamed = Effect.fn('test.aliasNamed')(function* (communityId: CommunityIdType, aliasNorm: string) {
     const db = yield* DbService;
     const [alias] = yield* db
         .select()
@@ -116,7 +119,7 @@ layer(ImportLayer.pipe(Layer.provideMerge(LocalPostgresLayer(raceDatabaseUrl))),
                 const linked = yield* aliasNamed(communityId, 'гонзо');
                 const outcome = yield* duringImport(
                     slug,
-                    aliasLinkService.unlinkAlias({ communityId, aliasId: linked?.id ?? '', actorPersonId: null })
+                    aliasLinkService.unlinkAlias({ communityId, aliasId: requiredId(linked?.id), actorPersonId: null })
                 );
                 const undone = yield* aliasNamed(communityId, 'гонзо');
                 yield* importGames(slug);
@@ -142,7 +145,7 @@ layer(ImportLayer.pipe(Layer.provideMerge(LocalPostgresLayer(raceDatabaseUrl))),
                 const [unused] = yield* db.insert(personAlias).values({ communityId, alias: 'Лишний', aliasNorm: 'лишний' }).returning();
                 const outcome = yield* duringImport(
                     slug,
-                    aliasLinkService.linkAlias({ communityId, aliasId: unused?.id ?? '', personId, actorPersonId: null })
+                    aliasLinkService.linkAlias({ communityId, aliasId: requiredId(unused?.id), personId, actorPersonId: null })
                 );
 
                 expect(outcome.waited).toBe(true);

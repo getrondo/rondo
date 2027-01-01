@@ -1,5 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import {
     DbService,
     extraction,
@@ -25,6 +26,8 @@ import { SessionService } from '../../src/session/service/session.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { seedCommunity } from '../../src/testing/util/seed-community.util.ts';
 import { seedConfig } from '../../src/testing/util/seed-config.util.ts';
+
+import type { SessionIdType } from '@rondo/contracts';
 
 const matchChat = -910;
 const cancelChat = -920;
@@ -90,7 +93,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const teams = yield* db
                 .select()
                 .from(teamMember)
-                .where(eq(teamMember.sessionId, games[0]?.id ?? ''));
+                .where(eq(teamMember.sessionId, requiredId(games[0]?.id)));
 
             expect(unpolled).toEqual([]);
             expect(stored.map(({ chatId }) => chatId)).toEqual([matchChat, matchChat, matchChat, matchChat]);
@@ -108,13 +111,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const { communityId, post, entries } = yield* seedMatchChat('live-second-teams', matchChat);
             yield* post({ chatId: matchChat, messageId: 11, sentAt: '2026-05-13T08:00:00Z' }, { question: 'Сегодня, 19.00 North' });
             const [game] = yield* db.select().from(session).where(eq(session.communityId, communityId));
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             const personId = yield* telegramAccountService.upsert({ id: 912n, firstName: 'Player' });
             const [published] = yield* db
                 .insert(team)
                 .values({ sessionId, ordinal: 1, publishedAt: new Date('2026-05-13T10:00:00Z') })
                 .returning();
-            yield* db.insert(teamMember).values({ teamId: published?.id ?? '', sessionId, personId, assignedBy: 'balancer' });
+            yield* db.insert(teamMember).values({ teamId: requiredId(published?.id), sessionId, personId, assignedBy: 'balancer' });
             yield* post(
                 { chatId: matchChat, messageId: 12, sentAt: '2026-05-13T15:00:00Z' },
                 { text: 'Составы на сегодня, North:\n🟢Я, Иван\n🔵Олег, Семён' }
@@ -153,9 +156,13 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const own = yield* post({ chatId: cancelChat, messageId: 4, sentAt: '2026-05-20T09:00:00Z' }, cancel);
             yield* post({ chatId: -921, messageId: 5, sentAt: '2026-05-23T08:00:00Z' }, { question: 'Сегодня, 19.00 North' });
             const [saturday] = yield* db.select().from(session).where(inDay('2026-05-23'));
-            yield* db
-                .insert(messageRef)
-                .values({ chatId: BigInt(cancelChat), messageId: 6, purpose: 'poll', entityType: 'session', entityId: saturday?.id ?? '' });
+            yield* db.insert(messageRef).values({
+                chatId: BigInt(cancelChat),
+                messageId: 6,
+                purpose: 'poll',
+                entityType: 'session',
+                entityId: requiredId(saturday?.id)
+            });
             const weekend = yield* post({ chatId: cancelChat, messageId: 7, sentAt: '2026-05-23T09:00:00Z' }, cancel);
             const main = yield* post({ chatId: -921, messageId: 8, sentAt: '2026-05-23T10:00:00Z' }, cancel);
 
@@ -182,11 +189,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const [untouched] = yield* db
                 .select()
                 .from(session)
-                .where(eq(session.id, second?.id ?? ''));
+                .where(eq(session.id, requiredId(second?.id)));
             const secondEntries = yield* db
                 .select()
                 .from(lineupEntry)
-                .where(eq(lineupEntry.sessionId, second?.id ?? ''));
+                .where(eq(lineupEntry.sessionId, requiredId(second?.id)));
 
             expect(isDefined(cancelled.cancellation)).toBe(false);
             expect(untouched).toEqual(second);
@@ -226,7 +233,11 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
 
             const { communityId, post } = yield* seedMatchChat('live-scope-main', -950);
             const db = yield* DbService;
-            const importedRef = Effect.fn('test.importedRef')(function* (entityId: string, chatId: number | null, kind: 'poll' | 'lineup') {
+            const importedRef = Effect.fn('test.importedRef')(function* (
+                entityId: SessionIdType,
+                chatId: number | null,
+                kind: 'poll' | 'lineup'
+            ) {
                 const [run] = yield* db
                     .insert(ingestRun)
                     .values({ communityId, source: 'telegram_json', fileSha256: 'sha', parserVersion: '2' })
@@ -234,7 +245,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
                 const [ref] = yield* db
                     .insert(sourceRef)
                     .values({
-                        runId: run?.id ?? '',
+                        runId: requiredId(run?.id),
                         communityId,
                         chatId,
                         messageId: Number(`${kind.length}${Math.abs(chatId ?? 0)}`),
@@ -242,7 +253,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
                         kind
                     })
                     .returning();
-                yield* db.insert(extraction).values({ sourceRefId: ref?.id ?? '', entityType: 'scheduling.session', entityId });
+                yield* db.insert(extraction).values({ sourceRefId: requiredId(ref?.id), entityType: 'scheduling.session', entityId });
             });
             const gameOn = (localDate: string) =>
                 sessionService.create({
@@ -320,7 +331,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             yield* post({ chatId: -980, messageId: 1, sentAt: '2026-05-03T18:00:00Z' }, { question: 'Понедельник, 4 мая, 19.00 North' });
             yield* postSquad(2, '🟢Я, Иван\n🔵Олег, Семён');
             const [game] = yield* db.select().from(session).where(eq(session.communityId, communityId));
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             yield* db.insert(teamDraft).values({ sessionId, communityId, state: {}, version: 7 });
             const entries = () => db.select({ raw: lineupEntry.raw }).from(lineupEntry).where(eq(lineupEntry.sessionId, sessionId));
             const teams = () =>
@@ -346,7 +357,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('games in linked chats', it => {
             const player = yield* telegramAccountService.upsert({ id: 931n, firstName: 'Rated' });
             yield* db.insert(ratingEvent).values({
                 personId: player,
-                activityId: activityRow?.activityId ?? '',
+                activityId: requiredId(activityRow?.activityId),
                 model: 'openskill_pl',
                 sessionId,
                 muBefore: 25,

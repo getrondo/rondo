@@ -1,6 +1,6 @@
 import { gameDurationMinutes } from '@rondo/core';
 
-import type { LocaleEnum } from '@rondo/contracts';
+import type { PersonIdType, LocaleEnum } from '@rondo/contracts';
 
 interface PromptContext {
     readonly communityName: string;
@@ -9,7 +9,7 @@ interface PromptContext {
     readonly weekday: string;
     readonly locale: `${LocaleEnum}`;
     readonly adminName: string;
-    readonly adminPersonId: string;
+    readonly adminPersonId: PersonIdType;
 }
 
 const languageName: Readonly<Record<`${LocaleEnum}`, string>> = { uk: 'Ukrainian', ru: 'Russian' };

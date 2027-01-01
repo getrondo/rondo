@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 
 import { layer, expect, it } from '@effect/vitest';
-import { GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
+import { SessionIdSchema, GameLinkSchema, MiniAppUserSchema } from '@rondo/contracts';
+import { testId } from '@rondo/contracts/testing';
 import { CoreTestLayer } from '@rondo/core/testing';
 import { verifyInitData } from '@rondo/telegram';
 import * as ConfigProvider from 'effect/ConfigProvider';
@@ -27,7 +28,7 @@ layer(BoardService.layer.pipe(Layer.provide(CoreTestLayer), Layer.merge(launch))
         Effect.gen(function* () {
             const { boardPageOf, boardLinkOf } = yield* BoardService;
 
-            const id = '00000000-0000-4000-8000-000000000001';
+            const id = testId.session('00000000-0000-4000-8000-000000000001');
             const page = yield* boardPageOf(id);
             const link = yield* boardLinkOf(id);
             for (const [url, base] of [
@@ -40,7 +41,7 @@ layer(BoardService.layer.pipe(Layer.provide(CoreTestLayer), Layer.merge(launch))
                 const short = 'g' in wire ? wire.g : wire.startapp;
                 expect(url).toBe(`${base}AAAAAAAAQACAAAAAAAAAAQ`);
                 expect(wire).toStrictEqual(query);
-                expect(fromShortId(short)).toBe(id);
+                expect(fromShortId(short, SessionIdSchema)).toBe(id);
             }
             expect(Schema.is(GameLinkSchema)({ start_param: 'short' })).toBe(false);
             expect(Schema.is(GameLinkSchema)({ g: 1 })).toBe(false);

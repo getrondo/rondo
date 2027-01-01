@@ -16,7 +16,7 @@ import { ReceiptService } from '../service/receipt.service.ts';
 import { actionOf } from '../util/action-of.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { DraftSchema } from '@rondo/contracts';
+import type { SessionIdType, DraftSchema } from '@rondo/contracts';
 import type { adminState } from '@rondo/db';
 
 interface FailedOutcome {
@@ -54,7 +54,7 @@ const failureOf = (outcome: { readonly _tag: 'done' } | FailedOutcome) => {
 const resultLines = Effect.fn('Bot.resultLines')(function* (
     user: MenuUserInterface,
     draft: typeof DraftSchema.cases.new.Type,
-    sessionId: string
+    sessionId: SessionIdType
 ) {
     const { runConfirmed } = yield* DecisionOutcomeService;
     const [first, ...forwards] = draft.targets;

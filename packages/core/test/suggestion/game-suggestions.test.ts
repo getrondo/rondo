@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
+import { isDefined } from '@rnw-community/shared';
+import { testId } from '@rondo/contracts/testing';
 
 import { dayChoices } from '../../src/suggestion/util/day-choices.util.ts';
 import { placeSizes } from '../../src/suggestion/util/place-sizes.util.ts';
@@ -19,7 +21,7 @@ const played = (
 ): PastGameInterface => ({
     localDate,
     localTime,
-    venueId,
+    venueId: isDefined(venueId) ? testId.venue(venueId) : null,
     capacityMax: places,
     fieldsPlanned: 1,
     status: 'played'
@@ -45,16 +47,16 @@ const history: readonly PastGameInterface[] = [
     played({ localDate: '2026-06-12', localTime: '18:00' }, 'old', 30)
 ];
 const venues = [
-    { id: 'arena', name: 'Arena' },
-    { id: 'lake', name: 'Lake' },
-    { id: 'park', name: 'Park' },
-    { id: 'zoo', name: 'Zoo' }
+    { id: testId.venue('arena'), name: 'Arena' },
+    { id: testId.venue('lake'), name: 'Lake' },
+    { id: testId.venue('park'), name: 'Park' },
+    { id: testId.venue('zoo'), name: 'Zoo' }
 ];
 const fridayGame = {
     _tag: 'new',
     localDate: '2026-11-27',
     localTime: '19:00',
-    venueId: 'arena',
+    venueId: testId.venue('arena'),
     fields: 1,
     places: 22,
     audience: []
@@ -63,7 +65,7 @@ const mondayGame = {
     _tag: 'new',
     localDate: '2026-11-30',
     localTime: '18:30',
-    venueId: 'park',
+    venueId: testId.venue('park'),
     fields: 1,
     places: 18,
     audience: []
@@ -81,18 +83,18 @@ describe('game predictions', () => {
     });
 
     it('never proposes today and skips days whose game already has a poll', () => {
-        const planned: PlannedGameInterface[] = [{ sessionId: 's1', localDate: '2026-11-27', hasPoll: true }];
+        const planned: PlannedGameInterface[] = [{ sessionId: testId.session('s1'), localDate: '2026-11-27', hasPoll: true }];
 
         expect(predictGames(history, [], '2026-11-25').map(game => game.localDate)).toEqual(['2026-11-27', '2026-11-30']);
         expect(predictGames(history, planned, '2026-11-26').map(game => game.localDate)).toEqual(['2026-11-30', '2026-12-04']);
     });
 
     it('offers to post the poll of a planned game that has none', () => {
-        const planned: PlannedGameInterface[] = [{ sessionId: 's1', localDate: '2026-11-27', hasPoll: false }];
+        const planned: PlannedGameInterface[] = [{ sessionId: testId.session('s1'), localDate: '2026-11-27', hasPoll: false }];
 
         expect(predictGames(history, planned, '2026-11-26')[0]).toEqual({
             _tag: 'announce',
-            sessionId: 's1',
+            sessionId: testId.session('s1'),
             localDate: '2026-11-27',
             audience: []
         });
@@ -134,14 +136,18 @@ describe('game predictions', () => {
     });
 
     it('sorts times by use at that place and weekday, then falls back to the community', () => {
-        expect(rankTimes(history, 'park', '2026-11-30')).toEqual(['18:30', '19:00', '19:30', '18:00']);
-        expect(rankTimes(history, 'zoo', '2026-12-02')).toEqual(['19:00', '18:30', '19:30', '18:00']);
+        expect(rankTimes(history, testId.venue('park'), '2026-11-30')).toEqual(['18:30', '19:00', '19:30', '18:00']);
+        expect(rankTimes(history, testId.venue('zoo'), '2026-12-02')).toEqual(['19:00', '18:30', '19:30', '18:00']);
         expect(rankTimes([], null, '2026-12-02')).toEqual(['18:00', '18:30', '19:00', '19:30', '20:00', '20:30']);
     });
 
     it('offers the two usual times of the place and half an hour around the current one', () => {
-        expect(timeChoices(history, 'park', { localDate: '2026-11-30', current: '18:30' })).toEqual(['18:00', '18:30', '19:00']);
-        expect(timeChoices(history, 'arena', { localDate: '2026-12-04', current: '20:15' })).toEqual([
+        expect(timeChoices(history, testId.venue('park'), { localDate: '2026-11-30', current: '18:30' })).toEqual([
+            '18:00',
+            '18:30',
+            '19:00'
+        ]);
+        expect(timeChoices(history, testId.venue('arena'), { localDate: '2026-12-04', current: '20:15' })).toEqual([
             '19:00',
             '19:30',
             '19:45',
@@ -151,16 +157,16 @@ describe('game predictions', () => {
     });
 
     it('takes the usual full size of the place from its last games, skipping empty values', () => {
-        expect(sizeAt(history, 'park', '2026-11-30')).toEqual({ fields: 1, places: 18 });
-        expect(sizeAt(history, 'arena', '2026-12-04')).toEqual({ fields: 1, places: 22 });
-        expect(sizeAt(history, 'zoo', '2026-12-02')).toEqual({ fields: 1, places: 18 });
+        expect(sizeAt(history, testId.venue('park'), '2026-11-30')).toEqual({ fields: 1, places: 18 });
+        expect(sizeAt(history, testId.venue('arena'), '2026-12-04')).toEqual({ fields: 1, places: 22 });
+        expect(sizeAt(history, testId.venue('zoo'), '2026-12-02')).toEqual({ fields: 1, places: 18 });
         expect(sizeAt([], null, '2026-12-02')).toEqual({ fields: null, places: null });
     });
 
     it('lists the most used sizes of the place', () => {
-        expect(placeSizes(history, 'arena')).toEqual([22, 24, 20]);
-        expect(placeSizes([], 'arena')).toEqual([]);
-        expect(sizeOfPlace(history, 'park')).toEqual({ fields: 1, places: 18 });
-        expect(sizeOfPlace(history, 'zoo')).toEqual({ fields: null, places: null });
+        expect(placeSizes(history, testId.venue('arena'))).toEqual([22, 24, 20]);
+        expect(placeSizes([], testId.venue('arena'))).toEqual([]);
+        expect(sizeOfPlace(history, testId.venue('park'))).toEqual({ fields: 1, places: 18 });
+        expect(sizeOfPlace(history, testId.venue('zoo'))).toEqual({ fields: null, places: null });
     });
 });

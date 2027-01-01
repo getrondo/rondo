@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString } from '@rnw-community/shared';
-import { type LocaleEnum, CommunitySettingsSchema, resolveLocale } from '@rondo/contracts';
+import { type CommunityIdType, type LocaleEnum, CommunitySettingsSchema, resolveLocale } from '@rondo/contracts';
 import { DbService, community } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -60,7 +60,7 @@ export class PollTemplateService extends Context.Service<PollTemplateService>()(
         const db = yield* DbService;
 
         const format = Effect.fn('PollTemplateService.format')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             game: PollGameType,
             note: string | null | undefined
         ) {

@@ -1,5 +1,5 @@
 import { isNotEmptyString, isNotEmptyArray, isDefined } from '@rnw-community/shared';
-import { venue, DbService, venueAlias, session, gamePost } from '@rondo/db';
+import { venue, requireStored, DbService, venueAlias, session, gamePost } from '@rondo/db';
 import { eq, asc, and, sql, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -11,7 +11,7 @@ import { GamePostService } from '../../post/service/game-post.service.ts';
 
 import type { VenuePatchInterface } from '../interface/venue-patch.interface.ts';
 import type { LocatedVenueType } from '../type/located-venue.type.ts';
-import type { CommunitySettingsSchema } from '@rondo/contracts';
+import type { VenueIdType, SessionIdType, CommunityIdType, PersonIdType, CommunitySettingsSchema } from '@rondo/contracts';
 
 const tidyVenueName = (value: string): string => value.trim().replaceAll(/\s+/gu, ' ');
 
@@ -28,7 +28,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
         const gamePostService = yield* GamePostService;
         const auditService = yield* AuditService;
 
-        const list = Effect.fn('VenueService.list')(function* (communityId: string) {
+        const list = Effect.fn('VenueService.list')(function* (communityId: CommunityIdType) {
             return yield* db
                 .select({
                     id: venue.id,
@@ -44,7 +44,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
                 .orderBy(asc(venue.name));
         });
 
-        const findByName = Effect.fn('VenueService.findByName')(function* (communityId: string, name: string) {
+        const findByName = Effect.fn('VenueService.findByName')(function* (communityId: CommunityIdType, name: string) {
             const wanted = normalizeVenueName(name);
             const [row] = yield* db
                 .selectDistinct({ id: venue.id, name: venue.name, status: venue.status })
@@ -61,7 +61,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
         });
 
         const withKnown = Effect.fn('VenueService.withKnown')(function* (
-            communityId: string,
+            communityId: CommunityIdType,
             config: typeof CommunitySettingsSchema.fields.ingest.schema.Type
         ) {
             const rows = yield* db
@@ -81,7 +81,11 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
             return { ...config, venues: [...config.venues, ...known] } satisfies typeof CommunitySettingsSchema.fields.ingest.schema.Type;
         });
 
-        const attach = Effect.fn('VenueService.attach')(function* (communityId: string, sessionId: string, venueId: string) {
+        const attach = Effect.fn('VenueService.attach')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
+            venueId: VenueIdType
+        ) {
             yield* db.transaction(() =>
                 Effect.gen(function* () {
                     const attached = yield* db
@@ -98,10 +102,10 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
 
         const create = Effect.fn('VenueService.create')(function* (
             input: {
-                readonly communityId: string;
+                readonly communityId: CommunityIdType;
                 readonly name: string;
-                readonly actorPersonId: string | null;
-                readonly sessionId?: string | null | undefined;
+                readonly actorPersonId: PersonIdType | null;
+                readonly sessionId?: SessionIdType | null | undefined;
             } & LocatedVenueType
         ) {
             const { communityId, actorPersonId, name, sessionId, ...details } = input;
@@ -118,7 +122,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
                         .insert(venue)
                         .values({ communityId, name: tidyVenueName(name), ...details })
                         .returning({ id: venue.id });
-                    const venueId = created?.id ?? '';
+                    const venueId = yield* requireStored(created?.id);
 
                     if (isNotEmptyString(sessionId)) {
                         yield* attach(communityId, sessionId, venueId);
@@ -138,7 +142,7 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
             );
         });
 
-        const require = Effect.fn('VenueService.require')(function* (communityId: string, venueId: string) {
+        const require = Effect.fn('VenueService.require')(function* (communityId: CommunityIdType, venueId: VenueIdType) {
             const [row] = yield* db
                 .select({ id: venue.id, status: venue.status })
                 .from(venue)
@@ -148,10 +152,10 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
         });
 
         const update = Effect.fn('VenueService.update')(function* (input: {
-            readonly communityId: string;
-            readonly venueId: string;
+            readonly communityId: CommunityIdType;
+            readonly venueId: VenueIdType;
             readonly patch: VenuePatchInterface;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
         }) {
             const { alias, active, ...columns } = input.patch;
             const [before] = yield* db
@@ -213,8 +217,8 @@ export class VenueService extends Context.Service<VenueService>()('@rondo/core/V
         });
 
         const learnPin = Effect.fn('VenueService.learnPin')(function* (input: {
-            readonly communityId: string;
-            readonly actorPersonId: string;
+            readonly communityId: CommunityIdType;
+            readonly actorPersonId: PersonIdType;
             readonly title: string;
             readonly address: string;
             readonly lat: number;

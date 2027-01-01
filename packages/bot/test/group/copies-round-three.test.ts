@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, session, messageRef, telegramChat, pollForward, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
@@ -133,7 +134,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('copies of 
                 messageId: ref?.messageId ?? 0,
                 purpose: 'lineup',
                 entityType: 'session',
-                entityId: ref?.entityId ?? ''
+                entityId: requiredId(ref?.entityId)
             });
             yield* db.insert(pollForward).values([
                 { pollId, chatId: -26_005n, messageId: 11, claimedAt: new Date('2026-11-26T09:05:00Z') },

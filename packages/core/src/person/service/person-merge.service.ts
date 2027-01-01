@@ -14,11 +14,13 @@ import { GamePostService } from '../../post/service/game-post.service.ts';
 import { AliasDecisionService } from './alias-decision.service.ts';
 import { PersonService } from './person.service.ts';
 
+import type { AliasIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
+
 interface MergeInput {
-    readonly communityId: string;
-    readonly fromPersonId: string;
-    readonly intoPersonId: string;
-    readonly actorPersonId: string | null;
+    readonly communityId: CommunityIdType;
+    readonly fromPersonId: PersonIdType;
+    readonly intoPersonId: PersonIdType;
+    readonly actorPersonId: PersonIdType | null;
     readonly decidedBy?: bigint;
 }
 
@@ -39,7 +41,7 @@ export class PersonMergeService extends Context.Service<PersonMergeService>()('@
 
         const confirmMergedNicknames = Effect.fn('PersonMergeService.confirmMergedNicknames')(function* (
             { communityId, intoPersonId, actorPersonId }: MergeInput,
-            aliasIds: readonly string[]
+            aliasIds: readonly AliasIdType[]
         ) {
             const confirmed = yield* db
                 .update(personAlias)

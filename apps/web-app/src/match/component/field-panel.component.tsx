@@ -9,7 +9,7 @@ import { freePairs } from '../util/free-pairs.util.ts';
 
 import type { BoardWordsType } from '../../@generic/type/board-words.type.ts';
 import type { PanelType } from '../type/panel.type.ts';
-import type { PairType, FieldViewInterface } from '@rondo/board';
+import type { creditGoal, PairType, FieldViewInterface } from '@rondo/board';
 import type { BoardViewSchema } from '@rondo/contracts';
 import type { ReactNode } from 'react';
 
@@ -23,7 +23,7 @@ interface FieldPanelProps {
     readonly canChange: boolean;
     readonly words: BoardWordsType;
     readonly onPanel: (panel: PanelType) => void;
-    readonly onCredit: (credit: { readonly goalId: string; readonly scorerId: string | null; readonly assistId: string | null }) => void;
+    readonly onCredit: (credit: Parameters<typeof creditGoal>[2]) => void;
     readonly onLeaves: (team: number) => void;
     readonly onPair: (pair: PairType) => void;
 }

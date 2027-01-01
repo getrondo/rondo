@@ -1,4 +1,4 @@
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
-export const teamIndexOf = (state: typeof DraftStateSchema.Type, personId: string): number =>
+export const teamIndexOf = (state: typeof DraftStateSchema.Type, personId: PersonIdType): number =>
     state.teams.findIndex(team => team.includes(personId));

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { EntryIdSchema, MatchIdSchema, PersonIdSchema, type EntryIdType, type EntryBodySchema } from '@rondo/contracts';
 import { type GameViewInterface, type GameRecordService, winnerOf } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
@@ -20,7 +21,6 @@ import type { ScreenInterface } from '../../@generic/interface/screen.interface.
 import type { AnswerInterface } from '../interface/answer.interface.ts';
 import type { CardUserInterface } from '../interface/card-user.interface.ts';
 import type { PairType } from '@rondo/board';
-import type { EntryBodySchema } from '@rondo/contracts';
 
 const pairOf = (raw: string | undefined): PairType | null => {
     const [left, right] = (raw ?? '').split('-').map(Number);
@@ -32,7 +32,7 @@ interface TapInterface {
     readonly view: GameViewInterface;
     readonly user: CardUserInterface;
     readonly args: readonly string[];
-    readonly id: string;
+    readonly id: EntryIdType;
     readonly add: (body: typeof EntryBodySchema.Type) => ReturnType<GameRecordService['Service']['addEntries']>;
 }
 
@@ -63,7 +63,7 @@ const chooseWinner = Effect.fn('Bot.chooseWinner')(function* (tap: TapInterface)
 
 const chooseGoals = Effect.fn('Bot.chooseGoals')(function* (tap: TapInterface) {
     const { user, args } = tap;
-    const playerId = isDefined(args[1]) ? fromShortId(args[1]) : user.personId;
+    const playerId = isDefined(args[1]) ? fromShortId(args[1], PersonIdSchema) : user.personId;
 
     if (!isDefined(playerId)) {
         return { toast: menuText(user.locale, 'stale') };
@@ -77,7 +77,7 @@ const chooseGoals = Effect.fn('Bot.chooseGoals')(function* (tap: TapInterface) {
 const saveMatch = Effect.fn('Bot.saveMatch')(function* (tap: TapInterface) {
     const { user, args } = tap;
     const teams = pairOf(args[0]);
-    const matchId = fromShortId(args[3] ?? '');
+    const matchId = fromShortId(args[3] ?? '', MatchIdSchema);
     const goals: PairType = [Number(args[1]), Number(args[2])];
 
     if (!isDefined(teams) || !isDefined(matchId)) {
@@ -87,11 +87,11 @@ const saveMatch = Effect.fn('Bot.saveMatch')(function* (tap: TapInterface) {
     const { view, toast } = yield* saidNow(tap, { kind: 'score', matchId, teams, goals, field: 1 });
     const note = recordText(user.locale, 'added', { match: scoreLabel(view, { teams, score: goals }) });
 
-    return { toast, screen: pairsCard(view, user, { matchId: randomUUID(), addedId: matchId, note }) };
+    return { toast, screen: pairsCard(view, user, { matchId: MatchIdSchema.make(randomUUID()), addedId: matchId, note }) };
 });
 
 const removeMatch = Effect.fn('Bot.removeMatch')(function* (tap: TapInterface) {
-    const targetId = fromShortId(tap.args[0] ?? '');
+    const targetId = fromShortId(tap.args[0] ?? '', MatchIdSchema);
 
     if (!isDefined(targetId)) {
         return { toast: menuText(tap.user.locale, 'stale') };
@@ -102,11 +102,11 @@ const removeMatch = Effect.fn('Bot.removeMatch')(function* (tap: TapInterface) {
     const isGone = isDefined(match) && !view.record.matches.some(({ id }) => id === targetId);
     const note = isGone ? recordText(tap.user.locale, 'removed', { match: scoreLabel(view, match) }) : '';
 
-    return { toast, screen: pairsCard(view, tap.user, { matchId: randomUUID(), note }) };
+    return { toast, screen: pairsCard(view, tap.user, { matchId: MatchIdSchema.make(randomUUID()), note }) };
 });
 
 const agree = Effect.fn('Bot.agree')(function* (tap: TapInterface) {
-    const entryId = fromShortId(tap.args[0] ?? '');
+    const entryId = fromShortId(tap.args[0] ?? '', EntryIdSchema);
     const waiting = tap.view.record.waiting.find(entry => entry.entryId === entryId);
 
     if (!isDefined(waiting)) {
@@ -119,7 +119,7 @@ const agree = Effect.fn('Bot.agree')(function* (tap: TapInterface) {
 });
 
 const decline = Effect.fn('Bot.decline')(function* (tap: TapInterface) {
-    const entryId = fromShortId(tap.args[0] ?? '');
+    const entryId = fromShortId(tap.args[0] ?? '', EntryIdSchema);
 
     if (!isDefined(entryId)) {
         return { toast: menuText(tap.user.locale, 'stale') };
@@ -132,7 +132,7 @@ const decline = Effect.fn('Bot.decline')(function* (tap: TapInterface) {
 
 const scoreStep = ({ view, user, args }: TapInterface, isSecond: boolean): AnswerInterface => {
     const teams = pairOf(args[0]);
-    const matchId = fromShortId(args[isSecond ? 2 : 1] ?? '');
+    const matchId = fromShortId(args[isSecond ? 2 : 1] ?? '', MatchIdSchema);
 
     return isDefined(teams) && isDefined(matchId)
         ? { screen: scoreCard(view, user, { teams, first: isSecond ? Number(args[1]) : null, matchId }) }
@@ -143,7 +143,7 @@ const mostListed = 3;
 
 const resultStep = (tap: TapInterface): AnswerInterface => {
     const teams = pairOf(tap.args[0]);
-    const matchId = fromShortId(tap.args[1] ?? '');
+    const matchId = fromShortId(tap.args[1] ?? '', MatchIdSchema);
     const { goalLimit } = tap.view.rules;
 
     return isDefined(teams) && isDefined(matchId) && isDefined(goalLimit) && goalLimit <= mostListed
@@ -167,16 +167,18 @@ export const answerTo = (op: string, tap: TapInterface) => {
             return chooseGoals(tap);
         }
         case 'm': {
-            return show(goalsCard(view, user, { playerId: fromShortId(args[1] ?? '') ?? user.personId, isMany: args[0] === '1' }));
+            return show(
+                goalsCard(view, user, { playerId: fromShortId(args[1] ?? '', PersonIdSchema) ?? user.personId, isMany: args[0] === '1' })
+            );
         }
         case 'p': {
             return show(playersCard(view, user, Number(args[0] ?? 0) || 0));
         }
         case 'q': {
-            return show(goalsCard(view, user, { playerId: fromShortId(args[0] ?? '') ?? user.personId }));
+            return show(goalsCard(view, user, { playerId: fromShortId(args[0] ?? '', PersonIdSchema) ?? user.personId }));
         }
         case 'a': {
-            return show(pairsCard(view, user, { matchId: randomUUID() }));
+            return show(pairsCard(view, user, { matchId: MatchIdSchema.make(randomUUID()) }));
         }
         case 'b': {
             return Effect.succeed(resultStep(tap));

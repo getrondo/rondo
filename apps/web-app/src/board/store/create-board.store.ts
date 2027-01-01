@@ -1,6 +1,6 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import { emptyPhone, mergePhone, receive } from '@rondo/board';
-import { PhoneSchema, mostEntriesAtOnce, type BoardAnswerSchema } from '@rondo/contracts';
+import { type EntryIdType, PhoneSchema, mostEntriesAtOnce, type BoardAnswerSchema } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -109,7 +109,7 @@ const createPhone = (gameId: string, userId: number) => {
     const key = `${user}${gameId}`;
     const listeners = new Set<() => void>();
     const written = () => readStored(key).pipe(Option.flatMap(({ phone }) => Option.fromNullishOr(phone)));
-    const acknowledged = new Set<string>();
+    const acknowledged = new Set<EntryIdType>();
     let state: BoardState = {
         phone: Option.getOrElse(written(), () => emptyPhone),
         problem: null,

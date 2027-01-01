@@ -1,3 +1,3 @@
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
-export const playersOf = (state: typeof DraftStateSchema.Type): string[] => [...state.teams.flat(), ...state.pending];
+export const playersOf = (state: typeof DraftStateSchema.Type): PersonIdType[] => [...state.teams.flat(), ...state.pending];

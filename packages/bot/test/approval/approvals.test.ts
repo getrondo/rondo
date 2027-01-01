@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { ProposalService, ActionSummaryService } from '@rondo/core';
 import { linkGroup } from '@rondo/core/testing';
 import { DbService, pendingAction, community, session, signup, telegramChat } from '@rondo/db';
@@ -61,7 +62,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('a post of 
             yield* approver.tap('✅ Надіслати');
             yield* linkGroup(communityId, { chatId: -42_098, title: 'Second', purpose: 'other' });
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
-            const action = { _tag: 'forward_poll', sessionId: game?.id ?? '', chatId: '-42098' } as const;
+            const action = { _tag: 'forward_poll', sessionId: requiredId(game?.id), chatId: '-42098' } as const;
             const propose = proposalService.propose({ communityId, tgUserId: 4298n, action, summary: 'forward' });
             const actionId = yield* propose;
             yield* helper.type('/menu');
@@ -420,7 +421,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
             yield* db
                 .update(session)
                 .set({ capacityMin: 1, capacityMax: 1 })
-                .where(eq(session.id, game?.id ?? ''));
+                .where(eq(session.id, requiredId(game?.id)));
             const vote = (id: number, optionIds: number[]) =>
                 deliver({
                     poll_answer: {
@@ -440,7 +441,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('switches o
             const promoted = yield* db
                 .select()
                 .from(signup)
-                .where(eq(signup.sessionId, game?.id ?? ''));
+                .where(eq(signup.sessionId, requiredId(game?.id)));
             yield* approver.type('/menu');
             yield* approver.tap('👥 Групи');
             yield* approver.tap('Games');

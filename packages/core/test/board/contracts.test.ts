@@ -1,15 +1,18 @@
 import { expect, it } from '@effect/vitest';
 import { BoardAnswerSchema, BoardRequestSchema, BoardViewSchema, EntryBodySchema, PhoneSchema, mostEntriesAtOnce } from '@rondo/contracts';
+import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 
-const id = '00000000-0000-4000-8000-000000000001';
-const matchId = '00000000-0000-4000-8000-000000000002';
+const rawId = '00000000-0000-4000-8000-000000000001';
+const id = testId.entry(rawId);
+const personId = testId.person(rawId);
+const matchId = testId.match('00000000-0000-4000-8000-000000000002');
 const bodies = [
     { kind: 'winner', team: 0 },
-    { kind: 'total', playerId: id, goals: 99 },
+    { kind: 'total', playerId: personId, goals: 99 },
     { kind: 'goal', matchId, teams: [1, 2], side: 0, field: 1 },
     { kind: 'credit', goalId: id, scorerId: null, assistId: null },
     { kind: 'score', matchId, teams: [1, 2], goals: [0, 3], field: 2 },
@@ -20,12 +23,12 @@ const bodies = [
 ] as const;
 const board = {
     title: 'Match',
-    me: id,
+    me: personId,
     isAdmin: false,
     teams: [{ ordinal: 1, badge: 'red', name: 'A' }],
-    players: [{ personId: id, name: 'B', team: null }],
+    players: [{ personId, name: 'B', team: null }],
     rules: { minutes: 8, goalLimit: null, drawRule: 'players_decide', fieldCount: 2 },
-    entries: [{ id, by: id, isAdmin: true, body: bodies[2] }]
+    entries: [{ id, by: personId, isAdmin: true, body: bodies[2] }]
 } satisfies typeof BoardViewSchema.Type;
 const idle = { clock: { startedAt: null, spentMs: 0 }, pair: null };
 const emptyPhone = { board: null, mark: null, pending: [], done: [], fields: [idle, idle] };
@@ -92,7 +95,7 @@ it.effect('caps the sent batch without capping the offline queue', () =>
         expect(result.value).toStrictEqual({ ...emptyPhone, pending });
         expect(result.wire).toStrictEqual({ ...emptyPhone, pending });
         expect(Schema.is(BoardRequestSchema)({ ...request, entries: pending.slice(1) })).toBe(true);
-        for (const entries of [pending, [{ ...tap, id: 'broken' }], [{ ...tap, happenedAt: -1 }]]) {
+        for (const entries of [pending, [{ ...tap, id: testId.entry('broken') }], [{ ...tap, happenedAt: -1 }]]) {
             expect(Schema.is(BoardRequestSchema)({ ...request, entries })).toBe(false);
         }
         expect(Schema.is(PhoneSchema)({ ...emptyPhone, pending: [null] })).toBe(false);

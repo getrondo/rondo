@@ -4,8 +4,10 @@ import * as Effect from 'effect/Effect';
 import { DecisionService } from '../../../src/action/service/decision.service.ts';
 import { CommunityService } from '../../../src/community/service/community.service.ts';
 
+import type { ActionIdType } from '@rondo/contracts';
+
 export const answerAs = Effect.fn('Testing.answerAs')(function* (
-    actionId: string,
+    actionId: ActionIdType,
     tgUserId: bigint,
     { confirm = true, now }: { readonly confirm?: boolean; readonly now?: Date } = {}
 ) {

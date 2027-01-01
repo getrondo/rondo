@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { LinkEvidenceService, type TelegramMessageType } from '@rondo/core';
 import {
     DbService,
@@ -110,8 +111,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 { ...linkedAt(2), chatId: BigInt(strayChat), title: 'Stray' }
             ]);
             yield* db.insert(messageRef).values([
-                { chatId: BigInt(strayChat), messageId: 11, purpose: 'poll', entityType: 'session', entityId: games[0]?.id ?? '' },
-                { chatId: BigInt(mainChat), messageId: 21, purpose: 'poll', entityType: 'session', entityId: games[2]?.id ?? '' }
+                { chatId: BigInt(strayChat), messageId: 11, purpose: 'poll', entityType: 'session', entityId: requiredId(games[0]?.id) },
+                { chatId: BigInt(mainChat), messageId: 21, purpose: 'poll', entityType: 'session', entityId: requiredId(games[2]?.id) }
             ]);
             const again = yield* load(slug);
             const refs = yield* db
@@ -134,8 +135,8 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const mainChat = BigInt(secondChat - 40);
             yield* db.insert(telegramChat).values({ chatId: mainChat, communityId, kind: 'supergroup', title: 'Main' });
             yield* db.insert(messageRef).values([
-                { chatId: mainChat, messageId: 12, purpose: 'lineup', entityType: 'session', entityId: games[1]?.id ?? '' },
-                { chatId: mainChat, messageId: 900, purpose: 'lineup', entityType: 'session', entityId: games[2]?.id ?? '' }
+                { chatId: mainChat, messageId: 12, purpose: 'lineup', entityType: 'session', entityId: requiredId(games[1]?.id) },
+                { chatId: mainChat, messageId: 900, purpose: 'lineup', entityType: 'session', entityId: requiredId(games[2]?.id) }
             ]);
             const { entries } = yield* load(slug, undefined, { main: postsOn(mondays, 'Олег, Павел') });
             const namesOn = (date: string) => entries.filter(entry => entry.date === date).map(({ raw }) => raw);
@@ -165,7 +166,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                     .insert(session)
                     .values({
                         communityId: first.communityId,
-                        activityId: first.games[0]?.activityId ?? '',
+                        activityId: requiredId(first.games[0]?.activityId),
                         localDate: startsAt.slice(0, 10),
                         startsAt: DateTime.toDate(DateTime.makeUnsafe(startsAt)),
                         status: 'played',
@@ -178,7 +179,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                         messageId,
                         purpose: 'poll' as const,
                         entityType: 'session',
-                        entityId: game?.id ?? ''
+                        entityId: requiredId(game?.id)
                     }))
                 );
             });
@@ -256,7 +257,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
                 .insert(session)
                 .values({
                     communityId: first.communityId,
-                    activityId: first.games[0]?.activityId ?? '',
+                    activityId: requiredId(first.games[0]?.activityId),
                     localDate: '2025-05-14',
                     startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-14T18:30:00Z')),
                     status: 'played',
@@ -270,7 +271,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             yield* db
                 .update(session)
                 .set({ startsAt: DateTime.toDate(DateTime.makeUnsafe('2025-05-14T17:30:00Z')) })
-                .where(eq(session.id, stored?.id ?? ''));
+                .where(eq(session.id, requiredId(stored?.id)));
             yield* db
                 .delete(session)
                 .where(and(eq(session.communityId, first.communityId), eq(session.source, 'import'), eq(session.localDate, '2025-05-14')));
@@ -286,7 +287,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const slug = 'two-over-fc';
             const first = yield* load(slug);
             const game = first.games.find(({ localDate }) => localDate === '2025-05-12');
-            const sessionId = game?.id ?? '';
+            const sessionId = requiredId(game?.id);
             yield* db
                 .insert(telegramChat)
                 .values({ chatId: BigInt(secondChat) - 1n, communityId: first.communityId, kind: 'supergroup', title: 'Second' })
@@ -325,7 +326,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const chatId = secondChat - 2;
             const second = { ...wednesdayPosts(slug), chatId };
             const first = yield* load(slug, second);
-            const sessionId = first.games.find(({ localDate }) => localDate === '2025-05-07')?.id ?? '';
+            const sessionId = requiredId(first.games.find(({ localDate }) => localDate === '2025-05-07')?.id);
             yield* db
                 .insert(telegramChat)
                 .values({ chatId: BigInt(chatId), communityId: first.communityId, kind: 'supergroup', title: 'Second' });
@@ -352,7 +353,7 @@ layer(ImportTestLayer, { timeout: 60_000 })('a community with two chats', it => 
             const db = yield* DbService;
             const slug = 'two-evidence-fc';
             const { communityId, games } = yield* load(slug, wednesdayPosts(slug));
-            const monday = games.find(({ localDate }) => localDate === '2025-05-12')?.id ?? '';
+            const monday = requiredId(games.find(({ localDate }) => localDate === '2025-05-12')?.id);
             const late = yield* accountPerson(ids.late);
             yield* db
                 .insert(telegramPoll)

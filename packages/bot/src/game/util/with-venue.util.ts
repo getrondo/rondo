@@ -5,7 +5,7 @@ import { advance } from './advance.util.ts';
 
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { DraftViewType } from '../type/draft-view.type.ts';
-import type { DraftSchema } from '@rondo/contracts';
+import type { VenueIdType, DraftSchema } from '@rondo/contracts';
 
 export const withVenue = ({
     draft,
@@ -14,7 +14,7 @@ export const withVenue = ({
     view
 }: {
     readonly draft: typeof DraftSchema.cases.new.Type;
-    readonly venueId: string;
+    readonly venueId: VenueIdType;
     readonly data: NewGameDataInterface;
     readonly view: DraftViewType | null;
 }): typeof DraftSchema.cases.new.Type => {

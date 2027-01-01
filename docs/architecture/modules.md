@@ -30,22 +30,24 @@ One pull request each. Each one also updates the callers and the runtime that co
 | 10 | `packages/assistant` | Checked tool inputs, typed errors, cancelled tool calls |
 | 11 | `packages/bot` | One load per tap in the teams editor |
 | 12 | `apps/web-app` | Typed client, first tests for routes and the offline store |
-| 13 | Branded ids and enum members | Swapped ids no longer compile |
+| 13 | Branded ids, then enum members | Swapped ids no longer compile. Enum members follow separately |
 
 - **First move, then change.** The first commits only move files and change imports. Behaviour changes follow in their own commits, each with a test. SQL, stored values, callback data and links stay byte-identical.
-- **Ids and enums come last** because a new column type breaks every caller at once. Until then an enum column carries `` .$type<`${NameEnum}`>() ``, which accepts the old literals and the new members, and lists of values come from the contract enum.
+- **Enum members follow branded ids.** Until then an enum column carries `` .$type<`${NameEnum}`>() ``, which accepts the old literals and the new members, and lists of values come from the contract enum.
 - **Step 12 changes the Vercel root folder**, which previews and production share. No other pull request is open during the step. The setting changes just before its preview runs, and the release follows right after the merge, before step 13. Rolling back means the old folder setting and the previous deployment. The runbook gets both.
 
 ## packages/contracts
 
-Depends on `effect` only, uses no Node or browser feature and sets `"sideEffects": false`. Every other workspace may import it. `src/index.ts` is the only entry.
+Depends on `effect` only, uses no Node or browser feature and sets `"sideEffects": false`. Every other workspace may import it. `src/index.ts` exports the contracts. Tests share synthetic id decoders through `@rondo/contracts/testing`.
+
+Use the type derived from the schema, such as `PersonIdType` from `typeof PersonIdSchema.Type`. Decode incoming ids once in the enclosing contract or callback parser. A brand distinguishes domains in TypeScript. Keep existing UUID checks at the boundaries that already require them, including board writes and model tools. Older stored strings still round-trip.
 
 | Module | Shapes | Boundary |
 | --- | --- | --- |
 | `@generic` | `LocaleEnum` with `resolveLocale`, `CalendarDateSchema`, `ClockTimeSchema` | all |
-| `person` | `PersonIdSchema`, `MiniAppUserSchema`, membership and alias enums | database, tools, launch data |
-| `community` | `CommunityIdSchema`, `CommunitySettingsSchema` with the parts `ingest`, `groups`, `teams`, `poll`, `GroupsFileSchema` | `org.community.settings`, operator files |
-| `session` | `SessionIdSchema`, `SessionStatusEnum`, `CancelReasonEnum`, `SportEnum`, `SignupStatusEnum`, `SignupRoleEnum`, `DrawRuleEnum`, `PollChoiceEnum`, `PollOptionsSchema` | database, tools, `comms.telegram_poll.options` |
+| `person` | `PersonIdSchema`, `AliasIdSchema`, `MiniAppUserSchema`, membership and alias enums | database, tools, launch data |
+| `community` | `CommunityIdSchema`, `ActivityIdSchema`, `CommunitySettingsSchema` with the parts `ingest`, `groups`, `teams`, `poll`, `GroupsFileSchema` | `org.community.settings`, operator files |
+| `session` | `SessionIdSchema`, `SignupIdSchema`, `SessionStatusEnum`, `CancelReasonEnum`, `SportEnum`, `SignupStatusEnum`, `SignupRoleEnum`, `DrawRuleEnum`, `PollChoiceEnum`, `PollOptionsSchema` | database, tools, `comms.telegram_poll.options` |
 | `venue` | `VenueIdSchema`, `VenueKindEnum`, `VenueDetailsSchema` | database, tools |
 | `action` | `ActionSchema`, `ClosesSchema`, `ActionResultSchema`, `ActionFailureSchema` | `comms.pending_action`, HTTP refusals |
 | `team` | `DraftStateSchema`, `PasteSchema`, `BadgeColourEnum` | `play.team_draft.state` |
@@ -99,6 +101,8 @@ One Drizzle table per `table` file. Postgres schemas and enum declarations are c
 | `chat` | `comms` polls, votes, pending actions and admin state |
 | `ingest`, `audit` | Imported history and audit log |
 | `ledger`, `competition` | `finance` accounts and ledger, `league` squads and fixtures |
+
+Primary keys carry their contract type with `.$type<…>()`. Both `ref` and `requiredRef` infer the referenced type. UUIDs without a foreign key and self-references declare it explicitly. Use selected rows directly and decode raw SQL projections that produce ids. Use `requireStored` for a missing required row, including a write that must return its id. A conflict that intentionally skips an insert can still return no row.
 
 The package root exports the service and the tables used outside the package. The `./migration` entry keeps the migration runner and its filesystem access out of the web bundle. The `./testing` entry exports the test database. The migration command runs `script/migrate.ts` against `drizzle/`.
 

@@ -1,5 +1,6 @@
+import type { TeamColorIdType, ActivityIdType, VenueIdType } from '@rondo/contracts';
 export interface ReferenceIdsInterface {
-    readonly activityIdBySport: ReadonlyMap<string, string>;
-    readonly venueIdByKey: ReadonlyMap<string, string | undefined>;
-    readonly colorIdByEmoji: ReadonlyMap<string, string>;
+    readonly activityIdBySport: ReadonlyMap<string, ActivityIdType>;
+    readonly venueIdByKey: ReadonlyMap<string, VenueIdType | undefined>;
+    readonly colorIdByEmoji: ReadonlyMap<string, TeamColorIdType>;
 }

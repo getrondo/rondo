@@ -7,6 +7,7 @@ import {
     ClosesSchema,
     VenueDetailsSchema
 } from '@rondo/contracts';
+import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -14,8 +15,8 @@ import * as Schema from 'effect/Schema';
 import { ActionFailedError } from '../../src/@generic/error/action-failed.error.ts';
 import { exchangeFixture } from '../@generic/util/exchange-fixture.util.ts';
 
-const sessionId = 'game';
-const personId = 'player';
+const sessionId = testId.session('game');
+const personId = testId.person('player');
 const closes = { pollIds: ['poll'], chatIds: ['-1'] };
 const preview = { html: 'update', targets: [{ chatId: '-1', topicId: null }] };
 const details = { shortName: 'A', station: 'S', address: '', district: 23, indoor: false };
@@ -56,15 +57,15 @@ const actions = [
         fingerprint: 'v',
         preview: { text: 'lineup', to: [null], chatIds: ['-1'], clearsResult: false }
     },
-    { _tag: 'merge_people', fromPersonId: 'before', intoPersonId: personId },
-    { _tag: 'link_alias', aliasId: 'alias', personId },
-    { _tag: 'unlink_alias', aliasId: 'alias' },
+    { _tag: 'merge_people', fromPersonId: testId.person('before'), intoPersonId: personId },
+    { _tag: 'link_alias', aliasId: testId.alias('alias'), personId },
+    { _tag: 'unlink_alias', aliasId: testId.alias('alias') },
     { _tag: 'rename_person', personId, displayName: 'B' },
     { _tag: 'grant_admin', personId },
     { _tag: 'set_rating', personId, level: 2.5 },
     { _tag: 'create_person', displayName: 'C' },
     { _tag: 'create_venue', name: 'Field', sessionId: null, ...details },
-    { _tag: 'update_venue', venueId: 'field', alias: 'A', active: false, ...details }
+    { _tag: 'update_venue', venueId: testId.venue('field'), alias: 'A', active: false, ...details }
 ] satisfies readonly (typeof ActionSchema.Type)[];
 
 it.effect.each(actions)('preserves pending $_tag proposals byte for byte', action =>
@@ -193,8 +194,8 @@ it.effect('keeps publication receipts, refresh chains and unsuccessful decisions
             { sessionId, messageId: 4 },
             { sessionId, messageId: 5, pollId: 'poll' },
             { personId },
-            { aliasId: 'alias' },
-            { venueId: 'field' },
+            { aliasId: testId.alias('alias') },
+            { venueId: testId.venue('field') },
             { told: true },
             { told: true, fresh: 'new-request' },
             ...failures.map(failure => ({ failure }))

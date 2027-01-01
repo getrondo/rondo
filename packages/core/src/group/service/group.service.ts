@@ -26,10 +26,12 @@ import { ProposalService } from '../../action/service/proposal.service.ts';
 import { AuditService } from '../../audit/service/audit.service.ts';
 import { GroupSettingsService } from '../../community/service/group-settings.service.ts';
 
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
+
 interface ChatOf {
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly chatId: bigint;
-    readonly actorPersonId: string | null;
+    readonly actorPersonId: PersonIdType | null;
 }
 
 interface Link extends ChatOf {

@@ -4,11 +4,13 @@ import * as Effect from 'effect/Effect';
 import { TelegramAccountService } from '../../../src/person/service/telegram-account.service.ts';
 import { seedGame } from '../../../src/testing.ts';
 
+import type { PersonIdType } from '@rondo/contracts';
+
 export const playedGame = Effect.fn('test.playedGame')(function* (slug: string, count: number, base: number) {
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
     const { communityId, sessionId } = yield* seedGame(slug);
-    const people: string[] = [];
+    const people: PersonIdType[] = [];
 
     for (let index = 0; index < count; index += 1) {
         const personId = yield* telegramAccountService.syncMember(

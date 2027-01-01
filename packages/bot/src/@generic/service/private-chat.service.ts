@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { resolveLocale, type LocaleEnum } from '@rondo/contracts';
+import { type ActionIdType, resolveLocale, type LocaleEnum } from '@rondo/contracts';
 import { AccessService, CommunityService, instantToLocalDate, localTimeOf, text } from '@rondo/core';
 import { TelegramService, type UserType } from '@rondo/telegram';
 import * as Context from 'effect/Context';
@@ -56,7 +56,7 @@ const clearPrivateKeyboard = Effect.fn('PrivateChatService.clearPrivateKeyboard'
 
 const telegramMessageLimit = 4000;
 
-const confirmationKeyboard = (locale: `${LocaleEnum}`, actionId: string) => ({
+const confirmationKeyboard = (locale: `${LocaleEnum}`, actionId: ActionIdType) => ({
     inline_keyboard: [
         [
             { text: text(locale, 'confirm'), callback_data: actionCallback.build(actionId, 'y') },
@@ -68,7 +68,7 @@ const confirmationKeyboard = (locale: `${LocaleEnum}`, actionId: string) => ({
 const sendProposal = Effect.fn('PrivateChatService.sendProposal')(function* (
     chatId: number,
     locale: `${LocaleEnum}`,
-    proposal: { readonly actionId: string; readonly summary: string }
+    proposal: { readonly actionId: ActionIdType; readonly summary: string }
 ) {
     yield* sendPrivate(chatId, `${proposal.summary}\n\n${text(locale, 'confirmQuestion')}`.slice(0, telegramMessageLimit), {
         reply_markup: confirmationKeyboard(locale, proposal.actionId)

@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, rating, session, team, ratingEvent } from '@rondo/db';
+import { DbService, rating, team, ratingEvent } from '@rondo/db';
 import { and, asc, eq, inArray, ne, gt, isNotNull, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -16,6 +16,8 @@ import { tierLevels } from '../constant/tier-levels.constant.ts';
 import { unknownRating } from '../constant/unknown-rating.constant.ts';
 import { rateResult } from '../util/rate-result.util.ts';
 
+import type { ActivityIdType, SessionIdType, CommunityIdType, PersonIdType } from '@rondo/contracts';
+
 const seededSigma = 5;
 
 const correctionMs = 12 * 60 * 60_000;
@@ -30,7 +32,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
         const sessionService = yield* SessionService;
         const auditService = yield* AuditService;
 
-        const ratingsOf = Effect.fn('ResultService.ratingsOf')(function* (activityId: string, personIds: readonly string[]) {
+        const ratingsOf = Effect.fn('ResultService.ratingsOf')(function* (activityId: ActivityIdType, personIds: readonly PersonIdType[]) {
             const ratings = isNotEmptyArray(personIds)
                 ? yield* db
                       .select()
@@ -39,7 +41,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
                 : [];
             const seedOf = new Map(ratings.filter(row => row.model === 'organizer_seed').map(row => [row.personId, row.mu]));
             const learned = new Map(ratings.filter(row => row.model === 'openskill_pl').map(row => [row.personId, row]));
-            const strengthOf = (personId: string) => {
+            const strengthOf = (personId: PersonIdType) => {
                 const known = learned.get(personId);
                 const seed = seedOf.get(personId);
 
@@ -54,11 +56,11 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
         });
 
         // Sign-ups that are out after the teams were made, and no-shows an admin marked
-        const absentFrom = Effect.fn('ResultService.absentFrom')(function* (sessionId: string) {
+        const absentFrom = Effect.fn('ResultService.absentFrom')(function* (sessionId: SessionIdType) {
             return new Set([...(yield* squadService.outAfter(sessionId)), ...(yield* signupService.markedNoShows(sessionId))]);
         });
 
-        const playedSquad = Effect.fn('ResultService.playedSquad')(function* (sessionId: string) {
+        const playedSquad = Effect.fn('ResultService.playedSquad')(function* (sessionId: SessionIdType) {
             const members = yield* squadService.forSession(sessionId);
             const gone = yield* absentFrom(sessionId);
 
@@ -66,7 +68,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
         });
 
         // A result can be taken back only while none of its players has a later rated game
-        const isRevertible = Effect.fn('ResultService.isRevertible')(function* (sessionId: string) {
+        const isRevertible = Effect.fn('ResultService.isRevertible')(function* (sessionId: SessionIdType) {
             const events = yield* db.select().from(ratingEvent).where(eq(ratingEvent.sessionId, sessionId));
             const later = isNotEmptyArray(events)
                 ? yield* db
@@ -91,7 +93,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
             return { events, isRevertible: !isNotEmptyArray(later) };
         });
 
-        const hasResult = Effect.fn('ResultService.hasResult')(function* (sessionId: string) {
+        const hasResult = Effect.fn('ResultService.hasResult')(function* (sessionId: SessionIdType) {
             const ranked = yield* db
                 .select({ id: team.id })
                 .from(team)
@@ -103,7 +105,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
         });
 
         // Changes whenever a result is recorded, corrected or cleared
-        const mark = Effect.fn('ResultService.mark')(function* (sessionId: string) {
+        const mark = Effect.fn('ResultService.mark')(function* (sessionId: SessionIdType) {
             const ranks = yield* db.select({ rank: team.rank }).from(team).where(eq(team.sessionId, sessionId)).orderBy(asc(team.ordinal));
             const events = yield* db
                 .select({ id: ratingEvent.id })
@@ -114,7 +116,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
             return JSON.stringify([ranks.filter(row => isDefined(row.rank)), events]);
         });
 
-        const revertResult = Effect.fn('ResultService.revertResult')(function* (sessionId: string, isSameEvening: boolean) {
+        const revertResult = Effect.fn('ResultService.revertResult')(function* (sessionId: SessionIdType, isSameEvening: boolean) {
             const { events, isRevertible: canRevert } = yield* isRevertible(sessionId);
 
             if (!isSameEvening || !canRevert) {
@@ -135,17 +137,17 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
             return events.length;
         });
 
-        const clear = Effect.fn('ResultService.clear')(function* (sessionId: string) {
+        const clear = Effect.fn('ResultService.clear')(function* (sessionId: SessionIdType) {
             yield* revertResult(sessionId, true);
             yield* db.update(team).set({ rank: null }).where(eq(team.sessionId, sessionId));
             yield* gamePostService.markStale(sessionId);
         });
 
         const record = Effect.fn('ResultService.record')(function* (input: {
-            readonly communityId: string;
-            readonly sessionId: string;
+            readonly communityId: CommunityIdType;
+            readonly sessionId: SessionIdType;
             readonly winner: number | null;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
             readonly now: Date;
             readonly squad?: string | null;
         }) {
@@ -210,11 +212,7 @@ export class ResultService extends Context.Service<ResultService>()('@rondo/core
 
                     yield* gamePostService.markStale(input.sessionId);
 
-                    const [game] = yield* db
-                        .select({ activityId: session.activityId })
-                        .from(session)
-                        .where(eq(session.id, input.sessionId));
-                    const activityId = game?.activityId ?? '';
+                    const activityId = yield* sessionService.requireActivityId(input.communityId, input.sessionId);
                     const { strengthOf } = yield* ratingsOf(
                         activityId,
                         members.map(member => member.personId)

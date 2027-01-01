@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { PersonIdSchema, type SessionIdType, type PersonIdType, type DraftStateSchema } from '@rondo/contracts';
 import {
     TelegramAccountService,
     type TeamInputsInterface,
@@ -40,16 +41,15 @@ import { TeamViewService } from './team-view.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
-import type { DraftStateSchema } from '@rondo/contracts';
 
 interface ChangeContext {
     readonly user: MenuUserInterface;
     readonly tap: TeamsTapInterface;
     readonly inputs: TeamInputsInterface;
-    readonly actorPersonId: string | null;
+    readonly actorPersonId: PersonIdType | null;
 }
 
-const swapOrPlace = (state: typeof DraftStateSchema.Type, first: string, second: string): typeof DraftStateSchema.Type => {
+const swapOrPlace = (state: typeof DraftStateSchema.Type, first: PersonIdType, second: PersonIdType): typeof DraftStateSchema.Type => {
     if (state.pending.includes(first) && state.pending.includes(second)) {
         return state;
     }
@@ -102,11 +102,11 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
         ) {
             const { tap } = context;
             const players = playersOf(state);
-            const first = players[Number(tap.args[0])] ?? '';
+            const first = players[Number(tap.args[0])];
 
             switch (tap.op) {
                 case 'P': {
-                    const host = players[Number(tap.args[0])] ?? null;
+                    const host = first ?? null;
                     const added = yield* signupService.addGuests(rosterChange(context), {
                         hostPersonId: host,
                         count: Number(tap.args[1]),
@@ -126,6 +126,9 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                 }
                 case 'R':
                 case 'o': {
+                    if (!isDefined(first)) {
+                        return state;
+                    }
                     if (tap.op === 'o' && context.inputs.game.status === 'played') {
                         yield* signupService.toggleNoShow(rosterChange(context), first);
 
@@ -146,7 +149,7 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                     );
                 }
                 case 'J': {
-                    const personId = fromShortId(tap.args[0] ?? '');
+                    const personId = fromShortId(tap.args[0] ?? '', PersonIdSchema);
                     yield* signupService.join(rosterChange(context), isDefined(personId) ? [personId] : [], tap.args[1] === '1');
 
                     return yield* afterRoster(context, state, (synced, inputs) => rebalanced(inputs, synced));
@@ -161,25 +164,28 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
             const { tap, inputs } = context;
             const players = playersOf(state);
             const at = (position: number) => players[Number(tap.args[position])];
-            const first = at(0) ?? '';
-            const second = at(1) ?? '';
+            const first = at(0);
+            const second = at(1);
             const number = (position: number) => Number(tap.args[position]);
             const roster = inputs.members.map(member => member.personId);
 
             switch (tap.op) {
                 case 'w': {
-                    return Effect.succeed(isDefined(at(0)) && isDefined(at(1)) ? swapOrPlace(state, first, second) : state);
+                    return Effect.succeed(isDefined(first) && isDefined(second) ? swapOrPlace(state, first, second) : state);
                 }
                 case 'm': {
+                    if (!isDefined(first)) {
+                        return Effect.succeed(state);
+                    }
                     const guests = tap.args[2] === '1' ? hostGuestsInTeam(state, inputs, first) : [];
 
-                    return Effect.succeed(isDefined(at(0)) ? movePlayers(state, [first, ...guests], number(1)) : state);
+                    return Effect.succeed(movePlayers(state, [first, ...guests], number(1)));
                 }
                 case 'l': {
-                    return Effect.succeed(isDefined(at(0)) ? toggleLock(state, first) : state);
+                    return Effect.succeed(isDefined(first) ? toggleLock(state, first) : state);
                 }
                 case 'k': {
-                    return Effect.succeed(isDefined(at(0)) ? toggleKeeper(state, first) : state);
+                    return Effect.succeed(isDefined(first) ? toggleKeeper(state, first) : state);
                 }
                 case 'u': {
                     return Effect.succeed(syncByAdmin(undo(state), roster));
@@ -226,7 +232,11 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
         });
 
         // A name typed after «Інший» means a member when it matches one: joined (or asked about a full game), several are offered
-        const joinTyped = Effect.fn('TeamRosterService.joinTyped')(function* (user: MenuUserInterface, sessionId: string, name: string) {
+        const joinTyped = Effect.fn('TeamRosterService.joinTyped')(function* (
+            user: MenuUserInterface,
+            sessionId: SessionIdType,
+            name: string
+        ) {
             const found = yield* lineupPasteService.lookupName(user.communityId, sessionId, name);
             const playing = found.find(entry => entry.isPlaying);
             const [only] = found;

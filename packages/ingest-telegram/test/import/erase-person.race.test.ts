@@ -15,6 +15,8 @@ import * as Schedule from 'effect/Schedule';
 import { ImportLayer } from '../../src/import/layer/import.layer.ts';
 import { ImportService } from '../../src/import/service/import.service.ts';
 
+import type { CommunityIdType } from '@rondo/contracts';
+
 const oldName = 'Old Secret';
 
 const newName = 'New Secret';
@@ -69,7 +71,7 @@ const whileHeld = Effect.fn('test.whileHeld')(function* <First, FirstError, Seco
     return yield* Fiber.join(rival);
 });
 
-const namesOf = Effect.fn('test.namesOf')(function* (id: bigint, communityId: string) {
+const namesOf = Effect.fn('test.namesOf')(function* (id: bigint, communityId: CommunityIdType) {
     const db = yield* DbService;
     const people = yield* db
         .select({ displayName: person.displayName, firstName: telegramAccount.firstName })

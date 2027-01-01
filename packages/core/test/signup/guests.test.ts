@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, attendance, lineupEntry, signup, team, teamMember } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -12,11 +13,13 @@ import { SeatService } from '../../src/signup/service/seat.service.ts';
 import { SignupService } from '../../src/signup/service/signup.service.ts';
 import { CoreTestLayer, seedGame } from '../../src/testing.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const afterGame = new Date('2026-12-05T00:00:00Z');
 const squadAt = new Date('2026-12-04T17:00:00Z');
 const beforeSquad = new Date('2026-12-04T16:00:00Z');
 const afterSquad = new Date('2026-12-04T18:00:00Z');
-const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function* (sessionId: string) {
+const attendedAfterFinishing = Effect.fn('test.attendedAfterFinishing')(function* (sessionId: SessionIdType) {
     const scheduleService = yield* ScheduleService;
     const db = yield* DbService;
     yield* scheduleService.finishPast(afterGame);
@@ -50,12 +53,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
             );
             const [guest] = yield* signupService.addGuests(
                 { communityId, sessionId, actorPersonId: null },
-                { hostPersonId: squad[0] ?? '', count: 1, name: null }
+                { hostPersonId: requiredId(squad[0]), count: 1, name: null }
             );
             const [stored] = yield* db
                 .select({ status: signup.status })
                 .from(signup)
-                .where(eq(signup.personId, guest?.personId ?? ''));
+                .where(eq(signup.personId, requiredId(guest?.personId)));
 
             expect(guest?.status).toBe('waitlisted');
             expect(stored?.status).toBe('waitlisted');
@@ -67,12 +70,16 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-older-no');
-            const [stayed = '', early = '', late = '', undecided = ''] = yield* Effect.all(
+            const stayedPlayers = yield* Effect.all(
                 Array.from([1, 2, 3, 4], index =>
                     telegramAccountService.syncMember(communityId, { id: BigInt(88_300 + index), firstName: `Typed${index}` }, 'active')
                 ),
                 { concurrency: 1 }
             );
+            const stayed = requiredId(stayedPlayers[0]);
+            const early = requiredId(stayedPlayers[1]);
+            const late = requiredId(stayedPlayers[2]);
+            const undecided = requiredId(stayedPlayers[3]);
             yield* db.insert(signup).values([
                 { sessionId, personId: stayed, status: 'in' },
                 { sessionId, personId: early, status: 'out', updatedAt: beforeSquad },
@@ -105,12 +112,15 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
             const telegramAccountService = yield* TelegramAccountService;
             const db = yield* DbService;
             const { communityId, sessionId } = yield* seedGame('guests-reconciled');
-            const [stayed = '', gone = '', marked = ''] = yield* Effect.all(
+            const stayedPlayers = yield* Effect.all(
                 Array.from([1, 2, 3], index =>
                     telegramAccountService.syncMember(communityId, { id: BigInt(88_200 + index), firstName: `Final${index}` }, 'active')
                 ),
                 { concurrency: 1 }
             );
+            const stayed = requiredId(stayedPlayers[0]);
+            const gone = requiredId(stayedPlayers[1]);
+            const marked = requiredId(stayedPlayers[2]);
             yield* db.insert(signup).values([
                 { sessionId, personId: stayed, status: 'in' },
                 { sessionId, personId: gone, status: 'out' },
@@ -148,7 +158,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
             yield* db.insert(signup).values({ sessionId, personId: host, status: 'in' });
             const change = { communityId, sessionId, actorPersonId: null };
             const [guest] = yield* signupService.addGuests(change, { hostPersonId: host, count: 1, name: 'Visitor' });
-            const guestId = guest?.personId ?? '';
+            const guestId = requiredId(guest?.personId);
             const other = yield* sessionService.create({
                 communityId,
                 timezone: 'Europe/Vienna',
@@ -188,14 +198,19 @@ layer(CoreTestLayer, { timeout: 60_000 })('guests of one game', it => {
                 ),
                 { concurrency: 1 }
             );
-            const [stayed = '', left = '', imported = '', guest = ''] = people;
+            const stayed = requiredId(people[0]);
+            const left = requiredId(people[1]);
+            const imported = requiredId(people[2]);
+            const guest = requiredId(people[3]);
             yield* db.insert(signup).values([
                 { sessionId, personId: stayed, status: 'in' },
                 { sessionId, personId: left, status: 'out', updatedAt: afterSquad },
                 { sessionId, personId: guest, status: 'waitlisted', isGuest: true }
             ]);
             const [squad] = yield* db.insert(team).values({ sessionId, ordinal: 1, publishedAt: squadAt }).returning({ id: team.id });
-            yield* db.insert(teamMember).values([stayed, left, guest].map(personId => ({ teamId: squad?.id ?? '', sessionId, personId })));
+            yield* db
+                .insert(teamMember)
+                .values([stayed, left, guest].map(personId => ({ teamId: requiredId(squad?.id), sessionId, personId })));
             yield* db
                 .insert(lineupEntry)
                 .values({ sessionId, messageId: 1, teamOrdinal: 1, position: 1, personId: imported, resolvedBy: 'manual' });

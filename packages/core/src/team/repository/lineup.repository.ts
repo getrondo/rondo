@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { DbService, lineupDelivery, team, teamColor, teamDraft, teamMember } from '@rondo/db';
+import { requireStored, DbService, lineupDelivery, team, teamColor, teamDraft, teamMember } from '@rondo/db';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -14,12 +14,13 @@ import { ownPublish } from '../../lineup/util/own-publish.util.ts';
 import type { ClaimInterface } from '../interface/claim.interface.ts';
 import type { PlannedDeliveryInterface } from '../interface/planned-delivery.interface.ts';
 import type { PostTeamInterface } from '../interface/post-team.interface.ts';
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 export class LineupRepository extends Context.Service<LineupRepository>()('@rondo/core/LineupRepository', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const colourIdOf = Effect.fn('LineupRepository.colourIdOf')(function* (communityId: string, colour: string) {
+        const colourIdOf = Effect.fn('LineupRepository.colourIdOf')(function* (communityId: CommunityIdType, colour: string) {
             const rows = yield* db.select().from(teamColor).where(eq(teamColor.communityId, communityId));
             const found = rows.find(row => badgeOfRow(row)?.colour === colour);
 
@@ -33,12 +34,12 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
                 .onConflictDoUpdate({ target: [teamColor.communityId, teamColor.name], set: { name: colour } })
                 .returning({ id: teamColor.id });
 
-            return created?.id ?? null;
+            return yield* requireStored(created?.id);
         });
 
         const storeSquad = Effect.fn('LineupRepository.storeSquad')(function* (
-            communityId: string,
-            sessionId: string,
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
             teams: readonly PostTeamInterface[]
         ) {
             const publishedAt = yield* DateTime.nowAsDate;
@@ -54,10 +55,11 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
                     ? yield* db.update(team).set({ colorId, publishedAt }).where(eq(team.id, kept.id)).returning({ id: team.id })
                     : yield* db.insert(team).values({ sessionId, ordinal, colorId, publishedAt }).returning({ id: team.id });
 
-                if (isDefined(stored) && isNotEmptyArray(posted.members)) {
+                const teamId = yield* requireStored(stored?.id);
+                if (isNotEmptyArray(posted.members)) {
                     yield* db.insert(teamMember).values(
                         posted.members.map(member => ({
-                            teamId: stored.id,
+                            teamId,
                             sessionId,
                             personId: member.personId,
                             isGk: member.isGk,
@@ -69,7 +71,7 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
         });
 
         const claimDelivery = Effect.fn('LineupRepository.claimDelivery')(function* (
-            sessionId: string,
+            sessionId: SessionIdType,
             delivery: PlannedDeliveryInterface,
             now: Date
         ) {
@@ -98,7 +100,7 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
             return claimed?.token ?? null;
         });
 
-        const releasePublish = Effect.fn('LineupRepository.releasePublish')(function* (sessionId: string, token: string) {
+        const releasePublish = Effect.fn('LineupRepository.releasePublish')(function* (sessionId: SessionIdType, token: string) {
             yield* db
                 .update(teamDraft)
                 .set({ publishToken: null, publishAt: null })
@@ -106,7 +108,7 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
                 .pipe(Effect.catchCause(cause => Effect.logError('lineup_release_failed', causeCodes(cause), { sessionId })));
         });
 
-        const interrupt = Effect.fn('LineupRepository.interrupt')(function* (sessionId: string, claims: readonly ClaimInterface[]) {
+        const interrupt = Effect.fn('LineupRepository.interrupt')(function* (sessionId: SessionIdType, claims: readonly ClaimInterface[]) {
             for (const [index, { token, delivery }] of claims.entries()) {
                 const previous = delivery.stored === 'sent' ? 'sent' : 'refused';
                 const unknown = index === 0 || delivery.stored === 'claimed' || delivery.stored === 'uncertain';
@@ -119,11 +121,11 @@ export class LineupRepository extends Context.Service<LineupRepository>()('@rond
             }
         });
 
-        const ownsPublish = Effect.fn('LineupRepository.ownsPublish')(function* (sessionId: string, token: string) {
+        const ownsPublish = Effect.fn('LineupRepository.ownsPublish')(function* (sessionId: SessionIdType, token: string) {
             const [own] = yield* db.select({ sessionId: teamDraft.sessionId }).from(teamDraft).where(ownPublish(sessionId, token));
             return isDefined(own);
         });
-        const markPublished = Effect.fn('LineupRepository.markPublished')(function* (sessionId: string, now: Date) {
+        const markPublished = Effect.fn('LineupRepository.markPublished')(function* (sessionId: SessionIdType, now: Date) {
             yield* db.update(teamDraft).set({ publishedAt: now }).where(eq(teamDraft.sessionId, sessionId));
         });
         return { ownsPublish, markPublished, interrupt, storeSquad, claimDelivery, releasePublish };

@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
+import { testId, requiredId } from '@rondo/contracts/testing';
 import { addDays } from '@rondo/core';
 
 import { toShortId } from '../../src/@generic/util/to-short-id.util.ts';
@@ -21,14 +22,18 @@ interface Effort {
     readonly changed: number;
 }
 
-const venueIds: Readonly<Record<string, string>> = {
-    arena: '019ab2c3-0000-7000-8000-000000000001',
-    park: '019ab2c3-0000-7000-8000-000000000002',
-    lake: '019ab2c3-0000-7000-8000-000000000003',
-    hill: '019ab2c3-0000-7000-8000-000000000004'
-};
+const knownVenues = [
+    testId.venue('019ab2c3-0000-7000-8000-000000000001'),
+    testId.venue('019ab2c3-0000-7000-8000-000000000002'),
+    testId.venue('019ab2c3-0000-7000-8000-000000000003')
+];
 
-const named = (id: string): VenueChoiceInterface => ({ id, name: `${id.slice(0, 8)} Field`, label: id.slice(0, 8), located: true });
+const named = (id: VenueChoiceInterface['id']): VenueChoiceInterface => ({
+    id,
+    name: `${id.slice(0, 8)} Field`,
+    label: id.slice(0, 8),
+    located: true
+});
 
 const buttonsOf = (draft: typeof DraftSchema.cases.new.Type, data: NewGameDataInterface) =>
     newGameKeyboard({ draft, data, locale: 'uk', revision: 0 })
@@ -95,7 +100,7 @@ const planGame = (target: SeasonGameInterface, data: NewGameDataInterface): Effo
     }
 
     if (draft.venueId !== target.venueId) {
-        const venueId = target.venueId ?? '';
+        const venueId = requiredId(target.venueId);
         tap('v');
 
         if (has({ draft, data, op: 'vs', arg: toShortId(venueId) })) {
@@ -145,13 +150,11 @@ const simulate = () => {
     return season.map((game, index) => {
         const today = addDays(game.localDate, -1);
         const history = season.slice(0, index).filter(earlier => earlier.localDate < today);
-        const used = new Set(history.map(earlier => earlier.venueId ?? ''));
+        const used = new Set([...knownVenues, ...history.map(earlier => requiredId(earlier.venueId))]);
         const data: NewGameDataInterface = {
             history,
             planned: [],
-            venues: [venueIds.arena ?? '', venueIds.park ?? '', venueIds.lake ?? '', ...used]
-                .filter((id, position, all) => all.indexOf(id) === position)
-                .map(id => named(id)),
+            venues: Array.from(used, named),
             today,
             nowTime: '12:00',
             hasGroup: true,

@@ -8,11 +8,11 @@ import { rebalanced } from './rebalanced.util.ts';
 import { syncRoster } from './sync-roster.util.ts';
 
 import type { TeamInputsInterface } from '../interface/team-inputs.interface.ts';
-import type { DraftStateSchema } from '@rondo/contracts';
+import type { PersonIdType, DraftStateSchema } from '@rondo/contracts';
 
 interface StoredRow {
     readonly ordinal: number;
-    readonly personId: string | null;
+    readonly personId: PersonIdType | null;
     readonly isGk: boolean | null;
     readonly emoji: string | null;
     readonly name: string | null;
@@ -26,7 +26,7 @@ export const seededState = (inputs: TeamInputsInterface, rows: readonly StoredRo
     }
 
     const roster = inputs.members.map(member => member.personId);
-    const playedIn = (row: StoredRow, ordinal: number | null): string[] =>
+    const playedIn = (row: StoredRow, ordinal: number | null): PersonIdType[] =>
         isDefined(row.personId) && roster.includes(row.personId) && (!isDefined(ordinal) || row.ordinal === ordinal) ? [row.personId] : [];
     const colourOf = (ordinal: number): string => {
         const row = rows.find(entry => entry.ordinal === ordinal);

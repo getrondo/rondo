@@ -4,7 +4,6 @@ import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
 
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 import { addMillis } from '../../@generic/util/add-millis.util.ts';
@@ -21,6 +20,8 @@ import { queueOf } from '../util/queue-of.util.ts';
 import { SeatService } from './seat.service.ts';
 import { SignupService } from './signup.service.ts';
 
+import type { SessionIdType } from '@rondo/contracts';
+
 const safeName = (name: string) => escapeHtml(name.replaceAll('@', '＠').replaceAll(/\s+/gu, ' ').trim());
 
 export class PlayerListService extends Context.Service<PlayerListService>()('@rondo/core/PlayerListService', {
@@ -32,12 +33,12 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
         const postDeliveryService = yield* PostDeliveryService;
         const signupService = yield* SignupService;
 
-        const render = Effect.fn('PlayerListService.render')(function* (sessionId: string, now: Date, closing?: 'cancelled') {
-            const found = yield* sessionService.get(sessionId);
-            if (Option.isNone(found)) {
-                return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });
-            }
-            const game = { ...found.value, status: closing ?? found.value.status };
+        const render = Effect.fn('PlayerListService.render')(function* (sessionId: SessionIdType, now: Date, closing?: 'cancelled') {
+            const session = yield* sessionService.get(sessionId);
+            const found = yield* Effect.fromOption(session).pipe(
+                Effect.mapError(() => ActionFailedError.make({ failure: { code: 'session_not_found' } }))
+            );
+            const game = { ...found, status: closing ?? found.status };
             const { communityId } = game;
             const locale = yield* communityService.groupLocaleOf(communityId);
             const signed = yield* seatService.roster(sessionId);
@@ -89,13 +90,13 @@ export class PlayerListService extends Context.Service<PlayerListService>()('@ro
         const collect = Effect.fn('PlayerListService.collect')(function* <Value, Failure, Requirements>(
             effect: Effect.Effect<Value, Failure, Requirements>
         ) {
-            const lists = new Set<string>();
+            const lists = new Set<SessionIdType>();
             const value = yield* effect.pipe(Effect.provideService(ChangedLists, lists));
 
             return { value, lists };
         });
 
-        const refreshLists = Effect.fn('PlayerListService.refreshLists')(function* (lists: ReadonlySet<string>) {
+        const refreshLists = Effect.fn('PlayerListService.refreshLists')(function* (lists: ReadonlySet<SessionIdType>) {
             // Runs after the answer to Telegram and has to end before the request does
             const now = yield* DateTime.nowAsDate;
             for (const sessionId of lists) {

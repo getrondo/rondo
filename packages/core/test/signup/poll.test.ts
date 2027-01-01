@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, community, venue } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq, sql } from 'drizzle-orm';
@@ -176,7 +177,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('the poll in the style of the organize
             const db = yield* DbService;
             const communityId = yield* seed('poll-preview-fc', 'ru', template);
             const [park] = yield* db.select().from(venue).where(eq(venue.communityId, communityId)).orderBy(venue.name).offset(1);
-            const venueId = park?.id ?? '';
+            const venueId = requiredId(park?.id);
             yield* venueService.update({ communityId, venueId, patch: { shortName: 'Park', station: 'U9 Park' }, actorPersonId: null });
             const create: typeof ActionSchema.Type = {
                 _tag: 'create_session',

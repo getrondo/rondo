@@ -21,6 +21,8 @@ import { erasedName } from '../constant/erased-name.constant.ts';
 import { erasedKey } from '../util/erased-key.util.ts';
 import { isErasedKey } from '../util/is-erased-key.util.ts';
 
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
+
 const minSearchedLength = 3;
 
 const mentions = (column: AnyColumn, texts: readonly string[]) =>
@@ -31,7 +33,7 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
         const db = yield* DbService;
 
         // A nickname another player is known by too stays: it is that player's name as well
-        const ownNicknames = Effect.fn('ErasureRepository.ownNicknames')(function* (personIds: readonly string[]) {
+        const ownNicknames = Effect.fn('ErasureRepository.ownNicknames')(function* (personIds: readonly PersonIdType[]) {
             const ids = sql.param([...personIds]);
             const isOwn = sql`= any(${ids}::uuid[])`;
             const isOther = (column: SQL) =>
@@ -86,7 +88,7 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
         });
 
         const eraseAuthors = Effect.fn('ErasureRepository.eraseAuthors')(function* (
-            personIds: readonly string[],
+            personIds: readonly PersonIdType[],
             tgUserIds: readonly bigint[],
             names: readonly string[]
         ) {
@@ -135,7 +137,7 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
         });
 
         // A running publish was planned with the old names: it stops before its next send and stores no receipt
-        const stopPublishing = Effect.fn('ErasureRepository.stopPublishing')(function* (communityId: string) {
+        const stopPublishing = Effect.fn('ErasureRepository.stopPublishing')(function* (communityId: CommunityIdType) {
             const games = sql`(select game.id from scheduling.session game where game.community_id = ${communityId}::uuid)`;
 
             yield* db
@@ -154,7 +156,7 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
         });
 
         // A guest without a typed name is called by the host's name of that day: "<host> +N"
-        const eraseGuests = Effect.fn('ErasureRepository.eraseGuests')(function* (hostIds: readonly string[]) {
+        const eraseGuests = Effect.fn('ErasureRepository.eraseGuests')(function* (hostIds: readonly PersonIdType[]) {
             const numbered = String.raw`^.+ (\+[0-9]+)$`;
             const guests = and(
                 sql`${person.displayName} ~ ${numbered}`,
@@ -171,7 +173,7 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
         });
 
         const eraseTexts = Effect.fn('ErasureRepository.eraseTexts')(function* (
-            personIds: readonly string[],
+            personIds: readonly PersonIdType[],
             tgUserIds: readonly bigint[],
             names: readonly string[]
         ) {

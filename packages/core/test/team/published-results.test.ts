@@ -1,5 +1,5 @@
 import { expect, layer } from '@effect/vitest';
-import { DbService, attendance, lineupDelivery, ratingEvent, signup, team, teamDraft, teamMember } from '@rondo/db';
+import { requireStored, DbService, attendance, lineupDelivery, ratingEvent, signup, team, teamDraft, teamMember } from '@rondo/db';
 import { refusal } from '@rondo/telegram/testing';
 import { and, desc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -23,7 +23,7 @@ import { twoGroupGame } from '../@generic/util/two-group-game.util.ts';
 const afterKickoff = new Date('2026-12-04T20:30:00Z');
 
 // A recorded result, then the first players of the two teams swapped
-const resultThenSwap = Effect.fn('test.resultThenSwap')(function* (game: { readonly communityId: string; readonly sessionId: string }) {
+const resultThenSwap = Effect.fn('test.resultThenSwap')(function* (game: Parameters<typeof swapFirsts>[0]) {
     const resultService = yield* ResultService;
 
     yield* resultService.record({ ...game, winner: 1, actorPersonId: null, now: afterKickoff });
@@ -114,9 +114,12 @@ layer(CoreTestLayer, { timeout: 60_000 })('team published results', it => {
                 .select({ personId: teamMember.personId })
                 .from(teamMember)
                 .where(eq(teamMember.sessionId, game.sessionId));
-            yield* db
-                .insert(attendance)
-                .values({ sessionId: game.sessionId, personId: missing?.personId ?? '', outcome: 'no_show', source: 'manual' });
+            yield* db.insert(attendance).values({
+                sessionId: game.sessionId,
+                personId: yield* requireStored(missing?.personId),
+                outcome: 'no_show',
+                source: 'manual'
+            });
             yield* resultService.record({ ...game, winner: 1, actorPersonId: null, now: evening });
             const rated = yield* db.select().from(ratingEvent).where(eq(ratingEvent.sessionId, game.sessionId));
 
@@ -214,7 +217,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team published results', it => {
             const game = yield* twoGroupGame('delivery-result-roster', [-7951, -7952], 79_500);
             yield* publishPlanned(game);
             const { row } = yield* teamDraftService.open(game.communityId, game.sessionId, null);
-            const [out = '', missing = ''] = row.state.teams.map(members => members[1] ?? '');
+            const out = yield* requireStored(row.state.teams[0]?.[1]);
+            const missing = yield* requireStored(row.state.teams[1]?.[1]);
             yield* db
                 .update(signup)
                 .set({ status: 'out' })

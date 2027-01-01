@@ -1,5 +1,5 @@
 import { isNotEmptyArray, isNotEmptyString } from '@rnw-community/shared';
-import { person, DbService, membership, attendance, personAlias, session, telegramAccount } from '@rondo/db';
+import { person, requireStored, DbService, membership, attendance, personAlias, session, telegramAccount } from '@rondo/db';
 import { sql, and, inArray, isNull, ne, type SQL, eq, ilike, or, desc } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -11,6 +11,8 @@ import { AuditService } from '../../audit/service/audit.service.ts';
 import { GamePostService } from '../../post/service/game-post.service.ts';
 
 import { TelegramAccountService } from './telegram-account.service.ts';
+
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 
 const nickname = sql`(
     select linked.alias from play.lineup_entry entry join identity.person_alias linked on linked.id = entry.alias_id
@@ -31,14 +33,14 @@ const renamedByAdmin = sql`exists (
 )`;
 
 interface PersonMatch {
-    readonly personId: string;
+    readonly personId: PersonIdType;
     readonly name: string;
     readonly aliases: readonly string[];
     readonly telegramUsername: string | null;
     readonly games: number;
 }
 
-const inCommunity = (communityId: string): SQL =>
+const inCommunity = (communityId: CommunityIdType): SQL =>
     sql`(exists (select 1 from ${membership} where ${membership.personId} = ${person.id} and ${membership.communityId} = ${communityId})
         or exists (select 1 from identity.person_alias known where known.person_id = ${person.id} and known.community_id = ${communityId}))`;
 
@@ -49,7 +51,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
         const auditService = yield* AuditService;
         const telegramAccountService = yield* TelegramAccountService;
 
-        const refreshNames = Effect.fn('PersonService.refreshNames')(function* (personIds: readonly string[]) {
+        const refreshNames = Effect.fn('PersonService.refreshNames')(function* (personIds: readonly PersonIdType[]) {
             if (isNotEmptyArray(personIds)) {
                 const renamed = yield* db
                     .update(person)
@@ -70,7 +72,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
             }
         });
 
-        const belongTo = Effect.fn('PersonService.belongTo')(function* (communityId: string, personIds: readonly string[]) {
+        const belongTo = Effect.fn('PersonService.belongTo')(function* (communityId: CommunityIdType, personIds: readonly PersonIdType[]) {
             const wanted = [...new Set(personIds)];
 
             if (!isNotEmptyArray(wanted)) {
@@ -85,7 +87,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
             return found.length === wanted.length;
         });
 
-        const search = Effect.fn('PersonService.search')(function* (communityId: string, query: string, limit: number) {
+        const search = Effect.fn('PersonService.search')(function* (communityId: CommunityIdType, query: string, limit: number) {
             const pattern = `%${query.trim()}%`;
             const normalized = `%${normalizeAlias(query)}%`;
             const rows = yield* db
@@ -118,7 +120,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
             return rows.toSorted((left, right) => right.games - left.games) satisfies PersonMatch[];
         });
 
-        const unresolvedAliases = Effect.fn('PersonService.unresolvedAliases')(function* (communityId: string, limit: number) {
+        const unresolvedAliases = Effect.fn('PersonService.unresolvedAliases')(function* (communityId: CommunityIdType, limit: number) {
             return yield* db
                 .select({
                     aliasId: personAlias.id,
@@ -134,9 +136,9 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
         });
 
         const create = Effect.fn('PersonService.create')(function* (input: {
-            readonly communityId: string;
+            readonly communityId: CommunityIdType;
             readonly displayName: string;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
         }) {
             const displayName = input.displayName.trim();
 
@@ -147,7 +149,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
             return yield* db.transaction(() =>
                 Effect.gen(function* () {
                     const [created] = yield* db.insert(person).values({ displayName, source: 'manual' }).returning({ id: person.id });
-                    const personId = created?.id ?? '';
+                    const personId = yield* requireStored(created?.id);
                     yield* telegramAccountService.ensureMembership(input.communityId, personId);
                     yield* auditService.record({
                         communityId: input.communityId,
@@ -163,10 +165,10 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
         });
 
         const rename = Effect.fn('PersonService.rename')(function* (input: {
-            readonly communityId: string;
-            readonly personId: string;
+            readonly communityId: CommunityIdType;
+            readonly personId: PersonIdType;
             readonly displayName: string;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
         }) {
             return yield* db.transaction(() =>
                 Effect.gen(function* () {
@@ -192,7 +194,7 @@ export class PersonService extends Context.Service<PersonService>()('@rondo/core
             );
         });
 
-        const namesOf = Effect.fn('PersonService.namesOf')(function* (personIds: readonly string[]) {
+        const namesOf = Effect.fn('PersonService.namesOf')(function* (personIds: readonly PersonIdType[]) {
             const rows = isNotEmptyArray(personIds)
                 ? yield* db
                       .select({ personId: person.id, name: person.displayName })

@@ -9,13 +9,13 @@ import * as Layer from 'effect/Layer';
 import { ActionFailedError } from '../../@generic/error/action-failed.error.ts';
 
 import type { AliasType } from '../type/alias.type.ts';
-import type { AliasLinkStatusEnum } from '@rondo/contracts';
+import type { PersonIdType, AliasLinkStatusEnum } from '@rondo/contracts';
 
 interface Decision {
     readonly alias: Pick<AliasType, 'id' | 'communityId'>;
-    readonly personId: string;
+    readonly personId: PersonIdType;
     readonly status: `${AliasLinkStatusEnum}`;
-    readonly actorPersonId: string | null;
+    readonly actorPersonId: PersonIdType | null;
 }
 
 const always = '(,)';
@@ -59,7 +59,10 @@ export class AliasDecisionService extends Context.Service<AliasDecisionService>(
             return new Set([...entries, ...approvals].map(({ personId }) => personId).filter(personId => isDefined(personId)));
         });
 
-        const requireNoOtherPeriod = Effect.fn('AliasDecisionService.requireNoOtherPeriod')(function* (alias: AliasType, personId: string) {
+        const requireNoOtherPeriod = Effect.fn('AliasDecisionService.requireNoOtherPeriod')(function* (
+            alias: AliasType,
+            personId: PersonIdType
+        ) {
             const persons = [...(yield* linkedPersonsOf(alias))].filter(other => other !== personId);
             const isWhole = persons.every(other => other === alias.personId) && alias.resolution === 'vote';
             const approved = yield* db

@@ -12,12 +12,14 @@ import { TeamInputService } from '../../src/team/service/team-input.service.ts';
 import { CoreTestLayer } from '../../src/testing.ts';
 import { playedGame } from '../@generic/util/played-game.util.ts';
 
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
 const recentAccount = new Date('2026-12-01T00:00:00Z');
 const lastSeen = new Date('2026-11-01T00:00:00Z');
 const firstSeen = new Date('2026-10-01T00:00:00Z');
 
 // A squad imported from a chat: two teams, players alternating between them
-const importSquad = Effect.fn('test.importSquad')(function* (sessionId: string, players: readonly string[]) {
+const importSquad = Effect.fn('test.importSquad')(function* (sessionId: SessionIdType, players: readonly PersonIdType[]) {
     const db = yield* DbService;
     yield* db.insert(team).values([1, 2].map(ordinal => ({ sessionId, ordinal })));
     yield* db.insert(lineupEntry).values(
@@ -52,7 +54,8 @@ layer(CoreTestLayer, { timeout: 60_000 })('team roster', it => {
                 lastSeenAt: lastSeen
             });
             const { members } = yield* teamInputService.load(communityId, sessionId);
-            const accountOf = (personId: string | undefined) => members.find(member => member.personId === personId)?.tgUserId ?? null;
+            const accountOf = (personId: PersonIdType | undefined) =>
+                members.find(member => member.personId === personId)?.tgUserId ?? null;
 
             expect(accountOf(people[0])).toBe(88_000n);
             expect(accountOf(people[1])).toBeNull();

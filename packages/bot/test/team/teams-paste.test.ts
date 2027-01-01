@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { TelegramAccountService, SignupService } from '@rondo/core';
 import { DbService, session, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
@@ -110,7 +111,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             yield* db
                 .update(signup)
                 .set({ status: 'out' })
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, people[0] ?? '')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(people[0]))));
             yield* admin.type('Friend');
             const [guest] = yield* db
                 .select({ hostId: signup.guestOfPersonId })
@@ -151,20 +152,21 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             const admin = conversation(recorder, adminNumbered(371));
             yield* openEditor(admin);
             const start = yield* draftTeams(sessionId);
-            const [first = '', second = ''] = [start.teams[0]?.[0], start.teams[1]?.[0]];
+            const first = requiredId(start.teams[0]?.[0]);
+            const second = requiredId(start.teams[1]?.[0]);
             yield* admin.press(playerData(admin.screen(), first));
             yield* admin.press(playerData(admin.screen(), second));
-            const leaver = start.teams[0]?.[1] ?? '';
+            const leaver = requiredId(start.teams[0]?.[1]);
             yield* db
                 .update(signup)
                 .set({ status: 'out' })
-                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, start.row.state.teams[0]?.[1] ?? '')));
+                .where(and(eq(signup.sessionId, sessionId), eq(signup.personId, requiredId(start.row.state.teams[0]?.[1]))));
             const comer = yield* telegramAccountService.syncMember(communityId, { id: 937_101n, firstName: 'Comer' }, 'active');
             yield* db.insert(signup).values({ sessionId, personId: comer, status: 'in' });
             yield* openEditor(admin);
             yield* admin.press(buttonData(admin.screen(), '↩️ Скасувати останнє'));
             const undone = yield* draftTeams(sessionId);
-            const locked = undone.teams[1]?.[0] ?? '';
+            const locked = requiredId(undone.teams[1]?.[0]);
             yield* admin.press(playerData(admin.screen(), locked));
             yield* admin.press(buttonData(admin.screen(), '🔒 Не чіпати'));
             yield* admin.press(buttonData(admin.screen(), '👌 Готово'));
@@ -200,7 +202,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('pasted lin
             });
             yield* signupService.addGuests(
                 { communityId, sessionId, actorPersonId: null },
-                { hostPersonId: people[0] ?? '', count: 1, name: 'Friend Mark' }
+                { hostPersonId: requiredId(people[0]), count: 1, name: 'Friend Mark' }
             );
             const admin = conversation(recorder, adminNumbered(337));
             yield* openEditor(admin);

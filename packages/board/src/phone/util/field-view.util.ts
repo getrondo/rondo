@@ -9,7 +9,6 @@ import { slotOf } from './slot-of.util.ts';
 import { teamsOf } from './teams-of.util.ts';
 
 import type { GameRecordInterface } from '../../game/interface/game-record.interface.ts';
-import type { RecordedMatchInterface } from '../../game/interface/recorded-match.interface.ts';
 import type { FieldType } from '../../game/type/field.type.ts';
 import type { PairType } from '../../game/type/pair.type.ts';
 import type { FieldViewInterface } from '../interface/field-view.interface.ts';
@@ -60,7 +59,7 @@ export const fieldView = (phone: typeof PhoneSchema.Type, board: typeof BoardVie
     const busy = busyTeams(phone, board, field);
     const teams = match?.teams ?? pair ?? freePair(board, pairToPlay(board, record, field), busy);
     const score: PairType = match?.score ?? [0, 0];
-    const ended: RecordedMatchInterface = match ?? { id: '', by: board.me, teams, field, goals: [], score, isFinal: true, leaves: null };
+    const ended = match ?? { id: null, teams, field, score, leaves: null };
     const matches = [...record.matches.filter(({ id }) => id !== match?.id), ended];
 
     return {

@@ -30,7 +30,7 @@ import { TeamRosterService } from './team-roster.service.ts';
 import { TeamViewService } from './team-view.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contracts';
+import type { SessionIdType, PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contracts';
 
 interface TypedTeams {
     readonly draft: typeof DraftSchema.cases.teams.Type;
@@ -53,7 +53,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
 
         const changeLatest = Effect.fn('TeamEntryService.changeLatest')(function* (
             user: MenuUserInterface,
-            sessionId: string,
+            sessionId: SessionIdType,
             transform: (state: typeof DraftStateSchema.Type) => typeof DraftStateSchema.Type
         ) {
             const row = yield* teamDraftService.load(sessionId).pipe(Effect.flatMap(Effect.fromOption), Effect.orDie);
@@ -114,7 +114,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             addUnknown
         }: {
             readonly user: MenuUserInterface;
-            readonly sessionId: string;
+            readonly sessionId: SessionIdType;
             readonly paste: typeof PasteSchema.Type;
             readonly addUnknown: boolean | null;
         }) {
@@ -173,7 +173,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             outcome
         }: {
             readonly user: MenuUserInterface;
-            readonly sessionId: string;
+            readonly sessionId: SessionIdType;
             readonly messageId: number | null;
             readonly outcome: Effect.Success<ReturnType<typeof placePaste>>;
         }) {

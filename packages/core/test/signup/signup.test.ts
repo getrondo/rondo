@@ -1,4 +1,5 @@
 import { expect, layer } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, session, signup, telegramPoll } from '@rondo/db';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -104,7 +105,7 @@ layer(CoreTestLayer, { timeout: 60_000 })('sign-ups through the bot poll', it =>
             const repeated = yield* waiting;
             expect(repeated.map(row => row.displayName)).toEqual(['Player72', 'Player73']);
             const [first] = repeated;
-            yield* signupService.join({ ...game, actorPersonId: null }, [first?.personId ?? '']);
+            yield* signupService.join({ ...game, actorPersonId: null }, [requiredId(first?.personId)]);
             const joined = yield* names;
             expect(joined).toEqual(['Player72', 'Player73']);
             yield* answer(72, 2);

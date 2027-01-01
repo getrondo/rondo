@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { requiredId } from '@rondo/contracts/testing';
 import {
     PostDeliveryService,
     SeatService,
@@ -147,7 +148,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* admin.type('/newgame');
             yield* interruptSend(admin.tap('✅ Надіслати'), 'sendRichMessage');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
-            expect((yield* postDeliveryService.rowOf(game?.id ?? '', 'list'))?.status).toBe('uncertain');
+            expect((yield* postDeliveryService.rowOf(requiredId(game?.id), 'list'))?.status).toBe('uncertain');
         })
     );
 
@@ -213,7 +214,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             yield* vote(2, 'Field');
             expect(group.post().text).toContain('Хто грає · 1 з 2</p><p>Field<br>🧤 Keeper</p>');
             expect(group.post().text).toContain('🧤 Keeper');
-            const personId = (yield* seatService.roster(sessionId))[1]?.personId ?? '';
+            const personId = requiredId((yield* seatService.roster(sessionId))[1]?.personId);
             const intoPersonId = yield* personService.create({ communityId, displayName: 'Merged', actorPersonId: null });
             yield* testClock.advanceNow(3000);
             const merge = yield* playerListService.collect(
@@ -237,7 +238,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('the list u
             for (const [index, name] of ['Fox', 'Owl', 'Cat', 'Bat', 'Hen', 'Bee'].entries()) {
                 yield* vote(index, name);
             }
-            const personId = (yield* seatService.roster(sessionId))[0]?.personId ?? '';
+            const personId = requiredId((yield* seatService.roster(sessionId))[0]?.personId);
             yield* teamPreferenceService.setSeedRating({ communityId, personId, level: 9, actorPersonId: null });
             yield* openEditor(admin);
             yield* testClock.advanceNow(3000);

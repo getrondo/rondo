@@ -1,3 +1,4 @@
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, personAlias, session } from '@rondo/db';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -39,7 +40,7 @@ export const seedAliases = Effect.fn('test.seedAliases')(function* (slug: string
         communityId,
         organizer,
         account,
-        sessionId: game?.id ?? '',
-        aliasId: (norm: string) => aliases.find(alias => alias.aliasNorm === norm)?.id ?? ''
+        sessionId: requiredId(game?.id),
+        aliasId: (norm: string) => requiredId(aliases.find(alias => alias.aliasNorm === norm)?.id)
     };
 });

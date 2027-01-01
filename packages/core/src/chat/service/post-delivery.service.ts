@@ -20,16 +20,17 @@ import type { GroupTargetInterface } from '../../@generic/interface/group-target
 import type { ChatButtonType } from '../../@generic/type/chat-button.type.ts';
 import type { ApprovalType } from '../type/approval.type.ts';
 import type { PostStateType } from '../type/post-state.type.ts';
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
 
 type Kind = (typeof gamePost.$inferSelect)['kind'];
 
 interface Rendered {
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly content: { readonly html: string; readonly keyboard: readonly (readonly ChatButtonType[])[] };
     readonly refreshAt: Date | null;
 }
 
-const postKey = (sessionId: string, kind: Kind) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
+const postKey = (sessionId: SessionIdType, kind: Kind) => and(eq(gamePost.sessionId, sessionId), eq(gamePost.kind, kind));
 
 const mostEdits = 10;
 
@@ -41,7 +42,7 @@ const notModified = /message is not modified/iu;
 const notFound = /message to edit not found/iu;
 
 interface Publication {
-    readonly sessionId: string;
+    readonly sessionId: SessionIdType;
     readonly target: GroupTargetInterface;
     readonly approval: ApprovalType;
     readonly isAgain: boolean;
@@ -53,14 +54,14 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
         const db = yield* DbService;
         const chatService = yield* ChatService;
 
-        const rowOf = Effect.fn('PostDeliveryService.rowOf')(function* (sessionId: string, kind: Kind = 'record') {
+        const rowOf = Effect.fn('PostDeliveryService.rowOf')(function* (sessionId: SessionIdType, kind: Kind = 'record') {
             const [row] = yield* db.select().from(gamePost).where(postKey(sessionId, kind));
 
             return row;
         });
 
         // Telegram did not say whether the post arrived. A tap on it does
-        const adopt = Effect.fn('PostDeliveryService.adopt')(function* (sessionId: string, chatId: bigint, messageId: number) {
+        const adopt = Effect.fn('PostDeliveryService.adopt')(function* (sessionId: SessionIdType, chatId: bigint, messageId: number) {
             yield* db
                 .update(gamePost)
                 .set({ status: 'sent', messageId, shown: null })
@@ -76,13 +77,13 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
 
         const posts = <Failure, Requirements>(
             kind: Kind,
-            render: (sessionId: string, now: Date) => Effect.Effect<Rendered, Failure, Requirements>
+            render: (sessionId: SessionIdType, now: Date) => Effect.Effect<Rendered, Failure, Requirements>
         ) => {
             // Votes come in bursts, and Telegram limits how often a bot writes to a group
             const spacingMs = kind === 'list' ? 3000 : 0;
 
             const confirmPost = Effect.fn('PostDeliveryService.confirmPost')(function* (
-                sessionId: string,
+                sessionId: SessionIdType,
                 sent: Rendered,
                 { now, nextEditAt }: { readonly now: Date; readonly nextEditAt: Date | null }
             ) {
@@ -110,7 +111,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                 );
             });
 
-            const editOnce = Effect.fn('PostDeliveryService.editOnce')(function* (sessionId: string, deadline: Date) {
+            const editOnce = Effect.fn('PostDeliveryService.editOnce')(function* (sessionId: SessionIdType, deadline: Date) {
                 const now = yield* DateTime.nowAsDate;
                 const key = postKey(sessionId, kind);
                 const [row] = yield* db
@@ -170,7 +171,7 @@ export class PostDeliveryService extends Context.Service<PostDeliveryService>()(
                 return refused.isUncertain || isDefined(refused.retryAfterSeconds);
             });
 
-            const refreshPost = Effect.fn('PostDeliveryService.refreshPost')(function* (sessionId: string, deadline?: Date) {
+            const refreshPost = Effect.fn('PostDeliveryService.refreshPost')(function* (sessionId: SessionIdType, deadline?: Date) {
                 const now = yield* DateTime.nowAsDate;
                 yield* editOnce(sessionId, deadline ?? addMillis(now, refreshMs)).pipe(
                     Effect.scoped,

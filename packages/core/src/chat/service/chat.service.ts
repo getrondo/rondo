@@ -19,12 +19,13 @@ import type { GroupTargetInterface } from '../../@generic/interface/group-target
 import type { ChatButtonType } from '../../@generic/type/chat-button.type.ts';
 import type { PollTextInterface } from '../interface/poll-text.interface.ts';
 import type { ApprovalType } from '../type/approval.type.ts';
+import type { SessionIdType } from '@rondo/contracts';
 
 type ChatContent =
     | { readonly _tag: 'text'; readonly html: string; readonly hasLinkPreview: boolean }
     | { readonly _tag: 'edit'; readonly messageId: number; readonly html: string }
-    | { readonly _tag: 'poll'; readonly poll: PollTextInterface; readonly sessionId: string }
-    | { readonly _tag: 'forward'; readonly fromChatId: bigint; readonly messageId: number; readonly sessionId: string }
+    | { readonly _tag: 'poll'; readonly poll: PollTextInterface; readonly sessionId: SessionIdType }
+    | { readonly _tag: 'forward'; readonly fromChatId: bigint; readonly messageId: number; readonly sessionId: SessionIdType }
     | {
           readonly _tag: 'game_post';
           readonly html: string;
@@ -52,7 +53,7 @@ export class ChatService extends Context.Service<ChatService>()('@rondo/core/Cha
         const groupSettingsService = yield* GroupSettingsService;
         const sessionService = yield* SessionService;
 
-        const isOwnPost = Effect.fn('ChatService.isOwnPost')(function* (chatId: bigint, sessionId: string, messageId: number) {
+        const isOwnPost = Effect.fn('ChatService.isOwnPost')(function* (chatId: bigint, sessionId: SessionIdType, messageId: number) {
             const [post] = yield* db
                 .select({ sessionId: gamePost.sessionId })
                 .from(gamePost)

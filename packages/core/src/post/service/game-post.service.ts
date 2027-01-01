@@ -7,12 +7,14 @@ import * as Layer from 'effect/Layer';
 
 import { ChangedLists } from '../constant/changed-lists.constant.ts';
 
+import type { SessionIdType, PersonIdType } from '@rondo/contracts';
+
 export class GamePostService extends Context.Service<GamePostService>()('@rondo/core/GamePostService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
         const markStale = Effect.fn('GamePostService.markStale')(function* (
-            game: string | SQL,
+            game: SessionIdType | SQL,
             kind: 'record' | 'list' | 'both' = 'record'
         ) {
             const changed = yield* db
@@ -36,7 +38,7 @@ export class GamePostService extends Context.Service<GamePostService>()('@rondo/
 
         // A list of a past game keeps the names it had, unless a person is erased
         const invalidateNames = Effect.fn('GamePostService.invalidateNames')(function* (
-            personIds: readonly string[],
+            personIds: readonly PersonIdType[],
             games: 'recruiting' | 'all' = 'recruiting'
         ) {
             const people = sql`any(${sql.param([...personIds])}::uuid[])`;

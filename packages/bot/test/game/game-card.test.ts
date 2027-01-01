@@ -1,4 +1,5 @@
 import { layer, expect } from '@effect/vitest';
+import { testId, requiredId } from '@rondo/contracts/testing';
 import { VenueService, TeamPreferenceService, TelegramAccountService } from '@rondo/core';
 import { DbService, signup } from '@rondo/db';
 import { recordingTest, makeRecorder } from '@rondo/telegram/testing';
@@ -15,7 +16,9 @@ import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
 import { gameGroup } from '../@generic/util/game-group.util.ts';
 
-const signUp = Effect.fn('test.signUp')(function* (communityId: string, sessionId: string, count: number) {
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
+const signUp = Effect.fn('test.signUp')(function* (communityId: CommunityIdType, sessionId: SessionIdType, count: number) {
     const teamPreferenceService = yield* TeamPreferenceService;
     const telegramAccountService = yield* TelegramAccountService;
     const db = yield* DbService;
@@ -52,7 +55,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
                 {
                     family: 'c',
                     op: 'vs',
-                    id: toShortId(game?.id ?? ''),
+                    id: toShortId(requiredId(game?.id)),
                     args: [toShortId('00000000-0000-7000-8000-000000000000')]
                 },
                 1
@@ -61,7 +64,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             const failure = yield* tap.pipe(
                 Effect.provideService(VenueService, {
                     ...venueService,
-                    require: communityId => venueService.require(communityId, 'bad-id')
+                    require: communityId => venueService.require(communityId, testId.venue('bad-id'))
                 }),
                 Effect.flip
             );
@@ -128,7 +131,7 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('game card'
             yield* admin.tap('Макс. 22');
             yield* admin.tap('💾 Сохранить без опроса');
             const [game] = yield* seasonFixture.gamesOn(communityId, '2026-11-27');
-            yield* signUp(communityId, game?.id ?? '', 4);
+            yield* signUp(communityId, requiredId(game?.id), 4);
             yield* admin.type('/games');
             yield* admin.tap('Пт 27.11 19:00');
             yield* admin.tap('📣 Отправить в «Games»');

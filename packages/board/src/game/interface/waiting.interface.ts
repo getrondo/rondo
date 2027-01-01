@@ -1,7 +1,7 @@
-import type { EntryBodySchema } from '@rondo/contracts';
+import type { EntryIdType, PersonIdType, EntryBodySchema } from '@rondo/contracts';
 
 export interface WaitingInterface {
-    readonly entryId: string;
-    readonly by: string;
+    readonly entryId: EntryIdType;
+    readonly by: PersonIdType;
     readonly body: typeof EntryBodySchema.Type;
 }

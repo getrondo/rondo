@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { testId } from '@rondo/contracts/testing';
 
 import { buildSystemPrompt } from '../../src/assistant/prompt/build-system.prompt.ts';
 
@@ -10,7 +11,7 @@ describe('system prompt', () => {
         weekday: 'Friday',
         locale: 'uk',
         adminName: 'Alex',
-        adminPersonId: 'person-1'
+        adminPersonId: testId.person('person-1')
     } as const;
 
     it('carries the community, admin and date context', () => {

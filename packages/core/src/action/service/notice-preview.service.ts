@@ -16,7 +16,7 @@ import { ActionSummaryService } from './action-summary.service.ts';
 
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 import type { ActionContextInterface } from '../interface/action-context.interface.ts';
-import type { ActionSchema } from '@rondo/contracts';
+import type { SessionIdType, CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 type NoticeContext = Pick<ActionContextInterface, 'communityId' | 'group' | 'groupLocale' | 'requester'>;
 
@@ -53,7 +53,10 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
             };
         });
 
-        const noticeTargetsOf = Effect.fn('NoticePreviewService.noticeTargetsOf')(function* (context: NoticeContext, sessionId: string) {
+        const noticeTargetsOf = Effect.fn('NoticePreviewService.noticeTargetsOf')(function* (
+            context: NoticeContext,
+            sessionId: SessionIdType
+        ) {
             const requester = isDefined(context.requester) ? [{ chatId: context.requester, topicId: null }] : [];
 
             return yield* pollAudienceService.noticeTargets(
@@ -92,7 +95,10 @@ export class NoticePreviewService extends Context.Service<NoticePreviewService>(
         });
 
         // A higher minimum raises the maximum: the action names it, and the limits it was confirmed against
-        const withLimits = Effect.fn('NoticePreviewService.withLimits')(function* (action: typeof ActionSchema.Type, communityId: string) {
+        const withLimits = Effect.fn('NoticePreviewService.withLimits')(function* (
+            action: typeof ActionSchema.Type,
+            communityId: CommunityIdType
+        ) {
             if (action._tag !== 'update_session' || (!isDefined(action.capacityMin) && Predicate.isUndefined(action.capacityMax))) {
                 return action;
             }

@@ -70,6 +70,7 @@
             "entryFiles": [
                 "packages/db/src/migration.ts",
                 "packages/db/src/testing.ts",
+                "packages/contracts/src/testing.ts",
                 "packages/telegram/src/testing.ts",
                 "packages/assistant/src/testing.ts",
                 "packages/core/src/testing.ts"

@@ -7,20 +7,20 @@ import type { NextTeamsType } from '../type/next-teams.type.ts';
 import type { PairType } from '../type/pair.type.ts';
 import type { DrawRuleEnum } from '@rondo/contracts';
 
-const isDraw = ({ score }: RecordedMatchInterface): boolean => score[0] === score[1];
+type RotationMatch = Pick<RecordedMatchInterface, 'teams' | 'field' | 'score' | 'leaves'> & {
+    readonly id: RecordedMatchInterface['id'] | null;
+};
+
+const isDraw = ({ score }: RotationMatch): boolean => score[0] === score[1];
 
 // Matches in a row on this pitch, counted back from the last one
-const streakOf = (matches: readonly RecordedMatchInterface[], team: number): number => {
+const streakOf = (matches: readonly RotationMatch[], team: number): number => {
     const missed = matches.findLastIndex(({ teams }) => !teams.includes(team));
 
     return matches.length - 1 - missed;
 };
 
-const leaverOfDraw = (
-    rule: `${DrawRuleEnum}`,
-    earlier: readonly RecordedMatchInterface[],
-    match: RecordedMatchInterface
-): number | null => {
+const leaverOfDraw = (rule: `${DrawRuleEnum}`, earlier: readonly RotationMatch[], match: RotationMatch): number | null => {
     const [left, right] = match.teams;
 
     if (rule === 'second_draw_leaves') {
@@ -50,8 +50,8 @@ const leaverOfDraw = (
 // Four teams on two pitches never rest, so everybody meets everybody in turn
 const roundRobinPair = (input: {
     readonly teams: readonly number[];
-    readonly matches: readonly RecordedMatchInterface[];
-    readonly match: RecordedMatchInterface;
+    readonly matches: readonly RotationMatch[];
+    readonly match: RotationMatch;
     readonly fieldCount: number;
 }): PairType | null => {
     const { teams, matches, match, fieldCount } = input;
@@ -82,8 +82,8 @@ const roundRobinPair = (input: {
 
 export const nextTeams = (input: {
     readonly teams: readonly number[];
-    readonly matches: readonly RecordedMatchInterface[];
-    readonly match: RecordedMatchInterface;
+    readonly matches: readonly RotationMatch[];
+    readonly match: RotationMatch;
     readonly rule: `${DrawRuleEnum}`;
     readonly fieldCount: number;
 }): NextTeamsType => {

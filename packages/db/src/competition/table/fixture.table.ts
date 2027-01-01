@@ -19,10 +19,10 @@ export const fixture = league.table(
     'fixture',
     {
         id: id(),
-        competitionId: ref('competition_id').references(() => competition.id, { onDelete: 'set null' }),
-        squadId: ref('squad_id').references(() => squad.id, { onDelete: 'set null' }),
+        competitionId: ref('competition_id', () => competition.id),
+        squadId: ref('squad_id', () => squad.id),
         opponentId: requiredRef('opponent_id', () => opponent.id, 'restrict'),
-        venueId: ref('venue_id').references(() => venue.id, { onDelete: 'set null' }),
+        venueId: ref('venue_id', () => venue.id),
         kickoffAt: instant('kickoff_at'),
         playedOn: text('played_on'),
         home: boolean('home'),

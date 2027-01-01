@@ -8,10 +8,12 @@ import { community } from '../../community/table/community.table.ts';
 import { competitionKindEnum } from '../constant/competition-kind-enum.constant.ts';
 import { league } from '../constant/league.constant.ts';
 
+import type { CompetitionIdType } from '@rondo/contracts';
+
 export const competition = league.table(
     'competition',
     {
-        id: id(),
+        id: id().$type<CompetitionIdType>(),
         communityId: requiredRef('community_id', () => community.id),
         organizer: text('organizer'),
         name: text('name').notNull(),

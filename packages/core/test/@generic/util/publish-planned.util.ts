@@ -5,8 +5,10 @@ import { LineupPlanService } from '../../../src/team/service/lineup-plan.service
 import { LineupPublishService } from '../../../src/team/service/lineup-publish.service.ts';
 import { ownerApproval } from '../constant/owner-approval.constant.ts';
 
+import type { SessionIdType, CommunityIdType } from '@rondo/contracts';
+
 export const publishPlanned = Effect.fn('test.publishPlanned')(function* (
-    game: { readonly communityId: string; readonly sessionId: string },
+    game: { readonly communityId: CommunityIdType; readonly sessionId: SessionIdType },
     retryToken: string | null = null
 ) {
     const lineupPlanService = yield* LineupPlanService;

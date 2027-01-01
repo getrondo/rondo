@@ -1,6 +1,18 @@
 import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
 import { teamBadges } from '@rondo/core';
-import { DbService, fixture, priceRule, community, activity, venue, teamColor, competition, squad, opponent } from '@rondo/db';
+import {
+    requireStored,
+    DbService,
+    fixture,
+    priceRule,
+    community,
+    activity,
+    venue,
+    teamColor,
+    competition,
+    squad,
+    opponent
+} from '@rondo/db';
 import { and, eq, sql, inArray } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -10,7 +22,7 @@ import { lookupId } from '../util/lookup-id.util.ts';
 
 import type { LoadContextInterface } from '../interface/load-context.interface.ts';
 import type { ReferenceIdsInterface } from '../interface/reference-ids.interface.ts';
-import type { CommunitySettingsSchema } from '@rondo/contracts';
+import type { TeamColorIdType, CommunityIdType, CommunitySettingsSchema } from '@rondo/contracts';
 
 // A bib emoji such as 💷 is its colour (red): one row per colour, whatever an older config calls it
 const colourOf = (emoji: string, name: string): string =>
@@ -20,7 +32,7 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
     make: Effect.gen(function* () {
         const db = yield* DbService;
 
-        const purgePreviousImport = Effect.fn('CommunityRepository.purgePreviousImport')(function* (communityId: string) {
+        const purgePreviousImport = Effect.fn('CommunityRepository.purgePreviousImport')(function* (communityId: CommunityIdType) {
             yield* db
                 .delete(fixture)
                 .where(
@@ -48,7 +60,7 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                 })
                 .returning({ id: community.id });
 
-            return row?.id ?? '';
+            return yield* requireStored(row?.id);
         });
 
         const upsertReference = Effect.fn('CommunityRepository.upsertReference')(function* ({
@@ -112,8 +124,8 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                 activityIdBySport: new Map(activities.map(row => [row.sport, row.id])),
                 venueIdByKey,
                 colorIdByEmoji: new Map([
-                    ...colors.map((row): [string, string] => [row.emoji ?? '', row.id]),
-                    ...config.teamColors.flatMap((color): [string, string][] => {
+                    ...colors.map((row): [string, TeamColorIdType] => [row.emoji ?? '', row.id]),
+                    ...config.teamColors.flatMap((color): [string, TeamColorIdType][] => {
                         const id = byColour.get(colourOf(color.emoji, color.name));
 
                         return isDefined(id) ? [[color.emoji, id]] : [];
@@ -199,19 +211,26 @@ export class CommunityRepository extends Context.Service<CommunityRepository>()(
                 .from(opponent)
                 .where(and(eq(opponent.communityId, communityId), inArray(opponent.name, opponentNames)));
 
-            yield* db.insert(fixture).values(
-                plan.fixtures.map(item => ({
-                    competitionId: competitions.find(row => row.name === item.competition && row.season === item.season)?.id,
-                    squadId: squads.find(row => row.name === item.squadName)?.id,
-                    opponentId: opponents.find(row => row.name === item.opponent)?.id ?? '',
-                    playedOn: item.localDate,
-                    home: item.home,
-                    goalsFor: item.goalsFor,
-                    goalsAgainst: item.goalsAgainst,
-                    status: 'played' as const,
-                    source: 'import' as const
-                }))
+            const fixtures = yield* Effect.all(
+                Array.from(plan.fixtures, item =>
+                    Effect.map(
+                        requireStored(opponents.find(row => row.name === item.opponent)?.id),
+                        (opponentId): typeof fixture.$inferInsert => ({
+                            competitionId: competitions.find(row => row.name === item.competition && row.season === item.season)?.id,
+                            squadId: squads.find(row => row.name === item.squadName)?.id,
+                            opponentId,
+                            playedOn: item.localDate,
+                            home: item.home,
+                            goalsFor: item.goalsFor,
+                            goalsAgainst: item.goalsAgainst,
+                            status: 'played',
+                            source: 'import'
+                        })
+                    )
+                ),
+                { concurrency: 1 }
             );
+            yield* db.insert(fixture).values(fixtures);
 
             return plan.fixtures.length;
         });

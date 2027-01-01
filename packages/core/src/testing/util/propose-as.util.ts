@@ -7,10 +7,10 @@ import { CommunityService } from '../../community/service/community.service.ts';
 
 import { groupFor } from './group-for.util.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
+import type { CommunityIdType, ActionSchema } from '@rondo/contracts';
 
 export const proposeAs = Effect.fn('Testing.proposeAs')(function* (
-    communityId: string,
+    communityId: CommunityIdType,
     tgUserId: bigint,
     action: typeof ActionSchema.Type
 ) {

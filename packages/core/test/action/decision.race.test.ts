@@ -1,13 +1,14 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
+import { SessionIdSchema, type ActionIdType, type SessionIdType, type CommunityIdType, type ActionSchema } from '@rondo/contracts';
 import { DbService, pendingAction, pollForward, session, signup, telegramPoll } from '@rondo/db';
 import { makeRecorder, recordingTest } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 import * as Random from 'effect/Random';
+import * as Schema from 'effect/Schema';
 
 import { ActionSummaryService } from '../../src/action/service/action-summary.service.ts';
 import { DecisionService } from '../../src/action/service/decision.service.ts';
@@ -19,16 +20,14 @@ import { VoteService } from '../../src/signup/service/vote.service.ts';
 import { LocalPostgresLayer, raceDatabaseUrl, linkGroup, seedCommunity, seedConfig } from '../../src/testing.ts';
 import { ownerApproval } from '../@generic/constant/owner-approval.constant.ts';
 
-import type { ActionSchema } from '@rondo/contracts';
-
 const gameDate = DateTime.now.pipe(Effect.map(now => DateTime.formatIsoDate(DateTime.add(now, { days: 30 }))));
 const racers = 8;
 const rounds = 12;
 const retryToken = '00000000-0000-4000-8000-000000000003';
 const withoutPostgres = isEmptyString(raceDatabaseUrl);
-const withoutGroup = (id: string) =>
+const withoutGroup = (id: CommunityIdType) =>
     Effect.succeed({ communityId: id, timezone: 'Europe/Vienna', group: Option.none(), groupLocale: 'uk' as const, actorPersonId: null });
-const confirmAll = Effect.fn('test.confirmAll')(function* (actionIds: readonly string[]) {
+const confirmAll = Effect.fn('test.confirmAll')(function* (actionIds: readonly ActionIdType[]) {
     const decisionService = yield* DecisionService;
 
     return yield* Effect.all(
@@ -36,7 +35,7 @@ const confirmAll = Effect.fn('test.confirmAll')(function* (actionIds: readonly s
         { concurrency: 'unbounded' }
     );
 });
-const menuGame = Effect.fn('test.menuGame')(function* (communityId: string, localTime: string) {
+const menuGame = Effect.fn('test.menuGame')(function* (communityId: CommunityIdType, localTime: string) {
     const proposalService = yield* ProposalService;
     const decisionService = yield* DecisionService;
 
@@ -54,7 +53,8 @@ const menuGame = Effect.fn('test.menuGame')(function* (communityId: string, loca
     yield* decisionService.decide({ actionId, tgUserId: 42n, confirm: true, context: withoutGroup });
     const [row] = yield* db.select({ result: pendingAction.result }).from(pendingAction).where(eq(pendingAction.id, actionId));
 
-    return Predicate.hasProperty(row?.result, 'sessionId') && Predicate.isString(row.result.sessionId) ? row.result.sessionId : '';
+    const { sessionId } = yield* Schema.decodeUnknownEffect(Schema.Struct({ sessionId: SessionIdSchema }))(row?.result);
+    return sessionId;
 });
 
 const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
@@ -62,7 +62,7 @@ const postgresLayer = LocalPostgresLayer(raceDatabaseUrl);
 const record = recordingTest(() => {
     const recorder = makeRecorder();
     const forwardRace = Effect.fn('test.forwardRace')(function* (
-        sessionId: string,
+        sessionId: SessionIdType,
         target: { readonly chatId: bigint; readonly topicId: null },
         resend: string | null
     ) {

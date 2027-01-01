@@ -1,3 +1,4 @@
+import { requiredId } from '@rondo/contracts/testing';
 import { aliasLink, DbService, community, lineupEntry, session, personAlias } from '@rondo/db';
 import { sql, eq, asc, and, inArray } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
@@ -9,6 +10,7 @@ import { message } from '../util/message.util.ts';
 
 import { testConfig } from './test-config.constant.ts';
 
+import type { CommunityIdType, PersonIdType } from '@rondo/contracts';
 import type { TelegramMessageType } from '@rondo/core';
 
 const linkColumns = {
@@ -118,7 +120,7 @@ const load = Effect.fn('test.load')(function* (
         allowRemoval: allowRemoval ?? true
     });
     const [row] = yield* db.select().from(community).where(eq(community.slug, slug));
-    const communityId = row?.id ?? '';
+    const communityId = requiredId(row?.id);
     const entries = yield* db
         .select({ entry: lineupEntry, localDate: session.localDate })
         .from(lineupEntry)
@@ -130,7 +132,7 @@ const load = Effect.fn('test.load')(function* (
     return { communityId, stats, entries, aliases, alias: (norm: string) => aliases.find(alias => alias.aliasNorm === norm) };
 });
 
-const namedOn = Effect.fn('test.namedOn')(function* (communityId: string, date: string, personIds: readonly string[]) {
+const namedOn = Effect.fn('test.namedOn')(function* (communityId: CommunityIdType, date: string, personIds: readonly PersonIdType[]) {
     const db = yield* DbService;
 
     return yield* db

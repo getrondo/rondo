@@ -1,6 +1,6 @@
 import { expect, layer } from '@effect/vitest';
 import { isEmptyString } from '@rnw-community/shared';
-import { DbService, lineupDelivery, signup, teamDraft } from '@rondo/db';
+import { requireStored, DbService, lineupDelivery, signup, teamDraft } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { and, eq } from 'drizzle-orm';
@@ -87,7 +87,8 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
                 { concurrency: 'unbounded' }
             );
             const [row] = opened.map(entry => entry.row);
-            const [first = '', second = ''] = [row?.state.teams[0]?.[0], row?.state.teams[1]?.[0]];
+            const first = yield* requireStored(row?.state.teams[0]?.[0]);
+            const second = yield* requireStored(row?.state.teams[1]?.[0]);
             const changes = yield* Effect.all(
                 Array.from({ length: racers }, (_entry, admin) =>
                     teamDraftService.change({ sessionId, version: row?.version ?? 0, key: `${admin}:w`, actorPersonId: null }, state =>
@@ -202,7 +203,7 @@ layer(postgresLayer, { timeout: 120_000, excludeTestServices: true })('team draf
                         signupService
                             .remove(
                                 { communityId, sessionId, actorPersonId: null },
-                                { personId: players[admin] ?? '', withGuests: false, isNoShow: false }
+                                { personId: Option.getOrThrow(Option.fromNullishOr(players[admin])), withGuests: false, isNoShow: false }
                             )
                             .pipe(Effect.as({ ...state }))
                     )

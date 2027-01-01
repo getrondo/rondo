@@ -11,10 +11,12 @@ import { sourceRefKindEnum } from '../constant/source-ref-kind-enum.constant.ts'
 
 import { ingestRun } from './ingest-run.table.ts';
 
+import type { SourceRefIdType } from '@rondo/contracts';
+
 export const sourceRef = ingest.table(
     'source_ref',
     {
-        id: id(),
+        id: id().$type<SourceRefIdType>(),
         runId: requiredRef('run_id', () => ingestRun.id),
         communityId: requiredRef('community_id', () => community.id),
         chatId: bigint('chat_id', { mode: 'number' }),

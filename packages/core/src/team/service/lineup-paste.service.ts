@@ -13,7 +13,8 @@ import { makeVenueMatcher } from '../../message/util/make-venue-matcher.util.ts'
 import { SignupService } from '../../signup/service/signup.service.ts';
 import { isSameName } from '../util/is-same-name.util.ts';
 
-import type { PasteSchema } from '@rondo/contracts';
+import type { RosterChangeInterface } from '../../signup/interface/roster-change.interface.ts';
+import type { SessionIdType, CommunityIdType, PersonIdType, PasteSchema } from '@rondo/contracts';
 
 const keyword = /склад|состав/iu;
 
@@ -46,7 +47,7 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             return isDefined(fact) && fact.teams.length >= 2 ? fact.teams : null;
         });
 
-        const directory = Effect.fn('LineupPasteService.directory')(function* (communityId: string, sessionId: string) {
+        const directory = Effect.fn('LineupPasteService.directory')(function* (communityId: CommunityIdType, sessionId: SessionIdType) {
             const people = yield* db
                 .select({
                     personId: person.id,
@@ -75,7 +76,7 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
         const matcherOf = (known: Effect.Success<ReturnType<typeof directory>>) => {
             const playingIds = new Set(known.playing.map(row => row.personId));
 
-            return (aliasNorm: string): string[] => {
+            return (aliasNorm: string): PersonIdType[] => {
                 const byName = [...known.playing, ...known.people]
                     .filter(row => normalizeAlias(row.name) === aliasNorm)
                     .map(row => row.personId);
@@ -89,7 +90,11 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             };
         };
 
-        const lookupName = Effect.fn('LineupPasteService.lookupName')(function* (communityId: string, sessionId: string, name: string) {
+        const lookupName = Effect.fn('LineupPasteService.lookupName')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
+            name: string
+        ) {
             const known = yield* directory(communityId, sessionId);
             const found = matcherOf(known)(normalizeAlias(name));
 
@@ -101,13 +106,13 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
         });
 
         const resolve = Effect.fn('LineupPasteService.resolve')(function* (
-            communityId: string,
-            sessionId: string,
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
             teams: NonNullable<Effect.Success<ReturnType<typeof parse>>>
         ) {
             const known = yield* directory(communityId, sessionId);
             const matches = matcherOf(known);
-            const labelOf = (personId: string): string => {
+            const labelOf = (personId: PersonIdType): string => {
                 const found = known.people.find(row => row.personId === personId) ?? known.playing.find(row => row.personId === personId);
                 const handle = known.people.find(row => row.personId === personId && isDefined(row.username))?.username;
 
@@ -138,8 +143,8 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
         });
 
         const placeGuests = Effect.fn('LineupPasteService.placeGuests')(function* (
-            change: { readonly communityId: string; readonly sessionId: string; readonly actorPersonId: string | null },
-            host: string | null,
+            change: RosterChangeInterface,
+            host: PersonIdType | null,
             wanted: number
         ) {
             const existing = isDefined(host) ? yield* signupService.guestsOf(change.sessionId, host) : [];
@@ -153,7 +158,7 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
         });
 
         const apply = Effect.fn('LineupPasteService.apply')(function* (
-            change: { readonly communityId: string; readonly sessionId: string; readonly actorPersonId: string | null },
+            change: RosterChangeInterface,
             paste: typeof PasteSchema.Type,
             addUnknown: boolean
         ) {
@@ -164,12 +169,12 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
             );
             const hostOf = (name: string | null) =>
                 members.find(member => isDefined(name) && isSameName(member.name, name))?.personId ?? null;
-            const teams: string[][] = [];
-            const keepers: string[] = [];
+            const teams: PersonIdType[][] = [];
+            const keepers: PersonIdType[] = [];
             const twice: { readonly name: string; readonly team: number }[] = [];
             const queued: string[] = [];
-            const firstTeam = new Map<string, number>();
-            const fresh = (personIds: readonly string[], team: number): string[] =>
+            const firstTeam = new Map<PersonIdType, number>();
+            const fresh = (personIds: readonly PersonIdType[], team: number): PersonIdType[] =>
                 personIds.filter(personId => {
                     const isNew = !firstTeam.has(personId);
                     firstTeam.set(personId, firstTeam.get(personId) ?? team);
@@ -178,14 +183,14 @@ export class LineupPasteService extends Context.Service<LineupPasteService>()('@
                 });
 
             for (const [index, team] of paste.teams.entries()) {
-                const placed: string[] = [];
+                const placed: PersonIdType[] = [];
 
                 for (const member of team.members) {
-                    const earlier = firstTeam.get(member.personId ?? '');
+                    const earlier = isDefined(member.personId) ? firstTeam.get(member.personId) : null;
 
                     if (isDefined(earlier)) {
                         twice.push({ name: member.name, team: earlier });
-                    } else if (waiting.includes(member.personId ?? '')) {
+                    } else if (isDefined(member.personId) && waiting.includes(member.personId)) {
                         queued.push(member.name);
                     } else if (isDefined(member.personId)) {
                         const guests = yield* placeGuests(change, member.personId, member.guests);

@@ -1,5 +1,8 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    type PersonIdType,
+    SessionIdSchema,
+    type SessionIdType,
     BoardRequestSchema,
     type LocaleEnum,
     type BoardViewSchema,
@@ -30,7 +33,7 @@ import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 
 const decodeRequest = Schema.decodeUnknownEffect(BoardRequestSchema);
 
-const boardOf = (view: GameViewInterface, me: string, locale: `${LocaleEnum}`): typeof BoardViewSchema.Type => ({
+const boardOf = (view: GameViewInterface, me: PersonIdType, locale: `${LocaleEnum}`): typeof BoardViewSchema.Type => ({
     title: formatSessionLabel(locale, view.game),
     me,
     isAdmin: view.admins.has(me),
@@ -45,7 +48,7 @@ const query = (link: typeof GameLinkSchema.Type) => new URLSearchParams(link).to
 const setting = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 // A private chat opens the page itself
-const boardPageOf = (sessionId: string) =>
+const boardPageOf = (sessionId: SessionIdType) =>
     setting('VERCEL_PROJECT_PRODUCTION_URL').pipe(
         Effect.map(found =>
             Option.match(found, {
@@ -56,7 +59,7 @@ const boardPageOf = (sessionId: string) =>
     );
 
 // A group can only link to the bot's main app, which exists once it is switched on in BotFather
-const boardLinkOf = (sessionId: string) =>
+const boardLinkOf = (sessionId: SessionIdType) =>
     setting('TELEGRAM_BOARD_LINK').pipe(
         Effect.map(found =>
             Option.match(found, {
@@ -77,7 +80,7 @@ export class BoardService extends Context.Service<BoardService>()('@rondo/bot/Bo
             const token = yield* Config.Redacted('TELEGRAM_BOT_TOKEN');
             const now = yield* DateTime.nowAsDate;
             const user = yield* verifyInitData(request.initData, token, now);
-            const sessionId = fromShortId(request.gameId);
+            const sessionId = fromShortId(request.gameId, SessionIdSchema);
 
             if (!isDefined(sessionId)) {
                 return yield* ActionFailedError.make({ failure: { code: 'session_not_found' } });

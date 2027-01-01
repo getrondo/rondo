@@ -15,7 +15,9 @@ import { deliver } from '../@generic/util/deliver.util.ts';
 import { unknownCardPoll } from '../@generic/util/unknown-card-poll.util.ts';
 import { walkManual } from '../@generic/util/walk-manual.util.ts';
 
-const setAddress = (venueId: string, address: string) =>
+import type { VenueIdType } from '@rondo/contracts';
+
+const setAddress = (venueId: VenueIdType, address: string) =>
     Effect.gen(function* () {
         const db = yield* DbService;
         yield* db.update(venue).set({ address }).where(eq(venue.id, venueId));

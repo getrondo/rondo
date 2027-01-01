@@ -1,5 +1,5 @@
 import { isDefined, isEmptyArray, isNotEmptyArray } from '@rnw-community/shared';
-import { DraftStateSchema } from '@rondo/contracts';
+import { type SessionIdType, type CommunityIdType, type PersonIdType, DraftStateSchema } from '@rondo/contracts';
 import { DbService, team, teamColor, teamDraft } from '@rondo/db';
 import { and, eq } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -37,7 +37,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
         const squadService = yield* SquadService;
         const teamInputService = yield* TeamInputService;
 
-        const load = Effect.fn('TeamDraftService.load')(function* (sessionId: string) {
+        const load = Effect.fn('TeamDraftService.load')(function* (sessionId: SessionIdType) {
             const [row] = yield* db.select().from(teamDraft).where(eq(teamDraft.sessionId, sessionId));
 
             if (!isDefined(row)) {
@@ -56,12 +56,12 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             );
         });
 
-        const requireDraft = Effect.fn('TeamDraftService.requireDraft')(function* (sessionId: string) {
+        const requireDraft = Effect.fn('TeamDraftService.requireDraft')(function* (sessionId: SessionIdType) {
             const row = yield* load(sessionId);
             return yield* Effect.fromOption(row).pipe(Effect.orDie);
         });
 
-        const storedSquad = Effect.fn('TeamDraftService.storedSquad')(function* (sessionId: string) {
+        const storedSquad = Effect.fn('TeamDraftService.storedSquad')(function* (sessionId: SessionIdType) {
             const teams = yield* db
                 .select({ ordinal: team.ordinal, emoji: teamColor.emoji, name: teamColor.name })
                 .from(team)
@@ -85,7 +85,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
             ];
         });
 
-        const create = Effect.fn('TeamDraftService.create')(function* (inputs: TeamInputsInterface, actorPersonId: string | null) {
+        const create = Effect.fn('TeamDraftService.create')(function* (inputs: TeamInputsInterface, actorPersonId: PersonIdType | null) {
             const stored = yield* storedSquad(inputs.game.id);
             const seeded = seededState(inputs, stored);
             const state = seeded ?? freshState(inputs, usualTeamCount(inputs.players.length));
@@ -113,7 +113,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
         const saveState = Effect.fn('TeamDraftService.saveState')(function* (
             row: DraftRowInterface,
             state: typeof DraftStateSchema.Type,
-            actorPersonId: string | null
+            actorPersonId: PersonIdType | null
         ) {
             const [saved] = yield* db
                 .update(teamDraft)
@@ -130,7 +130,11 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
                 : Option.none<DraftRowInterface>();
         });
 
-        const open = Effect.fn('TeamDraftService.open')(function* (communityId: string, sessionId: string, actorPersonId: string | null) {
+        const open = Effect.fn('TeamDraftService.open')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType,
+            actorPersonId: PersonIdType | null
+        ) {
             const inputs = yield* teamInputService.load(communityId, sessionId);
             const found = yield* load(sessionId);
             const row = Option.isSome(found) ? found.value : yield* create(inputs, actorPersonId);
@@ -146,7 +150,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
         });
 
         // The draft row is held until the transaction ends: its version cannot move under the caller
-        const lockedVersion = Effect.fn('TeamDraftService.lockedVersion')(function* (sessionId: string) {
+        const lockedVersion = Effect.fn('TeamDraftService.lockedVersion')(function* (sessionId: SessionIdType) {
             const [row] = yield* db
                 .select({ version: teamDraft.version })
                 .from(teamDraft)
@@ -157,7 +161,12 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
         });
 
         const change = Effect.fn('TeamDraftService.change')(function* <Failure, Requirements>(
-            tap: { readonly sessionId: string; readonly version: number; readonly key: string; readonly actorPersonId: string | null },
+            tap: {
+                readonly sessionId: SessionIdType;
+                readonly version: number;
+                readonly key: string;
+                readonly actorPersonId: PersonIdType | null;
+            },
             transform: (state: typeof DraftStateSchema.Type) => Effect.Effect<typeof DraftStateSchema.Type, Failure, Requirements>
         ) {
             return yield* db.transaction(() =>
@@ -213,7 +222,7 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
         });
 
         // A squad posted by hand replaces the draft: the bot's proposal and its notes are over, old screens go stale
-        const reseed = Effect.fn('TeamDraftService.reseed')(function* (communityId: string, sessionId: string) {
+        const reseed = Effect.fn('TeamDraftService.reseed')(function* (communityId: CommunityIdType, sessionId: SessionIdType) {
             const found = yield* load(sessionId);
             const inputs = yield* teamInputService.load(communityId, sessionId);
             const stored = yield* storedSquad(sessionId);
@@ -234,12 +243,15 @@ export class TeamDraftService extends Context.Service<TeamDraftService>()('@rond
                 .where(eq(teamDraft.sessionId, sessionId));
         });
 
-        const markRosterChanged = Effect.fn('TeamDraftService.markRosterChanged')(function* (sessionId: string, now: Date) {
+        const markRosterChanged = Effect.fn('TeamDraftService.markRosterChanged')(function* (sessionId: SessionIdType, now: Date) {
             yield* db.update(teamDraft).set({ changedAt: now }).where(eq(teamDraft.sessionId, sessionId));
         });
 
         // Someone joined or left since the screen was drawn, or a newcomer is not placed yet: the admin sees the change first
-        const isRosterMoved = Effect.fn('TeamDraftService.isRosterMoved')(function* (communityId: string, sessionId: string) {
+        const isRosterMoved = Effect.fn('TeamDraftService.isRosterMoved')(function* (
+            communityId: CommunityIdType,
+            sessionId: SessionIdType
+        ) {
             const row = yield* load(sessionId);
 
             if (Option.isNone(row)) {

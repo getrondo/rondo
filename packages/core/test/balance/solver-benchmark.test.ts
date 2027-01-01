@@ -1,12 +1,14 @@
 import { describe, expect, it } from '@effect/vitest';
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { testId, requiredId } from '@rondo/contracts/testing';
 
 import { solveTeams } from '../../src/balance/util/solve-teams.util.ts';
 
 import type { SolverPlayerInterface } from '../../src/balance/interface/solver-player.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 interface BalancePlayer {
-    readonly personId: string;
+    readonly personId: PersonIdType;
     readonly displayName: string;
     readonly strength: number;
     readonly isGk: boolean;
@@ -116,7 +118,7 @@ const caseOf = (seed: number): Case => {
     return {
         teamCount: 2 + (seed % 2),
         players: Array.from({ length: 12 }, (_, index) => ({
-            id: `b${String(index).padStart(2, '0')}`,
+            id: testId.person(`b${String(index).padStart(2, '0')}`),
             strength: 15 + Math.round(random() * 20),
             uncertainty: 5,
             isGk: index < keepers,
@@ -127,16 +129,16 @@ const caseOf = (seed: number): Case => {
     };
 };
 
-const totalsOf = (players: readonly SolverPlayerInterface[], teams: readonly (readonly string[])[]) =>
+const totalsOf = (players: readonly SolverPlayerInterface[], teams: readonly (readonly PersonIdType[])[]) =>
     teams.map(team => team.reduce((sum, id) => sum + (players.find(entry => entry.id === id)?.strength ?? 0), 0));
 
-const spreadOf = (players: readonly SolverPlayerInterface[], teams: readonly (readonly string[])[]) => {
+const spreadOf = (players: readonly SolverPlayerInterface[], teams: readonly (readonly PersonIdType[])[]) => {
     const totals = totalsOf(players, teams);
 
     return Math.max(...totals) - Math.min(...totals);
 };
 
-const keeperMisses = (players: readonly SolverPlayerInterface[], teams: readonly (readonly string[])[]) => {
+const keeperMisses = (players: readonly SolverPlayerInterface[], teams: readonly (readonly PersonIdType[])[]) => {
     const keepers = players.filter(entry => entry.isGk).length;
     const counts = teams.map(team => team.filter(id => players.find(entry => entry.id === id)?.isGk === true).length);
 
@@ -146,7 +148,7 @@ const keeperMisses = (players: readonly SolverPlayerInterface[], teams: readonly
 const optimum = ({ players, teamCount }: Case) => {
     const size = players.length / teamCount;
     let best = { misses: Infinity, spread: Infinity };
-    const assign = (index: number, teams: string[][]): void => {
+    const assign = (index: number, teams: PersonIdType[][]): void => {
         if (index === players.length) {
             const misses = keeperMisses(players, teams);
             const spread = spreadOf(players, teams);
@@ -162,7 +164,7 @@ const optimum = ({ players, teamCount }: Case) => {
 
         for (const [team, members] of teams.entries()) {
             if (members.length < size && (firstEmpty === -1 || team <= firstEmpty)) {
-                members.push(players[index]?.id ?? '');
+                members.push(requiredId(players[index]?.id));
                 assign(index + 1, teams);
                 members.pop();
             }
@@ -185,7 +187,11 @@ const randomSplit = ({ players, teamCount }: Case, seed: number) => {
 
 const median = (values: readonly number[]) => values.toSorted((left, right) => left - right)[Math.floor(values.length / 2)] ?? 0;
 
-const solve = ({ players, teamCount }: Case, anchor?: readonly (readonly string[])[], homes?: Parameters<typeof solveTeams>[0]['homes']) =>
+const solve = (
+    { players, teamCount }: Case,
+    anchor?: readonly (readonly PersonIdType[])[],
+    homes?: Parameters<typeof solveTeams>[0]['homes']
+) =>
     solveTeams({
         players,
         teamCount,
@@ -211,7 +217,7 @@ describe('solver benchmark on 12 players against the exhaustive optimum, snake d
             entry.teamCount
         ).map(team => team.players.map(({ personId }) => personId));
         const joiner: SolverPlayerInterface = {
-            id: 'late',
+            id: testId.person('late'),
             strength: 25,
             uncertainty: 5,
             isGk: false,

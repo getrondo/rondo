@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import { testId } from '@rondo/contracts/testing';
 
 import { affinitiesOf } from '../../src/balance/util/affinities-of.util.ts';
 import { coloursFor } from '../../src/balance/util/colours-for.util.ts';
@@ -6,14 +7,14 @@ import { solveColoured } from '../../src/balance/util/solve-coloured.util.ts';
 
 import type { ColouredRowInterface } from '../../src/balance/interface/coloured-row.interface.ts';
 import type { SolverPlayerInterface } from '../../src/balance/interface/solver-player.interface.ts';
-import type { BadgeColourEnum } from '@rondo/contracts';
+import type { PersonIdType, BadgeColourEnum } from '@rondo/contracts';
 
 const game = (colours: readonly `${BadgeColourEnum}`[], index: number): ColouredRowInterface[] =>
     colours.map((colour, team) => ({
-        game: `${colours.join('')}${index}`,
+        game: testId.session(`${colours.join('')}${index}`),
         date: `2026-0${index}-01`,
         team: team + 1,
-        player: `p${team}`,
+        player: testId.person(`p${team}`),
         colour
     }));
 
@@ -32,7 +33,7 @@ const colourOf = (id: string): `${BadgeColourEnum}` => (id.startsWith('r') ? 're
 const rgb: readonly `${BadgeColourEnum}`[] = ['red', 'green', 'blue'];
 
 const player = (id: string, strength = 25): SolverPlayerInterface => ({
-    id,
+    id: testId.person(id),
     strength,
     uncertainty: 5,
     isGk: false,
@@ -44,10 +45,10 @@ const player = (id: string, strength = 25): SolverPlayerInterface => ({
 // One row per colour given, the newest first
 const historyOf = (id: string, colours: readonly (`${BadgeColourEnum}` | null)[]): ColouredRowInterface[] =>
     colours.map((colour, index) => ({
-        game: `g${String(index).padStart(2, '0')}`,
+        game: testId.session(`g${String(index).padStart(2, '0')}`),
         date: new Date(Date.UTC(2026, 9, 1) - index * 86_400_000).toISOString().slice(0, 10),
         team: rgb.indexOf(colour ?? 'red') + 1,
-        player: id,
+        player: testId.person(id),
         colour
     }));
 
@@ -57,11 +58,16 @@ const half = (colour: `${BadgeColourEnum}`): `${BadgeColourEnum}`[] => [...times
 
 const regulars = (
     entries: readonly (readonly [string, readonly (`${BadgeColourEnum}` | null)[]])[],
-    fixed = new Map<string, `${BadgeColourEnum}`>()
+    fixed = new Map<PersonIdType, `${BadgeColourEnum}`>()
 ) =>
     affinitiesOf(
         entries.flatMap(([id, colours]) => historyOf(id, colours)),
-        new Map(entries.map(([id]) => [id, fixed.get(id) ?? null]))
+        new Map(
+            entries.map(([name]) => {
+                const id = testId.person(name);
+                return [id, fixed.get(id) ?? null] as const;
+            })
+        )
     );
 
 const teamOf = (teams: readonly (readonly string[])[] | undefined, id: string): number =>
@@ -70,7 +76,7 @@ const teamOf = (teams: readonly (readonly string[])[] | undefined, id: string): 
 const inputOf = (players: readonly SolverPlayerInterface[], teamCount: number) => ({
     players,
     teamCount,
-    locks: new Map<string, number>(),
+    locks: new Map<PersonIdType, number>(),
     habits: new Map<string, number>(),
     recent: new Map<string, number>()
 });
@@ -101,15 +107,15 @@ describe('home colours', () => {
             ['moved', 'blue'],
             ['none', null]
         ]);
-        expect(affinities.get('moved')?.shares.get('red')).toBeUndefined();
-        expect(affinities.get('moved')?.shares.get('blue')).toBeCloseTo(20 / 21);
-        expect(affinities.get('seven')?.shares.get('red')).toBeCloseTo(7 / 8);
+        expect(affinities.get(testId.person('moved'))?.shares.get('red')).toBeUndefined();
+        expect(affinities.get(testId.person('moved'))?.shares.get('blue')).toBeCloseTo(20 / 21);
+        expect(affinities.get(testId.person('seven'))?.shares.get('red')).toBeCloseTo(7 / 8);
     });
 
     it('lets the colour an admin fixed win', () => {
-        const fixed = regulars([['fixed', times('red', 10)]], new Map([['fixed', 'green']]));
+        const fixed = regulars([['fixed', times('red', 10)]], new Map([[testId.person('fixed'), 'green']]));
 
-        expect(fixed.get('fixed')).toEqual({ home: 'green', fixed: 'green', shares: new Map([['green', 20]]) });
+        expect(fixed.get(testId.person('fixed'))).toEqual({ home: 'green', fixed: 'green', shares: new Map([['green', 20]]) });
     });
 
     it('takes the most frequent set of colours for the team count, then the most played colours', () => {
@@ -213,13 +219,13 @@ describe('home colours', () => {
         const players = Array.from({ length: 12 }, (_, index) => player(`m${String(index).padStart(2, '0')}`));
         const anchor = [players.slice(0, 6), players.slice(6)].map(team => team.map(entry => entry.id));
         const affinities = regulars([['late', times('green', 10)]]);
-        const place = (colours: readonly `${BadgeColourEnum}`[], locks = new Map<string, number>()) =>
+        const place = (colours: readonly `${BadgeColourEnum}`[], locks = new Map<PersonIdType, number>()) =>
             solveColoured({ ...inputOf([...players, player('late')], 2), anchor, locks }, { colours, affinities })[0];
 
         expect(teamOf(place(['red', 'green'])?.teams, 'late')).toBe(1);
         expect(teamOf(place(['green', 'red'])?.teams, 'late')).toBe(0);
         expect(place(['red', 'green'])?.moves).toBe(0);
-        expect(teamOf(place(['red', 'green'], new Map([['late', 0]]))?.teams, 'late')).toBe(0);
+        expect(teamOf(place(['red', 'green'], new Map([[testId.person('late'), 0]]))?.teams, 'late')).toBe(0);
     });
 
     it('follows the colour an admin fixed against every habit of playing together', () => {
@@ -227,7 +233,7 @@ describe('home colours', () => {
         const levels = [...ids.map(id => player(id)).slice(0, 11), player('p11', 25.1)];
         const affinities = regulars(
             ids.map((id, index) => [id, times(alternatingColour(index), 10)]),
-            new Map([['p00', 'green']])
+            new Map([[testId.person('p00'), 'green']])
         );
         const habits = new Map(
             ids.flatMap((first, left) => ids.slice(left + 1).map((second, offset) => [`${first}|${second}`, habitOf(offset)] as const))

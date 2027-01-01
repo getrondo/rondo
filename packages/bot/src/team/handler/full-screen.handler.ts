@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { PersonIdSchema } from '@rondo/contracts';
 import { SeatService, playersOf, PersonService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 
@@ -26,12 +27,11 @@ export const fullScreen = Effect.fn('Bot.fullScreen')(function* (
         return null;
     }
 
-    const personId = isGuests ? (playersOf(view.row.state)[Number(tap.args[0])] ?? '') : (fromShortId(tap.args[0] ?? '') ?? '');
-    const names = yield* personService.namesOf([personId]);
-    const name = names.get(personId) ?? '?';
+    const personId = isGuests ? playersOf(view.row.state)[Number(tap.args[0])] : fromShortId(tap.args[0] ?? '', PersonIdSchema);
+    const name = isDefined(personId) ? (yield* personService.namesOf([personId])).get(personId) : null;
 
     return fullAsk(user, view, {
-        who: name,
+        who: name ?? '?',
         taken,
         limit,
         op: tap.op,

@@ -1,3 +1,4 @@
+import { requiredId } from '@rondo/contracts/testing';
 import { DbService, teamColor, team, teamMember } from '@rondo/db';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -33,7 +34,7 @@ export const matchNight = Effect.fn('test.matchNight')(function* (
             .returning({ id: team.id });
         yield* db.insert(teamMember).values(
             game.people.slice(index * 4, index * 4 + 4).map((personId, position) => ({
-                teamId: created?.id ?? '',
+                teamId: requiredId(created?.id),
                 sessionId: game.sessionId,
                 personId,
                 isGk: position === 0

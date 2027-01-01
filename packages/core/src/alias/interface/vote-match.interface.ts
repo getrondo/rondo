@@ -1,7 +1,8 @@
+import type { AliasIdType, SessionIdType, PersonIdType } from '@rondo/contracts';
 export interface VoteMatchInterface {
-    readonly aliasId: string;
-    readonly personId: string;
-    readonly sessionIds: readonly string[];
+    readonly aliasId: AliasIdType;
+    readonly personId: PersonIdType;
+    readonly sessionIds: readonly SessionIdType[];
     readonly games: number;
     readonly shared: number;
     readonly score: number;

@@ -1,13 +1,16 @@
+import { requiredId } from '@rondo/contracts/testing';
+
 import { habitsOf } from '../../../src/balance/util/habits-of.util.ts';
 import { pairKey } from '../../../src/balance/util/pair-key.util.ts';
 import { solveTeams } from '../../../src/balance/util/solve-teams.util.ts';
 
 import type { HistoryRowInterface } from '../interface/history-row.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
 const average = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
 
 interface GameEvaluation {
-    readonly game: string;
+    readonly game: HistoryRowInterface['game'];
     readonly players: number;
     readonly pairMatch: number;
     readonly randomPairMatch: number;
@@ -45,10 +48,10 @@ const permutations = (items: readonly number[]): number[][] => {
     return result;
 };
 
-const sameTeamPairs = (teams: readonly (readonly string[])[]): Set<string> =>
+const sameTeamPairs = (teams: readonly (readonly PersonIdType[])[]): Set<string> =>
     new Set(teams.flatMap(team => team.flatMap((first, index) => team.slice(index + 1).map(second => pairKey(first, second)))));
 
-const fewestMoves = (proposed: readonly (readonly string[])[], actual: readonly (readonly string[])[]): number => {
+const fewestMoves = (proposed: readonly (readonly PersonIdType[])[], actual: readonly (readonly PersonIdType[])[]): number => {
     const labels = Array.from({ length: Math.max(proposed.length, actual.length) }, (_, index) => index);
     const kept = Math.max(
         ...permutations(labels).map(order =>
@@ -62,7 +65,7 @@ const fewestMoves = (proposed: readonly (readonly string[])[], actual: readonly 
     return proposed.flat().length - kept;
 };
 
-const spreadOf = (teams: readonly (readonly string[])[], strengthOf: ReadonlyMap<string, number>): number => {
+const spreadOf = (teams: readonly (readonly PersonIdType[])[], strengthOf: ReadonlyMap<PersonIdType, number>): number => {
     const largest = Math.max(...teams.map(team => team.length));
     const players = teams.flat();
     const mean = players.reduce((sum, id) => sum + (strengthOf.get(id) ?? defaultStrength), 0) / Math.max(1, players.length);
@@ -74,11 +77,12 @@ const spreadOf = (teams: readonly (readonly string[])[], strengthOf: ReadonlyMap
     return Math.max(...totals) - Math.min(...totals);
 };
 
-const groupBy = <Value>(values: readonly Value[], keyOf: (value: Value) => string | number): Value[][] => {
-    const groups = new Map<string | number, Value[]>();
+const groupBy = (values: readonly HistoryRowInterface[], field: 'game' | 'team') => {
+    const groups = new Map<HistoryRowInterface[typeof field], HistoryRowInterface[]>();
 
     for (const value of values) {
-        groups.set(keyOf(value), [...(groups.get(keyOf(value)) ?? []), value]);
+        const key = value[field];
+        groups.set(key, [...(groups.get(key) ?? []), value]);
     }
 
     return [...groups.values()];
@@ -112,7 +116,7 @@ const evaluateGame = (game: readonly HistoryRowInterface[], earlier: readonly Hi
     const size = game.length;
 
     return {
-        game: game[0]?.game ?? '',
+        game: requiredId(game[0]?.game),
         players: size,
         pairMatch: [...truth].filter(pair => guessed.has(pair)).length,
         randomPairMatch:
@@ -126,12 +130,13 @@ const evaluateGame = (game: readonly HistoryRowInterface[], earlier: readonly Hi
 export const evaluateTeams = (rows: readonly HistoryRowInterface[], last = 65): Evaluation => {
     const games = groupBy(
         rows.filter(row => row.team > 0),
-        row => row.game
+        'game'
     )
         .filter(game => new Set(game.map(row => row.team)).size >= 2)
         .toSorted(
             (left, right) =>
-                (left[0]?.date ?? '').localeCompare(right[0]?.date ?? '') || (left[0]?.game ?? '').localeCompare(right[0]?.game ?? '')
+                (left[0]?.date ?? '').localeCompare(right[0]?.date ?? '') ||
+                requiredId(left[0]?.game).localeCompare(requiredId(right[0]?.game))
         )
         .slice(-last);
     const perGame = games.map(game =>
@@ -140,10 +145,7 @@ export const evaluateTeams = (rows: readonly HistoryRowInterface[], last = 65): 
             rows.filter(row => row.date < (game[0]?.date ?? ''))
         )
     );
-    const pairs = games.reduce(
-        (sum, game) => sum + sameTeamPairs(groupBy(game, row => row.team).map(team => team.map(row => row.player))).size,
-        0
-    );
+    const pairs = games.reduce((sum, game) => sum + sameTeamPairs(groupBy(game, 'team').map(team => team.map(row => row.player))).size, 0);
     const moves = perGame.map(entry => entry.moves).toSorted((left, right) => left - right);
 
     return {

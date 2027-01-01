@@ -16,7 +16,9 @@ import { teamLabels } from '../@generic/util/team-labels.util.ts';
 import { teamsGame } from '../@generic/util/teams-game.util.ts';
 import { titleData } from '../@generic/util/title-data.util.ts';
 
-const swapFirstTwo = (admin: ReturnType<typeof conversation>, sessionId: string) =>
+import type { SessionIdType } from '@rondo/contracts';
+
+const swapFirstTwo = (admin: ReturnType<typeof conversation>, sessionId: SessionIdType) =>
     Effect.gen(function* () {
         const { teams } = yield* draftTeams(sessionId);
         yield* admin.press(buttonData(admin.screen(), '✏️ Змінити склади'));

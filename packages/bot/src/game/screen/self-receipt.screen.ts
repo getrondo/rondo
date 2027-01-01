@@ -5,10 +5,11 @@ import { toShortId } from '../../@generic/util/to-short-id.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { ScreenInterface } from '../../@generic/interface/screen.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
+import type { SessionIdType } from '@rondo/contracts';
 
 export const selfReceipt = (
     user: MenuUserInterface,
-    receipt: { readonly sessionId: string; readonly status: MenuKeyType }
+    receipt: { readonly sessionId: SessionIdType; readonly status: MenuKeyType }
 ): ScreenInterface => ({
     text: [menuText(user.locale, receipt.status), menuText(user.locale, 'selfHint')].join('\n'),
     keyboard: [

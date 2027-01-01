@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { VenueIdSchema, type DraftSchema } from '@rondo/contracts';
 import { sizeAt } from '@rondo/core';
 
 import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
@@ -16,7 +17,6 @@ import { withVenue } from './with-venue.util.ts';
 
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { DraftViewType } from '../type/draft-view.type.ts';
-import type { DraftSchema } from '@rondo/contracts';
 
 const isComplete = (draft: typeof DraftSchema.cases.new.Type): boolean =>
     isDefined(draft.localDate) && isDefined(draft.venueId) && isDefined(draft.localTime) && draft.sized;
@@ -114,7 +114,7 @@ const ops: Readonly<
     v: draft => ({ ...draft, view: 'place', page: 0, notice: null }),
     vl: (draft, arg) => ({ ...draft, view: 'venues', page: Number(arg), notice: null }),
     vs: (draft, arg, data) => {
-        const venueId = fromShortId(arg);
+        const venueId = fromShortId(arg, VenueIdSchema);
 
         return isDefined(venueId) ? withVenue({ draft, venueId, data, view: null }) : draft;
     },

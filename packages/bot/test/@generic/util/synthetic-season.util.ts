@@ -1,3 +1,4 @@
+import { testId } from '@rondo/contracts/testing';
 import { addDays, weekdayOf } from '@rondo/core';
 
 import type { SeasonGameInterface } from '../interface/season-game.interface.ts';
@@ -20,7 +21,7 @@ export const syntheticSeason = (): SeasonGameInterface[] => {
             games.push({
                 localDate: friday,
                 localTime: '19:00',
-                venueId: isNewPlace ? '019ab2c3-0000-7000-8000-000000000004' : '019ab2c3-0000-7000-8000-000000000001',
+                venueId: testId.venue(isNewPlace ? '019ab2c3-0000-7000-8000-000000000004' : '019ab2c3-0000-7000-8000-000000000001'),
                 fieldsPlanned: 1,
                 capacityMax: isNewPlace ? 22 : fridayPlaces(week),
                 status: 'played',
@@ -32,7 +33,7 @@ export const syntheticSeason = (): SeasonGameInterface[] => {
             games.push({
                 localDate: monday,
                 localTime: monday >= '2026-10-01' ? '18:30' : '19:00',
-                venueId: '019ab2c3-0000-7000-8000-000000000002',
+                venueId: testId.venue('019ab2c3-0000-7000-8000-000000000002'),
                 fieldsPlanned: 1,
                 capacityMax: week % 7 === 3 ? 17 : 18,
                 status: 'played',
@@ -44,7 +45,7 @@ export const syntheticSeason = (): SeasonGameInterface[] => {
             games.push({
                 localDate: addDays(friday, 5),
                 localTime: '19:30',
-                venueId: '019ab2c3-0000-7000-8000-000000000003',
+                venueId: testId.venue('019ab2c3-0000-7000-8000-000000000003'),
                 fieldsPlanned: 2,
                 capacityMax: 24,
                 status: 'played',

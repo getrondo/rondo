@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { type ActionResultSchema, PollChoiceEnum } from '@rondo/contracts';
+import { type SessionIdType, type CommunityIdType, type ActionResultSchema, PollChoiceEnum } from '@rondo/contracts';
 import { DbService, messageRef, telegramPoll } from '@rondo/db';
 import { maxWaitInTransaction } from '@rondo/telegram';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -23,12 +23,12 @@ import type { GroupTargetInterface } from '../../@generic/interface/group-target
 import type { ApprovalType } from '../../chat/type/approval.type.ts';
 
 interface PublishPollInput<PrepareFailure, PrepareRequirements, SettleFailure, SettleRequirements> {
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly group: GroupTargetInterface;
     readonly approval: ApprovalType;
     readonly note: string | null | undefined;
     readonly approvedSummary: string | null;
-    readonly prepare: Effect.Effect<string, PrepareFailure, PrepareRequirements>;
+    readonly prepare: Effect.Effect<SessionIdType, PrepareFailure, PrepareRequirements>;
     readonly settle: (
         result: Required<Extract<typeof ActionResultSchema.Type, { readonly messageId: number }>>
     ) => Effect.Effect<void, SettleFailure, SettleRequirements>;

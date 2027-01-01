@@ -5,8 +5,9 @@ import { place } from '../../balance/util/place.util.ts';
 
 import type { SolverInputInterface } from '../../balance/interface/solver-input.interface.ts';
 import type { SolverStateInterface } from '../../balance/interface/solver-state.interface.ts';
+import type { PersonIdType } from '@rondo/contracts';
 
-export const stateOf = (input: SolverInputInterface, teams: readonly (readonly string[])[]): SolverStateInterface => {
+export const stateOf = (input: SolverInputInterface, teams: readonly (readonly PersonIdType[])[]): SolverStateInterface => {
     const model = buildModel({ ...input, teamCount: teams.length }, baseWeights, []);
     const state = emptyState(model);
 

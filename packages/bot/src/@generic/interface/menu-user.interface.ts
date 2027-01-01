@@ -1,9 +1,9 @@
-import type { LocaleEnum } from '@rondo/contracts';
+import type { CommunityIdType, LocaleEnum } from '@rondo/contracts';
 
 export interface MenuUserInterface {
     readonly tgUserId: bigint;
     readonly chatId: number;
-    readonly communityId: string;
+    readonly communityId: CommunityIdType;
     readonly locale: `${LocaleEnum}`;
     readonly now: Date;
     readonly today: string;

@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { CommunitySettingsSchema, type BadgeColourEnum } from '@rondo/contracts';
+import { type CommunityIdType, type PersonIdType, CommunitySettingsSchema, type BadgeColourEnum } from '@rondo/contracts';
 import { DbService, community, homeColour, person, rating } from '@rondo/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -22,7 +22,7 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
         const sessionService = yield* SessionService;
         const auditService = yield* AuditService;
 
-        const settings = Effect.fn('TeamPreferenceService.settings')(function* (communityId: string) {
+        const settings = Effect.fn('TeamPreferenceService.settings')(function* (communityId: CommunityIdType) {
             const [row] = yield* db.select({ settings: community.settings }).from(community).where(eq(community.id, communityId));
             const teams = isDefined(row)
                 ? yield* decodeSettings(row.settings).pipe(
@@ -39,9 +39,9 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
 
         const setSeedRating = Effect.fn('TeamPreferenceService.setSeedRating')(function* (
             input: {
-                readonly personId: string;
-                readonly communityId: string;
-                readonly actorPersonId: string | null;
+                readonly personId: PersonIdType;
+                readonly communityId: CommunityIdType;
+                readonly actorPersonId: PersonIdType | null;
             } & ({ readonly tier: keyof typeof tierLevels } | { readonly level: number })
         ) {
             const level = 'level' in input ? input.level : tierLevels[input.tier];
@@ -64,10 +64,10 @@ export class TeamPreferenceService extends Context.Service<TeamPreferenceService
         });
 
         const setHomeColour = Effect.fn('TeamPreferenceService.setHomeColour')(function* (input: {
-            readonly personId: string;
-            readonly communityId: string;
+            readonly personId: PersonIdType;
+            readonly communityId: CommunityIdType;
             readonly colour: `${BadgeColourEnum}` | null;
-            readonly actorPersonId: string | null;
+            readonly actorPersonId: PersonIdType | null;
         }) {
             const { personId, colour } = input;
             const activityId = yield* sessionService.footballActivity(input.communityId);

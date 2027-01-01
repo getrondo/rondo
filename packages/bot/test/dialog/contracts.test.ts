@@ -1,6 +1,7 @@
 import { it, expect } from '@effect/vitest';
 import { isDefined } from '@rnw-community/shared';
 import { DraftSchema, PasteSchema, ActionSchema, AwaitingEnum } from '@rondo/contracts';
+import { testId } from '@rondo/contracts/testing';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -32,7 +33,7 @@ const emptyDraft = {
     restore: null
 } as const;
 
-const sessionId = 'game';
+const sessionId = testId.session('game');
 
 it.effect('round trips open screens even when a nested paste is unreadable', () =>
     Effect.gen(function* () {

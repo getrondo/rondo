@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type ActionSchema, DraftSchema } from '@rondo/contracts';
+import { type SessionIdType, type ActionSchema, DraftSchema } from '@rondo/contracts';
 import { refusedAsNone } from '@rondo/core';
 import { escapeHtml } from '@rondo/telegram';
 import * as Context from 'effect/Context';
@@ -39,7 +39,7 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
         const showSelfReceipt = Effect.fn('ReceiptService.showSelfReceipt')(function* (
             user: MenuUserInterface,
             messageId: number,
-            receipt: { readonly sessionId: string; readonly status: 'sentMe' | 'receiptMe' }
+            receipt: { readonly sessionId: SessionIdType; readonly status: 'sentMe' | 'receiptMe' }
         ) {
             yield* showScreen(user.chatId, messageId, { text: menuText(user.locale, 'belowLine'), keyboard: [] });
             yield* showScreen(user.chatId, null, selfReceipt(user, receipt));
@@ -55,7 +55,7 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
                 target,
                 note
             }: {
-                readonly sessionId: string;
+                readonly sessionId: SessionIdType;
                 readonly self: boolean;
                 readonly messageId: number;
                 readonly target: GameTargetInterface;

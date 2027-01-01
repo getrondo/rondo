@@ -1,9 +1,10 @@
+import type { PersonIdType } from '@rondo/contracts';
 export interface SolverPlayerInterface {
-    readonly id: string;
+    readonly id: PersonIdType;
     readonly strength: number;
     readonly uncertainty: number;
     readonly isGk: boolean;
     readonly roles: readonly string[];
-    readonly hostId: string | null;
+    readonly hostId: PersonIdType | null;
     readonly shortScore: number;
 }

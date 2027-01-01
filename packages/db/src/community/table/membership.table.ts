@@ -18,8 +18,8 @@ export const membership = org.table(
         status: enumColumn(membershipStatusEnum, 'status').notNull().default('active'),
         joinedAt: instant('joined_at'),
         leftAt: instant('left_at'),
-        invitedByPersonId: ref('invited_by_person_id').references(() => person.id, { onDelete: 'set null' }),
-        sponsorPersonId: ref('sponsor_person_id').references(() => person.id, { onDelete: 'set null' })
+        invitedByPersonId: ref('invited_by_person_id', () => person.id),
+        sponsorPersonId: ref('sponsor_person_id', () => person.id)
     },
     t => [primaryKey({ columns: [t.communityId, t.personId] })]
 );

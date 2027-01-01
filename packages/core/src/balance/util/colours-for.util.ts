@@ -7,14 +7,14 @@ import { countsOf } from './counts-of.util.ts';
 import { newestFirst } from './newest-first.util.ts';
 
 import type { ColouredRowInterface } from '../interface/coloured-row.interface.ts';
-import type { BadgeColourEnum } from '@rondo/contracts';
+import type { BadgeColourEnum, SessionIdType } from '@rondo/contracts';
 
 const recentGames = 50;
 
 const order = badges.map(entry => entry.colour);
 
 export const coloursFor = (rows: readonly ColouredRowInterface[], count: number): `${BadgeColourEnum}`[] => {
-    const games = new Map<string, Map<number, `${BadgeColourEnum}` | null>>();
+    const games = new Map<SessionIdType, Map<number, `${BadgeColourEnum}` | null>>();
 
     for (const row of newestFirst(rows)) {
         games.set(row.game, (games.get(row.game) ?? new Map<number, `${BadgeColourEnum}` | null>()).set(row.team, row.colour));

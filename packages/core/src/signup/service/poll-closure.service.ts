@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyString, isNotEmptyArray } from '@rnw-community/shared';
-import { ClosesSchema } from '@rondo/contracts';
+import { type SessionIdType, type CommunityIdType, ClosesSchema } from '@rondo/contracts';
 import { DbService, pendingAction, session, telegramPoll, auditLog } from '@rondo/db';
 import { and, asc, eq, inArray, isNull, notExists, notInArray, sql, desc } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -33,7 +33,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
         const auditService = yield* AuditService;
 
         // A cancelled game needs the ✅ of its cancellation. After a played one the ✅ of the poll and its forwards counts
-        const closureApproval = Effect.fn('PollClosureService.closureApproval')(function* (sessionId: string) {
+        const closureApproval = Effect.fn('PollClosureService.closureApproval')(function* (sessionId: SessionIdType) {
             const [game] = yield* db.select().from(session).where(eq(session.id, sessionId));
             const approver = isDefined(game) ? yield* groupSettingsService.approverOf(game.communityId) : Option.none();
             const poll = yield* pollPostService.openOf(sessionId);
@@ -76,7 +76,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
         });
 
         // The groups whose poll could not be closed because nothing may be written there
-        const close = Effect.fn('PollClosureService.close')(function* (sessionId: string, approval: ApprovalType | null) {
+        const close = Effect.fn('PollClosureService.close')(function* (sessionId: SessionIdType, approval: ApprovalType | null) {
             const open = yield* db
                 .select()
                 .from(telegramPoll)
@@ -114,7 +114,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
             return yield* pollPostService.titlesOfChats(chatIds.map(chatId => `${chatId}`));
         });
 
-        const requireClosed = Effect.fn('PollClosureService.requireClosed')(function* (sessionId: string, approval: ApprovalType) {
+        const requireClosed = Effect.fn('PollClosureService.requireClosed')(function* (sessionId: SessionIdType, approval: ApprovalType) {
             yield* close(sessionId, approval);
             const open = yield* pollPostService.openOf(sessionId);
 
@@ -143,7 +143,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
                 .innerJoin(session, eq(session.id, telegramPoll.sessionId))
                 .where(and(isNull(telegramPoll.closedAt), inArray(session.status, closedStatuses), notExists(told)))
                 .orderBy(asc(telegramPoll.sessionId));
-            const left: string[] = [];
+            const left: SessionIdType[] = [];
 
             yield* Effect.gen(function* () {
                 for (const { sessionId } of games) {
@@ -156,7 +156,7 @@ export class PollClosureService extends Context.Service<PollClosureService>()('@
             return left;
         });
 
-        const claimNotice = Effect.fn('PollClosureService.claimNotice')(function* (communityId: string, sessionId: string) {
+        const claimNotice = Effect.fn('PollClosureService.claimNotice')(function* (communityId: CommunityIdType, sessionId: SessionIdType) {
             return yield* db.withCommunityLock(
                 { id: communityId },
                 Effect.gen(function* () {

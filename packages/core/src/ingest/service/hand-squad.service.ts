@@ -1,4 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
+import { SessionIdSchema, type SessionIdType, type CommunityIdType } from '@rondo/contracts';
 import { DbService, lineupEntry, teamMember, teamColor, team, session } from '@rondo/db';
 import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import * as Context from 'effect/Context';
@@ -20,11 +21,11 @@ import { entriesOf } from '../util/entries-of.util.ts';
 
 import type { LineupFactInterface } from '../../message/interface/lineup-fact.interface.ts';
 
-const ChangedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: Schema.String })) });
+const ChangedSchema = Schema.Struct({ rows: Schema.Array(Schema.Struct({ session_id: SessionIdSchema })) });
 
 interface LiveLineup {
-    readonly communityId: string;
-    readonly sessionId: string;
+    readonly communityId: CommunityIdType;
+    readonly sessionId: SessionIdType;
     readonly lineup: LineupFactInterface;
     readonly senderName: string;
     readonly chatId?: number;
@@ -41,7 +42,7 @@ export class HandSquadService extends Context.Service<HandSquadService>()('@rond
         const teamDraftService = yield* TeamDraftService;
         const gamePostService = yield* GamePostService;
 
-        const markUndecidedTeams = Effect.fn('HandSquadService.markUndecidedTeams')(function* (communityId: string) {
+        const markUndecidedTeams = Effect.fn('HandSquadService.markUndecidedTeams')(function* (communityId: CommunityIdType) {
             const result = yield* db.execute(sql`
         update play.lineup_entry entry set is_team_undecided = not entry.is_team_undecided
         from identity.person_alias alias
@@ -59,7 +60,7 @@ export class HandSquadService extends Context.Service<HandSquadService>()('@rond
             yield* rosterService.sync([...new Set(rows.map(row => row.session_id))]);
         });
 
-        const hasMainRoster = Effect.fn('HandSquadService.hasMainRoster')(function* (sessionId: string) {
+        const hasMainRoster = Effect.fn('HandSquadService.hasMainRoster')(function* (sessionId: SessionIdType) {
             const squad = yield* db
                 .select({ id: lineupEntry.id })
                 .from(lineupEntry)

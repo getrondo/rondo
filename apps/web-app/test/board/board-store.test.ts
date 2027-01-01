@@ -2,6 +2,7 @@ import { afterEach, expect, it } from '@effect/vitest';
 import { isDefined, isEmptyArray } from '@rnw-community/shared';
 import { addGoal, emptyPhone, endMatch } from '@rondo/board';
 import { BoardEndpoint, PhoneSchema, type BoardViewSchema } from '@rondo/contracts';
+import { testId } from '@rondo/contracts/testing';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -15,14 +16,14 @@ import { createBoardStore } from '../../src/board/store/create-board.store.ts';
 
 const own = 'rondo-board:7:open';
 const other = 'rondo-board:7:other';
-const tap = { id: '00000000-0000-4000-8000-000000000001', happenedAt: 4, body: { kind: 'winner', team: 1 } } as const;
-const secondTap = { ...tap, id: '00000000-0000-4000-8000-000000000002' };
+const tap = { id: testId.entry('00000000-0000-4000-8000-000000000001'), happenedAt: 4, body: { kind: 'winner', team: 1 } } as const;
+const secondTap = { ...tap, id: testId.entry('00000000-0000-4000-8000-000000000002') };
 const unsent = { ...emptyPhone, pending: [tap] };
 const unreadable = JSON.stringify({ ...unsent, fields: null });
 const otherUnreadable = JSON.stringify({ ...unsent, done: [{ kind: 'future' }] });
 const board = {
     title: 'Game',
-    me: 'player',
+    me: testId.person('player'),
     isAdmin: false,
     teams: [1, 2].map(ordinal => ({ ordinal, badge: 'red', name: String(ordinal) })),
     players: [],
@@ -195,7 +196,7 @@ it.effect('merges taps by id before editing again after a competing write', () =
     Effect.sync(() => {
         const { values } = fakeStorage([[own, JSON.stringify(unsent)]]);
         const store = open();
-        const thirdTap = { ...tap, id: '00000000-0000-4000-8000-000000000003' };
+        const thirdTap = { ...tap, id: testId.entry('00000000-0000-4000-8000-000000000003') };
         const competing = JSON.stringify({ ...unsent, pending: [tap, secondTap] });
         store.change(phone => {
             values.set(own, competing);

@@ -1,4 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
+import { requiredId } from '@rondo/contracts/testing';
 import { AccessService, TelegramAccountService, SessionService, addDays } from '@rondo/core';
 import { seedCommunity, seedConfig, linkGroup } from '@rondo/core/testing';
 import { DbService, session, messageRef } from '@rondo/db';
@@ -7,7 +8,9 @@ import * as Effect from 'effect/Effect';
 
 import { testClock } from './test-clock.constant.ts';
 
-const grantOrganizer = Effect.fn('test.grantOrganizer')(function* (communityId: string, tgUserId: number) {
+import type { VenueIdType, CommunityIdType } from '@rondo/contracts';
+
+const grantOrganizer = Effect.fn('test.grantOrganizer')(function* (communityId: CommunityIdType, tgUserId: number) {
     const accessService = yield* AccessService;
 
     const telegramAccountService = yield* TelegramAccountService;
@@ -51,10 +54,10 @@ const seedSeason = Effect.fn('test.seedSeason')(function* (
 
     yield* testClock.setNow(testClock.thursdayMorning);
 
-    return { communityId, north: north ?? '', park: park ?? '' };
+    return { communityId, north: requiredId(north), park: requiredId(park) };
 });
 
-const gamesOn = Effect.fn('test.gamesOn')(function* (communityId: string, localDate: string) {
+const gamesOn = Effect.fn('test.gamesOn')(function* (communityId: CommunityIdType, localDate: string) {
     const db = yield* DbService;
 
     return yield* db
@@ -64,8 +67,8 @@ const gamesOn = Effect.fn('test.gamesOn')(function* (communityId: string, localD
 });
 
 const seedSecondGroup = Effect.fn('test.seedSecondGroup')(function* (
-    communityId: string,
-    chats: { readonly main: number; readonly second: number; readonly venueId: string }
+    communityId: CommunityIdType,
+    chats: { readonly main: number; readonly second: number; readonly venueId: VenueIdType }
 ) {
     const sessionService = yield* SessionService;
 

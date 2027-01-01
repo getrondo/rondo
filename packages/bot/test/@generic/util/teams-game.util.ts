@@ -5,6 +5,8 @@ import * as Effect from 'effect/Effect';
 
 import { seasonFixture } from '../constant/season-fixture.constant.ts';
 
+import type { PersonIdType } from '@rondo/contracts';
+
 const names = [
     'Andriy',
     'Bohdan',
@@ -56,7 +58,7 @@ export const teamsGame = Effect.fn('test.teamsGame')(function* (
         title: null,
         actorPersonId: null
     });
-    const people: string[] = [];
+    const people: PersonIdType[] = [];
     const base = options.base ?? options.adminId * 100;
 
     for (let index = 0; index < options.players; index += 1) {

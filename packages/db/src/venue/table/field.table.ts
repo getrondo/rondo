@@ -8,10 +8,12 @@ import { venueSchema } from '../constant/venue-schema.constant.ts';
 
 import { venue } from './venue.table.ts';
 
+import type { FieldIdType } from '@rondo/contracts';
+
 export const field = venueSchema.table(
     'field',
     {
-        id: id(),
+        id: id().$type<FieldIdType>(),
         venueId: requiredRef('venue_id', () => venue.id),
         label: text('label').notNull(),
         surface: enumColumn(surfaceEnum, 'surface'),
