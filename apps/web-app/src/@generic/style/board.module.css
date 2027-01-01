@@ -29,6 +29,7 @@
 }
 
 .live {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -202,10 +203,11 @@
     gap: 8px;
     min-width: 0;
     margin: 0 0 0 4px;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     letter-spacing: -0.01em;
-    white-space: nowrap;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
 }
 
 .board .question button {
@@ -334,6 +336,12 @@
     pointer-events: auto;
 }
 
+.notes .hint {
+    font-size: 0.9375rem;
+    text-align: center;
+    text-wrap: balance;
+}
+
 .board .notes button {
     min-height: 44px;
     background: rgb(33 22 37 / 34%);
@@ -349,8 +357,25 @@
 }
 
 .resting > span {
-    margin-right: auto;
     padding-left: 4px;
+}
+
+.resting > span:has(+ button) {
+    margin-right: auto;
+}
+
+.resting strong {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.resting strong > span {
+    outline: 1px solid var(--soft);
 }
 
 .board .resting button {
@@ -407,13 +432,31 @@
 }
 
 .board .quiet {
-    font-size: 14px;
+    font-size: 0.875rem;
     line-height: 1.15;
 }
 
 .board .main {
-    font-size: 17px;
+    font-size: 1.0625rem;
     letter-spacing: -0.01em;
+}
+
+@container (width < 18rem) {
+    .question {
+        flex-wrap: wrap;
+    }
+
+    .question h2 {
+        flex-basis: 80%;
+    }
+
+    .question button:last-child {
+        margin-left: auto;
+    }
+
+    .actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .actions[data-single='true'] {
@@ -480,6 +523,7 @@
 }
 
 .record th:first-child {
+    overflow-wrap: anywhere;
     padding-left: 0;
     text-align: left;
 }
@@ -571,7 +615,7 @@
     }
 
     .board .quiet {
-        font-size: 13px;
+        font-size: 0.8125rem;
     }
 
     .board .resting button {

@@ -13,7 +13,7 @@ export const MatchMark = ({
 }: {
     readonly board: typeof BoardViewSchema.Type;
     readonly teams: PairType;
-    readonly score?: PairType;
+    readonly score?: PairType | null | undefined;
 }) => (
     <span className={styles.match}>
         <TeamDisc board={board} team={teams[0]} isAlone />

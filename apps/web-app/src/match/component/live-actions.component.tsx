@@ -14,6 +14,7 @@ interface LiveActionsProps {
     readonly board: typeof BoardViewSchema.Type;
     readonly view: FieldViewInterface;
     readonly last: Done | null;
+    readonly previousScore: PairType | null | undefined;
     readonly nextPair: PairType | null;
     readonly isUrgent: boolean;
     readonly isChoosing: boolean;
@@ -25,15 +26,16 @@ interface LiveActionsProps {
 }
 
 export const LiveActions = (props: LiveActionsProps) => {
-    const { board, view, last, nextPair, isUrgent, isChoosing, isRescue, words, onUndo, onChange, onGoOn } = props;
-    // Two resting teams have their own row, which already names the next one
+    const { board, view, last, previousScore, nextPair, isUrgent, isChoosing, isRescue, words, onUndo, onChange, onGoOn } = props;
+    // The three-team queue already names the incoming side
     const isAfterwardsKnown =
         view.isBegun &&
         view.resting.length < 2 &&
         isDefined(nextPair) &&
-        board.teams.length > 2 &&
+        board.teams.length > 3 &&
         !nextPair.some(team => view.busy.includes(team));
-    const isIdle = !view.isBegun && !view.canChange;
+    const isIdle = !view.isBegun && !view.canChange && !isDefined(view.final);
+    const action = view.isBegun || !view.canChange ? 'finish' : 'change';
 
     return (
         <div className={styles.actions} data-single={!isDefined(last) && !isRescue}>
@@ -41,7 +43,9 @@ export const LiveActions = (props: LiveActionsProps) => {
                 <button type="button" className={styles.quiet} onClick={onUndo}>
                     <span>{words(last.kind === 'end' ? 'undoEnd' : 'undoGoal')}</span>
                     {last.kind === 'goal' ? <TeamDisc board={board} team={last.team} isAlone /> : null}
-                    {last.kind === 'end' ? <MatchMark board={board} teams={last.teams} /> : null}
+                    {last.kind === 'end' && !isDefined(view.final) ? (
+                        <MatchMark board={board} teams={last.teams} score={previousScore} />
+                    ) : null}
                 </button>
             ) : null}
             {!isDefined(last) && isRescue ? (
@@ -57,7 +61,7 @@ export const LiveActions = (props: LiveActionsProps) => {
                 data-urgent={isUrgent}
                 onClick={onGoOn}
             >
-                <span>{words(view.isBegun || !view.canChange ? 'finish' : 'change')}</span>
+                <span>{words(isDefined(view.final) ? 'newMatch' : action)}</span>
                 {view.isBegun && view.next.kind === 'play_on' ? <small>{words('drawOn')}</small> : null}
                 {isAfterwardsKnown ? (
                     <small>

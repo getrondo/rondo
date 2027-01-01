@@ -3,7 +3,7 @@
 One row per flow. `Test` names the test that proves it; `flow-matrix.test.ts` fails when a row that is not planned has no
 test of exactly that name. Layer: `update` runs Telegram updates through `handleUpdate` with the recorded Telegram API and
 PGlite, `service` calls the domain service, `cron` runs the maintenance job or the hourly teams check, `postgres` runs on a
-real Postgres, `unit` a pure function.
+real Postgres, `unit` a pure function, `browser` the board in Chromium.
 
 Only a real test group can prove what the recorder cannot: that Telegram accepts the poll description and route button,
 that a forwarded poll keeps its description, route button and votes, that stopPoll on the original closes the forwarded
@@ -625,3 +625,7 @@ opening the live board, approving a request and sending the record post each hav
 | 580 | ROSTER | Interrupted group post | Add a guest → send → interrupt before the receipt → try the old undo | No repeat | Undo hidden until delivery is settled | Guest kept | update | `protects guest undo during a claimed group send and after interruption` |
 | 581 | TEAMS | Unassigned proposal | Stop before assigning the approver → send again | One lineup on approval | Same request goes to the approver | One proposal | update | `resumes the same team proposal if the previous tap stopped before assigning the approver` |
 | 582 | VOTES | Crashed list sender | Two votes arrive during a claim with no receipt | No duplicate post | — | Claim becomes uncertain after 65 seconds | update | `expires a crashed list claim after 65 seconds even while votes arrive` |
+| 583 | BOARD | Two teams | Finish offline → sync or reopen | — | Same score and scorers on both phones | Undo restores the clock | unit | `keeps the final score and scorers offline and on other phones until the next match` |
+| 584 | BOARD | Full time | Finish → goal → undo → reload → new match | — | Scorer sheet names the new match, undo restores the final score | Previous result under reopen | browser | `shows the final score and scorers after a reload and starts a fresh clock in one tap` |
+| 585 | BOARD | Three teams | Open the board → score → finish | — | «Далі» names the third team once | Undo shows the previous pair | browser | `names the waiting team before the first goal on a three-team board` |
+| 586 | BOARD | Second finish tap | Tap finish twice a second apart | — | Result stays visible | Next kick-off works after 1.5 s | browser | `ignores a slow second finish tap without blocking the next kick-off` |

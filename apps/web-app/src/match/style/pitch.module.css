@@ -94,7 +94,7 @@
     inset: calc(var(--centre) + var(--circle) / 2 + 10px) 14px auto;
     display: grid;
     gap: 3px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 600;
     line-height: 1.25;
 }
@@ -164,7 +164,15 @@
         color 200ms ease;
 }
 
-.pitch .clock:active {
+.pitch output.clock {
+    font-size: min(1.25rem, 7.6vw);
+    font-weight: 750;
+    line-height: 1.12;
+    text-align: center;
+    text-wrap: balance;
+}
+
+.pitch button.clock:active {
     transform: scale(0.96);
 }
 
@@ -256,6 +264,14 @@
     min-height: 19px;
     font-size: 14px;
     font-weight: 650;
+}
+
+/* The question and skip action occupy separate lines at large text sizes */
+@container (width < 18rem) {
+    .pitch {
+        --centre: 35%;
+        flex-basis: max(300px, 16.5rem);
+    }
 }
 
 /* The sheet with a question needs this room on a small phone */

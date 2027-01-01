@@ -90,6 +90,7 @@ describe('the live board on one phone', () => {
         Effect.sync(() => {
             const board = boardWith(2);
             const goalless = endMatch(1)(toggleClock(1)(emptyPhone, board, tapAt(0)), board, tapAt());
+            expect(fieldView(goalless, board, 1).final?.score).toStrictEqual([0, 0]);
             const goalId = testId.entry('named');
             const phone = addGoal(1, 0, goalId)(goalless, board, tapAt());
             const credited = creditGoal(phone, tapAt(), { goalId, scorerId: testId.person('p11'), assistId: testId.person('p12') });
@@ -100,6 +101,47 @@ describe('the live board on one phone', () => {
                 [1, 0]
             ]);
             expect(record.totals.get(testId.person('p11'))).toBe(1);
+        })
+    );
+
+    it.effect('keeps the final score and scorers offline and on other phones until the next match', () =>
+        Effect.sync(() => {
+            const board = boardWith(2, { goalLimit: 1 });
+            const running = toggleClock(1)(choosePair(emptyPhone, 1, [2, 1]), board, tapAt(1000));
+            const goalId = testId.entry('named');
+            const scored = addGoal(1, 1, goalId)(running, board, tapAt());
+            const ended = end(creditGoal(scored, tapAt(), { goalId, scorerId: board.me, assistId: null }), board);
+            const entries = ended.pending.map(entry => ({ ...entry, by: board.me, isAdmin: false }));
+            const saved = { ...board, entries };
+            const synced = receive(ended, ended.pending, { mark: 'ended', board: saved });
+            const result = {
+                teams: [2, 1],
+                score: [0, 1],
+                final: { goals: [{ scorerId: board.me }] },
+                match: null,
+                isBegun: false,
+                isGoalLimit: false
+            };
+
+            expect(fieldView(emptyPhone, saved, 1)).toMatchObject(result);
+            const body = { kind: 'outcome', matchId: testId.match('card'), field: 1, teams: [1, 2], winner: 1 } as const;
+            const card = { body, id: testId.entry('result'), by: board.me, isAdmin: false };
+            expect(fieldView(emptyPhone, { ...board, entries: [...entries, card] }, 1).final).toBeNull();
+            for (const [phone, game] of [
+                [ended, board],
+                [synced, saved]
+            ] as const) {
+                expect(fieldView(phone, game, 1)).toMatchObject(result);
+                expect(end(phone, game)).toBe(phone);
+                const reopened = undoLast(phone, tapAt(), 1);
+                expect(fieldView(reopened, game, 1)).toMatchObject({ final: null, score: [0, 1], clock: { startedAt: 1000 } });
+                const runningAgain = toggleClock(1)(phone, game, tapAt(2000));
+                expect(fieldView(runningAgain, game, 1)).toMatchObject({ final: null, score: [0, 0], clock: { startedAt: 2000 } });
+                const next = goal(phone, game, 0);
+                expect(fieldView(next, game, 1)).toMatchObject({ final: null, teams: [2, 1], score: [1, 0] });
+                expect(recordOf(game, next.pending).matches).toHaveLength(2);
+                expect(fieldView(undoLast(next, tapAt(), 1), game, 1)).toMatchObject(result);
+            }
         })
     );
 

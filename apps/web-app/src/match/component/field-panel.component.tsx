@@ -94,7 +94,7 @@ const creditChoices = ({
 }: Pick<FieldPanelProps, 'board' | 'words' | 'onCredit' | 'onPanel'> & {
     readonly panel: Extract<PanelType, { readonly kind: 'scorer' | 'assist' }>;
 }) => {
-    const { goalId, team } = panel;
+    const { goalId, team, isNewMatch } = panel;
     if (panel.kind === 'scorer') {
         const { isEverybody } = panel;
         const own = board.players.filter(player => player.team === team);
@@ -112,14 +112,14 @@ const creditChoices = ({
                 ),
             onChoose: () => {
                 onCredit({ goalId, scorerId: personId, assistId: null });
-                onPanel({ kind: 'assist', goalId, team, scorerId: personId });
+                onPanel({ kind: 'assist', goalId, team, isNewMatch, scorerId: personId });
             }
         }));
         const others = { key: 'others', text: `${words('everybody')}…`, onChoose: () => onPanel({ ...panel, isEverybody: true }) };
 
         return (
             <Choices
-                title={words('whoScored')}
+                title={words(isNewMatch ? 'newScorer' : 'whoScored')}
                 isWide={!isOwn || hasLongName(own)}
                 lead={<TeamDisc board={board} team={team} />}
                 options={isOwn && isNotEmptyArray(rest) ? [...options, others] : options}
@@ -141,7 +141,7 @@ const creditChoices = ({
                 onBack: () => {
                     // Whoever skips after this must not leave the wrong scorer behind
                     onCredit({ goalId, scorerId: null, assistId: null });
-                    onPanel({ kind: 'scorer', goalId, team, isEverybody: false });
+                    onPanel({ kind: 'scorer', goalId, team, isNewMatch, isEverybody: false });
                 }
             }}
             options={board.players
@@ -208,7 +208,8 @@ export const FieldPanel = (props: FieldPanelProps) => {
         case 'idle': {
             return (
                 <div className={styles.notes}>
-                    {isDefined(panel.recorded) ? (
+                    {isDefined(view.final) ? <p className={styles.hint}>{words('newGoalHint')}</p> : null}
+                    {isDefined(panel.recorded) && !isDefined(view.final) ? (
                         <output>
                             {words('recorded')} <MatchMark board={board} {...panel.recorded} />
                         </output>
