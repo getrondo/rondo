@@ -203,7 +203,7 @@ The four commands in `script/` compose the layers. No other workspace imports th
 
 The `update` root composes `BotLayer`. The web runtime supplies core and the database, and each write resolves the current Telegram client. `UpdateLeaseService` tracks sends inside the claimed update. The router returns deferred work to the webhook caller after settling the lease.
 
-`handleGameInput` hands the decoded teams draft and revision to `update`, which calls `TeamEntryService`. Typed guest additions and completed lineup pastes commit together with their game id in `comms.processed_update`. A paste awaiting an answer has no receipt. When Telegram retries the update, the bot reopens that game’s editor even if the admin has changed screens. The update handlers route menu taps, commands and typed input. Team handlers route editor taps and results.
+Typed input and its reply commit together on the update lease. Game screens carry their dialog revision. Team replies carry the game and the editor notes, member choices or resolved paste so a retry never looks up the original text again. Telegram calls follow the commit. The update handlers also route menu taps and commands. Team handlers route editor taps and results.
 
 `DialogService.write` checks the expected revision when one is supplied and saves unconditionally with `null`. `GameDraftService` prepares the draft and poll preview for `newGameScreen`. `GameActionService.confirmTap` reads the confirmation. `ReceiptService` saves completed revisions and `replyStale` shows the receipt or the stale screen when needed.
 

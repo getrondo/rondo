@@ -1,14 +1,16 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { PasteSchema, AwaitingEnum } from '@rondo/contracts';
+import { type PasteSchema, AwaitingEnum } from '@rondo/contracts';
 import { TeamDraftService, choose } from '@rondo/core';
 import { DbService } from '@rondo/db';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { TeamEntryService } from '../service/team-entry.service.ts';
 import { TeamViewService } from '../service/team-view.service.ts';
+import { decodePaste } from '../util/decode-paste.util.ts';
 import { decodeTeamsDraft } from '../util/decode-teams-draft.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
 
@@ -16,7 +18,7 @@ import type { MenuUserInterface } from '../../@generic/interface/menu-user.inter
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
 
 const decodeAwaiting = Schema.decodeUnknownOption(Schema.Enum(AwaitingEnum));
-const decodePaste = Schema.decodeUnknownOption(PasteSchema);
+
 export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (
     user: MenuUserInterface,
     tap: TeamsTapInterface,
@@ -31,24 +33,23 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (
     const draft = state.pipe(Option.flatMap(row => decodeTeamsDraft(row.draft)));
     const paste = draft.pipe(Option.flatMap(value => decodePaste(value.paste)));
 
-    if (
-        Option.isNone(state) ||
-        Option.isNone(paste) ||
-        Option.isNone(draft) ||
-        draft.value.sessionId !== tap.sessionId ||
-        state.value.messageId !== messageId
-    ) {
+    if (Option.isNone(state) || Option.isNone(paste) || Option.isNone(draft)) {
         yield* showEditor({ user, sessionId: tap.sessionId, messageId, notes: [] });
 
-        return;
+        return Option.none<string>();
     }
 
     const [revision, first, second] = tap.args;
     const index = Number(first);
     const member = paste.value.teams.flatMap(team => team.members)[index];
 
-    if (revision !== String(paste.value.revision) || (tap.op === 'Q' && !isNotEmptyArray(member?.candidates))) {
-        return;
+    if (
+        draft.value.sessionId !== tap.sessionId ||
+        revision !== String(paste.value.revision) ||
+        (tap.op === 'Q' && !isNotEmptyArray(member?.candidates)) ||
+        !(yield* dialogService.matchesMessage(user, state.value, { messageId, isCurrent: true }))
+    ) {
+        return Option.some(menuText(user.locale, 'stale'));
     }
 
     const answered = tap.op === 'U' ? paste.value : choose(paste.value, index, member?.candidates[Number(second)]?.personId ?? null);
@@ -56,6 +57,7 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (
     const awaiting = Option.getOrNull(decodeAwaiting(state.value.awaiting));
     const withPaste = (next: typeof PasteSchema.Type | null) => ({
         ...state.value,
+        messageId,
         awaiting,
         draft: { ...draft.value, paste: next },
         now: user.now
@@ -94,4 +96,5 @@ export const handlePasteTap = Effect.fn('Bot.handlePasteTap')(function* (
     } else if (isDefined(outcome)) {
         yield* showPasted({ user, sessionId: tap.sessionId, messageId, outcome });
     }
+    return Option.none<string>();
 });

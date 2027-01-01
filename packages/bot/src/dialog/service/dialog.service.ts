@@ -1,5 +1,5 @@
 import { isDefined } from '@rnw-community/shared';
-import { type CommunityIdType, DraftSchema, type AwaitingEnum } from '@rondo/contracts';
+import { type CommunityIdType, DraftSchema, type TypedReplySchema, type AwaitingEnum } from '@rondo/contracts';
 import { addMillis } from '@rondo/core';
 import { DbService, adminState, gameOffer, community } from '@rondo/db';
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
@@ -9,6 +9,9 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
+import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
+
+import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { offerCallback } from '../../@generic/util/offer-callback.util.ts';
 
 interface DialogInput {
@@ -23,10 +26,13 @@ interface DialogInput {
 
 type OfferUser = Pick<DialogInput, 'tgUserId' | 'communityId' | 'now'>;
 
+type Screen = Extract<typeof TypedReplySchema.Type.reply, { _tag: 'screen' }>;
+// Typed paths must use showDialog to defer Telegram until the input commits
+const pendingScreen = Context.Reference<Screen[] | null>('@rondo/bot/PendingScreen', { defaultValue: () => null });
+
 const lifetimeMs = 30 * 60_000;
-// Rows are never deleted, so a revision is never handed out twice
 const gone = new Date(0);
-const nextRevision = sql`${adminState.revision} + 1`;
+const nextRevision = sql`nextval('comms.dialog_revision')`;
 
 const isDraft = Schema.is(DraftSchema);
 const encodeDraft = Schema.encodeEffect(DraftSchema, { onExcessProperty: 'error' });
@@ -39,49 +45,29 @@ const busy = (row: typeof adminState.$inferSelect, now: Date) => row.expiresAt >
 export class DialogService extends Context.Service<DialogService>()('@rondo/bot/DialogService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
+        const { showScreen, clearKeyboard } = yield* PrivateChatService;
 
-        const valuesOf = Effect.fn('DialogService.valuesOf')(function* (input: DialogInput) {
+        const save = Effect.fn('DialogService.save')(function* (input: DialogInput, expected: number | null) {
+            const { tgUserId, communityId, messageId, awaiting, now } = input;
             const draft = yield* encodeDraft(input.draft).pipe(Effect.orDie);
-
-            const expiresAt = addMillis(input.now, lifetimeMs);
-            return {
-                communityId: input.communityId,
-                messageId: input.messageId,
-                awaiting: input.awaiting,
-                draft,
-                expiresAt
-            };
-        });
-
-        const save = Effect.fn('DialogService.save')(function* (input: DialogInput) {
-            const values = yield* valuesOf(input);
-            const [row] = yield* db
-                .insert(adminState)
-                .values({ tgUserId: input.tgUserId, revision: 1, ...values })
-                .onConflictDoUpdate({ target: adminState.tgUserId, set: { ...values, revision: nextRevision } })
-                .returning();
-
-            return row ?? { tgUserId: input.tgUserId, revision: 0, mutedOffers: [], ...values };
-        });
-
-        const replace = Effect.fn('DialogService.replace')(function* (input: DialogInput, expected: number) {
-            const values = yield* valuesOf(input);
-            const [row] = yield* db
-                .update(adminState)
-                .set({ ...values, revision: nextRevision })
-                .where(and(eq(adminState.tgUserId, input.tgUserId), eq(adminState.revision, expected)))
-                .returning();
-
+            const values = { communityId, messageId, awaiting, draft, expiresAt: addMillis(now, lifetimeMs), revision: nextRevision };
+            const query = isDefined(expected)
+                ? db
+                      .update(adminState)
+                      .set(values)
+                      .where(and(eq(adminState.tgUserId, tgUserId), eq(adminState.revision, expected)))
+                : db
+                      .insert(adminState)
+                      .values({ tgUserId, ...values })
+                      .onConflictDoUpdate({ target: adminState.tgUserId, set: values });
+            const [row] = yield* query.returning();
             return Option.fromNullishOr(row);
         });
 
         // Lock the untouched offer first. A competing manual edit leaves its claim intact
         const write = Effect.fn('DialogService.write')(function* (input: DialogInput, expected: number | null) {
-            if (!isDefined(expected)) {
-                return yield* save(input).pipe(Effect.asSome);
-            }
-            if (!isDefined(input.offerAt)) {
-                return yield* replace(input, expected);
+            if (!isDefined(expected) || !isDefined(input.offerAt)) {
+                return yield* save(input, expected);
             }
             const key = and(claimKey(input, input.offerAt), isNotNull(gameOffer.draft), gt(gameOffer.startsAt, input.now));
             return yield* db.transaction(() =>
@@ -90,7 +76,7 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
                     if (!isDefined(claim)) {
                         return Option.none<typeof adminState.$inferSelect>();
                     }
-                    const saved = yield* replace(input, expected);
+                    const saved = yield* save(input, expected);
                     if (Option.isSome(saved)) {
                         yield* db.update(gameOffer).set({ draft: null }).where(key);
                     }
@@ -121,7 +107,7 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
 
             const [taken] = yield* db
                 .update(adminState)
-                .set({ awaiting: null, revision: live.value.revision + 1, expiresAt: addMillis(now, lifetimeMs) })
+                .set({ awaiting: null, revision: nextRevision, expiresAt: addMillis(now, lifetimeMs) })
                 .where(and(eq(adminState.tgUserId, tgUserId), eq(adminState.revision, live.value.revision), isNotNull(adminState.awaiting)))
                 .returning();
 
@@ -141,11 +127,61 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
             return Option.fromNullishOr(row);
         });
 
-        const moveMessage = Effect.fn('DialogService.moveMessage')(function* (tgUserId: bigint, messageId: number, revision: number) {
-            yield* db
+        const moveMessage = Effect.fn('DialogService.moveMessage')(function* (
+            row: Pick<typeof adminState.$inferSelect, 'tgUserId' | 'communityId' | 'revision' | 'messageId'>,
+            messageId: number
+        ) {
+            const { tgUserId, communityId, revision, messageId: previous } = row;
+            const from = isDefined(previous) ? eq(adminState.messageId, previous) : isNull(adminState.messageId);
+            const sameDialog = and(
+                eq(adminState.tgUserId, tgUserId),
+                eq(adminState.communityId, communityId),
+                eq(adminState.revision, revision)
+            );
+            const [bound] = yield* db
                 .update(adminState)
                 .set({ messageId })
-                .where(and(eq(adminState.tgUserId, tgUserId), eq(adminState.revision, revision)));
+                .where(and(sameDialog, or(from, eq(adminState.messageId, messageId))))
+                .returning({ revision: adminState.revision });
+            return isDefined(bound);
+        });
+
+        // A tap on a delivered screen can arrive before its message id was saved
+        const matchesMessage = Effect.fn('DialogService.matchesMessage')(function* (
+            user: Pick<MenuUserInterface, 'communityId'>,
+            row: typeof adminState.$inferSelect,
+            { messageId, isCurrent }: { readonly messageId: number; readonly isCurrent: boolean }
+        ) {
+            if (row.communityId !== user.communityId) {
+                return false;
+            }
+            return isDefined(row.messageId) ? row.messageId === messageId : isCurrent && (yield* moveMessage(row, messageId));
+        });
+
+        const showDialog = Effect.fn('DialogService.showDialog')(function* (
+            user: MenuUserInterface,
+            reply: Omit<Screen, '_tag'>,
+            retry = false
+        ) {
+            const pending = yield* pendingScreen;
+            if (isDefined(pending)) {
+                pending.push({ _tag: 'screen', ...reply });
+                return;
+            }
+            const { screen, messageId, revision, clearId } = reply;
+            if (retry && isDefined(revision)) {
+                const live = yield* load(user.tgUserId, user.now);
+                if (Option.exists(live, row => row.revision === revision && isDefined(row.messageId))) {
+                    return;
+                }
+            }
+            if (isDefined(clearId)) {
+                yield* clearKeyboard(user.chatId, clearId);
+            }
+            const shown = yield* showScreen(user.chatId, messageId, screen);
+            if (isDefined(revision) && shown !== messageId) {
+                yield* moveMessage({ ...user, revision, messageId }, shown);
+            }
         });
 
         // Changing language ends a text prompt but the buttons on the original draft stay usable
@@ -250,7 +286,10 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
                         return { draft: draft.value, expected: null };
                     }
                     const { tgUserId, communityId } = user;
-                    yield* db.insert(adminState).values({ tgUserId, communityId, expiresAt: gone }).onConflictDoNothing();
+                    yield* db
+                        .insert(adminState)
+                        .values({ tgUserId, communityId, revision: nextRevision, expiresAt: gone })
+                        .onConflictDoNothing();
                     if (op === 'mute') {
                         yield* setOffers(user, false);
                         return { draft: draft.value, expected: null };
@@ -269,7 +308,8 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
             load,
             takeAwaiting,
             consume,
-            moveMessage,
+            matchesMessage,
+            showDialog,
             stopAwaiting,
             clear,
             claimOffer,
@@ -280,5 +320,6 @@ export class DialogService extends Context.Service<DialogService>()('@rondo/bot/
         };
     })
 }) {
-    static readonly layer = Layer.effect(DialogService, DialogService.make);
+    static readonly pendingScreen = pendingScreen;
+    static readonly layer = Layer.effect(DialogService, DialogService.make).pipe(Layer.provide(PrivateChatService.layer));
 }

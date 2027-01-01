@@ -1,5 +1,5 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
-import { PersonIdSchema, SessionStatusEnum, type SessionIdType, type PersonIdType, type DraftStateSchema } from '@rondo/contracts';
+import { PersonIdSchema, SessionStatusEnum, type PersonIdType, type DraftStateSchema } from '@rondo/contracts';
 import {
     toShortId,
     TelegramAccountService,
@@ -31,10 +31,9 @@ import { editTeams } from '../util/edit-teams.util.ts';
 import { placeGuests } from '../util/place-guests.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
 
-import { TeamViewService } from './team-view.service.ts';
-
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
+import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 
 interface ChangeContext {
     readonly user: MenuUserInterface;
@@ -57,7 +56,6 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
         const lineupPasteService = yield* LineupPasteService;
         const seatService = yield* SeatService;
         const telegramAccountService = yield* TelegramAccountService;
-        const { loadView, showTeams } = yield* TeamViewService;
 
         const afterRoster = Effect.fn('TeamRosterService.afterRoster')(function* (
             context: ChangeContext,
@@ -183,25 +181,22 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
         // A name typed after «Інший» means a member when it matches one: joined (or asked about a full game), several are offered
         const joinTyped = Effect.fn('TeamRosterService.joinTyped')(function* (
             user: MenuUserInterface,
-            sessionId: SessionIdType,
+            view: EditorViewInterface,
             name: string
         ) {
+            const { sessionId } = view.row;
             const found = yield* lineupPasteService.lookupName(user.communityId, sessionId, name);
             const playing = found.find(entry => entry.isPlaying);
             const [only] = found;
 
             if (!isDefined(only)) {
-                return false;
+                return null;
             }
-
-            const view = yield* loadView(user, sessionId);
 
             if (isDefined(playing) || found.length > 1) {
                 const notes = isDefined(playing) ? [teamsText(user.locale, 'alreadyIn', { name: escapeHtml(playing.displayName) })] : [];
                 const screen = isDefined(playing) ? editorScreen(user, { ...view, notes }) : joinersScreen(user, view, found);
-                yield* showTeams(user, null, { sessionId, screen });
-
-                return true;
+                return { _tag: 'choice', screen } as const;
             }
 
             const taken = yield* seatService.taken(sessionId);
@@ -209,12 +204,8 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
 
             if (isDefined(limit) && taken + 1 > limit) {
                 const args = [toShortId(only.personId)];
-                yield* showTeams(user, null, {
-                    sessionId,
-                    screen: fullAsk(user, view, { who: only.displayName, taken, limit, op: 'J', args })
-                });
-
-                return true;
+                const screen = fullAsk(user, view, { who: only.displayName, taken, limit, op: 'J', args });
+                return { _tag: 'choice', screen } as const;
             }
 
             const actorPersonId = yield* telegramAccountService.personIdOf(user.tgUserId);
@@ -225,12 +216,10 @@ export class TeamRosterService extends Context.Service<TeamRosterService>()('@ro
                 { sessionId, version: view.row.version, key: `${user.tgUserId}:join:${view.row.version}`, actorPersonId },
                 state => Effect.succeed(rebalanced(inputs, syncByAdmin(state, roster, goalkeepersOf(inputs))))
             );
-            const fresh = yield* loadView(user, sessionId, {
+            return {
+                _tag: 'placed',
                 notes: [teamsText(user.locale, 'guestsAdded', { names: escapeHtml(only.displayName) })]
-            });
-            yield* showTeams(user, null, { sessionId, screen: editorScreen(user, fresh) });
-
-            return true;
+            } as const;
         });
 
         return { applyChange, joinTyped };

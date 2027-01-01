@@ -8,7 +8,6 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { ApprovalService } from '../../approval/service/approval.service.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { awaitingOfView } from '../constant/awaiting-of-view.constant.ts';
@@ -36,7 +35,6 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
         const actionSummaryService = yield* ActionSummaryService;
 
         const { withPreview, confirmScreen } = yield* GamePreviewService;
-        const { showScreen } = yield* PrivateChatService;
         const { showPoll } = yield* ApprovalService;
 
         const typedPlace = Effect.fn('GameEditService.typedPlace')(function* (user: MenuUserInterface, text: string, allowNew: boolean) {
@@ -53,16 +51,6 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
 
         const saveGameDraft = (user: MenuUserInterface, draft: typeof DraftSchema.cases.game.Type, at: ScreenAtInterface) =>
             dialogService.write({ ...user, messageId: at.messageId, awaiting: awaitingOfView[draft.view] ?? null, draft }, at.expected);
-
-        const placeScreen = Effect.fn('GameEditService.placeScreen')(function* (
-            user: MenuUserInterface,
-            at: ScreenAtInterface & { readonly revision: number },
-            shownId: number
-        ) {
-            if (shownId !== at.messageId) {
-                yield* dialogService.moveMessage(user.tgUserId, shownId, at.revision);
-            }
-        });
 
         const showConfirm = Effect.fn('GameEditService.showConfirm')(function* ({
             user,
@@ -100,8 +88,7 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
             }
 
             const screen = yield* confirmScreen({ user, action, sessionId, revision: saved.value.revision, notice });
-            const shownId = yield* showScreen(user.chatId, at.messageId, screen);
-            yield* placeScreen(user, { ...at, revision: saved.value.revision }, shownId);
+            yield* dialogService.showDialog(user, { messageId: at.messageId, screen, revision: saved.value.revision });
             yield* showPoll(user.tgUserId, action);
         });
 
@@ -130,12 +117,9 @@ export class GameEditService extends Context.Service<GameEditService>()('@rondo/
                 return;
             }
 
-            const shownId = yield* showScreen(
-                user.chatId,
-                list.at.messageId,
-                gameListScreen({ user, game, data: data ?? (yield* loadNewGameData(user)), list, revision: saved.value.revision })
-            );
-            yield* placeScreen(user, { ...list.at, revision: saved.value.revision }, shownId);
+            const { revision } = saved.value;
+            const screen = gameListScreen({ user, game, data: data ?? (yield* loadNewGameData(user)), list, revision });
+            yield* dialogService.showDialog(user, { messageId: list.at.messageId, screen, revision });
         });
 
         return { typedPlace, showConfirm, showGameList };

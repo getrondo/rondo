@@ -80,11 +80,12 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guest retr
             const input = admin.type('🔴 Andriy, Bohdan, гость, Stranger\n🔵 Dmytro, Yevhen, Zakhar, Ivan');
             recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
             yield* Effect.flip(input).pipe(Effect.ensuring(Effect.sync(() => recorder.failures.delete('sendMessage'))));
+            const [claim] = yield* db.select().from(processedUpdate).where(eq(processedUpdate.updateId, updates.current));
+            expect(claim?.typedReply).toMatchObject({ reply: { _tag: 'teams', sessionId, outcome: { _tag: 'question' } } });
             yield* input;
 
             expect(admin.screen().text).toContain('Не знаю: Stranger');
             expect(yield* guestSignups(sessionId)).toEqual([]);
-            expect(yield* db.select().from(processedUpdate).where(eq(processedUpdate.guestSessionId, sessionId))).toEqual([]);
         })
     );
 

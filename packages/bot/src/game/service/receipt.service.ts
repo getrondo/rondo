@@ -120,7 +120,7 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
                     yield* showScreen(user.chatId, messageId, { text: menuText(user.locale, 'noticeBelow'), keyboard: [] });
                 }
 
-                yield* showScreen(user.chatId, toMe ? null : messageId, card);
+                yield* dialogService.showDialog(user, { messageId: toMe ? null : messageId, screen: card });
 
                 return;
             }
@@ -148,7 +148,7 @@ export class ReceiptService extends Context.Service<ReceiptService>()('@rondo/bo
 
             if (exit._tag === 'Failure') {
                 yield* Effect.logError('receipt_display_failed', failureDetails(exit.cause), { communityId: user.communityId });
-                yield* showScreen(user.chatId, messageId, fallback);
+                yield* dialogService.showDialog(user, { messageId, screen: fallback });
             }
         });
 

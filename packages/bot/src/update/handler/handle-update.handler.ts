@@ -22,10 +22,7 @@ import { handlePrivateMessage } from './handle-private-message.handler.ts';
 
 import type { processedUpdate } from '@rondo/db';
 
-const route = Effect.fn('Bot.route')(function* (
-    update: TelegramUpdateType,
-    claim: Pick<typeof processedUpdate.$inferSelect, 'updateId' | 'guestSessionId' | 'promotedPersonIds'>
-) {
+const route = Effect.fn('Bot.route')(function* (update: TelegramUpdateType, claim: typeof processedUpdate.$inferSelect) {
     const { handleChatMember, handleBotMembership } = yield* MembershipService;
 
     if ('message' in update) {
@@ -96,7 +93,7 @@ export const handleUpdate = Effect.fn('Bot.handleUpdate')(function* (payload: un
 
     const isGroupMessage = 'message' in update && update.message.chat.type !== 'private';
     const { value, lists } = yield* playerListService.collect(route(update, claim.value)).pipe(
-        settleUpdate(update.update_id),
+        settleUpdate(claim.value),
         Effect.tapCause(cause => Effect.logError('update_failed', failureDetails(cause), { updateId: update.update_id })),
         Effect.catchCause(cause =>
             Effect.gen(function* () {

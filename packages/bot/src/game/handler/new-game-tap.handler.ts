@@ -67,19 +67,19 @@ export const newGameTap = Effect.fn('Bot.newGameTap')(function* (
     const { revision, op } = tap;
     const state = yield* dialogService.load(user.tgUserId, user.now);
     const draft = state.pipe(Option.flatMap(row => decodeNewDraft(row.draft)));
+    const isCurrent = Option.exists(state, row => String(row.revision) === revision);
 
     if (
         Option.isNone(state) ||
         Option.isNone(draft) ||
-        state.value.messageId !== messageId ||
-        state.value.communityId !== user.communityId
+        !(yield* dialogService.matchesMessage(user, state.value, { messageId, isCurrent }))
     ) {
         return yield* replyStale(user, messageId, revision);
     }
 
     const row = state.value;
     const sending = op === 'ok' || op === 'sv';
-    if (sending && String(row.revision) === revision) {
+    if (sending && isCurrent) {
         const consumed = yield* dialogService.consume(user, row.revision);
         if (Option.isNone(consumed)) {
             return yield* replyStale(user, messageId, revision);
@@ -99,7 +99,7 @@ export const newGameTap = Effect.fn('Bot.newGameTap')(function* (
     // A send from an older revision only redraws the current draft
     const data = yield* loadNewGameData(user);
     let next = sending || op === 'redraw' ? draft.value : applyOp(draft.value, tap, data);
-    if (['r', 'rb', 'pf'].includes(op) && !isDefined(draft.value.sessionId) && String(row.revision) === revision) {
+    if (['r', 'rb', 'pf'].includes(op) && !isDefined(draft.value.sessionId) && isCurrent) {
         const changed = settingsTap(user, draft.value, tap);
         if (!isDefined(changed)) {
             return Option.some(menuText(user.locale, 'stale'));

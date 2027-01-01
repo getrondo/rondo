@@ -110,10 +110,7 @@ export const navigate = Effect.fn('Bot.navigate')(function* (
                   null
               )
             : Option.none();
-        const shown = yield* showScreen(user.chatId, messageId, result.view);
-        if (Option.isSome(saved) && shown !== messageId) {
-            yield* dialogService.moveMessage(user.tgUserId, shown, saved.value.revision);
-        }
+        yield* dialogService.showDialog(user, { messageId, screen: result.view, revision: Option.getOrNull(saved)?.revision });
 
         return Option.none<string>();
     }

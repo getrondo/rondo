@@ -1,13 +1,12 @@
 import { isDefined } from '@rnw-community/shared';
 import { type SessionIdType, ActionSchema } from '@rondo/contracts';
-import { canChangeFields, isNoticeAction, PollAudienceService, SessionService } from '@rondo/core';
+import { ActionFailedError, canChangeFields, isNoticeAction, PollAudienceService, SessionService } from '@rondo/core';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { fromShortId } from '../../@generic/util/from-short-id.util.ts';
 import { DecisionOutcomeService } from '../../approval/service/decision-outcome.service.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
@@ -57,7 +56,6 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
         const { runConfirmed } = yield* DecisionOutcomeService;
         const { rememberDone, showAfterSuccess, afterDone, replyStale } = yield* ReceiptService;
         const { gameCardPage } = yield* GameListService;
-        const { showScreen } = yield* PrivateChatService;
         const { showConfirm, showGameList } = yield* GameEditService;
 
         const showMinimum = Effect.fn('GameActionService.showMinimum')(function* (
@@ -143,11 +141,18 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
 
             if (outcome._tag === 'asked') {
                 const card = yield* gameCardPage(user, sessionId, { header: { text: outcome.text, saysPoll: false } });
-                yield* showScreen(user.chatId, tap.messageId, { ...card, keyboard: [...outcome.rows, ...card.keyboard] });
+                yield* dialogService.showDialog(user, {
+                    messageId: tap.messageId,
+                    screen: { ...card, keyboard: [...outcome.rows, ...card.keyboard] }
+                });
 
                 return Option.none<string>();
             }
 
+            const pending = yield* DialogService.pendingScreen;
+            if (outcome.failure.code === 'lock_timeout' && isDefined(pending)) {
+                return yield* ActionFailedError.make({ failure: outcome.failure });
+            }
             const previewed = isNoticeAction(action) || action._tag === 'announce_session' || action._tag === 'forward_poll';
 
             if (outcome.failure.code === 'preview_changed' && previewed) {
@@ -156,7 +161,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 yield* showConfirm({
                     user,
                     proposed: again,
-                    at: { messageId: tap.messageId, expected: tap.expected },
+                    at: { messageId: isDefined(pending) ? null : tap.messageId, expected: tap.expected },
                     notice: outcome.text
                 });
 
@@ -168,7 +173,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
             const card = yield* gameCardPage(user, sessionId, {
                 header: unknownForward ? null : { text: outcome.text, saysPoll: false, ...retry }
             });
-            yield* showScreen(user.chatId, tap.messageId, card);
+            yield* dialogService.showDialog(user, { messageId: tap.messageId, screen: card });
 
             return Option.none<string>();
         });
@@ -185,13 +190,16 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
             readonly messageId: number;
         }) {
             const state = yield* dialogService.load(user.tgUserId, user.now);
-            const draft = state.pipe(
-                Option.filter(row => row.messageId === messageId),
-                Option.flatMap(row => decodeGameDraft(row.draft))
-            );
+            const draft = state.pipe(Option.flatMap(row => decodeGameDraft(row.draft)));
             const decoded = draft.pipe(Option.flatMap(value => decodeAction(value.action)));
+            const isCurrent = Option.exists(state, row => String(row.revision) === revision);
 
-            if (Option.isNone(state) || Option.isNone(draft) || Option.isNone(decoded)) {
+            if (
+                Option.isNone(state) ||
+                Option.isNone(draft) ||
+                Option.isNone(decoded) ||
+                !(yield* dialogService.matchesMessage(user, state.value, { messageId, isCurrent }))
+            ) {
                 return yield* replyStale(user, messageId, revision);
             }
 
@@ -205,7 +213,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 }
             }
 
-            if (String(expected) !== revision) {
+            if (!isCurrent) {
                 yield* showConfirm({ user, proposed: action, at: { messageId, expected } });
                 return Option.none<string>();
             }
@@ -233,7 +241,9 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
         ) {
             const action = yield* withPreview(user, { ...proposed, notify: false });
             if (action._tag === 'update_session' && isDefined(action.promotion)) {
-                yield* showConfirm({ user, proposed: action, prepared: true, at: { messageId, expected: null } });
+                const typed = yield* DialogService.pendingScreen;
+                const at = { messageId: isDefined(typed) ? null : messageId, expected: null };
+                yield* showConfirm({ user, proposed: action, prepared: true, at });
                 return Option.none<string>();
             }
             yield* dialogService.clear(user.tgUserId, { messageId, now: user.now });

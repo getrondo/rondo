@@ -28,6 +28,7 @@ export type { OpponentIdType } from './competition/type/opponent-id.type.ts';
 export type { SquadIdType } from './competition/type/squad-id.type.ts';
 export { AwaitingEnum } from './dialog/enum/awaiting.enum.ts';
 export { DraftSchema } from './dialog/schema/draft.schema.ts';
+export { TypedReplySchema } from './dialog/schema/typed-reply.schema.ts';
 export type { AccountIdType } from './ledger/type/account-id.type.ts';
 export type { LedgerTransactionIdType } from './ledger/type/ledger-transaction-id.type.ts';
 export { GameLinkSchema } from './link/schema/game-link.schema.ts';

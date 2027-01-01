@@ -12,6 +12,7 @@ import {
     gameOffer,
     assistantMessage,
     pendingAction,
+    processedUpdate,
     LineupDeliveryStatusEnum
 } from '@rondo/db';
 import { or, sql, type AnyColumn, and, eq, not, type SQL, isNotNull, inArray, isNull, ne } from 'drizzle-orm';
@@ -202,6 +203,8 @@ export class ErasureRepository extends Context.Service<ErasureRepository>()('@ro
                     )
                 )
                 .returning({ id: pendingAction.id });
+            // Names in screens can be too short to match or HTML-escaped. Keep done_at to prevent replay
+            yield* db.update(processedUpdate).set({ typedReply: null }).where(isNotNull(processedUpdate.typedReply));
             // Keep the claim so a retry cannot send a second offer
             yield* db
                 .update(gameOffer)

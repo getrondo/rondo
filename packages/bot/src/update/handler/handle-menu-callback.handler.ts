@@ -45,7 +45,7 @@ export const handleMenuCallback = Effect.fn('Bot.handleMenuCallback')(function* 
     const game = tap.family === 'c' || (tap.family === 'm' && ['g', 'rr', 'rp', 'rs', 'rt'].includes(tap.screen));
     const teamSession = tap.family === 't' ? tap.tap?.sessionId : null;
     const sessionId = game ? fromShortId(tap.id, SessionIdSchema) : (teamSession ?? null);
-    const dialog = tap.family === 'n' || (tap.family === 'm' && tap.screen === 'ngc');
+    const dialog = tap.family === 'n' || (tap.family === 'c' && tap.op === 'ok') || (tap.family === 'm' && tap.screen === 'ngc');
     const user = yield* menuUserOf(query.from, locale, { requested: target, sessionId, dialog });
     const answer = (toast?: string) =>
         telegram
