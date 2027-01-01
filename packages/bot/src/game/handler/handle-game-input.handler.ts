@@ -1,9 +1,7 @@
 import { isDefined } from '@rnw-community/shared';
-import { DraftSchema, type ActionSchema } from '@rondo/contracts';
 import { type SessionViewInterface, SessionService } from '@rondo/core';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
 
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { GameActionService } from '../service/game-action.service.ts';
@@ -16,9 +14,8 @@ import { parseTime } from '../util/parse-time.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { MenuKeyType } from '../../@generic/type/menu-key.type.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
+import type { ActionSchema, DraftSchema } from '@rondo/contracts';
 import type { adminState } from '@rondo/db';
-
-const decodeTeams = Schema.decodeUnknownOption(DraftSchema.cases.teams);
 
 type Typed =
     | { readonly _tag: 'change'; readonly change: Partial<typeof ActionSchema.cases.update_session.Type> }
@@ -113,11 +110,6 @@ export const handleGameInput = Effect.fn('Bot.handleGameInput')(function* (
     const { showGameList, showConfirm, typedPlace } = yield* GameEditService;
     const dialogService = yield* DialogService;
     const sessionService = yield* SessionService;
-
-    const teams = decodeTeams(row.draft);
-    if (Option.isSome(teams)) {
-        return { draft: teams.value, revision: row.revision };
-    }
 
     const draft = decodeGameDraft(row.draft);
 

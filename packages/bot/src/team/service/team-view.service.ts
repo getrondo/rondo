@@ -26,6 +26,7 @@ import { menuText } from '../../@generic/util/menu-text.util.ts';
 import { teamsCallback } from '../../@generic/util/teams-callback.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
+import { decodePaste } from '../util/decode-paste.util.ts';
 import { decodeTeamsDraft } from '../util/decode-teams-draft.util.ts';
 import { stackRows } from '../util/stack-rows.util.ts';
 import { teamsText } from '../util/teams-text.util.ts';
@@ -143,10 +144,7 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
                 readonly draft?: Partial<typeof DraftSchema.cases.teams.Type>;
             }
         ) {
-            const shownId = yield* showScreen(user.chatId, messageId, {
-                text: content.screen.text,
-                keyboard: stackRows(content.screen.keyboard)
-            });
+            const screen = { text: content.screen.text, keyboard: stackRows(content.screen.keyboard) };
             const draft: typeof DraftSchema.cases.teams.Type = {
                 flow: 'teams',
                 sessionId: content.sessionId,
@@ -155,14 +153,33 @@ export class TeamViewService extends Context.Service<TeamViewService>()('@rondo/
                 paste: null,
                 ...content.draft
             };
+            const question = decodePaste(draft.paste);
+            if (!isDefined(messageId) && Option.isSome(question)) {
+                const live = yield* dialogService.load(user.tgUserId, user.now).pipe(Effect.map(Option.getOrNull));
+                const teams = Option.getOrNull(decodeTeamsDraft(live?.draft));
+                if (isDefined(live) && !isDefined(teams)) {
+                    return yield* showScreen(user.chatId, messageId, screen);
+                }
+                const current = Option.getOrNull(decodePaste(teams?.paste));
+                if (isDefined(live) && isDefined(current) && current.revision >= question.value.revision) {
+                    if (current.revision > question.value.revision || isDefined(live.messageId)) {
+                        return live.messageId;
+                    }
+                    return yield* dialogService.showDialog(user, { messageId, screen, revision: live.revision });
+                }
+                const restored = yield* dialogService.write(
+                    { ...user, messageId, awaiting: AwaitingEnum.TEAMS, draft },
+                    live?.revision ?? null
+                );
+                return yield* dialogService.showDialog(user, { messageId, screen, revision: Option.getOrNull(restored)?.revision });
+            }
+            const shownId = yield* showScreen(user.chatId, messageId, screen);
             const live = yield* dialogService.load(user.tgUserId, user.now);
             const isOtherFlow = Option.exists(live, row => row.messageId !== shownId && Option.isNone(decodeTeamsDraft(row.draft)));
 
-            if (isOtherFlow) {
-                return shownId;
+            if (!isOtherFlow) {
+                yield* dialogService.write({ ...user, messageId: shownId, awaiting: AwaitingEnum.TEAMS, draft }, null);
             }
-
-            yield* dialogService.write({ ...user, messageId: shownId, awaiting: AwaitingEnum.TEAMS, draft }, null);
 
             return shownId;
         });

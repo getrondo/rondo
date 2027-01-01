@@ -24,7 +24,7 @@ export const handleNewGameInput = Effect.fn('Bot.handleNewGameInput')(function* 
     readonly input: TypedInputInterface;
 }) {
     const { loadNewGameData, applyPlaceInput } = yield* GameCreationService;
-    const { clearOld, presentNewGame } = yield* GameDraftService;
+    const { presentNewGame } = yield* GameDraftService;
 
     const dialogService = yield* DialogService;
 
@@ -42,18 +42,13 @@ export const handleNewGameInput = Effect.fn('Bot.handleNewGameInput')(function* 
         return false;
     }
 
-    yield* clearOld(user, row.messageId);
-
+    const at = { messageId: null, expected: taken.value.revision, clearId: row.messageId };
     if (placeInput) {
         const placed = yield* applyPlaceInput(user, draft, input);
-        const fresh = yield* loadNewGameData(user);
-        yield* presentNewGame({ user, draft: placed, data: fresh, at: { messageId: null, expected: taken.value.revision } });
-
-        return true;
+        yield* presentNewGame({ user, draft: placed, data: yield* loadNewGameData(user), at });
+    } else {
+        const next = outcome?._tag === 'draft' ? outcome.draft : { ...draft, notice: outcome?._tag === 'invalid' ? outcome.notice : null };
+        yield* presentNewGame({ user, draft: next, data, at });
     }
-
-    const next = outcome?._tag === 'draft' ? outcome.draft : { ...draft, notice: outcome?._tag === 'invalid' ? outcome.notice : null };
-    yield* presentNewGame({ user, draft: next, data, at: { messageId: null, expected: taken.value.revision } });
-
     return true;
 });

@@ -1,8 +1,9 @@
-import { isNotEmptyArray, isDefined } from '@rnw-community/shared';
+import { isNotEmptyArray, isDefined, isBoolean } from '@rnw-community/shared';
+import { TypedReplySchema } from '@rondo/contracts';
 import { addMillis, blocked, requestLeaseMs } from '@rondo/core';
 import { DbService, processedUpdate, telegramPoll } from '@rondo/db';
 import { TelegramApiError, TelegramService } from '@rondo/telegram';
-import { sql, isNull, lt, lte, and, eq, gt, notExists } from 'drizzle-orm';
+import { sql, gte, count, isNull, isNotNull, or, lt, lte, and, eq, gt, notExists } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -14,11 +15,40 @@ import * as Schema from 'effect/Schema';
 import { maxAttempts } from '../constant/max-attempts.constant.ts';
 import { UpdateInProgressError } from '../error/update-in-progress.error.ts';
 
+import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
+
+const encodeReply = Schema.encodeEffect(TypedReplySchema, { onExcessProperty: 'error' });
+
+// Older workers see a consumed input as done. Only a worker that understands the reply can resume it
+const pending = or(isNull(processedUpdate.doneAt), isNotNull(processedUpdate.typedReply));
 const sends = new Set(['sendMessage', 'sendRichMessage', 'sendPoll', 'forwardMessage']);
 
 export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@rondo/bot/UpdateLeaseService', {
     make: Effect.gen(function* () {
         const db = yield* DbService;
+
+        const droppedSince = Effect.fn('UpdateLeaseService.droppedSince')(function* (since: Date) {
+            const [row] = yield* db
+                .select({ dropped: count() })
+                .from(processedUpdate)
+                .where(and(pending, gte(processedUpdate.attempts, maxAttempts), gt(processedUpdate.at, since)));
+            return row?.dropped ?? 0;
+        });
+
+        const saveReply = Effect.fn('UpdateLeaseService.saveReply')(function* (
+            { updateId, attempts }: typeof processedUpdate.$inferSelect,
+            { communityId, now }: MenuUserInterface,
+            reply: boolean | typeof TypedReplySchema.Type.reply
+        ) {
+            const typedReply = isBoolean(reply) ? null : yield* encodeReply({ communityId, reply }).pipe(Effect.orDie);
+            // Losing the lease rolls back the input, including a decision to hand the text to the assistant
+            const [saved] = yield* db
+                .update(processedUpdate)
+                .set({ typedReply, doneAt: now })
+                .where(and(eq(processedUpdate.updateId, updateId), eq(processedUpdate.attempts, attempts), isNull(processedUpdate.doneAt)))
+                .returning({ updateId: processedUpdate.updateId });
+            return yield* isDefined(saved) ? Effect.void : UpdateInProgressError.make({ updateId });
+        });
 
         const claimUpdate = Effect.fn('UpdateLeaseService.claimUpdate')(function* (updateId: number, pollId: string | null) {
             const at = yield* DateTime.nowAsDate;
@@ -41,15 +71,11 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                 .onConflictDoUpdate({
                     target: processedUpdate.updateId,
                     set: { attempts: sql`${processedUpdate.attempts} + 1`, at },
-                    setWhere: sql`${isNull(processedUpdate.doneAt)}
+                    setWhere: sql`${pending}
                 and ${lt(processedUpdate.attempts, maxAttempts)}
                 and ${lte(processedUpdate.at, addMillis(at, -requestLeaseMs))}`
                 })
-                .returning({
-                    updateId: processedUpdate.updateId,
-                    guestSessionId: processedUpdate.guestSessionId,
-                    promotedPersonIds: processedUpdate.promotedPersonIds
-                });
+                .returning();
 
             if (isDefined(claimed)) {
                 return yield* Effect.succeedSome(claimed);
@@ -61,7 +87,7 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                 .where(
                     and(
                         eq(processedUpdate.updateId, updateId),
-                        isNull(processedUpdate.doneAt),
+                        pending,
                         lt(processedUpdate.attempts, maxAttempts),
                         gt(processedUpdate.at, addMillis(at, -requestLeaseMs))
                     )
@@ -82,7 +108,7 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
         });
 
         // A replay after a lost Telegram answer could send a second copy
-        const settleUpdate = (updateId: number) =>
+        const settleUpdate = ({ updateId, attempts }: Pick<typeof processedUpdate.$inferSelect, 'updateId' | 'attempts'>) =>
             Effect.fn('UpdateLeaseService.settleUpdate')(function* <Value, Failure, Requirements>(
                 work: Effect.Effect<Value, Failure, Requirements>
             ) {
@@ -108,17 +134,20 @@ export class UpdateLeaseService extends Context.Service<UpdateLeaseService>()('@
                             const refund = Exit.isFailure(exit) && blocked(Cause.squash(exit.cause));
                             const change =
                                 Exit.isSuccess(exit) || mayHaveSent
-                                    ? { doneAt: now }
+                                    ? { doneAt: now, typedReply: null }
                                     : {
                                           at: addMillis(now, -requestLeaseMs),
                                           ...(refund ? { attempts: sql`${processedUpdate.attempts} - 1` } : {})
                                       };
-                            yield* db.update(processedUpdate).set(change).where(eq(processedUpdate.updateId, updateId));
+                            yield* db
+                                .update(processedUpdate)
+                                .set(change)
+                                .where(and(eq(processedUpdate.updateId, updateId), eq(processedUpdate.attempts, attempts)));
                         })
                     )
                 );
             });
-        return { claimUpdate, claimPromotion, settleUpdate };
+        return { claimUpdate, claimPromotion, settleUpdate, saveReply, droppedSince };
     })
 }) {
     static readonly layer = Layer.effect(UpdateLeaseService, UpdateLeaseService.make);

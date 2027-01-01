@@ -47,7 +47,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
         const sessionService = yield* SessionService;
         const rules = yield* GameRulesService;
 
-        const { showScreen, showRevoked, clearKeyboard } = yield* PrivateChatService;
+        const { showRevoked } = yield* PrivateChatService;
         const { loadNewGameData, draftFromAction } = yield* GameCreationService;
 
         const pollOf = Effect.fn('GameDraftService.pollOf')(function* (user: MenuUserInterface, draft: typeof DraftSchema.cases.new.Type) {
@@ -162,7 +162,12 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             readonly user: MenuUserInterface;
             readonly draft: typeof DraftSchema.cases.new.Type;
             readonly data: NewGameDataInterface;
-            readonly at: { readonly messageId: number | null; readonly expected: number | null; readonly offerAt?: Date | undefined };
+            readonly at: {
+                readonly messageId: number | null;
+                readonly expected: number | null;
+                readonly clearId?: number | null;
+                readonly offerAt?: Date | undefined;
+            };
         }) {
             const { messageId } = at;
             const prepared = yield* prepareDraft(user, draft, data);
@@ -177,11 +182,7 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
 
             const preview = prepared.view === 'main' ? yield* previewOf(user, prepared) : null;
             const screen = newGameScreen({ user, draft: prepared, data, revision: saved.value.revision, preview });
-            const shownId = yield* showScreen(user.chatId, messageId, screen);
-
-            if (shownId !== messageId) {
-                yield* dialogService.moveMessage(user.tgUserId, shownId, saved.value.revision);
-            }
+            yield* dialogService.showDialog(user, { messageId, screen, revision: saved.value.revision, clearId: at.clearId });
             return true;
         });
 
@@ -199,9 +200,6 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             const { draft, data } = yield* draftFromAction(user, action);
             yield* presentNewGame({ user, draft, data, at: { messageId: null, expected: null } });
         });
-
-        const clearOld = (user: MenuUserInterface, messageId: number | null) =>
-            isDefined(messageId) ? clearKeyboard(user.chatId, messageId) : Effect.void;
 
         const liveDraftElsewhere = Effect.fn('GameDraftService.liveDraftElsewhere')(function* (user: MenuUserInterface, messageId: number) {
             const state = yield* dialogService.load(user.tgUserId, user.now);
@@ -233,8 +231,8 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
                 return;
             }
             const data = yield* loadNewGameData(user);
-            yield* clearOld(user, live.value.messageId);
-            yield* presentNewGame({ user, draft: draft.value, data, at: { messageId, expected: live.value.revision } });
+            const at = { messageId, expected: live.value.revision, clearId: live.value.messageId };
+            yield* presentNewGame({ user, draft: draft.value, data, at });
         });
 
         return {
@@ -243,7 +241,6 @@ export class GameDraftService extends Context.Service<GameDraftService>()('@rond
             presentNewGame,
             openNewGame,
             openNewGameFrom,
-            clearOld,
             liveDraftElsewhere,
             continueNewGame
         };

@@ -11,9 +11,9 @@ layer(testDbLayer, { timeout: 60_000 })('processed updates', it => {
             const db = yield* DbService;
             const { rows } = yield* db.execute(sql`
                 insert into comms.processed_update (update_id, at) values (159, now())
-                returning attempts, done_at, guest_session_id
+                returning attempts, done_at, guest_session_id, typed_reply
             `);
-            expect(rows).toEqual([{ attempts: 1, done_at: null, guest_session_id: null }]);
+            expect(rows).toEqual([{ attempts: 1, done_at: null, guest_session_id: null, typed_reply: null }]);
         })
     );
 });

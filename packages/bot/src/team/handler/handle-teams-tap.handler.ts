@@ -44,9 +44,7 @@ const routedTap = Effect.fn('Bot.teamsRoutedTap')(function* (user: MenuUserInter
     }
 
     if (tap.op === 'Q' || tap.op === 'U') {
-        yield* handlePasteTap(user, tap, messageId);
-
-        return Option.none<string>();
+        return yield* handlePasteTap(user, tap, messageId);
     }
 
     if (tap.op === 'X') {

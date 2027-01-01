@@ -37,11 +37,18 @@ export const handleMinimumTap = Effect.fn('Bot.handleMinimumTap')(function* (
     const minimum = minimumOf(capacityMin, capacityMax, fieldsPlanned);
     const state = yield* dialogs.load(user.tgUserId, user.now);
     const current = state.pipe(
-        Option.filter(row => row.messageId === messageId && String(row.revision) === revision),
+        Option.filter(row => String(row.revision) === revision),
         Option.flatMap(row => decodeGameDraft(row.draft)),
         Option.filter(draft => draft.view === 'size' && draft.sessionId === sessionId)
     );
-    if (Option.isSome(current) && (String(minimum) !== seen || maximum !== String(capacityMax ?? 0))) {
+    if (
+        Option.isNone(current) ||
+        Option.isNone(state) ||
+        !(yield* dialogs.matchesMessage(user, state.value, { messageId, isCurrent: true }))
+    ) {
+        return stale;
+    }
+    if (String(minimum) !== seen || maximum !== String(capacityMax ?? 0)) {
         yield* showGameList({
             user,
             game,
@@ -49,7 +56,7 @@ export const handleMinimumTap = Effect.fn('Bot.handleMinimumTap')(function* (
         });
         return Option.none<string>();
     }
-    if (!isDefined(revision) || Option.isNone(current) || !/^[1-9]\d?$/u.test(arg) || Math.abs(Number(arg) - minimum) !== 1) {
+    if (!isDefined(revision) || !/^[1-9]\d?$/u.test(arg) || Math.abs(Number(arg) - minimum) !== 1) {
         return stale;
     }
     const proposed = { _tag: 'update_session', sessionId, capacityMin: Number(arg), notify: true } as const;

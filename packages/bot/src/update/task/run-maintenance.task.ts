@@ -1,6 +1,6 @@
 import { addMillis, PollClosureService, ScheduleService } from '@rondo/core';
 import { DbService, gameOffer, processedUpdate, assistantMessage } from '@rondo/db';
-import { count, and, isNull, gte, gt, lt, sql } from 'drizzle-orm';
+import { lt, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
 import { failureDetails } from '../../@generic/util/failure-details.util.ts';
@@ -8,7 +8,7 @@ import { ApprovalService } from '../../approval/service/approval.service.ts';
 import { DecisionOutcomeService } from '../../approval/service/decision-outcome.service.ts';
 import { AdminNoticeService } from '../../notice/service/admin-notice.service.ts';
 import { RecordPostService } from '../../record/service/record-post.service.ts';
-import { maxAttempts } from '../constant/max-attempts.constant.ts';
+import { UpdateLeaseService } from '../service/update-lease.service.ts';
 
 const dayMs = 24 * 60 * 60_000;
 
@@ -29,20 +29,7 @@ export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Da
     const { notifyOwnersOfFailure } = yield* AdminNoticeService;
     const { repairPosts } = yield* RecordPostService;
 
-    const droppedUpdates = Effect.gen(function* () {
-        const [row] = yield* db
-            .select({ dropped: count() })
-            .from(processedUpdate)
-            .where(
-                and(
-                    isNull(processedUpdate.doneAt),
-                    gte(processedUpdate.attempts, maxAttempts),
-                    gt(processedUpdate.at, addMillis(now, -dayMs))
-                )
-            );
-
-        return row?.dropped ?? 0;
-    });
+    const { droppedSince } = yield* UpdateLeaseService;
 
     const closePolls = Effect.gen(function* () {
         const left = yield* pollClosureService.closeFinished(closePollsMs);
@@ -69,7 +56,9 @@ export const runMaintenance = Effect.fn('Bot.runMaintenance')(function* (now: Da
             isDone('close of polls', closePolls),
             isDone(
                 'notice of dropped updates',
-                droppedUpdates.pipe(Effect.flatMap(dropped => notifyOwnersOfFailure('ownerDroppedUpdates', dropped, now)))
+                droppedSince(addMillis(now, -dayMs)).pipe(
+                    Effect.flatMap(dropped => notifyOwnersOfFailure('ownerDroppedUpdates', dropped, now))
+                )
             ),
             isDone('removal of expired game offers', db.delete(gameOffer).where(lt(gameOffer.startsAt, addMillis(now, -85 * dayMs)))),
             isDone('removal of updates', db.delete(processedUpdate).where(lt(processedUpdate.at, addMillis(now, -7 * dayMs)))),

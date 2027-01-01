@@ -20,7 +20,9 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
 
             const { communityId } = yield* seedCommunity(seedConfig('state-fc'));
             const input = { tgUserId: 1n, communityId, awaiting: AwaitingEnum.GROUP_TOPIC, now };
-            yield* dialogService.write({ ...input, messageId: 5, draft: { chatId: 1 } }, null);
+            const initial = yield* dialogService
+                .write({ ...input, messageId: 5, draft: { chatId: 1 } }, null)
+                .pipe(Effect.flatMap(Effect.fromOption));
             const saved = yield* dialogService
                 .write({ ...input, messageId: 6, draft: { chatId: 2 } }, null)
                 .pipe(Effect.flatMap(Effect.fromOption));
@@ -32,7 +34,7 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             );
             const loaded = yield* dialogService.load(1n, now);
 
-            expect(saved.revision).toBe(2);
+            expect(saved.revision).toBeGreaterThan(initial.revision);
             expect([first, second].filter(entry => Option.isSome(entry))).toHaveLength(1);
             expect(Option.getOrNull(first)?.awaiting ?? Option.getOrNull(second)?.awaiting).toBe('group_topic');
             expect(Option.getOrNull(loaded)).toMatchObject({ messageId: 6, awaiting: null, draft: { chatId: 2 } });
@@ -70,7 +72,7 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             const replaced = yield* Effect.exit(dialogService.write({ ...input, draft }, saved.revision));
             expect(replaced._tag).toBe('Failure');
             const live = yield* dialogService.load(4n, now);
-            expect(Option.getOrNull(live)).toMatchObject({ revision: 1, draft: { chatId: 4 } });
+            expect(Option.getOrNull(live)).toMatchObject({ revision: saved.revision, draft: { chatId: 4 } });
         })
     );
 
@@ -116,7 +118,8 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             yield* dialogService.consume(input, second.revision);
             const third = yield* save(12, 3);
             const stale = yield* dialogService.write({ ...input, messageId: 12, draft: { chatId: 5 } }, second.revision);
-            yield* dialogService.moveMessage(3n, 99, second.revision);
+            const staleTap = yield* dialogService.matchesMessage(input, { ...second, messageId: null }, { messageId: 99, isCurrent: true });
+            expect(staleTap).toBe(false);
             yield* dialogService.clear(3n, { messageId: 10, now });
             const kept = yield* dialogService.load(3n, now);
             const fresh = yield* dialogService.write({ ...input, messageId: 12, draft: { chatId: 4 } }, third.revision);
@@ -125,7 +128,7 @@ layer(DialogService.layer.pipe(Layer.provideMerge(CoreTestLayer)), { timeout: 60
             expect(third.revision).toBeGreaterThan(second.revision + 1);
             expect(Option.isNone(stale)).toBe(true);
             expect(Option.getOrNull(kept)).toMatchObject({ messageId: 12, draft: { chatId: 3 }, revision: third.revision });
-            expect(Option.getOrNull(fresh)?.revision).toBe(third.revision + 1);
+            expect(Option.getOrNull(fresh)?.revision).toBeGreaterThan(third.revision);
         })
     );
 });

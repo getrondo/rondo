@@ -66,6 +66,7 @@ layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('team taps
             yield* openEditor(admin);
             yield* admin.type('🔴 Andriy, Bohdan, Vasyl\n🔵 Hryhoriy, Dmytro, Yevhen');
             const skip = buttonData(admin.screen(), '⏭ Пропустити');
+            const revision = Number(skip.split(':')[5]);
             yield* Effect.all([admin.press(skip), admin.press(skip), admin.press(skip)], { concurrency: 'unbounded' });
             const [row] = yield* db
                 .select({ draft: adminState.draft })
@@ -73,7 +74,7 @@ layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('team taps
                 .where(eq(adminState.tgUserId, BigInt(adminId)));
             const paste = Predicate.hasProperty(row?.draft, 'paste') ? row.draft.paste : null;
 
-            expect(Predicate.hasProperty(paste, 'revision') ? paste.revision : null).toBe(1);
+            expect(Predicate.hasProperty(paste, 'revision') ? paste.revision : null).toBe(revision + 1);
         })
     );
 

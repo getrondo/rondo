@@ -1,5 +1,13 @@
 import { isDefined, isNotEmptyArray } from '@rnw-community/shared';
 import {
+    AwaitingEnum,
+    type SessionIdType,
+    type PasteSchema,
+    type DraftSchema,
+    type DraftStateSchema,
+    type TypedReplySchema
+} from '@rondo/contracts';
+import {
     TelegramAccountService,
     TeamDraftService,
     SignupService,
@@ -11,14 +19,14 @@ import {
     playersOf,
     isSameName
 } from '@rondo/core';
-import { DbService, processedUpdate, requireStored } from '@rondo/db';
+import { DbService } from '@rondo/db';
 import { escapeHtml } from '@rondo/telegram';
-import { and, eq, isNull } from 'drizzle-orm';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 
+import { PrivateChatService } from '../../@generic/service/private-chat.service.ts';
 import { failureText } from '../../@generic/util/failure-text.util.ts';
 import { DialogService } from '../../dialog/service/dialog.service.ts';
 import { editorScreen } from '../screen/editor.screen.ts';
@@ -30,12 +38,12 @@ import { TeamRosterService } from './team-roster.service.ts';
 import { TeamViewService } from './team-view.service.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
-import type { SessionIdType, PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contracts';
+
+type TeamReply = Extract<typeof TypedReplySchema.Type.reply, { _tag: 'teams' }>;
 
 interface TypedTeams {
     readonly draft: typeof DraftSchema.cases.teams.Type;
     readonly revision: number;
-    readonly updateId: number;
 }
 
 const hostWithGuests = /^(?<name>[^\n+]*[^\s+])\s*\+\s*(?<count>[1-9])$/u;
@@ -48,6 +56,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
         const db = yield* DbService;
         const lineupPasteService = yield* LineupPasteService;
         const telegramAccountService = yield* TelegramAccountService;
+        const { sendPrivate } = yield* PrivateChatService;
         const { showEditor, loadView, showTeams, offerRebuild } = yield* TeamViewService;
         const { joinTyped } = yield* TeamRosterService;
 
@@ -68,56 +77,6 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
                 state => Effect.succeed(transform(state))
             );
         });
-
-        const claimTyped = Effect.fn('TeamEntryService.claimTyped')(function* (user: MenuUserInterface, row: TypedTeams) {
-            const claimed = yield* dialogService.consume(user, row.revision);
-            if (Option.isNone(claimed)) {
-                return false;
-            }
-
-            // Match paste taps and guest buttons: lock the draft before changing the roster
-            yield* teamDraftService.lockedVersion(row.draft.sessionId);
-
-            return true;
-        });
-
-        const saveReceipt = Effect.fn('TeamEntryService.saveReceipt')(function* ({ updateId, draft }: TypedTeams) {
-            const [receipt] = yield* db
-                .update(processedUpdate)
-                .set({ guestSessionId: draft.sessionId })
-                .where(and(eq(processedUpdate.updateId, updateId), isNull(processedUpdate.guestSessionId)))
-                .returning({ updateId: processedUpdate.updateId });
-            yield* requireStored(receipt);
-        });
-
-        const addTypedGuests = Effect.fn('TeamEntryService.addTypedGuests')(
-            function* ({
-                user,
-                row,
-                guest
-            }: {
-                readonly user: MenuUserInterface;
-                readonly row: TypedTeams;
-                readonly guest: Parameters<SignupService['Service']['addGuests']>[1];
-            }) {
-                const { sessionId } = row.draft;
-                if (!(yield* claimTyped(user, row))) {
-                    return false;
-                }
-
-                const change = {
-                    communityId: user.communityId,
-                    sessionId,
-                    actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
-                };
-                const added = yield* signupService.addGuests(change, guest);
-                yield* changeLatest(user, sessionId, state => placeGuests(state, state, { added, host: guest.hostPersonId }));
-                yield* saveReceipt(row);
-
-                return true;
-            },
-            work => db.transaction(() => work)
-        );
 
         const placePaste = Effect.fn('TeamEntryService.placePaste')(function* ({
             user,
@@ -193,8 +152,12 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             readonly user: MenuUserInterface;
             readonly sessionId: SessionIdType;
             readonly messageId: number | null;
-            readonly outcome: Effect.Success<ReturnType<typeof placePaste>>;
+            readonly outcome: TeamReply['outcome'];
         }) {
+            if (outcome._tag === 'choice') {
+                yield* showTeams(user, messageId, { sessionId, screen: outcome.screen });
+                return;
+            }
             if (outcome._tag === 'placed') {
                 yield* showEditor({ user, sessionId, messageId, notes: outcome.notes });
 
@@ -202,97 +165,87 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             }
 
             const view = yield* loadView(user, sessionId);
-            const screen = questionScreen(user, outcome.paste, { sessionId, version: view.row.version, page: 0 });
-            yield* showTeams(user, messageId, { sessionId, screen: screen ?? editorScreen(user, view), draft: { paste: outcome.paste } });
+            const screen = questionScreen(user, outcome.paste, { sessionId, version: outcome.version ?? view.row.version, page: 0 });
+            yield* showTeams(user, messageId, {
+                sessionId,
+                screen: screen ?? editorScreen(user, view),
+                draft: { paste: outcome.paste }
+            });
         });
+
+        const showTyped = (user: MenuUserInterface, { sessionId, outcome }: TeamReply) =>
+            showPasted({ user, sessionId, messageId: null, outcome }).pipe(
+                Effect.catchTag('ActionFailedError', error =>
+                    error.failure.code === 'session_not_found'
+                        ? sendPrivate(user.chatId, failureText(user.locale, error.failure).text).pipe(Effect.asVoid)
+                        : offerRebuild(user, null, error).pipe(Effect.asVoid)
+                )
+            );
 
         const typedInput = Effect.fn('TeamEntryService.typedInput')(function* (user: MenuUserInterface, row: TypedTeams, text: string) {
             const { draft } = row;
             const { sessionId } = draft;
             const view = yield* loadView(user, sessionId);
             const named = draft.step === 'guest' && !text.includes('\n');
-            if (named && draft.host === 'n' && (yield* joinTyped(user, sessionId, text.trim()))) {
-                return true;
-            }
-
-            if (named) {
-                const hostPersonId = playersOf(view.row.state).find(id => id === draft.host) ?? null;
-                const name = text.slice(0, 40);
-                if (yield* addTypedGuests({ user, row, guest: { hostPersonId, count: 1, name } })) {
-                    yield* showEditor({
-                        user,
-                        sessionId,
-                        messageId: null,
-                        notes: [teamsText(user.locale, 'guestsAdded', { names: escapeHtml(name) })]
-                    });
-                }
-
-                return true;
-            }
-
-            const typed = hostWithGuests.exec(text.trim());
+            const typed = hostWithGuests.exec(text);
             const host = view.inputs.members.find(member => !member.isGuest && isSameName(member.displayName, typed?.groups?.name ?? ''));
-
-            if (isDefined(typed) && isDefined(host)) {
-                const count = Number(typed.groups?.count);
-                const guest = { hostPersonId: host.personId, count, name: null };
-                if (yield* addTypedGuests({ user, row, guest })) {
-                    const names = escapeHtml(`${host.displayName} +${count}`);
-                    yield* showEditor({ user, sessionId, messageId: null, notes: [teamsText(user.locale, 'guestsAdded', { names })] });
-                }
-
-                return true;
-            }
-
             const teams = text.includes('\n') ? yield* lineupPasteService.parse(text, user.timezone) : null;
-
-            if (!isDefined(teams)) {
+            if (!named && !isDefined(teams) && (!isDefined(typed) || !isDefined(host))) {
                 return false;
             }
 
-            const paste = yield* lineupPasteService.resolve(user.communityId, sessionId, teams);
-            const question = questionScreen(user, paste, { sessionId, version: view.row.version, page: 0 });
-            if (isDefined(question)) {
-                yield* showTeams(user, null, { sessionId, screen: question, draft: { paste } });
-
+            const consumed = yield* dialogService.consume(user, row.revision);
+            if (Option.isNone(consumed)) {
                 return true;
             }
-
-            const outcome = yield* db.transaction(() =>
-                Effect.gen(function* () {
-                    if (!(yield* claimTyped(user, row))) {
-                        return null;
-                    }
-
-                    const placed = yield* placePaste({ user, sessionId, paste, addUnknown: null });
-                    if (placed._tag === 'placed') {
-                        yield* saveReceipt(row);
-                    }
-
-                    return placed;
-                })
-            );
-            if (isDefined(outcome)) {
-                yield* showPasted({ user, sessionId, messageId: null, outcome });
+            // Match paste taps and guest buttons: lock the draft before changing the roster
+            const version = yield* teamDraftService.lockedVersion(sessionId);
+            if (isDefined(teams)) {
+                const paste = yield* lineupPasteService.resolve(user.communityId, sessionId, teams);
+                const result = yield* placePaste({ user, sessionId, paste, addUnknown: null });
+                if (result._tag === 'placed') {
+                    return result;
+                }
+                // A new paste must never accept a button from an older question on the same roster
+                const question = { ...paste, revision: consumed.value.revision };
+                const next = { ...draft, step: 'editor' as const, host: null, paste: question };
+                yield* dialogService.write(
+                    { ...user, messageId: null, awaiting: AwaitingEnum.TEAMS, draft: next },
+                    consumed.value.revision
+                );
+                return { ...result, paste: question, version: version ?? view.row.version };
+            }
+            if (named && draft.host === 'n') {
+                const joined = yield* joinTyped(user, view, text);
+                if (isDefined(joined)) {
+                    return joined;
+                }
             }
 
-            return true;
+            const hostPersonId = named ? (playersOf(view.row.state).find(id => id === draft.host) ?? null) : (host?.personId ?? null);
+            const count = named ? 1 : Number(typed?.groups?.count);
+            const name = named ? text.slice(0, 40) : null;
+            const change = {
+                communityId: user.communityId,
+                sessionId,
+                actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
+            };
+            const added = yield* signupService.addGuests(change, { hostPersonId, count, name });
+            yield* changeLatest(user, sessionId, state => placeGuests(state, state, { added, host: hostPersonId }));
+            const names = escapeHtml(name ?? `${host?.displayName} +${count}`);
+            return { _tag: 'placed', notes: [teamsText(user.locale, 'guestsAdded', { names })] } as const;
         });
 
         const handleTeamsInput = (user: MenuUserInterface, row: TypedTeams, text: string) =>
-            typedInput(user, row, text).pipe(
-                Effect.catchTag('ActionFailedError', error => {
-                    if (error.failure.code === 'draft_unreadable') {
-                        return offerRebuild(user, null, error).pipe(Effect.as(true));
-                    }
-                    const { sessionId } = row.draft;
-                    return showEditor({ user, sessionId, messageId: null, notes: [failureText(user.locale, error.failure).text] }).pipe(
-                        Effect.as(true)
-                    );
-                })
-            );
+            db
+                .transaction(() => typedInput(user, row, text))
+                .pipe(
+                    Effect.catchTag('ActionFailedError', error =>
+                        Effect.succeed({ _tag: 'placed', notes: [failureText(user.locale, error.failure).text] } as const)
+                    )
+                );
 
-        return { handleTeamsInput, placePaste, showPasted };
+        return { handleTeamsInput, placePaste, showPasted, showTyped };
     })
 }) {
     static readonly layer = Layer.effect(TeamEntryService, TeamEntryService.make);

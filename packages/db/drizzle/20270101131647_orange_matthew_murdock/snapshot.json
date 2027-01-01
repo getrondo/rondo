@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c4650b7e-ea88-4181-8217-cf3e4016bd79",
+  "prevIds": [
+    "b2a396c5-479c-4757-8858-71331b789092"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "comms",
+        "processed_update",
+        "typed_reply"
+      ],
+      "writes": [
+        "s|col|comms.processed_update.typed_reply",
+        "n|col|comms.processed_update.typed_reply",
+        "e|col|comms.processed_update.typed_reply"
+      ],
+      "reads": [
+        "n|tbl|comms.processed_update",
+        "n|sch|comms"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "table": "processed_update",
+        "name": "typed_reply",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

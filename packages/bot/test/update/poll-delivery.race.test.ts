@@ -3,7 +3,7 @@ import { isEmptyString } from '@rnw-community/shared';
 import { requiredId } from '@rondo/contracts/testing';
 import { SeatService, SessionDeletionService, failureOf } from '@rondo/core';
 import { raceDatabaseUrl } from '@rondo/core/testing';
-import { DbService, session, telegramPoll } from '@rondo/db';
+import { adminState, DbService, processedUpdate, session, telegramPoll, venue } from '@rondo/db';
 import { TelegramService } from '@rondo/telegram';
 import { recordTelegram } from '@rondo/telegram/testing';
 import { eq } from 'drizzle-orm';
@@ -49,6 +49,62 @@ const holdReply = Effect.fn('Test.holdReply')(function* <Value, Failure, Require
 const nextAdmin = Random.nextIntBetween(3_000_000, 3_900_000).pipe(Effect.tap(id => startUpdatesAt(id * 1000)));
 
 layer(RaceMenuLayer, { timeout: 120_000, excludeTestServices: true })('slow Telegram replies on Postgres', it => {
+    it.effect.skipIf(withoutPostgres)('retries a blocked venue name once and keeps concurrent delivery outside the reply', () =>
+        recordTelegram(function* ({ recorder }) {
+            const db = yield* DbService;
+            const adminId = yield* nextAdmin;
+            const { communityId } = yield* seasonFixture.seedSeason(`typed-race-${adminId}`, { groupChatId: -adminId, adminId });
+            const admin = conversation(recorder, adminId);
+            yield* admin.type('/newgame');
+            yield* admin.tap('North Arena');
+            yield* admin.tap('➕ Нове місце');
+            const updateId = adminId * 1000 + 500;
+            const input = deliver({
+                update_id: updateId,
+                message: {
+                    message_id: updateId,
+                    date: 0,
+                    from: { id: adminId, is_bot: false, first_name: 'Admin' },
+                    chat: { id: adminId, type: 'private', first_name: 'Admin' },
+                    text: 'River Park'
+                }
+            });
+            const lockDialog = () =>
+                db
+                    .select()
+                    .from(adminState)
+                    .where(eq(adminState.tgUserId, BigInt(adminId)))
+                    .for('update');
+            const locked = yield* Deferred.make<boolean>();
+            const release = yield* Deferred.make<boolean>();
+            const holder = yield* db
+                .transaction(() =>
+                    lockDialog().pipe(Effect.andThen(Deferred.succeed(locked, true)), Effect.andThen(Deferred.await(release)))
+                )
+                .pipe(Effect.forkChild);
+            yield* Deferred.await(locked);
+            const error = yield* Effect.flip(input).pipe(Effect.ensuring(Deferred.succeed(release, true)));
+            yield* Fiber.join(holder);
+            expect(failureOf(error).code).toBe('lock_timeout');
+            const claim = () => db.select().from(processedUpdate).where(eq(processedUpdate.updateId, updateId));
+            expect(yield* claim()).toMatchObject([{ attempts: 0, typedReply: null, doneAt: null }]);
+
+            const start = recorder.calls.length;
+            const finish = yield* holdReply('sendMessage', input);
+            const [dialog] = yield* db.transaction(lockDialog);
+            expect(dialog?.draft).toMatchObject({ view: 'map' });
+            const [pending] = yield* claim();
+            expect(pending).toMatchObject({ attempts: 1, typedReply: { communityId } });
+            expect(pending?.doneAt).toBeInstanceOf(Date);
+            expect(yield* Effect.flip(input)).toMatchObject({ _tag: 'UpdateInProgressError' });
+            yield* finish();
+            yield* input;
+            expect(recorder.calls.slice(start).filter(call => call.method === 'sendMessage')).toHaveLength(1);
+            const places = yield* db.select().from(venue).where(eq(venue.communityId, communityId));
+            expect(places.filter(place => place.name === 'River Park')).toMatchObject([{ address: null }]);
+        })
+    );
+
     it.effect.skipIf(withoutPostgres)('saves the poll once when the first receipt lock times out', () =>
         recordTelegram(function* ({ recorder }) {
             const db = yield* DbService;

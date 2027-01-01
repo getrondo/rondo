@@ -1,0 +1,44 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "27dac36d-20f8-47cb-a077-28cfdf659815",
+  "prevIds": [
+    "c4650b7e-ea88-4181-8217-cf3e4016bd79"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_sequence",
+      "statementTarget": [
+        "sequence",
+        "comms",
+        "dialog_revision"
+      ],
+      "writes": [
+        "s|seq|comms.dialog_revision",
+        "n|seq|comms.dialog_revision",
+        "e|seq|comms.dialog_revision",
+        "n|rel|comms.dialog_revision"
+      ],
+      "reads": [
+        "n|sch|comms"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "comms",
+        "name": "dialog_revision",
+        "incrementBy": "1",
+        "minValue": "1",
+        "maxValue": "2147483647",
+        "startWith": "1000000000",
+        "cacheSize": 1,
+        "cycle": false,
+        "entityType": "sequences"
+      }
+    }
+  ]
+}
