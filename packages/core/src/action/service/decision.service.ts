@@ -1,7 +1,7 @@
 import { isDefined, isNotEmptyArray, isString } from '@rnw-community/shared';
 import { DbService, pendingAction } from '@rondo/db';
 import { TelegramApiError } from '@rondo/telegram';
-import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -71,7 +71,22 @@ export class DecisionService extends Context.Service<DecisionService>()('@rondo/
                 return { _tag: 'failed', ...cutOff, failure: uncertain } as const;
             }
 
-            const [row] = yield* db.select({ status: pendingAction.status }).from(pendingAction).where(decided);
+            // The requester can read a failed handoff, but cannot decide a request passed to the approver
+            const unheard = and(
+                withdrawnBy(tgUserId, actionId),
+                isNotNull(pendingAction.approverTgUserId),
+                isNull(pendingAction.decidedAt),
+                eq(pendingAction.status, 'failed'),
+                sql`${pendingAction.result} #>> '{failure,code}' = 'unexpected'`
+            );
+            const [row] = yield* db
+                .select({ status: pendingAction.status })
+                .from(pendingAction)
+                .where(or(and(decided, eq(pendingAction.status, 'expired')), unheard));
+
+            if (row?.status === 'failed') {
+                return { _tag: 'unheard' } as const;
+            }
 
             return row?.status === 'expired' ? ({ _tag: 'expired' } as const) : ({ _tag: 'missing' } as const);
         });

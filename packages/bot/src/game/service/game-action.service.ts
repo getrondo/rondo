@@ -180,7 +180,7 @@ export class GameActionService extends Context.Service<GameActionService>()('@ro
                 return Option.none<string>();
             }
 
-            const consumed = yield* dialogService.consume(user.tgUserId, expected, user.now);
+            const consumed = yield* dialogService.consume(user, expected);
 
             if (Option.isNone(consumed)) {
                 return yield* replyStale(user, messageId, revision);

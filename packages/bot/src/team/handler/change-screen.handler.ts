@@ -12,16 +12,21 @@ import { teamsText } from '../util/teams-text.util.ts';
 
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { TeamsTapInterface } from '../../@generic/interface/teams-tap.interface.ts';
+import type { EditorViewInterface } from '../interface/editor-view.interface.ts';
 
+const rosterOps = new Set(['P', 'R', 'o', 'J']);
 const overviewOps = new Set(['A', 'V']);
 
-export const changeScreen = Effect.fn('Bot.teamsChange')(function* (user: MenuUserInterface, tap: TeamsTapInterface) {
+export const changeScreen = Effect.fn('Bot.teamsChange')(function* (
+    user: MenuUserInterface,
+    view: EditorViewInterface,
+    tap: TeamsTapInterface
+) {
     const telegramAccountService = yield* TelegramAccountService;
-    const { loadView } = yield* TeamViewService;
+    const { loadView, viewOf } = yield* TeamViewService;
     const { applyChange } = yield* TeamRosterService;
     const { loadOverview } = yield* TeamPublishService;
 
-    const view = yield* loadView(user, tap.sessionId, { page: tap.page });
     const mover = playersOf(view.row.state)[Number(tap.args[0])];
     const guests = isDefined(mover) ? hostGuestsInTeam(view.row.state, view.inputs, mover).length : 0;
 
@@ -36,7 +41,11 @@ export const changeScreen = Effect.fn('Bot.teamsChange')(function* (user: MenuUs
         actorPersonId: yield* telegramAccountService.personIdOf(user.tgUserId)
     });
     const notes = change._tag === 'stale' ? [teamsText(user.locale, 'changedByOther')] : [];
-    const fresh = yield* loadView(user, tap.sessionId, { page: tap.page, notes, row: change.row });
+    const options = { page: tap.page, notes };
+    const fresh =
+        change._tag === 'changed' && !rosterOps.has(tap.op)
+            ? yield* viewOf(user, { row: change.row, inputs: view.inputs }, options)
+            : yield* loadView(user, tap.sessionId, options);
 
     return {
         screen: overviewOps.has(tap.op) ? yield* loadOverview(user, fresh) : editorScreen(user, fresh),

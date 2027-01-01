@@ -4,9 +4,11 @@ import type { SolverPlayerInterface } from '../../balance/interface/solver-playe
 import type { SessionViewInterface } from '../../session/interface/session-view.interface.ts';
 import type { TeamMemberInterface } from './team-member.interface.ts';
 import type { TeamSettingsInterface } from './team-settings.interface.ts';
+import type { SignupRoleEnum } from '@rondo/contracts';
 
 export interface TeamInputsInterface {
     readonly game: SessionViewInterface;
+    readonly seats: ReadonlyMap<string, `${SignupRoleEnum}`>;
     readonly members: readonly TeamMemberInterface[];
     readonly players: readonly SolverPlayerInterface[];
     readonly habits: ReadonlyMap<string, number>;

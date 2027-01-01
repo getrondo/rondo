@@ -36,7 +36,7 @@ layer(DialogService.layer.pipe(Layer.provideMerge(postgresLayer)), { timeout: 12
                 );
                 const live = yield* dialogService.write({ ...state, awaiting: null }, null).pipe(Effect.flatMap(Effect.fromOption));
                 const confirmed = yield* Effect.all(
-                    Array.from({ length: racers }, () => dialogService.consume(tgUserId, live.revision, now)),
+                    Array.from({ length: racers }, () => dialogService.consume(state, live.revision)),
                     { concurrency: 'unbounded' }
                 );
 

@@ -76,7 +76,13 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
             outcome: DecisionOutcomeType,
             { actionId, decidedBy, isEdited }: { readonly actionId: string; readonly decidedBy: bigint; readonly isEdited: boolean }
         ) {
-            const [row] = yield* db.select().from(pendingAction).where(eq(pendingAction.id, actionId));
+            const [row] = yield* db
+                .select({ payload: pendingAction.payload, approver: pendingAction.approverTgUserId, result: pendingAction.result })
+                .from(pendingAction)
+                .where(eq(pendingAction.id, actionId));
+
+            const sessionId = hasSession(row?.result) ? row.result.sessionId : null;
+            const approver = row?.approver;
             yield* offerAfter(outcome, row?.payload);
 
             if (outcome._tag === 'expired') {
@@ -87,15 +93,15 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                 yield* tellNoApprover;
             }
 
-            if (outcome._tag === 'rejected' && outcome.requestedBy === decidedBy && isDefined(row?.approverTgUserId)) {
-                yield* tellRequester({ ...outcome, requestedBy: row.approverTgUserId }, locale => menuText(locale, 'withdrawn'));
+            if (outcome._tag === 'rejected' && outcome.requestedBy === decidedBy && isDefined(approver)) {
+                yield* tellRequester({ ...outcome, requestedBy: approver }, locale => menuText(locale, 'withdrawn'));
             }
 
             if (
                 (outcome._tag !== 'done' && outcome._tag !== 'failed' && outcome._tag !== 'rejected') ||
                 outcome.requestedBy === decidedBy
             ) {
-                return;
+                return sessionId;
             }
 
             yield* tellRequester(outcome, locale => {
@@ -107,6 +113,8 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                     ? failureText(locale, outcome.failure).text
                     : menuText(locale, isEdited ? 'requestEdited' : 'requestRejected');
             });
+
+            return sessionId;
         });
 
         const askApprover = Effect.fn('DecisionOutcomeService.askApprover')(function* (
@@ -177,13 +185,9 @@ export class DecisionOutcomeService extends Context.Service<DecisionOutcomeServi
                 return { _tag: 'asked', ...(yield* askApprover(outcome.request, user.locale)) } as const;
             }
 
-            yield* noteOutcome(outcome, { actionId, decidedBy: user.tgUserId, isEdited: false });
+            const sessionId = yield* noteOutcome(outcome, { actionId, decidedBy: user.tgUserId, isEdited: false });
 
             if (outcome._tag === 'done') {
-                const [row] = yield* db.select({ result: pendingAction.result }).from(pendingAction).where(eq(pendingAction.id, actionId));
-                const result = row?.result;
-                const sessionId = hasSession(result) ? result.sessionId : null;
-
                 return {
                     _tag: 'done',
                     note: staysOpen(user.locale, escapeHtml(outcome.openIn ?? '')),

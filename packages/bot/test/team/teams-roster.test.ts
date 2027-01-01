@@ -1,7 +1,7 @@
 import { layer, expect } from '@effect/vitest';
 import { TelegramAccountService } from '@rondo/core';
 import { DbService, signup, rating, attendance, person } from '@rondo/db';
-import { recordTelegram } from '@rondo/telegram/testing';
+import { recordTelegram, refusal } from '@rondo/telegram/testing';
 import { eq, and } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 
@@ -10,6 +10,7 @@ import { MenuTestLayer } from '../@generic/layer/menu-test.layer.ts';
 import { adminNumbered } from '../@generic/util/admin-numbered.util.ts';
 import { buttonData } from '../@generic/util/button-data.util.ts';
 import { conversation } from '../@generic/util/conversation.util.ts';
+import { deliver } from '../@generic/util/deliver.util.ts';
 import { draftTeams } from '../@generic/util/draft-teams.util.ts';
 import { openEditor } from '../@generic/util/open-editor.util.ts';
 import { playerData } from '../@generic/util/player-data.util.ts';
@@ -62,6 +63,33 @@ layer(MenuTestLayer, { timeout: 60_000, excludeTestServices: true })('guests and
             expect(named.row.state.joined).toEqual([]);
             expect(guests.map(seat => seat.status)).toEqual(['in', 'in', 'in', 'in']);
             expect(admin.tidy()).toEqual({ unanswered: [], oversized: [] });
+        })
+    );
+
+    it.effect('reopens the editor only for the message whose guests were saved before a refused reply', () =>
+        recordTelegram(function* ({ recorder }) {
+            const from = adminNumbered(3874);
+            const { sessionId } = yield* teamsGame('teams-retry-input', { groupChatId: -3874, adminId: from.id, players: 12 });
+            const admin = conversation(recorder, from);
+            yield* openEditor(admin);
+            const chat = { id: from.id, type: 'private' as const, first_name: from.first_name };
+            const input = { update_id: 387_401, message: { from, chat, date: 0, message_id: 19, text: 'Bohdan +2' } };
+            recorder.failures.set('sendMessage', refusal('sendMessage', 'Forbidden', { error_code: 403 }));
+            const failed = yield* Effect.exit(deliver(input));
+            recorder.failures.delete('sendMessage');
+            expect(failed._tag).toBe('Failure');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(2);
+
+            const before = recorder.calls.length;
+            yield* admin.type('Bohdan +2');
+            expect(recorder.calls.slice(before).some(call => call.method === 'sendChatAction')).toBe(true);
+            const retry = recorder.calls.length;
+            yield* deliver(input);
+
+            expect(recorder.calls.slice(retry).map(call => call.method)).toEqual(['sendMessage']);
+            expect(admin.labels().flat()).toContain('Bohdan +2');
+            expect(admin.labels().flat()).toContain('🔀 Перемішати');
+            expect((yield* seats(sessionId)).filter(seat => seat.isGuest)).toHaveLength(2);
         })
     );
 

@@ -35,6 +35,7 @@ import type { PasteSchema, DraftSchema, DraftStateSchema } from '@rondo/contract
 interface TypedTeams {
     readonly draft: typeof DraftSchema.cases.teams.Type;
     readonly revision: number;
+    readonly inputMessageId: number;
 }
 
 const hostWithGuests = /^(?<name>[^\n+]*[^\s+])\s*\+\s*(?<count>[1-9])$/u;
@@ -71,16 +72,15 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
         const addTypedGuests = Effect.fn('TeamEntryService.addTypedGuests')(
             function* ({
                 user,
-                sessionId,
-                revision,
+                row,
                 guest
             }: {
                 readonly user: MenuUserInterface;
-                readonly sessionId: string;
-                readonly revision: number;
+                readonly row: TypedTeams;
                 readonly guest: Parameters<SignupService['Service']['addGuests']>[1];
             }) {
-                const claimed = yield* dialogService.consume(user.tgUserId, revision, user.now);
+                const { sessionId } = row.draft;
+                const claimed = yield* dialogService.consume(user, row.revision, row.inputMessageId);
                 if (Option.isNone(claimed)) {
                     return false;
                 }
@@ -200,7 +200,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
             if (named) {
                 const hostPersonId = playersOf(view.row.state).find(id => id === draft.host) ?? null;
                 const name = text.slice(0, 40);
-                if (yield* addTypedGuests({ user, sessionId, revision: row.revision, guest: { hostPersonId, count: 1, name } })) {
+                if (yield* addTypedGuests({ user, row, guest: { hostPersonId, count: 1, name } })) {
                     yield* showEditor({
                         user,
                         sessionId,
@@ -220,8 +220,7 @@ export class TeamEntryService extends Context.Service<TeamEntryService>()('@rond
                 if (
                     yield* addTypedGuests({
                         user,
-                        sessionId,
-                        revision: row.revision,
+                        row,
                         guest: { hostPersonId: host.personId, count, name: null }
                     })
                 ) {

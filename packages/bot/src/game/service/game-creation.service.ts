@@ -4,6 +4,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
+import { emptyDraft } from '../constant/empty-draft.constant.ts';
 import { applyOp } from '../util/apply-op.util.ts';
 import { parseMapLink } from '../util/parse-map-link.util.ts';
 import { withVenue } from '../util/with-venue.util.ts';
@@ -11,7 +12,7 @@ import { withVenue } from '../util/with-venue.util.ts';
 import type { MenuUserInterface } from '../../@generic/interface/menu-user.interface.ts';
 import type { NewGameDataInterface } from '../interface/new-game-data.interface.ts';
 import type { TypedInputInterface } from '../interface/typed-input.interface.ts';
-import type { DraftSchema } from '@rondo/contracts';
+import type { ActionSchema, DraftSchema } from '@rondo/contracts';
 
 const weeklyKinds = ['training'] as const;
 
@@ -69,6 +70,29 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
             } satisfies NewGameDataInterface;
         });
 
+        const draftFromAction = Effect.fn('GameCreationService.draftFromAction')(function* (
+            user: MenuUserInterface,
+            action: typeof ActionSchema.cases.create_session.Type
+        ) {
+            const data = yield* loadNewGameData(user);
+            const audience = isDefined(action.chatId) && data.chats.some(chat => chat.id === action.chatId) ? [action.chatId] : [];
+            const draft: typeof DraftSchema.cases.new.Type = {
+                ...emptyDraft,
+                localDate: action.localDate,
+                localTime: action.localTime,
+                venueId: action.venueId,
+                fields: action.fieldsPlanned ?? null,
+                minimum: action.capacityMin,
+                places: action.capacityMax,
+                sized: true,
+                custom: true,
+                note: action.note ?? null,
+                audience
+            };
+
+            return { draft, data };
+        });
+
         const placeOfName = Effect.fn('GameCreationService.placeOfName')(function* (
             user: MenuUserInterface,
             name: string,
@@ -124,7 +148,7 @@ export class GameCreationService extends Context.Service<GameCreationService>()(
             return applyOp(draft, { op: 'ms', arg: '' }, data);
         });
 
-        return { loadNewGameData, placeOfName, applyPlaceInput };
+        return { loadNewGameData, draftFromAction, placeOfName, applyPlaceInput };
     })
 }) {
     static readonly layer = Layer.effect(GameCreationService, GameCreationService.make);

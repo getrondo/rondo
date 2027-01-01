@@ -103,7 +103,7 @@ export const confirmNewGame = Effect.fn('Bot.confirmNewGame')(function* ({
 
     const dialogService = yield* DialogService;
 
-    const consumed = yield* dialogService.consume(user.tgUserId, row.revision, user.now);
+    const consumed = yield* dialogService.consume(user, row.revision);
 
     if (Option.isNone(consumed)) {
         return yield* replyStale(user, tap.messageId, String(row.revision));
