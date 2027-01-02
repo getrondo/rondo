@@ -113,13 +113,13 @@
         padding: 8px 12px;
     }
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
     .actions a:last-child span {
         display: none;
     }
     .story a:first-child {
         gap: 5px;
-        padding-inline: 9px;
+        padding-inline: clamp(9px, 10vw - 24px, 14px);
     }
     .story .actions {
         font-size: 14px;

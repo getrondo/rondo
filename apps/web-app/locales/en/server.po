@@ -1,0 +1,181 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2027-01-02 06:07+0100\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "№16 з резерву забиває з пасу №2. Час вийшов! Червоні перемагають Зелених 1:0."
+msgstr "#2 sets up #16, straight off the waiting list. Time’s up! Red beat Green 1–0."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "№16, звільнилося місце — ти в складі!"
+msgstr "#16, a spot just opened up. You’re in!"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "№16, у гру!"
+msgstr "#16, you’re in!"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Rondo збирає гравців у чаті, ділить на команди й веде рахунок. Вхід за запрошенням."
+msgstr "Rondo takes sign-ups in your chat, picks teams and keeps score. By invitation only."
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Rondo працює лише за запрошенням."
+msgstr "Rondo is invitation-only."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Telegram-бот для футболу"
+msgstr "Football bot for Telegram"
+
+#: src/landing/component/group-setup.component.tsx
+#: src/landing/screen/landing.screen.tsx
+msgid "Відкрити в Telegram"
+msgstr "Open in Telegram"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Дві на полі"
+msgstr "Two on the pitch"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Заміна"
+msgstr "Off the waiting list"
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Запитання"
+msgstr "Questions"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Збирай своїх. <0>Час грати!</0>"
+msgstr "Squad ready? <0>Kick off!</0>"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Зміна команд"
+msgstr "Team rotation"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Зробити внесок ↗"
+msgstr "Donate ↗"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Зробити внесок у новій вкладці"
+msgstr "Donate in a new tab"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Коли місце звільняється, Rondo переводить першого з резерву до складу."
+msgstr "When a spot opens up, Rondo moves the first player on the waiting list into the squad."
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Коли отримаєш підтвердження, відкрий Rondo в Telegram і натисни «Почати»."
+msgstr "Once you get confirmation, open Rondo in Telegram and tap “Start”."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Матч"
+msgstr "Match"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Мова сторінки"
+msgstr "Page language"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "На початок ↑"
+msgstr "Back to top ↑"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "На сторінці"
+msgstr "On this page"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Опитування"
+msgstr "Poll"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Пас №2. Гол №16!"
+msgstr "#2 assists. #16 scores!"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Підключити"
+msgstr "Set up"
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Підтвердь підключення в приватному чаті."
+msgstr "Confirm the connection in your private chat with Rondo."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Підтримай українських захисників через фонд «Повернись живим»."
+msgstr "Support Ukraine’s defenders through the Come Back Alive foundation."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Підтримати Україну"
+msgstr "Support Ukraine"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Підтримати Україну в новій вкладці"
+msgstr "Support Ukraine in a new tab"
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Повна інструкція на GitHub"
+msgstr "GitHub guide (Ukrainian)"
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Попередь учасників, що бот отримуватиме всі повідомлення чату. Додай його як адміністратора з правом закріплювати повідомлення."
+msgstr "Tell everyone the bot will receive all chat messages. Add it as an admin with permission to pin messages."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "росія має програти. Україна має перемогти."
+msgstr "russia must lose. Ukraine must win."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Сейв! Уперед!"
+msgstr "What a save!"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Сині на поле!"
+msgstr "Blue are up!"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Сині чекають. Склади — у /games. За замовчуванням граємо до двох голів однієї команди або 7 хвилин."
+msgstr "Blue wait their turn. Find the line-ups in /games. By default, it’s first to two goals or seven minutes, whichever comes first."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Спробуй табло"
+msgstr "Try the demo"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Створи гру через /newgame. У чаті голосують 16 гравців. На три команди по п’ять є 15 місць. №16 чекає в резерві."
+msgstr "Start a game with /newgame. 16 players sign up in the chat. Three teams of five leave #16 on the waiting list."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Три команди"
+msgstr "Three teams"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Фінальний свисток"
+msgstr "Final whistle"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Хто грає в п’ятницю?"
+msgstr "Who’s in on Friday?"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Червоні виграли 1:0 і залишаються. Сині змінюють Зелених. Новий матч — з нуля."
+msgstr "Red won 1–0 and stay on. Blue replace Green. The score resets for the next match."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Ще 0:0. Воротар Червоних ловить м’яч і віддає його №2."
+msgstr "Still 0–0. Red’s keeper catches the ball and plays it to #2."
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Як підключити групу"
+msgstr "Set up your group"
+
+#: src/landing/component/group-setup.component.tsx
+msgid "Як підключити групу?"
+msgstr "How do I connect my group?"
+
+#: src/landing/screen/landing.screen.tsx
+msgid "Як це працює"
+msgstr "How it works"

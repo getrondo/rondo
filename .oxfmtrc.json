@@ -17,6 +17,7 @@
     },
     "sortPackageJson": false,
     "ignorePatterns": [
+        "apps/web-app/locales/**",
         ".agents/**",
         "docs/**",
         "**/*.md",

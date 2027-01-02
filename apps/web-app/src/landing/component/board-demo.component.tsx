@@ -1,5 +1,7 @@
 'use client';
 
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { LocaleEnum, resolveLocale } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
@@ -10,7 +12,11 @@ import page from '../style/landing.module.css';
 import { reserveNumber } from '../util/reserve-number.util.ts';
 
 function SampleUnavailable() {
-    return <output>Не вдалося завантажити табло. Онови сторінку, щоб спробувати ще раз.</output>;
+    return (
+        <output>
+            <Trans>Не вдалося завантажити табло. Онови сторінку, щоб спробувати ще раз.</Trans>
+        </output>
+    );
 }
 
 const SampleMatch = dynamic(
@@ -26,70 +32,101 @@ const SampleMatch = dynamic(
         ),
     {
         ssr: false,
-        loading: () => <output className={styles.loading}>Відкриваю табло…</output>
+        loading: () => (
+            <output className={styles.loading}>
+                <Trans>Відкриваю табло…</Trans>
+            </output>
+        )
     }
 );
 
+function Replay() {
+    const { i18n, t } = useLingui();
+    const locale = resolveLocale(i18n.locale);
+    const replay = locale === LocaleEnum.UK ? '/landing/replay' : `/landing/replay.${locale}`;
+    return (
+        <div className={styles.review}>
+            <h3 id="replay" tabIndex={-1} className={page.eyebrow}>
+                <Trans>Повтор · 9 с</Trans>
+            </h3>
+            <video
+                className={styles.replay}
+                controls
+                playsInline
+                muted
+                preload="none"
+                poster={`${replay}.webp`}
+                src={`${replay}.mp4`}
+                aria-label={t`Повтор матчу. Сейв, пас №2 і гол №16`}
+            >
+                <track default={locale === LocaleEnum.UK} kind="captions" srcLang="uk" src="/landing/replay.vtt" label="Українська" />
+                <track default={locale === LocaleEnum.EN} kind="captions" srcLang="en" src="/landing/replay.en.vtt" label="English" />
+                <track default={locale === LocaleEnum.DE} kind="captions" srcLang="de" src="/landing/replay.de.vtt" label="Deutsch" />
+            </video>
+            <p>
+                <Trans>Помилився? Натисни «Скасувати гол» і запиши його знову.</Trans>
+            </p>
+            <p>
+                <Trans>
+                    Якщо команд 4 чи 5 і одна з них веде, табло пропонує наступну в рядку «Далі». Щоб змінити суперника, натисни іншу
+                    команду до завершення матчу.
+                </Trans>
+            </p>
+            <p>
+                <Trans>
+                    Після другого гола однієї команди або 7 хвилин гри заверши матч. Переможець залишається на полі. Для нічиєї 0:0 спершу
+                    запусти таймер. У разі нічиєї вирішіть, хто залишить поле.
+                </Trans>
+            </p>
+        </div>
+    );
+}
+
 export function BoardDemo() {
+    const { t } = useLingui();
     const [count, setCount] = useState(3);
     const [round, setRound] = useState(0);
+    const number = reserveNumber(count);
     return (
         <section id="demo" className={styles.demo} data-theme="dark">
             <div>
                 <span className={page.eyebrow}>
-                    Спробуй табло{' '}
+                    <Trans>Демо табло</Trans>{' '}
                     <a className={styles.jump} href="#replay">
-                        Повтор · 9 с <span aria-hidden="true">↓</span>
+                        <Trans>Повтор · 9 с</Trans> <span aria-hidden="true">↓</span>
                     </a>
                 </span>
-                <h2>Запиши гол</h2>
-                <noscript>Щоб спробувати табло, увімкни JavaScript.</noscript>
-                <p>Торкнися Червоних, вибери №{reserveNumber(count)} за гол і №2 за пас.</p>
+                <h2>
+                    <Trans>Запиши гол</Trans>
+                </h2>
+                <noscript>
+                    <Trans>Щоб спробувати табло, увімкни JavaScript.</Trans>
+                </noscript>
+                <p>
+                    <Trans>Торкнися Червоних, вибери №{number} за гол і №2 за пас.</Trans>
+                </p>
             </div>
             <div className={[board.board, styles.sample].join(' ')} data-demo-board="">
-                <fieldset className={[board.fields, styles.teams].join(' ')} aria-label="Кількість команд">
+                <fieldset className={[board.fields, styles.teams].join(' ')} aria-label={t`Кількість команд`}>
                     {[3, 4, 5].map(size => (
                         <button key={size} type="button" aria-pressed={count === size} onClick={() => setCount(size)}>
                             <span>
-                                {size} {size === 5 ? 'команд' : 'команди'}
+                                <Plural value={size} few="# команди" other="# команд" />
                             </span>
                         </button>
                     ))}
                 </fieldset>
                 <SampleMatch key={`${count}-${round}`} count={count} />
                 <div className={styles.notice}>
-                    <small>Демо без публікації. Зміна кількості команд починає нову гру.</small>
+                    <small>
+                        <Trans>Демо без публікації. Зміна кількості команд починає нову гру.</Trans>
+                    </small>
                     <button className={board.quiet} type="button" onClick={() => setRound(value => value + 1)}>
-                        Спочатку
+                        <Trans>Спочатку</Trans>
                     </button>
                 </div>
             </div>
-            <div className={styles.review}>
-                <h3 id="replay" tabIndex={-1} className={page.eyebrow}>
-                    Повтор · 9 с
-                </h3>
-                <video
-                    className={styles.replay}
-                    controls
-                    playsInline
-                    muted
-                    preload="none"
-                    poster="/landing/replay.webp"
-                    src="/landing/replay.mp4"
-                    aria-label="Повтор матчу. Сейв, пас №2 і гол №16"
-                >
-                    <track default kind="captions" srcLang="uk" src="/landing/replay.vtt" label="Українська" />
-                </video>
-                <p>Помилився? Натисни «Скасувати гол» і запиши його знову.</p>
-                <p>
-                    Якщо команд 4 чи 5 і одна з них веде, табло пропонує наступну в рядку «Далі». Щоб змінити суперника, натисни іншу
-                    команду до завершення матчу.
-                </p>
-                <p>
-                    Після другого гола однієї команди або 7 хвилин гри заверши матч. Переможець залишається на полі. Для нічиєї 0:0 спершу
-                    запусти таймер. У разі нічиєї вирішіть, хто залишить поле.
-                </p>
-            </div>
+            <Replay />
         </section>
     );
 }

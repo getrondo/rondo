@@ -19,3 +19,4 @@ graphify-out/
 next-env.d.ts
 .vercel/
 .vercel
+apps/web-app/.catalog-check.*/

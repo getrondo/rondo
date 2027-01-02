@@ -2,6 +2,7 @@
     "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
     "plugins": ["typescript", "import", "oxc", "unicorn", "promise", "node"],
     "jsPlugins": [
+        { "name": "lingui", "specifier": "./apps/web-app/node_modules/eslint-plugin-lingui/lib/index.js" },
         "./packages/lint/src/index.ts",
         {
             "name": "react-effect",
@@ -34,7 +35,7 @@
         "pedantic": "error",
         "perf": "error"
     },
-    "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/.next/**", "**/next-env.d.ts", "**/drizzle/**"],
+    "ignorePatterns": ["apps/web-app/locales/**", "**/node_modules/**", "**/dist/**", "**/.next/**", "**/next-env.d.ts", "**/drizzle/**"],
     "settings": {
         "architecture": {
             "rootModules": {
@@ -66,7 +67,17 @@
                 "@rondo/lint": ["@rondo/contracts"]
             },
             "frameworkDirs": ["apps/web-app/src/app"],
-            "frameworkExports": ["default", "metadata", "viewport", "maxDuration", "GET", "POST"],
+            "frameworkExports": [
+                "default",
+                "metadata",
+                "generateMetadata",
+                "generateStaticParams",
+                "dynamicParams",
+                "viewport",
+                "maxDuration",
+                "GET",
+                "POST"
+            ],
             "entryFiles": [
                 "packages/db/src/migration.ts",
                 "packages/db/src/testing.ts",
@@ -308,6 +319,20 @@
         "unicorn/no-array-for-each": "error"
     },
     "overrides": [
+        {
+            "files": ["apps/web-app/src/landing/**"],
+            "rules": {
+                "lingui/t-call-in-function": "error",
+                "lingui/no-single-variables-to-translate": "error",
+                "lingui/no-expression-in-message": "error",
+                "lingui/no-single-tag-to-translate": "error",
+                "lingui/no-trans-inside-trans": "error",
+                "lingui/require-implicit-id": "error",
+                "lingui/no-plural-inside-trans": "error",
+                "lingui/consistent-plural-format": "error",
+                "lingui/require-directive-reset": "error"
+            }
+        },
         {
             "files": ["apps/web-app/**"],
             "plugins": ["react", "jsx-a11y"],

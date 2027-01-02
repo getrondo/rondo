@@ -211,14 +211,6 @@ html:has(.page) {
         gap: 8px 14px;
     }
 }
-@media (max-width: 510px) {
-    .header .flag {
-        font-size: 0;
-        gap: 0;
-        justify-content: center;
-        width: 44px;
-    }
-}
 @media (max-width: 380px) {
     .actions {
         gap: 4px 10px;
@@ -267,4 +259,82 @@ html:has(.page) {
     .header .flag {
         text-shadow: 0 1px 5px #130e1c;
     }
+}
+.languages {
+    position: relative;
+}
+.languages summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: var(--gold);
+    cursor: pointer;
+    min-height: 44px;
+    min-width: 46px;
+    font-weight: 720;
+    list-style: none;
+}
+.languages summary::-webkit-details-marker {
+    display: none;
+}
+.languages summary span {
+    color: var(--gold);
+    transform: translateY(-2px);
+}
+.languages[open] summary span {
+    transform: rotate(180deg);
+}
+.languages div {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 100%;
+    padding: 6px;
+    background: #312337;
+    border: 1px solid #624b5f;
+    border-radius: 16px;
+    box-shadow: 0 12px 32px #110b1699;
+}
+.languages a {
+    display: flex;
+    justify-content: space-between;
+    padding-inline: 14px;
+    min-width: 148px;
+}
+.languages [aria-current] {
+    color: var(--gold);
+}
+.languages [aria-current]::after {
+    content: '✓';
+}
+@media (max-width: 670px) {
+    .header .flag {
+        font-size: 0;
+        gap: 0;
+        justify-content: center;
+        width: 44px;
+    }
+}
+@media (max-width: 480px) {
+    .header nav {
+        font-size: 12px;
+    }
+}
+@media (max-width: 380px) {
+    .header .logo img:first-child {
+        display: none;
+    }
+    .header .flag {
+        margin-inline-start: auto;
+    }
+    .header {
+        gap: 4px;
+    }
+}
+.page :is(p, li, summary):where(:not([data-demo-board] *)) {
+    text-wrap: pretty;
+}
+.page:is(:lang(en), :lang(de)) :is(p, li):where(:not([data-demo-board] *)) {
+    word-spacing: 0.045em;
+    letter-spacing: normal;
 }
