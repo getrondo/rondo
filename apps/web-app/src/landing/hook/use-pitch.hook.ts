@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef } from 'react';
 import { matchChapter } from '../util/match-chapter.util.ts';
 import { snapProgress } from '../util/snap-progress.util.ts';
 
+import { usePhoneWords } from './use-phone-words.hook.ts';
+
 type Draw = (progress: number, resize: boolean) => void;
 
 // A scroll event only reads scrollY. Safari can deliver it between layout and paint
@@ -29,7 +31,15 @@ function storyPosition(story: HTMLElement, anchor: HTMLElement, last: number) {
 
 function loadPitch(
     canvas: HTMLCanvasElement,
-    { signal, show }: { readonly signal: AbortSignal; readonly show: (value: number, catchingUp?: boolean) => void },
+    {
+        signal,
+        show,
+        words
+    }: {
+        readonly signal: AbortSignal;
+        readonly show: (value: number, catchingUp?: boolean) => void;
+        readonly words: ReturnType<typeof usePhoneWords>;
+    },
     start: (draw: Draw) => void
 ) {
     const stage = canvas.parentElement;
@@ -55,7 +65,7 @@ function loadPitch(
                     }
                     const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
                     if (isDefined(context)) {
-                        start(pitchMotion(canvas, context, { stage, button, signal, show, finish }));
+                        start(pitchMotion(canvas, context, { stage, button, signal, show, finish, words }));
                     } else {
                         finish();
                     }
@@ -95,6 +105,7 @@ function showChapter(story: HTMLElement, scenes: NodeListOf<HTMLElement>, live: 
 }
 
 export function usePitch() {
+    const words = usePhoneWords();
     const ref = useRef<HTMLCanvasElement>(null);
     useLayoutEffect(() => {
         const lifetime = new AbortController();
@@ -128,7 +139,7 @@ export function usePitch() {
             motion = new AbortController();
             sync(true);
             if (!reduced.matches && toggle.checked) {
-                loadPitch(canvas, { signal: motion.signal, show }, next => {
+                loadPitch(canvas, { signal: motion.signal, show, words }, next => {
                     draw = next;
                     sync(true);
                 });
@@ -167,6 +178,6 @@ export function usePitch() {
             lifetime.abort();
             motion.abort();
         };
-    }, []);
+    }, [words]);
     return ref;
 }

@@ -7,11 +7,15 @@ import { goalProgress } from '../constant/goal-progress.constant.ts';
 import { organizerExit } from '../constant/organizer-exit.constant.ts';
 import { pitchTilt } from '../provider/pitch-tilt.provider.ts';
 import { prepareShaders } from '../task/prepare-shaders.task.ts';
+import { phoneScreen } from '../util/phone-screen.util.ts';
 import { pitchPlayback } from '../util/pitch-playback.util.ts';
 
 import { pitch } from './pitch.runtime.ts';
 
+import type { usePhoneWords } from '../hook/use-phone-words.hook.ts';
+
 interface MotionControls {
+    readonly words: ReturnType<typeof usePhoneWords>;
     readonly stage: HTMLElement;
     readonly button: HTMLButtonElement;
     readonly signal: AbortSignal;
@@ -90,7 +94,7 @@ export function pitchMotion(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     let frame = 0;
     let visible = false;
     const mascot = stage.closest('#top')?.querySelector<HTMLImageElement>('img[data-rondo-mascot]') ?? null;
-    const view = pitch(canvas, context, mascot);
+    const view = pitch(canvas, context, phoneScreen(mascot, controls.words));
     const present = presenter(view, controls);
     let hasModel = false;
     let needsResize = false;

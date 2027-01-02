@@ -9,7 +9,9 @@
         "start": "next start",
         "typegen": "next typegen",
         "test": "CI=false bun test --parallel=3 --timeout=60000 ./test",
-        "typecheck": "next typegen && bun check --no-script . test .next/types"
+        "typecheck": "next typegen && bun check --no-script . test .next/types",
+        "i18n:extract": "lingui extract --clean",
+        "i18n:compile": "lingui compile --strict --typescript --output-prefix \"\""
     },
     "dependencies": {
         "@rnw-community/shared": "catalog:",
@@ -25,7 +27,9 @@
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "server-only": "0.0.1",
-        "three": "0.188.0"
+        "three": "0.188.0",
+        "@lingui/core": "6.13.0",
+        "@lingui/react": "6.13.0"
     },
     "devDependencies": {
         "@effect/vitest": "catalog:",
@@ -33,6 +37,12 @@
         "@types/node": "catalog:",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
-        "@types/three": "0.188.0"
+        "@types/three": "0.188.0",
+        "@lingui/cli": "6.13.0",
+        "@lingui/conf": "6.13.0",
+        "@lingui/format-po": "6.13.0",
+        "@lingui/swc-plugin": "6.8.0",
+        "eslint-plugin-lingui": "0.17.1",
+        "typescript": "npm:@typescript/typescript6@6.0.2"
     }
 }

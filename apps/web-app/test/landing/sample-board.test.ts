@@ -1,6 +1,6 @@
 import { expect, it } from '@effect/vitest';
 import { addGoal, creditGoal, emptyPhone, endMatch, fieldView, recordOf, undoLast } from '@rondo/board';
-import { EntryIdSchema } from '@rondo/contracts';
+import { EntryIdSchema, LocaleEnum } from '@rondo/contracts';
 import * as Effect from 'effect/Effect';
 
 import { sampleBoard } from '../../src/landing/util/sample-board.util.ts';
@@ -35,5 +35,17 @@ it.effect.each([3, 4, 5])('rotates the sample with %i teams and lets the scorer 
         expect(fieldView(ended, board, 1).teams).toStrictEqual([1, 3]);
         expect(fieldView(reopened, board, 1).score).toStrictEqual([1, 0]);
         expect(fieldView(corrected, board, 1).score).toStrictEqual([0, 0]);
+    })
+);
+
+it.effect.each([
+    { locale: LocaleEnum.UK, teams: ['Червоні', 'Зелені', 'Сині', 'Білі', 'Жовті'], reserve: '№26' },
+    { locale: LocaleEnum.EN, teams: ['Red', 'Green', 'Blue', 'White', 'Yellow'], reserve: '#26' },
+    { locale: LocaleEnum.DE, teams: ['Rot', 'Grün', 'Blau', 'Weiß', 'Gelb'], reserve: '#26' }
+])('localizes teams and the reserve shirt for $locale', ({ locale, teams, reserve }) =>
+    Effect.sync(() => {
+        const board = sampleBoard(5, locale);
+        expect(board.teams.map(team => team.name)).toEqual(teams);
+        expect(board.players[4]?.name).toBe(reserve);
     })
 );

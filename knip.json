@@ -15,7 +15,8 @@
             "entry": ["test/**/*.test.ts"]
         },
         "apps/*": {
-            "entry": ["test/**/*.test.ts", "src/app/**/{page,layout,route,manifest}.{ts,tsx}"],
+            "ignoreDependencies": ["@lingui/swc-plugin", "eslint-plugin-lingui"],
+            "entry": ["lingui.config.ts", "test/**/*.test.ts", "src/app/**/{page,layout,route,manifest}.{ts,tsx}"],
             "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
         }
     },

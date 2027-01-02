@@ -1,19 +1,16 @@
-import { DrawRuleEnum, PersonIdSchema, WinRuleEnum, type BoardViewSchema } from '@rondo/contracts';
+import { DrawRuleEnum, LocaleEnum, PersonIdSchema, WinRuleEnum, type BoardViewSchema } from '@rondo/contracts';
 
 import { reserveNumber } from './reserve-number.util.ts';
+import { shirtNumber } from './shirt-number.util.ts';
+import { teamNames } from './team-names.util.ts';
 
-const teams = [
-    { ordinal: 1, badge: '🔴', name: 'Червоні' },
-    { ordinal: 2, badge: '🟢', name: 'Зелені' },
-    { ordinal: 3, badge: '🔵', name: 'Сині' },
-    { ordinal: 4, badge: '⚪', name: 'Білі' },
-    { ordinal: 5, badge: '🟡', name: 'Жовті' }
-];
+const badges = ['🔴', '🟢', '🔵', '⚪', '🟡'] as const;
 
-export function sampleBoard(count: number): typeof BoardViewSchema.Type {
-    const selected = teams.slice(0, count);
+export function sampleBoard(count: number, locale = LocaleEnum.UK): typeof BoardViewSchema.Type {
+    const names = teamNames(locale);
+    const selected = badges.slice(0, count).map((badge, index) => ({ ordinal: index + 1, badge, name: names[index] ?? badge }));
     return {
-        title: 'Демо',
+        title: locale === LocaleEnum.UK ? 'Демо' : 'Demo',
         me: PersonIdSchema.make('demo-1'),
         isAdmin: false,
         teams: selected,
@@ -21,7 +18,7 @@ export function sampleBoard(count: number): typeof BoardViewSchema.Type {
             Array.from({ length: 5 }, (_, index) => {
                 const number = (ordinal - 1) * 5 + index + 1;
                 const shirt = number === 5 ? reserveNumber(count) : number;
-                return { personId: PersonIdSchema.make(`demo-${number}`), name: `№${shirt}`, team: ordinal };
+                return { personId: PersonIdSchema.make(`demo-${number}`), name: shirtNumber(locale, shirt), team: ordinal };
             })
         ),
         rules: { minutes: 7, goalLimit: 2, drawRule: DrawRuleEnum.PLAYERS_DECIDE, winRule: WinRuleEnum.WINNER_STAYS, fieldCount: 1 },

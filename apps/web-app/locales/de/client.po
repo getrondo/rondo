@@ -1,0 +1,156 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2027-01-02 06:07+0100\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: de\n"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "{size, plural, few {# команди} other {# команд}}"
+msgstr "{size, plural, one {# Team} other {# Teams}}"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "№16 у резерві"
+msgstr "#16 wartet"
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "Анімація"
+msgstr "Animation"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Відкриваю табло…"
+msgstr "Anzeigetafel wird geöffnet…"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Гол"
+msgstr "Tor"
+
+#: src/landing/component/sample-match.component.tsx
+msgid "Гол {scorer}"
+msgstr "Tor: {scorer}"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Гооол!"
+msgstr "Tooor!"
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "Гортай ↓"
+msgstr "Scrollen ↓"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Граємо далі!"
+msgstr "Weiter geht’s!"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Граю"
+msgstr "Bin dabei"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Демо без публікації. Зміна кількості команд починає нову гру."
+msgstr "Die Demo postet nichts. Änderst du die Teamzahl, startet sie neu."
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Демо табло"
+msgstr "Anzeigetafel-Demo"
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "До табло ↓"
+msgstr "Zur Anzeigetafel ↓"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Запиши гол"
+msgstr "Trag ein Tor ein"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Кількість команд"
+msgstr "Anzahl der Teams"
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "Нахил"
+msgstr "Neigung"
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "Нахил пристрою"
+msgstr "Geräteneigung"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Не вдалося завантажити табло. Онови сторінку, щоб спробувати ще раз."
+msgstr "Die Anzeigetafel konnte nicht geladen werden. Lade die Seite neu, um es noch mal zu versuchen."
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Не граю"
+msgstr "Kann nicht"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Новий матч"
+msgstr "Neues Match"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "П’ятниця · 19:00"
+msgstr "Freitag · 19:00"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Пас"
+msgstr "Vorlage"
+
+#: src/landing/component/sample-match.component.tsx
+msgid "Пас {assistant}"
+msgstr "Vorlage: {assistant}"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Після другого гола однієї команди або 7 хвилин гри заверши матч. Переможець залишається на полі. Для нічиєї 0:0 спершу запусти таймер. У разі нічиєї вирішіть, хто залишить поле."
+msgstr "Beende das Match, sobald ein Team zwei Tore erzielt hat oder 7 Minuten um sind. Wer gewinnt, bleibt auf dem Feld. Für ein 0:0 musst du zuerst den Timer starten. Bei einem Remis entscheidet ihr, wer vom Feld geht."
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Повідомлення"
+msgstr "Nachricht"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Повтор · 9 с"
+msgstr "Replay · 9 s"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Повтор матчу. Сейв, пас №2 і гол №16"
+msgstr "Wiederholung des Matches. Parade, Vorlage von #2 und Tor von #16"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Помилився? Натисни «Скасувати гол» і запиши його знову."
+msgstr "Vertippt? Tippe auf „Tor zurücknehmen“ und trag das Tor noch mal ein."
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "Розминка…"
+msgstr "Aufwärmen…"
+
+#: src/landing/component/pocket-pitch.component.tsx
+msgid "Розминка… Завантаження анімації"
+msgstr "Aufwärmen… Animation wird geladen"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Спочатку"
+msgstr "Neustart"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Торкнися Червоних, вибери №{number} за гол і №2 за пас."
+msgstr "Tippe auf Rot. Wähle #{number} für das Tor und #2 für die Vorlage."
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Хто грає?"
+msgstr "Wer spielt?"
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Час · 00:00"
+msgstr "Zeit · 00:00"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Щоб спробувати табло, увімкни JavaScript."
+msgstr "Aktiviere JavaScript, um die Anzeigetafel auszuprobieren."
+
+#: src/landing/hook/use-phone-words.hook.ts
+msgid "Я в грі!"
+msgstr "Bin dabei!"
+
+#: src/landing/component/board-demo.component.tsx
+msgid "Якщо команд 4 чи 5 і одна з них веде, табло пропонує наступну в рядку «Далі». Щоб змінити суперника, натисни іншу команду до завершення матчу."
+msgstr "Spielt ihr mit 4 oder 5 Teams und ein Team führt, schlägt die Anzeigetafel unter „Als Nächstes“ den nächsten Gegner vor. Tippe vor dem Abpfiff auf ein anderes Team, um den Gegner zu wechseln."

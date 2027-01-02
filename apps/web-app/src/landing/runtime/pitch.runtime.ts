@@ -20,10 +20,11 @@ import { prepareShaders } from '../task/prepare-shaders.task.ts';
 import { actors } from '../util/actors.util.ts';
 import { handset } from '../util/handset.util.ts';
 import { organizer } from '../util/organizer.util.ts';
-import { phoneScreen } from '../util/phone-screen.util.ts';
 import { pitchCamera } from '../util/pitch-camera.util.ts';
 import { placePitch } from '../util/place-pitch.util.ts';
 import { stadium } from '../util/stadium.util.ts';
+
+import type { phoneScreen } from '../util/phone-screen.util.ts';
 
 function isMesh(object: unknown): object is Mesh {
     return object instanceof Mesh;
@@ -47,8 +48,7 @@ function floodlights(scene: Scene, renderer: WebGLRenderer) {
     return { key, rim };
 }
 
-function phoneLayers(mascot: HTMLImageElement | null) {
-    const display = phoneScreen(mascot);
+function phoneLayers(display: ReturnType<typeof phoneScreen>) {
     const phone = handset(display.texture);
     const tally = new Mesh(
         new PlaneGeometry(3.26 * (340 / 390), 7.02 * (140 / 840)),
@@ -57,7 +57,7 @@ function phoneLayers(mascot: HTMLImageElement | null) {
     tally.position.set(-3.26 / 390, 0, 0.18);
     tally.renderOrder = -1;
     phone.add(tally);
-    return { phone, tally, display };
+    return { phone, tally };
 }
 
 function disposeScene(scene: Scene) {
@@ -90,7 +90,7 @@ function resizePitch(renderer: WebGLRenderer, camera: PerspectiveCamera) {
     camera.aspect = width / height;
 }
 
-export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, mascot: HTMLImageElement | null) {
+export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, display: ReturnType<typeof phoneScreen>) {
     const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
     const scene = new Scene();
     const camera = new PerspectiveCamera(30, 1, 0.1, 70);
@@ -109,7 +109,7 @@ export function pitch(canvas: HTMLCanvasElement, context: WebGL2RenderingContext
         });
     };
     const cast = actors();
-    const { phone, tally, display } = phoneLayers(mascot);
+    const { phone, tally } = phoneLayers(display);
     const portrait = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
     camera.add(phone);
     const field = new Group();

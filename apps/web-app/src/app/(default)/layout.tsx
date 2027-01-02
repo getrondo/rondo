@@ -1,4 +1,4 @@
-import { landing } from '../landing/constant/landing.constant.ts';
+import { landing } from '../../landing/constant/landing.constant.ts';
 
 import type { ReactNode } from 'react';
 
