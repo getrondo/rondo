@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/getrondo/rondo/compare/v1.3.0...v1.4.0) (2027-01-02)
+
+
+### Features
+
+* **web-app:** add English and German to the Rondo landing page ([#208](https://github.com/getrondo/rondo/issues/208)) ([110db80](https://github.com/getrondo/rondo/commit/110db801ff9149cfe71a9911375fd671f395f21f))
+
 ## [1.3.0](https://github.com/getrondo/rondo/compare/v1.2.1...v1.3.0) (2027-01-01)
 
 
